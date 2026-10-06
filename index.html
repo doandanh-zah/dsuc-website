@@ -16,7 +16,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23011DE4'/%3E%3Cpath d='M38 4a30 30 0 0 1 0 56c-9 0-19-3-24-9 14 2 26-8 26-22 0-10-5-19-12-24 3-1 7-1 10-1z' fill='%23F9FE4D'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500&subset=vietnamese&display=swap" rel="stylesheet">
 <style>
 :root{
   --canvas:#06182A;
@@ -220,21 +220,8 @@ body.hero-live .grain{opacity:0}
 .ss .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 .ss .note{margin-top:12px;font-size:14px;color:var(--text-secondary)}
 /* who sees what: film (laptops, landscape phones), rotate prompt (portrait phones), photo story (reduced motion, narrow desktop windows) */
-@media (prefers-reduced-motion:reduce),(max-width:720px) and (pointer:fine),(orientation:portrait) and (max-width:1024px) and (pointer:fine){
-  .hero{display:none}
-  .static-story{display:block}
-}
-.rotate{display:none}
-@media (orientation:portrait) and (pointer:coarse){
-  .static-story{display:block}
-  .hero .band,.hero .steps-ctl,.hero .route,.hero .ring{display:none}
-  .stage .poster{background-image:url("assets/hero-poster.jpg") !important}
-  .rotate{display:flex;position:absolute;inset:0;z-index:6;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:linear-gradient(rgba(4,12,24,.35),rgba(4,12,24,.78));text-shadow:var(--tshadow)}
-  .rotate svg{width:72px;height:72px;color:var(--parchment);animation:tilt 2.8s var(--ease-io) infinite;animation-delay:-.4s}
-  .rt-h{font-family:var(--f-display);font-weight:600;font-size:1.6rem;margin-top:10px}
-  .rt-s{color:#D4DEE8;max-width:26ch}
-  .rt-skip{margin-top:18px;font-size:14px;color:var(--parchment);text-decoration:none;border-bottom:1px solid currentColor}
-}
+.no-gl .hero{display:none}
+.no-gl .static-story{display:block}
 @keyframes tilt{0%,20%{transform:rotate(0)}45%,75%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 
 /* step controls */
@@ -243,7 +230,7 @@ body.hero-live .grain{opacity:0}
 .ctl svg{width:20px;height:20px}
 .ctl[hidden]{display:none}
 .ctl.prev{width:44px;height:44px;border-radius:50%}
-.ctl.next{height:52px;padding:0 22px 0 18px;border-radius:999px;font-family:var(--f-display);font-weight:600;font-size:15px;letter-spacing:.04em;position:relative}
+.ctl.next{white-space:nowrap;height:52px;padding:0 22px 0 18px;border-radius:999px;font-family:var(--f-display);font-weight:600;font-size:15px;letter-spacing:.04em;position:relative}
 .ctl.next::after{content:"";position:absolute;inset:-6px;border-radius:999px;border:1px solid rgba(232,211,160,.45);opacity:0}
 .live .ctl.next::after{animation:ctlPulse 2.8s var(--ease-out) infinite;animation-delay:-1s}
 @keyframes ctlPulse{0%{transform:scale(.92);opacity:.8}100%{transform:scale(1.18);opacity:0}}
@@ -291,6 +278,60 @@ body.hero-live .grain{opacity:0}
 }
 
 @media (min-width:721px){.static-story{max-width:880px;margin:0 auto}}
+
+/* ---------- THE GALAXY HERO (mesh-style: light points, big light type, no panels) ---------- */
+.stage{background:#03080f}
+.cam canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s var(--ease-out)}
+.stage.scene-ready .cam canvas{opacity:1}
+.scrim{background:radial-gradient(ellipse 120% 95% at 50% 50%,rgba(3,8,15,0) 50%,rgba(3,8,15,.55) 100%)}
+.ring,.motes{display:none}
+.band::before{display:none}
+.band{text-shadow:0 1px 2px rgba(3,8,15,.8),0 0 28px rgba(3,8,15,.6)}
+.hero .big{font-family:var(--f-body);font-weight:300;letter-spacing:-.035em;line-height:.98}
+
+.b1{inset:0;left:0;top:0}
+.b1 .kick{position:absolute;left:clamp(16px,3vw,44px);top:clamp(84px,12vh,120px);margin:0;color:var(--text-secondary)}
+.b1 h1{max-width:none;position:static;font-family:var(--f-body);font-weight:300;letter-spacing:-.04em;line-height:.95;font-size:clamp(3rem,7.6vw,9rem)}
+.b1 .l1,.b1 .l2{position:absolute;white-space:nowrap}
+.b1 .l1{left:clamp(14px,2.6vw,40px);top:clamp(108px,16vh,156px)}
+.b1 .l2{right:clamp(14px,2.6vw,40px);bottom:clamp(150px,21vh,200px)}
+.b1 .sub{position:absolute;left:clamp(16px,3vw,44px);top:calc(clamp(108px,16vh,156px) + clamp(3rem,7.6vw,9rem) + 28px);transform:none;margin:0;max-width:none;text-align:left;font-size:13px;line-height:1.9;letter-spacing:.16em;color:#D4DEE8;opacity:1}
+.b1.on .l1{animation:wUp 1s var(--ease-out) .05s both}
+.b1.on .l2{animation:wUp 1s var(--ease-out) .22s both}
+.b1.on .kick{animation:fadeIn .8s var(--ease-out) both}
+.b1.on .sub{animation:fadeIn 1s var(--ease-out) .5s both}
+
+.b2{top:14vh}
+.b2 h2{font-family:var(--f-body);font-weight:300;letter-spacing:-.035em;font-size:clamp(2.6rem,5.4vw,6rem);line-height:1}
+.b2 .sub{margin-top:22px}
+
+/* team stages: everything centred over the number the stars draw */
+.card,.card.left,.card.right{left:50%;right:auto;top:auto;bottom:clamp(140px,19vh,190px);transform:translateX(-50%);width:min(1060px,92vw);text-align:center;text-shadow:0 1px 2px rgba(3,8,15,.85),0 0 30px rgba(3,8,15,.7)}
+.card .team-tag{justify-content:center}
+.card::before{display:block;inset:-18% -8% -14%;opacity:1;background:radial-gradient(ellipse 58% 60% at 50% 55%,rgba(3,8,15,.78) 0%,rgba(3,8,15,.5) 50%,rgba(3,8,15,0) 78%)}
+.b4 h2{font-family:var(--f-body);font-weight:300;letter-spacing:-.035em;font-size:clamp(2.4rem,4.6vw,4.8rem);line-height:1}
+.card h3{font-family:var(--f-body);font-weight:300;letter-spacing:-.035em;font-size:clamp(2.2rem,4.6vw,4.8rem);line-height:1.02;max-width:none;margin-top:14px}
+.card .desc{font-size:clamp(1rem,1.3vw,1.18rem);margin-top:16px}
+.card .will{display:none}
+.card ul{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 28px;margin-top:16px}
+.card li{font-size:15px}
+.card .fit{display:inline-block;border-top:0;padding-top:0;margin-top:14px}
+.card .btn{margin-top:20px}
+.card .part,.card.left .part{--dx:0px}
+.card.on .part{animation-name:fadeUp}
+
+@media (max-width:720px),(orientation:portrait){
+  .b1 h1{font-size:clamp(2.6rem,12.5vw,6rem)}
+  .b1 .l1{white-space:normal;max-width:9ch;top:118px}
+  .b1 .l2{white-space:normal;max-width:9ch;text-align:right;bottom:180px}
+  .b1 .sub{top:auto;bottom:calc(180px + 2 * clamp(2.6rem,12.5vw,6rem) + 24px);font-size:11px;letter-spacing:.1em;width:calc(100vw - 32px)}
+  .b2 h2{font-size:11vw}
+  .card,.card.left,.card.right{bottom:200px}
+  .card h3{font-size:clamp(1.9rem,8.4vw,3rem)}
+  .card ul,.card .fit{display:none}
+  .route .stop span{display:none}
+}
+
 
 /* ---------- SECTIONS ---------- */
 main section.sec{position:relative;padding:clamp(72px,9vw,128px) clamp(16px,6vw,96px)}
@@ -510,22 +551,14 @@ body.paused *,body.paused *::before,body.paused *::after{animation-play-state:pa
 <!-- ================= HERO (desktop scrub) ================= -->
 <section class="hero" id="top" aria-label="Hành trình DSUC">
   <div class="stage" id="stage">
-    <div class="cam" aria-hidden="true">
-      <div class="poster" id="poster"></div>
-      <video id="hero" preload="none" muted playsinline aria-hidden="true" tabindex="-1"></video>
-      <div class="still" data-step="2" data-src="assets/space-tech.jpg"></div>
-      <div class="still" data-step="3" data-src="assets/space-business.jpg"></div>
-      <div class="still" data-step="4" data-src="assets/space-media.jpg"></div>
-      <div class="still" data-step="5" data-src="assets/space-end.jpg"></div>
-    </div>
+    <div class="cam" aria-hidden="true"><canvas id="galaxy"></canvas></div>
     <div class="veil" id="veil" aria-hidden="true"></div>
     <div class="scrim" aria-hidden="true"></div>
-    <div class="motes" id="motes" aria-hidden="true"></div>
 
     <div class="band b1" data-step="0">
       <span class="kick mono">DUT Superteam University Club</span>
-      <h1><span class="sharp">Mọi sản phẩm lớn đều bắt đầu từ một ý tưởng nhỏ.</span><span class="soft" aria-hidden="true">Mọi sản phẩm lớn đều bắt đầu từ một ý tưởng nhỏ.</span></h1>
-      <p class="sub">Cộng đồng sinh viên Bách khoa Đà Nẵng học, build và ship trên Solana.</p>
+      <h1><span class="l1">Mọi sản phẩm lớn</span> <span class="l2">bắt đầu từ ý tưởng nhỏ.</span></h1>
+      <p class="sub mono">Cộng đồng sinh viên Bách khoa Đà Nẵng<br>học, build và ship trên Solana.</p>
     </div>
 
     <div class="band b2" data-step="1">
@@ -562,32 +595,26 @@ body.paused *,body.paused *::before,body.paused *::after{animation-play-state:pa
 
     <svg class="ring" id="ring" viewBox="0 0 48 48" aria-hidden="true"><circle class="bg" cx="24" cy="24" r="20" fill="none" stroke-width="3"/><circle class="fg" cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="126" style="stroke-dashoffset:var(--ld,126)"/></svg>
 
-    <div class="rotate" aria-live="polite">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="8" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 44a22 22 0 0 0 34 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M40 50l5 4-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <p class="rt-h">Xoay ngang điện thoại</p>
-      <p class="rt-s">để xem hành trình DSUC như trên máy tính.</p>
-      <a class="rt-skip" href="#teams">Hoặc xem bản ảnh bên dưới</a>
-    </div>
   </div>
 </section>
 
 <!-- ================= STATIC STORY (phones, reduced motion) ================= -->
 <div class="static-story">
   <section class="ss" aria-label="Mở đầu">
-    <div class="img"><img src="assets/hero-poster.jpg" alt="Một thiên hà ở xa giữa nền trời tối" loading="eager" width="1920" height="1080"></div>
+    
     <span class="kick mono">DUT Superteam University Club</span>
-    <h1>Mọi sản phẩm lớn đều bắt đầu từ một ý tưởng nhỏ.</h1>
+    <h1>Mọi sản phẩm lớn bắt đầu từ ý tưởng nhỏ.</h1>
     <p class="sub">Cộng đồng sinh viên Bách khoa Đà Nẵng học, build và ship trên Solana.</p>
     <h2 style="margin-top:30px">Rồi cùng nhau tăng tốc.</h2>
     <p class="sub">Ba team, một quỹ đạo, một sản phẩm thật.</p>
   </section>
   <div id="teams">
-    <section class="ss" aria-label="Team Technical"><div class="img"><img src="assets/space-tech.jpg" alt="Bay vào vùng sáng của lõi thiên hà" loading="lazy" width="1600" height="900"></div><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 01 · Technical</p><h3 class="part">Build sản phẩm thật trên Solana.</h3><p class="desc part">Học và build sản phẩm, đặc biệt là Web3 và Solana.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Học lập trình Web3 từ cơ bản</li><li>Build dự án cùng team</li><li>Đi hackathon thật</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích code và muốn tự tay làm ra sản phẩm.</p><a class="btn primary part" data-form="tech" href="#">Ứng tuyển Technical <span class="arr" aria-hidden="true">→</span></a></article></section>
-    <section class="ss" aria-label="Team Business"><div class="img"><img src="assets/space-business.jpg" alt="Những vệt sao lao qua khi tăng tốc" loading="lazy" width="1600" height="900"></div><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 02 · Business</p><h3 class="part">Biến ý tưởng thành sản phẩm người dùng cần.</h3><p class="desc part">Research, product, partnership, event và phát triển cộng đồng.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Nghiên cứu thị trường và sản phẩm</li><li>Kết nối đối tác</li><li>Tổ chức sự kiện</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p><a class="btn primary part" data-form="business" href="#">Ứng tuyển Business <span class="arr" aria-hidden="true">→</span></a></article></section>
-    <section class="ss" aria-label="Team Media"><div class="img"><img src="assets/space-media.jpg" alt="Dải sao của thiên hà trôi phía dưới" loading="lazy" width="1600" height="900"></div><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 03 · Media</p><h3 class="part">Kể câu chuyện về những gì chúng mình build.</h3><p class="desc part">Design, content, social media, photo và video.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Thiết kế và làm nội dung</li><li>Quản lý mạng xã hội</li><li>Chụp ảnh, quay dựng</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p><a class="btn primary part" data-form="media" href="#">Ứng tuyển Media <span class="arr" aria-hidden="true">→</span></a></article></section>
+    <section class="ss" aria-label="Team Technical"><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 01 · Technical</p><h3 class="part">Build sản phẩm thật trên Solana.</h3><p class="desc part">Học và build sản phẩm, đặc biệt là Web3 và Solana.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Học lập trình Web3 từ cơ bản</li><li>Build dự án cùng team</li><li>Đi hackathon thật</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích code và muốn tự tay làm ra sản phẩm.</p><a class="btn primary part" data-form="tech" href="#">Ứng tuyển Technical <span class="arr" aria-hidden="true">→</span></a></article></section>
+    <section class="ss" aria-label="Team Business"><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 02 · Business</p><h3 class="part">Biến ý tưởng thành sản phẩm người dùng cần.</h3><p class="desc part">Research, product, partnership, event và phát triển cộng đồng.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Nghiên cứu thị trường và sản phẩm</li><li>Kết nối đối tác</li><li>Tổ chức sự kiện</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p><a class="btn primary part" data-form="business" href="#">Ứng tuyển Business <span class="arr" aria-hidden="true">→</span></a></article></section>
+    <section class="ss" aria-label="Team Media"><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 03 · Media</p><h3 class="part">Kể câu chuyện về những gì chúng mình build.</h3><p class="desc part">Design, content, social media, photo và video.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Thiết kế và làm nội dung</li><li>Quản lý mạng xã hội</li><li>Chụp ảnh, quay dựng</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p><a class="btn primary part" data-form="media" href="#">Ứng tuyển Media <span class="arr" aria-hidden="true">→</span></a></article></section>
   </div>
   <section class="ss" id="join" aria-label="Chọn team của bạn">
-    <div class="img"><img src="assets/space-end.jpg" alt="Khoảng trời sao yên tĩnh sau chuyến bay" loading="lazy" width="1920" height="1080"></div>
+    
     <h2>Có một chỗ dành cho bạn.</h2>
     <p class="sub">Chưa cần giỏi sẵn, chỉ cần muốn học.</p>
     <div class="picker"><p class="hint mono">Chọn team của bạn</p><div class="seats" role="radiogroup" aria-label="Chọn team"><button class="seat" role="radio" aria-checked="false" data-team="tech" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Technical</b><small>Build sản phẩm thật trên Solana.</small></button><button class="seat" role="radio" aria-checked="false" data-team="business" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Business</b><small>Biến ý tưởng thành sản phẩm.</small></button><button class="seat" role="radio" aria-checked="false" data-team="media" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Media</b><small>Kể câu chuyện của sản phẩm.</small></button></div><div class="cta"><a class="btn primary join" href="#">Tham gia DSUC <span class="arr" aria-hidden="true">→</span></a><p class="note">Không cần kinh nghiệm. Chỉ cần chủ động và muốn học.</p></div></div>
@@ -698,7 +725,7 @@ body.paused *,body.paused *::before,body.paused *::after{animation-play-state:pa
     <a href="https://www.facebook.com/superteamdut.club" target="_blank" rel="noopener">Fanpage</a>
     <a href="https://x.com/dsuc_sol" target="_blank" rel="noopener">X</a>
   </div>
-  <div class="fine"><span>Hình ảnh và video trên trang được tạo bằng AI.</span><span>© 2026 DSUC</span></div>
+  <div class="fine"><span>Thiên hà trên trang được vẽ bằng code, từ gần 100.000 điểm sáng.</span><span>© 2026 DSUC</span></div>
 </footer>
 
 <dialog class="form-dlg" id="formDlg" aria-labelledby="formTitle">
@@ -766,52 +793,35 @@ addEventListener('scroll', navCheck, { passive: true }); navCheck();
 /* ---------- pause everything on hidden tabs ---------- */
 document.addEventListener('visibilitychange', () => document.body.classList.toggle('paused', document.hidden));
 
-/* ================= THE HERO: a film that plays one floor at a time ================= */
+/* ================= THE HERO: a galaxy you dive into, one stage at a time ================= */
 const hero = document.querySelector('.hero');
 const stage = document.getElementById('stage');
-const video = document.getElementById('hero');
-const posterLayer = document.getElementById('poster');
-const veil = document.getElementById('veil');
-const ring = document.getElementById('ring');
+const canvas = document.getElementById('galaxy');
 const route = document.getElementById('route');
 const btnNext = document.getElementById('stepNext');
 const btnPrev = document.getElementById('stepPrev');
 const nextLabel = btnNext.querySelector('span');
 const bands = [...stage.querySelectorAll('.band')].map(el => ({ el, step: +el.dataset.step }));
-const stills = [...stage.querySelectorAll('.still')].map(el => ({ el, step: +el.dataset.step, src: el.dataset.src }));
 const stops = [...route.querySelectorAll('.stop')].map(el => ({ el, step: +el.dataset.step }));
 
-// the film's resting moments, in seconds: far galaxy, first rush, Tech, Business, Media, the quiet after
-const STOPS = [0, 2.0, 6.4, 8.5, 11.0, 13.2];
-const RAIL = [0, 15, 30, 50, 70, 100];      // where each moment sits on the treasure route, in %
-const LAST = STOPS.length - 1;
-const SMALL = Math.max(screen.width, screen.height) <= 1100 || matchMedia('(pointer: coarse)').matches;
-const VIDEO_URL = SMALL ? 'assets/hero-720.mp4' : 'assets/hero-1080.mp4';
-const VIDEO_BYTES = SMALL ? 5974397 : 11994225;
+// where each stage sits on the treasure route, in %: galaxy, the dive, Tech, Business, Media, your seat
+const RAIL = [0, 15, 30, 50, 70, 100];
+const LAST = RAIL.length - 1;
+const SMALL = Math.min(screen.width, screen.height) < 600 || matchMedia('(pointer: coarse)').matches;
 
-let step = 0, busy = false, videoReady = false, videoFailed = false;
+let step = 0, busy = false, scene = null, stepOn = false, heroLive = true;
 
-function heroProgressFromTime(t) {
-  for (let i = 0; i < LAST; i++) if (t <= STOPS[i + 1]) return RAIL[i] + (RAIL[i + 1] - RAIL[i]) * (t - STOPS[i]) / (STOPS[i + 1] - STOPS[i]);
-  return 100;
-}
+const railAt = u => { const i = Math.min(Math.floor(u), LAST - 1), w = u - i; return RAIL[i] + (RAIL[i + 1] - RAIL[i]) * w; };
 let lastRail = '';
 function setRail(pct) {
   const v = pct.toFixed(1) + '%';
   if (v !== lastRail) { lastRail = v; route.style.setProperty('--rp', v); }
 }
-function markStops() { stops.forEach(s => s.el.classList.toggle('on', s.step <= step)); stops.forEach(s => s.el.setAttribute('aria-current', s.step === step ? 'step' : 'false')); }
+function markStops() { stops.forEach(s => { s.el.classList.toggle('on', s.step <= step); s.el.setAttribute('aria-current', s.step === step ? 'step' : 'false'); }); }
 
 /* bands: fade out on departure, the CSS assembles them on arrival */
-function showBand(i) {
-  bands.forEach(b => {
-    const on = b.step === i;
-    if (on && !b.el.classList.contains('on')) b.el.classList.add('on');
-    if (!on && b.el.classList.contains('on')) { b.el.classList.remove('on'); }
-  });
-}
+function showBand(i) { bands.forEach(b => b.el.classList.toggle('on', b.step === i)); }
 function hideBands() { bands.forEach(b => b.el.classList.remove('on')); }
-function showStill(i) { stills.forEach(st => st.el.classList.toggle('on', st.step === i)); }
 
 function updateControls() {
   btnPrev.hidden = step === 0;
@@ -821,47 +831,13 @@ function updateControls() {
   markStops();
 }
 
-/* play forward to a later moment: the browser plays the film natively, which stays smooth */
-function playTo(target, rate) {
-  return new Promise(resolve => {
-    const end = Math.min(STOPS[target], video.duration - 0.05);
-    video.playbackRate = rate;
-    const done = () => { video.pause(); video.currentTime = end; setRail(RAIL[target]); resolve(); };
-    let raf = 0;
-    (function watch() {
-      const t = video.currentTime;
-      setRail(heroProgressFromTime(t));
-      if (t >= end - 0.02 || video.ended) { cancelAnimationFrame(raf); done(); return; }
-      raf = requestAnimationFrame(watch);
-    })();
-    video.play().catch(() => { cancelAnimationFrame(raf); done(); });
-  });
-}
-/* going back: a short dip through shadow, then the earlier moment */
-function cutTo(target) {
-  return new Promise(resolve => {
-    veil.classList.add('on');
-    setTimeout(() => {
-      const land = () => { setRail(RAIL[target]); veil.classList.remove('on'); resolve(); };
-      if (videoReady) { video.addEventListener('seeked', land, { once: true }); video.currentTime = Math.min(STOPS[target], video.duration - 0.05); }
-      else { showStill(target); land(); }
-    }, 320);
-  });
-}
 async function goTo(target) {
   target = clamp(target, 0, LAST);
-  if (busy || target === step) return;
+  if (busy || target === step || !scene) return;
   busy = true; stage.classList.add('moving');
   hideBands();
-  if (videoFailed || !videoReady) {
-    await cutTo(target);
-  } else if (target > step) {
-    await playTo(target, target - step > 1 ? 1.8 : 1);
-  } else {
-    await cutTo(target);
-  }
+  await scene.goTo(target);
   step = target;
-  if (videoFailed || !videoReady) showStill(step);
   showBand(step);
   updateControls();
   stage.classList.remove('moving');
@@ -877,14 +853,14 @@ btnNext.addEventListener('click', next);
 btnPrev.addEventListener('click', prev);
 stops.forEach(s => s.el.addEventListener('click', () => goTo(s.step)));
 
-/* wheel, keys and swipes at the top of the page step the film too */
+/* wheel, keys and swipes at the top of the page dive too */
 let armed = true, lastWheel = 0;
 const atHeroTop = () => stepOn && scrollY < innerHeight * 0.5 && !document.documentElement.classList.contains('dlg-open');
 const pinTop = () => { if (scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
 addEventListener('wheel', e => {
   if (!atHeroTop() || e.ctrlKey) return;
   const dir = Math.sign(e.deltaY); if (!dir) return;
-  if (dir > 0 && step === LAST && !busy) return;          // the last moment lets the page scroll on
+  if (dir > 0 && step === LAST && !busy) return;          // the last stage lets the page scroll on
   if (dir < 0 && step === 0) return;
   e.preventDefault(); pinTop();
   const now = performance.now();
@@ -917,72 +893,25 @@ hero.addEventListener('touchend', e => {
   if (dy > 0 && step < LAST) { pinTop(); next(); } else if (dy < 0 && step > 0) { pinTop(); prev(); }
 }, { passive: true });
 
-/* motes */
-(() => { const m = document.getElementById('motes'); const r = rng(99);
-  for (let i = 0; i < 16; i++) { const s = document.createElement('span');
-    s.style.left = (r() * 100).toFixed(1) + '%'; s.style.top = (40 + r() * 60).toFixed(1) + '%';
-    s.style.animationDelay = (-r() * 18).toFixed(2) + 's'; s.style.animationDuration = (14 + r() * 10).toFixed(1) + 's';
-    m.appendChild(s); } })();
-
-/* the streamed Blob with the ring (works on hosts without range requests) */
-let started = false, heroInit = false;
-function initHeroOnce() {
+/* the scene loads after the page; without WebGL the text story below takes over */
+let heroInit = false;
+function syncRun() { if (!scene) return; (heroLive && !document.hidden) ? scene.start() : scene.stop(); }
+function initHero() {
   if (heroInit) return; heroInit = true;
-  posterLayer.style.backgroundImage = "url('assets/hero-poster.jpg')";
-  const pi = new Image(); pi.onload = startBlobFetch; pi.onerror = startBlobFetch; pi.src = 'assets/hero-poster.jpg';
-  setTimeout(startBlobFetch, 4000);
   showBand(0); updateControls(); setRail(0);
+  import('./assets/galaxy.js')
+    .then(m => m.createGalaxy(canvas, { onProgress: u => setRail(railAt(u)), small: SMALL, reduced: RM.matches }))
+    .then(sc => { scene = sc; stage.classList.add('scene-ready'); syncRun(); })
+    .catch(() => { document.documentElement.classList.add('no-gl'); stepOn = false; document.body.classList.remove('hero-live'); });
 }
-function startBlobFetch() { if (started) return; started = true; loadHeroBlob().catch(failVideo); }
-async function loadHeroBlob() {
-  const ctrl = new AbortController();
-  let watchdog = setTimeout(() => ctrl.abort(), 20000);
-  const res = await fetch(VIDEO_URL, { priority: 'low', signal: ctrl.signal });
-  if (!res.ok) throw new Error('video ' + res.status);
-  const total = Number(res.headers.get('Content-Length')) || VIDEO_BYTES;
-  const reader = res.body.getReader();
-  const chunks = []; let got = 0, lastRing = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    clearTimeout(watchdog); watchdog = setTimeout(() => ctrl.abort(), 20000);
-    chunks.push(value); got += value.length;
-    const frac = Math.min(1, got / total), now = performance.now();
-    if (now - lastRing > 100 || frac === 1) { lastRing = now; ring.style.setProperty('--ld', Math.round(126 * (1 - frac))); }
-  }
-  clearTimeout(watchdog);
-  ring.style.setProperty('--ld', 0);
-  video.src = URL.createObjectURL(new Blob(chunks, { type: 'video/mp4' }));
-  video.load();
-  video.addEventListener('canplay', () => {
-    if (videoReady) return;
-    videoReady = true;
-    video.currentTime = Math.min(STOPS[step], video.duration - 0.05);
-    stage.classList.add('video-ready');
-  }, { once: true });
-}
-video.addEventListener('error', () => failVideo());
-function failVideo() {
-  if (videoFailed) return; videoFailed = true;
-  stills.forEach(st => { st.el.style.backgroundImage = `url('${st.src}')`; });
-  showStill(step);
-  stage.classList.add('video-failed'); ring.style.display = 'none'; video.style.display = 'none';
-}
-
-/* who sees what: the film, a rotate prompt, or the photo story */
-const STATIC_Q = '(prefers-reduced-motion: reduce), (max-width: 720px) and (pointer: fine), (orientation: portrait) and (max-width: 1024px) and (pointer: fine)';
-const ROTATE_Q = '(orientation: portrait) and (pointer: coarse)';
-let stepOn = false;
 function applyHeroMode() {
-  const isStatic = matchMedia(STATIC_Q).matches, rotate = matchMedia(ROTATE_Q).matches;
-  stepOn = !isStatic && !rotate;
-  if (stepOn) initHeroOnce();
-  else if (!video.paused) video.pause();
+  stepOn = !document.documentElement.classList.contains('no-gl');
   document.body.classList.toggle('hero-live', stepOn);
+  if (stepOn) initHero();
 }
-[STATIC_Q, ROTATE_Q].map(q => matchMedia(q)).forEach(m => m.addEventListener('change', applyHeroMode));
+document.addEventListener('visibilitychange', syncRun);
 
-/* nav jumps land on the right moment in the film */
+/* nav jumps land on the right stage */
 const JUMPS = { teams: 2, join: LAST };
 document.querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => {
   if (!stepOn) return;
@@ -991,7 +920,7 @@ document.querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click'
   if (scrollY > 4) { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(go, 700); } else go();
 }));
 
-new IntersectionObserver(es => stage.classList.toggle('live', es[0].isIntersecting)).observe(hero);
+new IntersectionObserver(es => { heroLive = es[0].isIntersecting; stage.classList.toggle('live', heroLive); syncRun(); }).observe(hero);
 
 /* ================= MAP + GLOBE ================= */
 const map = document.getElementById('map');
