@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSUC · Có một chỗ dành cho bạn</title>
+<meta name="description" content="DUT Superteam University Club: cộng đồng sinh viên blockchain và Solana tại Đại học Bách khoa, Đại học Đà Nẵng. Ba team Technical, Business, Media. Có một chỗ dành cho bạn.">
+<meta name="theme-color" content="#06182A">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DSUC · Có một chỗ dành cho bạn">
+<meta property="og:description" content="Cộng đồng sinh viên blockchain và Solana tại Đại học Bách khoa, Đại học Đà Nẵng.">
+<!-- DEPLOY STEP: patch og:image and og:url with the live absolute URL -->
+<meta property="og:image" content="assets/hero-ending.jpg">
+<meta property="og:url" content="/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23011DE4'/%3E%3Cpath d='M38 4a30 30 0 0 1 0 56c-9 0-19-3-24-9 14 2 26-8 26-22 0-10-5-19-12-24 3-1 7-1 10-1z' fill='%23F9FE4D'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#06182A;
+  --panel:#0B2238;
+  --sea:#1C5C8A;
+  --blue:#011DE4;
+  --blue-glow:#2F4BFF;
+  --accent:#F9FE4D;
+  --accent-hover:#FCFF8A;
+  --accent-muted:rgba(249,254,77,.18);
+  --parchment:#E8D3A0;
+  --text-primary:#EEF3F8;
+  --text-secondary:#9FB4C9;
+  --line:rgba(159,180,201,.22);
+  --line-strong:rgba(159,180,201,.55);
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-io:cubic-bezier(.65,0,.35,1);
+  --f-display:"Chakra Petch",system-ui,sans-serif;
+  --f-body:"Be Vietnam Pro",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,monospace;
+  --tshadow:0 1px 2px rgba(3,10,20,.9),0 4px 22px rgba(3,10,20,.75);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{overflow-x:hidden;overflow-x:clip;scroll-behavior:smooth}
+body{margin:0;overflow-x:hidden;overflow-x:clip;background:var(--canvas);color:var(--text-primary);font-family:var(--f-body);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;animation:pageIn .9s var(--ease-out) both}
+@keyframes pageIn{from{opacity:0}to{opacity:1}}
+img,video,svg{display:block;max-width:100%}
+a{color:inherit}
+h1,h2,h3{font-family:var(--f-display);font-weight:600;line-height:1.08;margin:0;letter-spacing:-.01em}
+p{margin:0}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip{position:fixed;left:16px;top:-60px;z-index:100;background:var(--accent);color:#06182A;padding:10px 16px;border-radius:10px;font-weight:500;transition:top .3s var(--ease-out)}
+.skip:focus{top:12px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.mono{font-family:var(--f-mono);font-weight:500;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+
+/* the one environment */
+.env{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:var(--canvas)}
+.env::before,.env::after{content:"";position:absolute;width:90vmax;height:90vmax;border-radius:50%;filter:blur(40px);opacity:.55}
+.env::before{left:-30vmax;top:-20vmax;background:radial-gradient(circle,rgba(28,92,138,.55),rgba(28,92,138,0) 62%);animation:drift 80s linear infinite;animation-delay:-20s}
+.env::after{right:-35vmax;bottom:-35vmax;background:radial-gradient(circle,rgba(1,29,228,.32),rgba(1,29,228,0) 60%);animation:drift 96s linear infinite reverse;animation-delay:-41s}
+body.hero-live .env::before,body.hero-live .env::after{animation-play-state:paused}
+body.hero-live .grain{opacity:0}
+@keyframes drift{0%{transform:translate(0,0)}25%{transform:translate(8vmax,6vmax)}50%{transform:translate(2vmax,12vmax)}75%{transform:translate(-6vmax,5vmax)}100%{transform:translate(0,0)}}
+.grain{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.035;transform:translateZ(0);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;font-family:var(--f-display);font-weight:600;font-size:16px;letter-spacing:.02em;text-decoration:none;border-radius:999px;padding:.72em 1.35em;border:1px solid var(--line-strong);color:var(--text-primary);background:rgba(6,24,42,.4);transition:background .35s var(--ease-out),color .35s var(--ease-out),border-color .35s var(--ease-out),transform .35s var(--ease-out);text-shadow:none;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-2px)}
+.btn.primary{background:var(--accent);color:#06182A;border-color:var(--accent)}
+.btn.primary:hover{background:var(--accent-hover);color:#06182A}
+.btn .arr{transition:transform .35s var(--ease-out)}
+.btn:hover .arr{transform:translateX(3px)}
+@media (pointer:coarse){.btn{min-height:44px}}
+
+/* nav */
+.nav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:14px clamp(16px,4vw,48px);transition:background .5s var(--ease-out),border-color .5s var(--ease-out),backdrop-filter .5s;border-bottom:1px solid transparent}
+.nav::before{content:"";position:absolute;inset:0 0 -24px;z-index:-1;background:linear-gradient(rgba(4,14,26,.42),rgba(4,14,26,0));transition:opacity .5s}
+.nav.solid{background:rgba(6,24,42,.94);border-color:var(--line)}
+.nav.solid::before{opacity:0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand img{width:34px;height:34px;object-fit:contain}
+.brand b{font-family:var(--f-display);font-weight:700;font-size:20px;letter-spacing:.04em}
+.nav ul{display:flex;gap:28px;list-style:none;margin:0;padding:0}
+.nav ul a{text-decoration:none;font-family:var(--f-display);font-weight:500;font-size:15px;color:var(--text-secondary);transition:color .3s var(--ease-out)}
+.nav ul a:hover{color:var(--text-primary)}
+.nav .btn{font-size:14px;padding:.6em 1.15em}
+@media (max-width:820px){.nav ul{display:none}}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;height:100vh;height:100svh;min-height:380px}
+.hero .anchor{position:absolute;left:0;width:1px;height:1px}
+.stage{position:relative;height:100%;overflow:hidden;background:#0A1C30}
+.cam{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
+.cam .poster,.cam video,.cam .still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .still{background:center/cover no-repeat;opacity:0;transition:opacity .6s var(--ease-out)}
+.cam .still.on{opacity:1}
+.veil{position:absolute;inset:0;z-index:2;background:#040c18;opacity:0;pointer-events:none;transition:opacity .32s var(--ease-io)}
+.veil.on{opacity:1}
+.cam .poster{background:center/cover no-repeat}
+.cam video{opacity:0;transition:opacity .8s var(--ease-out);transform:translateZ(0)}
+.stage.video-ready .cam video{opacity:1}
+.mist{position:absolute;inset:-10%;pointer-events:none;opacity:0;background:radial-gradient(ellipse 60% 50% at 28% 36%,rgba(150,180,210,.9),rgba(150,180,210,0) 70%),radial-gradient(ellipse 55% 45% at 74% 64%,rgba(120,152,188,.9),rgba(120,152,188,0) 70%),radial-gradient(ellipse 85% 75% at 50% 50%,rgba(70,102,140,.92),rgba(52,82,118,.7) 100%)}
+.mist i{position:absolute;width:70%;height:60%;border-radius:50%;background:radial-gradient(circle,rgba(178,204,228,.55),rgba(178,204,228,0) 65%)}
+.live .mist i{animation:mistDrift 14s ease-in-out infinite alternate}
+.mist i:nth-child(1){left:-10%;top:10%;animation-delay:-3s}
+.mist i:nth-child(2){right:-15%;top:35%;animation-delay:-8s}
+@keyframes mistDrift{to{transform:translate(12%,-6%) scale(1.15)}}
+.close{position:absolute;inset:0;opacity:0;visibility:hidden}
+.close img,.close video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.close video{opacity:0;transition:opacity .6s var(--ease-out)}
+.close.playing video{opacity:1}
+.scrim{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 120% 90% at 50% 45%,rgba(4,12,24,0) 38%,rgba(4,12,24,.6) 100%)}
+.motes{position:absolute;inset:0;pointer-events:none}
+.motes span{position:absolute;width:3px;height:3px;border-radius:50%;background:rgba(240,236,200,.75);box-shadow:0 0 8px rgba(249,254,77,.5);opacity:.5}
+.live .motes span{animation:mote 18s linear infinite}
+@keyframes mote{0%{transform:translate(0,0);opacity:0}15%{opacity:.6}85%{opacity:.5}100%{transform:translate(4vw,-30vh);opacity:0}}
+
+.band{position:absolute;opacity:0;visibility:hidden;--k:1;text-shadow:var(--tshadow);z-index:3;transition:opacity .35s var(--ease-out),visibility 0s .35s}
+.band.on{opacity:1;visibility:visible;transition:opacity .7s var(--ease-out),visibility 0s}
+.band::before{content:"";position:absolute;inset:-28% -18%;z-index:-1;pointer-events:none;opacity:calc(.25 + .75*var(--k,1));background:radial-gradient(ellipse 70% 62% at 50% 50%,rgba(3,10,22,var(--sa,.66)) 0%,rgba(3,10,22,calc(var(--sa,.66)*.66)) 46%,rgba(3,10,22,0) 76%)}
+.band .kick{color:var(--text-secondary);margin-bottom:18px;display:block}
+.band h1,.band h2{font-size:clamp(2rem,3.4vw,3.4rem);font-weight:600;line-height:1.08}
+.band .sub{font-size:clamp(1.02rem,1.35vw,1.25rem);color:#DCE6F0;margin-top:18px;opacity:var(--ks);--ks:clamp(0,(var(--k) - .45)*2.6,1);transform:translateY(calc((1 - var(--ks))*10px))}
+.w{display:inline-block;white-space:nowrap}
+.c{display:inline-block}
+
+.b1{left:clamp(16px,7vw,110px);top:21vh;--sa:.6}
+.b1 h1{max-width:15ch;position:relative}
+.b1 .sharp{display:block;opacity:var(--k)}
+.b1 .soft{display:none}
+.b1 .sub{max-width:34ch}
+.b1 .kick{opacity:calc(.3 + .7*var(--k));color:#D4DEE8}
+
+.b2{left:50%;top:36vh;transform:translateX(-50%);text-align:center;--sa:.5;width:min(900px,90vw)}
+.b2::before{inset:-60% -30%;background:radial-gradient(ellipse 60% 55% at 50% 50%,rgba(3,10,22,var(--sa)) 0%,rgba(3,10,22,calc(var(--sa)*.5)) 45%,rgba(3,10,22,0) 72%)}
+.b2 .w{--kc:clamp(0,(var(--k,0) - var(--th,0))*2.8,1);opacity:var(--kc);transform:translateY(calc((1 - var(--kc))*-28px))}
+.b2 .sub{max-width:44ch;margin-inline:auto}
+
+.chip{display:inline-block;background:rgba(6,20,36,.6);border:1px solid rgba(159,180,201,.32);border-radius:999px;padding:6px 14px;text-shadow:0 1px 3px rgba(3,10,20,.85);color:var(--parchment)}
+
+.b4{left:50%;top:47%;transform:translate(-50%,-50%);text-align:center;--sa:.82;width:min(860px,94vw)}
+.b4::before{inset:-14% -18% -22%}
+.b4 .w{--kc:clamp(0,(var(--k,0) - var(--th,0))*3,1);opacity:var(--kc);transform:translateY(calc((1 - var(--kc))*30px))}
+.b4 .sub{--ks:clamp(0,(var(--k) - .45)*3,1);margin-top:12px}
+.b4 .pick-wrap{--kb:clamp(0,(var(--k) - .6)*3,1);opacity:var(--kb);transform:translateY(calc((1 - var(--kb))*16px))}
+.b4 .hint{margin-top:22px}
+.b4 .seats{margin-top:6px;gap:clamp(24px,4vw,56px)}
+.b4 .seat{padding:24px 4px 14px}
+.b4 .seat svg.chair{width:58px;height:58px}
+.b4 .seat b{margin-top:10px;font-size:1.08rem}
+.b4 .seat small{font-size:13px;margin-top:9px;color:#C9D6E3}
+.b4 .cta{margin-top:22px}
+.b4 .btn{text-shadow:none}
+@media (max-height:760px){.b4 .seat small{display:none}.b4 .hint{margin-top:14px}}
+
+/* entrances: CSS keyframes on transform and opacity only, so the compositor does the work */
+.band.on .w{animation:wUp .8s var(--ease-out) both;animation-delay:calc(var(--th,0) * 1s + .08s)}
+.b2.on .w{animation-name:wDown}
+.band.on .sub{animation:fadeUp .8s var(--ease-out) .42s both}
+.b1.on .kick{animation:fadeIn .7s var(--ease-out) both}
+.b1.on .sharp{animation:fadeUp .9s var(--ease-out) .1s both}
+.b1.on .sub{animation-delay:.5s}
+.card.on .part{animation:partIn .7s var(--ease-out) both;animation-delay:calc(var(--th,0) * 1.1s + .05s)}
+.b4.on .sub{animation-delay:.38s}
+.b4.on .pick-wrap{animation:fadeUp .8s var(--ease-out) .55s both}
+@keyframes wUp{from{opacity:0;transform:translateY(22px)}}
+@keyframes wDown{from{opacity:0;transform:translateY(-22px)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes partIn{from{opacity:0;transform:translateX(var(--dx,24px))}}
+
+/* team cards inside the hero */
+.card{top:50%;width:min(430px,34vw);transform:translateY(-50%);padding:0;text-shadow:var(--tshadow)}
+.card::before{inset:-50% -42%;opacity:calc(.35 + .65*var(--k,1));background:radial-gradient(ellipse 58% 54% at 50% 50%,rgba(3,10,22,.8) 0%,rgba(3,10,22,.52) 48%,rgba(3,10,22,0) 76%)}
+.card .btn{text-shadow:none}
+.card.right{right:clamp(16px,6vw,96px)}
+.card.left{left:clamp(16px,6vw,96px)}
+.card .part{--kc:clamp(0,(var(--k,0) - var(--th,0))*3.2,1);opacity:var(--kc);transform:translateX(calc((1 - var(--kc))*var(--dx,26px)))}
+.card.left .part{--dx:-26px}
+.team-tag{display:flex;align-items:center;gap:10px;color:var(--parchment)}
+.team-tag .x{width:16px;height:16px;flex:none}
+.card h3{font-size:clamp(1.5rem,2.2vw,2.1rem);margin-top:12px;max-width:16ch;line-height:1.1}
+.card .desc{color:#DCE6F0;margin-top:12px;font-size:16.5px}
+.card .will{margin-top:18px;color:var(--text-secondary)}
+.card ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.card li{display:flex;gap:10px;align-items:baseline;font-size:15.5px}
+.card li::before{content:"";width:14px;height:1px;flex:none;transform:translateY(-5px);background:var(--parchment)}
+.card .fit{margin-top:18px;padding-top:16px;border-top:1px dashed rgba(232,211,160,.35);font-size:15px;color:#C9D6E3}
+.card .fit b{color:var(--parchment);font-weight:500}
+.card .btn{margin-top:20px;font-size:15px}
+
+/* the treasure route, the signature */
+.route{position:absolute;left:clamp(16px,6vw,96px);right:clamp(16px,6vw,96px);bottom:26px;height:46px;z-index:4;pointer-events:none}
+.route svg{position:absolute;left:0;right:0;top:6px;width:100%;height:20px;overflow:visible}
+.route .lit{clip-path:inset(0 calc(100% - var(--rp,0%)) 0 0)}
+.route .stop{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;color:rgba(232,211,160,.55);transition:color .5s var(--ease-out)}
+.route .stop i{width:11px;height:11px;border-radius:50%;border:1.5px solid currentColor;background:var(--canvas);margin-top:10px;transition:background .5s var(--ease-out),transform .5s var(--ease-out)}
+.route .stop span{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;text-shadow:0 1px 3px rgba(3,10,20,.9)}
+.route .stop.on{color:var(--parchment)}
+.route .stop.on i{background:var(--parchment);transform:scale(1.15)}
+.route .stop.xmark i{display:none}
+.route .stop.xmark svg{position:static;width:16px;height:16px;margin-top:7px}
+.route .stop.xmark.on{color:var(--accent)}
+.ring{position:absolute;right:28px;top:84px;width:42px;height:42px;color:var(--parchment);z-index:5;transition:opacity .6s var(--ease-out)}
+.ring circle.bg{stroke:rgba(232,211,160,.2)}
+.ring circle.fg{transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .15s linear}
+.stage.video-ready .ring{opacity:0}
+
+/* ---------- STATIC STORY (phones, reduced motion) ---------- */
+.static-story{display:none;padding-top:72px}
+.ss{position:relative;padding:0 16px 56px}
+.ss .img{border-radius:18px;overflow:hidden;aspect-ratio:16/10;margin-bottom:22px;box-shadow:0 20px 50px rgba(2,8,18,.4)}
+.ss .img img{width:100%;height:100%;object-fit:cover}
+.ss h1,.ss h2{font-size:clamp(2rem,8vw,3rem)}
+.ss .sub{margin-top:12px;color:#D4DEE8;max-width:40ch}
+.ss .kick{display:block;margin-bottom:12px;color:var(--text-secondary)}
+.ss .card{position:static;transform:none;width:auto;opacity:1;visibility:visible;margin-top:8px;--k:1;text-shadow:none}
+.ss .card::before{display:none}
+.ss .card .part{opacity:1;transform:none}
+.ss .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.ss .note{margin-top:12px;font-size:14px;color:var(--text-secondary)}
+/* who sees what: film (laptops, landscape phones), rotate prompt (portrait phones), photo story (reduced motion, narrow desktop windows) */
+@media (prefers-reduced-motion:reduce),(max-width:720px) and (pointer:fine),(orientation:portrait) and (max-width:1024px) and (pointer:fine){
+  .hero{display:none}
+  .static-story{display:block}
+}
+.rotate{display:none}
+@media (orientation:portrait) and (pointer:coarse){
+  .static-story{display:block}
+  .hero .band,.hero .steps-ctl,.hero .route,.hero .ring{display:none}
+  .stage .poster{background-image:url("assets/castle.jpg") !important}
+  .rotate{display:flex;position:absolute;inset:0;z-index:6;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:linear-gradient(rgba(4,12,24,.35),rgba(4,12,24,.78));text-shadow:var(--tshadow)}
+  .rotate svg{width:72px;height:72px;color:var(--parchment);animation:tilt 2.8s var(--ease-io) infinite;animation-delay:-.4s}
+  .rt-h{font-family:var(--f-display);font-weight:600;font-size:1.6rem;margin-top:10px}
+  .rt-s{color:#D4DEE8;max-width:26ch}
+  .rt-skip{margin-top:18px;font-size:14px;color:var(--parchment);text-decoration:none;border-bottom:1px solid currentColor}
+}
+@keyframes tilt{0%,20%{transform:rotate(0)}45%,75%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+
+/* step controls */
+.steps-ctl{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:12px}
+.ctl{font:inherit;cursor:pointer;color:var(--text-primary);background:rgba(4,12,24,.42);border:1px solid rgba(232,211,160,.55);display:inline-flex;align-items:center;justify-content:center;gap:10px;transition:background .35s var(--ease-out),border-color .35s var(--ease-out),color .35s var(--ease-out),transform .35s var(--ease-out),opacity .35s}
+.ctl svg{width:20px;height:20px}
+.ctl[hidden]{display:none}
+.ctl.prev{width:44px;height:44px;border-radius:50%}
+.ctl.next{height:52px;padding:0 22px 0 18px;border-radius:999px;font-family:var(--f-display);font-weight:600;font-size:15px;letter-spacing:.04em;position:relative}
+.ctl.next::after{content:"";position:absolute;inset:-6px;border-radius:999px;border:1px solid rgba(232,211,160,.45);opacity:0}
+.live .ctl.next::after{animation:ctlPulse 2.8s var(--ease-out) infinite;animation-delay:-1s}
+@keyframes ctlPulse{0%{transform:scale(.92);opacity:.8}100%{transform:scale(1.18);opacity:0}}
+.ctl:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-2px)}
+.ctl.next svg{transition:transform .5s var(--ease-out)}
+.ctl.next:hover svg{transform:translateY(3px)}
+.stage.moving .ctl{opacity:.35;pointer-events:none}
+.stage.at-end .steps-ctl{bottom:84px}
+.route{pointer-events:none}
+.route .stop{pointer-events:auto;cursor:pointer;background:none;border:0;font:inherit;padding:0}
+.route .stop:hover{color:var(--parchment)}
+.route .lit{transition:clip-path .2s linear}
+@media (max-height:500px){
+  .nav{padding:8px 16px}
+  .nav ul{display:none}
+  .brand img{width:26px;height:26px}
+  .brand b{font-size:16px}
+  .nav .btn{font-size:13px;padding:.45em 1em}
+  .steps-ctl{left:auto;right:16px;transform:none;bottom:34px}
+  .stage.at-end .steps-ctl{bottom:34px}
+  .card .will,.card ul{display:none}
+  .b1{top:22vh}
+  .b4{top:54%}
+  .b4 .sub{display:none}
+  .b4 .seats{margin-top:0}
+  .ctl.next{height:42px;font-size:13px}
+  .ctl.prev{width:38px;height:38px}
+  .route{bottom:12px}
+  .route .stop span{display:none}
+  .band h1,.band h2{font-size:clamp(1.3rem,3.2vw,2rem)}
+  .band .sub{font-size:.9rem;margin-top:8px}
+  .b1{top:16vh}
+  .card{width:min(360px,40vw)}
+  .card h3{font-size:1.1rem}
+  .card .desc,.card li,.card .fit{font-size:12.5px}
+  .card .will{margin-top:8px}
+  .card ul{gap:3px;margin-top:4px}
+  .card .fit{display:none}
+  .card .btn{margin-top:10px;font-size:13px;padding:.5em 1em}
+  .b4 .hint,.b4 .seat small,.b4 .note{display:none}
+  .b4 .seat svg.chair{width:40px;height:40px}
+  .b4 .seat{padding:16px 4px 8px}
+  .b4 .cta{margin-top:10px}
+  .ring{top:60px;right:16px;width:32px;height:32px}
+}
+
+@media (min-width:721px){.static-story{max-width:880px;margin:0 auto}}
+
+/* ---------- SECTIONS ---------- */
+main section.sec{position:relative;padding:clamp(72px,9vw,128px) clamp(16px,6vw,96px)}
+.meta{color:var(--parchment);opacity:.85}
+.display{font-size:clamp(1.9rem,3.4vw,3.2rem);line-height:1.08;letter-spacing:-.015em;font-weight:600}
+.display em{font-style:normal;color:var(--parchment)}
+.lede{font-size:clamp(1.05rem,1.3vw,1.2rem);color:var(--text-secondary);max-width:46ch}
+.rule{height:1px;background:var(--line);border:0;margin:0}
+.reveal .part{opacity:0;transform:translateY(22px);transition:opacity .9s var(--ease-out),transform .9s var(--ease-out)}
+.reveal.in .part{opacity:1;transform:none}
+.reveal.in .part:nth-child(2){transition-delay:.08s}
+.reveal.in .part:nth-child(3){transition-delay:.16s}
+.reveal.in .part:nth-child(4){transition-delay:.24s}
+.reveal.in .part:nth-child(5){transition-delay:.32s}
+.reveal.in .part:nth-child(6){transition-delay:.4s}
+.reveal.done .part,.reveal.done .part:nth-child(n){transition-delay:0s !important}
+
+/* network: headline over a coordinate ledger and the map */
+.net-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 48px;align-items:end}
+.net-head .display{max-width:18ch}
+.net-head .side{display:grid;gap:14px;justify-items:end;text-align:right;padding-bottom:10px}
+.net-head .by{font-family:var(--f-display);font-weight:700;letter-spacing:.12em;font-size:15px}
+.net-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center;margin-top:clamp(36px,4vw,56px)}
+.ledger{list-style:none;margin:0;padding:0}
+.ledger li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}
+.ledger li:first-child{border-top:1px solid var(--line)}
+.ledger b{font-family:var(--f-display);font-weight:500;font-size:clamp(1.05rem,1.4vw,1.3rem);transition:color .4s var(--ease-out),transform .5s var(--ease-out)}
+.ledger span{font-family:var(--f-mono);font-size:12.5px;letter-spacing:.06em;color:var(--text-secondary)}
+.ledger li.home b{color:var(--accent)}
+.ledger li:hover b{transform:translateX(6px)}
+.ledger .note{display:block;grid-column:1/-1;font-family:var(--f-body);letter-spacing:0;font-size:14px;color:var(--text-secondary);margin-top:-4px}
+.map{position:relative;width:min(460px,100%);margin-inline:auto}
+.map svg{width:100%;height:auto;overflow:visible}
+.map .land{fill:rgba(28,92,138,.22);stroke:rgba(159,200,230,.75);stroke-width:1.2;stroke-linejoin:round}
+.map .isl circle{fill:rgba(159,200,230,.85)}
+.map .isl text,.map .lbl{font-family:var(--f-mono);font-size:17px;letter-spacing:.04em;fill:#C3D3E2}
+.map .lbl.home{fill:var(--accent);font-size:21px;font-weight:500}
+.map .city{fill:var(--text-primary)}
+.map .home-dot{fill:var(--accent)}
+.map .pulse{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:0;transform-box:fill-box;transform-origin:center}
+.map.live .pulse{animation:pulse 3.2s var(--ease-out) infinite}
+.map.live .pulse.p2{animation-delay:-1.6s}
+@keyframes pulse{0%{transform:scale(.4);opacity:.9}100%{transform:scale(3.2);opacity:0}}
+.map .beam{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);opacity:.85;transition:stroke-dashoffset 1.6s var(--ease-io)}
+.map.in .beam{stroke-dashoffset:0}
+.map.in .beam:nth-of-type(2){transition-delay:.15s}
+.map.in .beam:nth-of-type(3){transition-delay:.3s}
+.map.in .beam:nth-of-type(4){transition-delay:.45s}
+.map.in .beam:nth-of-type(5){transition-delay:.6s}
+
+/* network: the globe, full bleed, no frame */
+.globe-wrap{position:relative;margin:clamp(72px,9vw,120px) calc(-1*clamp(16px,6vw,96px)) 0;min-height:min(72vh,640px);display:grid;place-items:center;text-align:center;overflow:hidden}
+.globe-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--canvas),rgba(6,24,42,0) 18%,rgba(6,24,42,0) 82%,var(--canvas))}
+.globe-wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.globe-wrap .inner{position:relative;z-index:1;padding:40px 16px;text-shadow:var(--tshadow)}
+.sol{display:inline-flex;align-items:center;gap:12px;font-family:var(--f-display);font-weight:600;font-size:20px;letter-spacing:.04em;margin-bottom:26px}
+.sol svg{width:28px;height:auto}
+.globe-wrap .display{margin-inline:auto;max-width:18ch}
+.globe-wrap .lede{margin:22px auto 0;color:#D4DEE8}
+
+/* activities: four open columns split by hairlines */
+.act-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 64px;align-items:end}
+.act-head .lede{justify-self:end;text-align:right}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:clamp(36px,4vw,56px)}
+.act{position:relative;padding:8px clamp(18px,2vw,32px) 8px;border-left:1px solid var(--line)}
+.act:first-child{border-left:0;padding-left:0}
+.act .num{display:block;font-family:var(--f-display);font-weight:600;font-size:clamp(2.2rem,3vw,2.8rem);line-height:.9;color:transparent;-webkit-text-stroke:1px rgba(232,211,160,.7);margin-bottom:18px;transition:color .5s var(--ease-out)}
+.act:hover .num{color:rgba(232,211,160,.16)}
+.act h3{font-size:clamp(1.1rem,1.35vw,1.3rem);font-weight:600}
+.act p{color:var(--text-secondary);margin-top:10px;max-width:30ch;font-size:15.5px}
+
+/* opportunities: an index of big words */
+.opp-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 64px;align-items:end}
+.opps{list-style:none;margin:clamp(36px,4vw,56px) 0 0;padding:0}
+.opps li{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,36ch);gap:20px;align-items:baseline;padding:16px 0 14px;border-bottom:1px solid var(--line)}
+.opps li:first-child{border-top:1px solid var(--line)}
+.opps .mono{color:rgba(232,211,160,.7)}
+.opps b{font-family:var(--f-display);font-weight:600;font-size:clamp(1.5rem,2.6vw,2.4rem);line-height:1.1;letter-spacing:-.02em;transition:transform .6s var(--ease-out),color .5s var(--ease-out)}
+.opps p{color:var(--text-secondary)}
+.opps li:hover b{transform:translateX(10px);color:var(--parchment)}
+
+/* how to join: three marks on the treasure route */
+.how-head{text-align:center}
+.how-head .display{margin-inline:auto;max-width:none}
+.join-route{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:clamp(40px,5vw,64px)}
+.join-route svg.path{position:absolute;left:12%;right:12%;top:0;width:76%;height:24px;overflow:visible}
+.join-route .dash{fill:none;stroke:var(--parchment);stroke-width:1.5;stroke-dasharray:6 8;opacity:.55}
+.join-route .cover{fill:none;stroke:#07192C;stroke-width:4;stroke-dasharray:1000;stroke-dashoffset:0;transition:stroke-dashoffset 2.2s var(--ease-io)}
+.join-route.in .cover{stroke-dashoffset:-1000}
+.step{position:relative;text-align:center;padding:40px 10px 0}
+.step .num{display:inline-block;position:relative;z-index:1;font-family:var(--f-display);font-weight:700;font-size:clamp(2.6rem,4vw,3.6rem);line-height:1;color:transparent;-webkit-text-stroke:1.2px var(--parchment);margin-bottom:14px}
+.step .num.x{color:var(--accent);-webkit-text-stroke:0}
+.step h3{font-size:1.2rem}
+.step p{color:var(--text-secondary);margin:10px auto 0;max-width:28ch}
+
+/* faq: title holds the left, answers run on the right */
+.faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px,6vw,96px);align-items:start}
+.faq .sticky{position:sticky;top:120px}
+.faq .display{font-size:clamp(1.8rem,2.8vw,2.6rem)}
+.qa{border-bottom:1px solid var(--line)}
+.qa:first-of-type{border-top:1px solid var(--line)}
+.qa summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:20px 0;font-family:var(--f-display);font-weight:500;font-size:clamp(1.02rem,1.3vw,1.18rem);transition:color .3s var(--ease-out)}
+.qa summary:hover{color:var(--parchment)}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary .pm{width:16px;height:16px;flex:none;position:relative;transition:transform .5s var(--ease-out)}
+.qa summary .pm::before,.qa summary .pm::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:1.5px;background:currentColor;transform:translate(-50%,-50%)}
+.qa summary .pm::after{transform:translate(-50%,-50%) rotate(90deg);transition:transform .5s var(--ease-out)}
+.qa[open] summary .pm::after{transform:translate(-50%,-50%) rotate(0deg)}
+.qa .ans{color:var(--text-secondary);padding:0 0 28px;max-width:58ch;animation:ansIn .5s var(--ease-out)}
+@keyframes ansIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+/* seats: three chairs on one floor line */
+.seats{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,200px));justify-content:center;gap:clamp(24px,6vw,96px);margin:28px auto 0;padding-bottom:6px}
+.seats::after{content:"";position:absolute;left:-6%;right:-6%;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--line-strong) 15%,var(--line-strong) 85%,transparent)}
+.seat{position:relative;font:inherit;color:var(--text-primary);background:none;border:0;cursor:pointer;padding:30px 4px 22px;display:flex;flex-direction:column;align-items:center}
+.seat svg.chair{width:84px;height:84px;color:rgba(232,211,160,.75);transition:transform .6s var(--ease-out),color .4s var(--ease-out)}
+.seat:hover svg.chair{transform:translateY(-5px)}
+.seat b{display:block;margin-top:16px;font-family:var(--f-display);font-weight:600;font-size:1.25rem;position:relative}
+.seat b::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;background:var(--accent);transform:scaleX(0);transition:transform .5s var(--ease-out)}
+.seat small{display:block;color:var(--text-secondary);font-size:14px;margin-top:12px;line-height:1.45;max-width:20ch}
+.seat .xm{position:absolute;top:0;left:50%;width:24px;height:24px;margin-left:-12px;color:var(--accent);opacity:0;transform:scale(.4) rotate(-30deg);transition:opacity .4s var(--ease-out),transform .5s var(--ease-out)}
+.seat[aria-checked="true"] svg.chair{color:var(--accent)}
+.seat[aria-checked="true"] b::after{transform:scaleX(1)}
+.seat[aria-checked="true"] .xm{opacity:1;transform:none}
+
+/* footer */
+footer{border-top:1px solid var(--line);padding:56px clamp(16px,6vw,96px) 40px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px}
+footer .brand{margin-bottom:16px}
+footer p{color:var(--text-secondary);max-width:46ch;font-size:15px}
+footer .links{display:flex;gap:20px;flex-wrap:wrap;justify-content:flex-end;align-items:flex-start}
+footer .links a{text-decoration:none;color:var(--text-primary);border-bottom:1px solid var(--line-strong);padding-bottom:2px;transition:color .3s,border-color .3s}
+footer .links a:hover{color:var(--accent);border-color:var(--accent)}
+footer .fine{grid-column:1/-1;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--text-secondary);padding-top:24px;border-top:1px solid var(--line)}
+
+@media (max-width:1000px){
+  .acts{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:48px}
+  .act:nth-child(3){border-left:0;padding-left:0}
+}
+@media (max-width:900px){
+  .net-head,.net-body,.act-head,.opp-head,.faq{grid-template-columns:1fr}
+  .net-head .side{justify-items:start;text-align:left}
+  .act-head .lede{justify-self:start;text-align:left}
+  .faq .sticky{position:static}
+  .opps li{grid-template-columns:44px minmax(0,1fr)}
+  .opps li p{grid-column:2}
+  .join-route{grid-template-columns:1fr;gap:48px}
+  .join-route svg.path{display:none}
+  footer{grid-template-columns:1fr}
+  footer .links{justify-content:flex-start}
+}
+@media (max-width:600px){
+  .acts{grid-template-columns:1fr}
+  .act,.act:nth-child(3){border-left:0;padding:24px 0 0;border-top:1px solid var(--line)}
+  .act .num{margin-bottom:16px}
+  .seats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .seat svg.chair{width:60px;height:60px}
+  .seat small{display:none}
+}
+
+/* the seat picker, shared by the hero ending and the phone story */
+.picker .hint{color:var(--parchment)}
+.picker .cta{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:30px}
+.picker .note{font-size:14px;color:var(--text-secondary)}
+.picker.nudge .seat svg.chair{animation:nudge .7s var(--ease-out)}
+.picker.nudge .seat:nth-child(2) svg.chair{animation-delay:.08s}
+.picker.nudge .seat:nth-child(3) svg.chair{animation-delay:.16s}
+@keyframes nudge{30%{transform:translateY(-8px);color:var(--accent)}100%{transform:none}}
+.ss .picker{text-align:center;margin-top:20px}
+.ss .picker .seats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+
+/* the application form opens as a popup in the middle of the screen */
+html.dlg-open{overflow:hidden}
+.form-dlg{padding:0;border:0;border-radius:20px;width:min(760px,calc(100vw - 32px));max-width:none;height:min(88vh,980px);max-height:calc(100dvh - 32px);background:#F4F6F9;color:#06182A;box-shadow:0 40px 120px rgba(0,0,0,.55);overflow:hidden}
+.form-dlg[open]{display:flex;flex-direction:column;animation:dlgIn .45s var(--ease-out)}
+.form-dlg::backdrop{background:rgba(3,10,20,.7)}
+@keyframes dlgIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.dlg-bar{display:flex;align-items:center;gap:18px;padding:12px 14px 12px 22px;background:var(--canvas);color:var(--text-primary)}
+.dlg-bar p{flex:1;color:var(--parchment);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg-out{font-size:14px;color:var(--text-secondary);text-decoration:none;border-bottom:1px solid var(--line-strong);white-space:nowrap}
+.dlg-out:hover{color:var(--text-primary)}
+.dlg-x{width:42px;height:42px;flex:none;border-radius:50%;border:1px solid var(--line-strong);background:none;color:var(--text-primary);display:grid;place-items:center;cursor:pointer;transition:border-color .3s,color .3s}
+.dlg-x:hover{border-color:var(--accent);color:var(--accent)}
+.dlg-x svg{width:16px;height:16px}
+.dlg-body{position:relative;flex:1;background:#F0EBF8}
+.dlg-body iframe{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity .4s var(--ease-out)}
+.form-dlg.loaded iframe{opacity:1}
+.dlg-wait{position:absolute;inset:0;display:grid;place-items:center;color:#5B6B80}
+@media (max-width:600px){.form-dlg{width:100vw;height:100dvh;max-height:none;border-radius:0}.dlg-out{display:none}}
+
+body.paused *,body.paused *::before,body.paused *::after{animation-play-state:paused !important}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none !important;transition:none !important;transition-delay:0s !important;scroll-behavior:auto !important}
+  .reveal .part{opacity:1;transform:none}
+  .map .beam{stroke-dashoffset:0}
+  .join-route .cover{stroke-dashoffset:-1000}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Bỏ qua, vào nội dung chính</a>
+<div class="env" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<nav class="nav" aria-label="Điều hướng chính">
+  <a class="brand" href="#top" aria-label="DSUC, về đầu trang"><img src="assets/dsuc-mark.png" alt="" width="34" height="34"><b>DSUC</b></a>
+  <ul>
+    <li><a href="#teams" data-jump="teams">Các team</a></li>
+    <li><a href="#network">Mạng lưới</a></li>
+    <li><a href="#activities">Hoạt động</a></li>
+    <li><a href="#faq">Hỏi đáp</a></li>
+  </ul>
+  <a class="btn primary" href="#join" data-jump="join">Tham gia</a>
+</nav>
+
+<main id="main" tabindex="-1">
+
+<!-- ================= HERO (desktop scrub) ================= -->
+<section class="hero" id="top" aria-label="Hành trình DSUC">
+  <div class="stage" id="stage">
+    <div class="cam" aria-hidden="true">
+      <div class="poster" id="poster"></div>
+      <video id="hero" preload="none" muted playsinline aria-hidden="true" tabindex="-1"></video>
+      <div class="still" data-step="2" data-src="assets/team-tech-still.jpg"></div>
+      <div class="still" data-step="3" data-src="assets/team-business-still.jpg"></div>
+      <div class="still" data-step="4" data-src="assets/team-media-still.jpg"></div>
+      <div class="still" data-step="5" data-src="assets/hero-ending.jpg"></div>
+    </div>
+    <div class="veil" id="veil" aria-hidden="true"></div>
+    <div class="scrim" aria-hidden="true"></div>
+    <div class="motes" id="motes" aria-hidden="true"></div>
+
+    <div class="band b1" data-step="0">
+      <span class="kick mono">DUT Superteam University Club</span>
+      <h1><span class="sharp">Mọi sản phẩm lớn đều bắt đầu từ một ý tưởng trên mây.</span><span class="soft" aria-hidden="true">Mọi sản phẩm lớn đều bắt đầu từ một ý tưởng trên mây.</span></h1>
+      <p class="sub">Cộng đồng sinh viên Bách khoa Đà Nẵng học, build và ship trên Solana.</p>
+    </div>
+
+    <div class="band b2" data-step="1">
+      <h2 data-split>Rồi cùng nhau đưa nó xuống mặt đất.</h2>
+      <p class="sub">Ba team, ba tầng, một sản phẩm thật.</p>
+    </div>
+
+    <article class="band card right" data-step="2" aria-label="Team Technical"><p class="team-tag mono part" style="--th:0"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 01 · Technical</p><h3 class="part" style="--th:0.06">Build sản phẩm thật trên Solana.</h3><p class="desc part" style="--th:0.14">Học và build sản phẩm, đặc biệt là Web3 và Solana.</p><p class="will mono part" style="--th:0.22">Bạn sẽ</p><ul class="part" style="--th:0.28"><li>Học lập trình Web3 từ cơ bản</li><li>Build dự án cùng team</li><li>Đi hackathon thật</li></ul><p class="fit part" style="--th:0.36"><b>Hợp với bạn nếu</b> thích code và muốn tự tay làm ra sản phẩm.</p><a class="btn primary part" style="--th:0.42" data-form="tech" href="#">Ứng tuyển Technical <span class="arr" aria-hidden="true">→</span></a></article>
+    <article class="band card left" data-step="3" aria-label="Team Business"><p class="team-tag mono part" style="--th:0"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 02 · Business</p><h3 class="part" style="--th:0.06">Biến ý tưởng thành sản phẩm người dùng cần.</h3><p class="desc part" style="--th:0.14">Research, product, partnership, event và phát triển cộng đồng.</p><p class="will mono part" style="--th:0.22">Bạn sẽ</p><ul class="part" style="--th:0.28"><li>Nghiên cứu thị trường và sản phẩm</li><li>Kết nối đối tác</li><li>Tổ chức sự kiện</li></ul><p class="fit part" style="--th:0.36"><b>Hợp với bạn nếu</b> thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p><a class="btn primary part" style="--th:0.42" data-form="business" href="#">Ứng tuyển Business <span class="arr" aria-hidden="true">→</span></a></article>
+    <article class="band card left" data-step="4" aria-label="Team Media"><p class="team-tag mono part" style="--th:0"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 03 · Media</p><h3 class="part" style="--th:0.06">Kể câu chuyện về những gì chúng mình build.</h3><p class="desc part" style="--th:0.14">Design, content, social media, photo và video.</p><p class="will mono part" style="--th:0.22">Bạn sẽ</p><ul class="part" style="--th:0.28"><li>Thiết kế và làm nội dung</li><li>Quản lý mạng xã hội</li><li>Chụp ảnh, quay dựng</li></ul><p class="fit part" style="--th:0.36"><b>Hợp với bạn nếu</b> thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p><a class="btn primary part" style="--th:0.42" data-form="media" href="#">Ứng tuyển Media <span class="arr" aria-hidden="true">→</span></a></article>
+
+    <div class="band b4" data-step="5" aria-label="Chọn team của bạn">
+      <h2 data-split>Có một chỗ dành cho bạn.</h2>
+      <p class="sub">Chưa cần giỏi sẵn, chỉ cần muốn học.</p>
+      <div class="pick-wrap"><div class="picker"><p class="hint mono">Chọn bàn của bạn</p><div class="seats" role="radiogroup" aria-label="Chọn team"><button class="seat" role="radio" aria-checked="false" data-team="tech" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Technical</b><small>Build sản phẩm thật trên Solana.</small></button><button class="seat" role="radio" aria-checked="false" data-team="business" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Business</b><small>Biến ý tưởng thành sản phẩm.</small></button><button class="seat" role="radio" aria-checked="false" data-team="media" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Media</b><small>Kể câu chuyện của sản phẩm.</small></button></div><div class="cta"><a class="btn primary join" href="#">Tham gia DSUC <span class="arr" aria-hidden="true">→</span></a><p class="note">Không cần kinh nghiệm. Chỉ cần chủ động và muốn học.</p></div></div></div>
+    </div>
+
+    <div class="steps-ctl">
+      <button class="ctl prev" id="stepPrev" type="button" aria-label="Lùi lại một chặng" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="ctl next" id="stepNext" type="button" aria-label="Tới chặng tiếp theo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bắt đầu</span></button>
+    </div>
+
+    <nav class="route" id="route" aria-label="Các chặng của hành trình">
+      <svg viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 10 C 120 2, 200 18, 320 10 S 520 2, 640 10 S 860 18, 1000 10" fill="none" stroke="rgba(232,211,160,.28)" stroke-width="1.5" stroke-dasharray="5 7" vector-effect="non-scaling-stroke"/>
+        <path class="lit" d="M0 10 C 120 2, 200 18, 320 10 S 520 2, 640 10 S 860 18, 1000 10" fill="none" stroke="#E8D3A0" stroke-width="1.8" stroke-dasharray="5 7" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <button class="stop" type="button" style="left:0%" data-step="0" aria-label="Tới Lâu đài"><i></i><span>Lâu đài</span></button>
+      <button class="stop" type="button" style="left:30%" data-step="2" aria-label="Tới Tech"><i></i><span>Tech</span></button>
+      <button class="stop" type="button" style="left:50%" data-step="3" aria-label="Tới Business"><i></i><span>Business</span></button>
+      <button class="stop" type="button" style="left:70%" data-step="4" aria-label="Tới Media"><i></i><span>Media</span></button>
+      <button class="stop xmark" type="button" style="left:100%" data-step="5" aria-label="Tới Chỗ của bạn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Chỗ của bạn</span></button>
+    </nav>
+
+    <svg class="ring" id="ring" viewBox="0 0 48 48" aria-hidden="true"><circle class="bg" cx="24" cy="24" r="20" fill="none" stroke-width="3"/><circle class="fg" cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="126" style="stroke-dashoffset:var(--ld,126)"/></svg>
+
+    <div class="rotate" aria-live="polite">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="8" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 44a22 22 0 0 0 34 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M40 50l5 4-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p class="rt-h">Xoay ngang điện thoại</p>
+      <p class="rt-s">để xem hành trình DSUC như trên máy tính.</p>
+      <a class="rt-skip" href="#teams">Hoặc xem bản ảnh bên dưới</a>
+    </div>
+  </div>
+</section>
+
+<!-- ================= STATIC STORY (phones, reduced motion) ================= -->
+<div class="static-story">
+  <section class="ss" aria-label="Mở đầu">
+    <div class="img"><img src="assets/castle.jpg" alt="Lâu đài trên biển mây lúc chạng vạng" loading="eager" width="1672" height="941"></div>
+    <span class="kick mono">DUT Superteam University Club</span>
+    <h1>Mọi sản phẩm lớn đều bắt đầu từ một ý tưởng trên mây.</h1>
+    <p class="sub">Cộng đồng sinh viên Bách khoa Đà Nẵng học, build và ship trên Solana.</p>
+    <h2 style="margin-top:30px">Rồi cùng nhau đưa nó xuống mặt đất.</h2>
+    <p class="sub">Ba team, ba tầng, một sản phẩm thật.</p>
+  </section>
+  <div id="teams">
+    <section class="ss" aria-label="Team Technical"><div class="img"><img src="assets/team-tech-still.jpg" alt="Nhóm Technical bên những chiếc máy tính cổ" loading="lazy" width="1600" height="900"></div><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 01 · Technical</p><h3 class="part">Build sản phẩm thật trên Solana.</h3><p class="desc part">Học và build sản phẩm, đặc biệt là Web3 và Solana.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Học lập trình Web3 từ cơ bản</li><li>Build dự án cùng team</li><li>Đi hackathon thật</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích code và muốn tự tay làm ra sản phẩm.</p><a class="btn primary part" data-form="tech" href="#">Ứng tuyển Technical <span class="arr" aria-hidden="true">→</span></a></article></section>
+    <section class="ss" aria-label="Team Business"><div class="img"><img src="assets/team-business-still.jpg" alt="Nhóm Business vẽ biểu đồ trên giấy bản đồ" loading="lazy" width="1600" height="900"></div><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 02 · Business</p><h3 class="part">Biến ý tưởng thành sản phẩm người dùng cần.</h3><p class="desc part">Research, product, partnership, event và phát triển cộng đồng.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Nghiên cứu thị trường và sản phẩm</li><li>Kết nối đối tác</li><li>Tổ chức sự kiện</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p><a class="btn primary part" data-form="business" href="#">Ứng tuyển Business <span class="arr" aria-hidden="true">→</span></a></article></section>
+    <section class="ss" aria-label="Team Media"><div class="img"><img src="assets/team-media-still.jpg" alt="Nhóm Media quay chụp bằng máy ảnh cổ" loading="lazy" width="1600" height="900"></div><article class="card"><p class="team-tag mono part"><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Team 03 · Media</p><h3 class="part">Kể câu chuyện về những gì chúng mình build.</h3><p class="desc part">Design, content, social media, photo và video.</p><p class="will mono part">Bạn sẽ</p><ul class="part"><li>Thiết kế và làm nội dung</li><li>Quản lý mạng xã hội</li><li>Chụp ảnh, quay dựng</li></ul><p class="fit part"><b>Hợp với bạn nếu</b> thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p><a class="btn primary part" data-form="media" href="#">Ứng tuyển Media <span class="arr" aria-hidden="true">→</span></a></article></section>
+  </div>
+  <section class="ss" id="join" aria-label="Chọn team của bạn">
+    <div class="img"><img src="assets/hero-ending.jpg" alt="Ba chiếc ghế trống quanh một chiếc bàn trong tháp lâu đài" loading="lazy" width="1920" height="1080"></div>
+    <h2>Có một chỗ dành cho bạn.</h2>
+    <p class="sub">Chưa cần giỏi sẵn, chỉ cần muốn học.</p>
+    <div class="picker"><p class="hint mono">Chọn bàn của bạn</p><div class="seats" role="radiogroup" aria-label="Chọn team"><button class="seat" role="radio" aria-checked="false" data-team="tech" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Technical</b><small>Build sản phẩm thật trên Solana.</small></button><button class="seat" role="radio" aria-checked="false" data-team="business" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Business</b><small>Biến ý tưởng thành sản phẩm.</small></button><button class="seat" role="radio" aria-checked="false" data-team="media" type="button"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Media</b><small>Kể câu chuyện của sản phẩm.</small></button></div><div class="cta"><a class="btn primary join" href="#">Tham gia DSUC <span class="arr" aria-hidden="true">→</span></a><p class="note">Không cần kinh nghiệm. Chỉ cần chủ động và muốn học.</p></div></div>
+  </section>
+</div>
+
+<!-- ================= NETWORK ================= -->
+<section class="sec" id="network" aria-labelledby="net-h">
+  <div class="net-head reveal">
+    <h2 class="display part" id="net-h">Một phần của mạng lưới builder Việt Nam.</h2>
+    <div class="side part">
+      <span class="by">SUPERTEAM VIETNAM</span>
+      <p class="lede">DSUC nằm trong mạng lưới Superteam Vietnam, nối builder ở khắp các thành phố.</p>
+    </div>
+  </div>
+  <div class="net-body">
+    <div class="map" id="map">
+      <svg viewBox="0 0 640 700" role="img" aria-label="Bản đồ Việt Nam, gồm quần đảo Hoàng Sa và Trường Sa. Đà Nẵng nối tới Hà Nội, Hải Phòng, Huế, TP.HCM và Cần Thơ.">
+        <path class="land" d="M82.6,549.5L83.3,551.6L83,556.4L81.4,561.1L82,563.2L80.7,564.5L78.1,555.6L74.7,551.8L73.9,550.3L76,550.4L79.4,548L81.1,547.9L82.6,549.5ZM239,87L237.1,87.4L232.3,87.5L228.3,91.3L225.4,92.9L221.1,94.2L216.4,96.3L215.1,100.1L214.9,102.8L214.2,105.9L206.6,110.3L204.4,109.8L203,108.2L200.8,108.5L199.2,109.3L197.5,109.3L195.5,110.2L192.9,109.9L190.4,108.5L189,108.2L187.3,108.1L187,109.8L189.4,116.2L190.1,119.2L182.1,127.8L182.9,133.5L180.8,137.7L175.9,141.2L166.7,150.1L162.5,150.3L159.3,152.3L152.6,166.9L152.4,172L151.4,175.6L151.7,179.1L148.7,186L145.5,189L144.9,192.8L149.3,200.6L149.8,201.9L152.3,206.1L153.6,209.1L155.6,212L162.6,219.8L165.8,222.1L169.6,223.8L176.5,230.7L179.9,235.2L178.3,238.2L179.2,244.6L174.2,242.7L174.9,243.5L180.6,247L189.4,259.3L197.1,265.3L204.8,272.3L207.3,278.8L214.2,283.2L222,289.5L221.7,290.8L223.7,292.6L229,295.9L232.2,299.4L233.3,302.7L235.2,303.2L237.5,302.5L239.7,302.2L241.1,302.4L243.6,306.1L246.7,309.4L248.3,312.3L249.6,312L250.6,312.4L250.9,314.9L251.5,316.6L255.8,321.4L257.8,326L263.2,333.4L266.9,337.6L269.8,340L272.8,342L276,350.3L277.6,357.7L280.9,365.9L283.5,369.5L283.5,376.4L285.5,383.4L287.6,388.1L288.4,392.9L288.9,395.3L289.8,397.1L292.1,405.4L291.5,409.1L289.9,405.4L290.1,416.4L291.5,422.2L290.8,429.3L292.4,431.9L295.1,439.9L297,442.8L296.9,452.7L297.9,457.6L295.3,454.7L293.4,451.3L290.9,453.1L288.8,455.7L292.2,466.3L288.2,465.3L288.6,479.5L290.2,482.9L290.4,484.4L289.9,486.4L288.8,484.3L288.6,482.1L287.9,482.6L288.1,483.7L286.6,486.2L286.3,489.4L287.6,492L287.9,494L286.9,496.5L285.3,499.2L281.6,499.5L280.7,504.7L279.4,510.2L272.8,511L268.1,515.9L262,517.7L256.7,522.5L250.9,526.9L247,527.5L243.9,528.4L240.1,535.8L233.8,536.7L222.5,542.7L218.8,545.5L215.3,546.7L210.5,549.2L209.4,548.3L207.7,546.1L203.5,545L201.4,542.7L200.8,539.5L200.2,538.3L199.4,540.1L198.6,547.4L197.9,549.1L196.1,549.8L192.5,547.7L189.1,543.4L184.2,546.4L185.7,546.8L188,546.5L189.7,547.3L191.2,550.1L191,551.7L190.3,553.5L185.7,553.8L179.6,553.1L178.6,553.3L184.1,556.2L189.1,557.7L191.4,559.5L191.4,560.9L188.6,563.2L186.4,566.1L186.3,567.9L186.3,569.9L183.8,571.6L182.2,571.2L177.9,568.3L165.5,556.5L167.4,559.8L180.4,573.2L182.5,577.6L182.9,580.7L181.5,582.2L179.3,584.1L175.2,584.2L168.1,579.3L157,567.3L153.3,565.8L164.5,579.3L166.4,582.7L168.3,586.5L167.7,588.7L166.7,590.9L140,603.5L136,608.9L132.8,615.7L127.7,619.3L124.6,622.8L115.7,624.7L110.8,624.1L115.8,617.9L112.7,615.6L112.5,599.6L113.8,582.2L116.1,573.4L119.4,571.2L123.8,569.9L123.8,568.1L123.3,565.9L121.2,562.9L118.6,561.6L115,561L112.1,557.3L109.9,557.5L106.5,558.7L104.5,557.1L103.7,554.6L100.6,551.6L97.1,548.6L98.7,548.2L100.6,546.5L102.6,544.3L107.6,544L112.7,544.1L114,543.5L116,541.2L119.3,538.2L121.9,536.6L122.5,535.2L121.5,532.1L120.9,528.9L121.9,527.8L126.4,528.4L131.4,529.9L132.5,530.6L135.4,526.6L136.3,526.2L138.2,526.2L143.1,525.5L148,524.4L150.3,524.6L152.4,527.3L154.1,529.9L155,530L157.5,528.9L159.6,530.3L163.9,532.6L166.5,532.7L165.2,527.4L166.7,523.7L166.4,522.6L163.9,520.9L155.7,514L154.3,511.9L154.4,508.6L154.1,503.9L153.4,500.9L153.6,499.2L154,497.7L155.6,497.2L157,497L158.2,495.8L160.2,492.6L164.1,492.9L169.6,494.7L173.6,495.8L176,495.6L176.5,495.1L176.5,493.5L176.8,486.2L176.6,484.7L179.9,484L185.3,483.9L188,483.4L190.6,480.4L197.2,479.3L202.1,475.3L206.4,471L208.4,469.9L211.2,469.2L213.2,469.3L215.8,471.7L217.8,470.3L220.2,467.4L221.5,464.6L222.3,460.1L221.7,453.2L220.5,447.8L219.2,443.7L218.9,439.7L221.8,431.6L224.3,422.8L223.7,419.2L221.1,413.7L218.5,407L215.6,399.7L214.5,398.6L213.8,396.5L213.2,394.1L214.5,386.6L214.6,384L217.9,380.6L219.7,376.6L221.4,372.3L220.8,370L220.5,365.4L221,363.1L220.2,361.2L219.2,358.6L219.8,356.8L222.3,355.4L223.6,352.9L225.3,349.8L226.1,347.2L224.9,344.8L222.5,341.5L218.4,338.3L213.6,334.4L211.2,332L209.3,329.5L207.6,326.6L206.7,324.4L207.6,322.9L214.5,319.4L215.6,318.2L216.4,316.2L215.9,314.4L214.1,313.4L211.9,312.6L208.7,310.5L202.8,304.5L200.1,303.2L197.2,301.4L195.8,299.6L194,294.7L193.3,294.3L191.7,295.7L189.6,297.3L187.8,297L186.3,295.7L185.5,293.8L183.8,291.2L181.8,289.1L181.4,282L181.1,279.7L180.1,276.5L178.6,275.3L177,274.4L173.3,268.6L170.9,265.6L160.2,257.3L158.9,255.9L156.2,252.6L151.1,247.8L147.7,243.9L145.1,239.8L143.9,236.4L143.5,233.6L140.8,229.7L138.3,226.6L136,225.5L133.4,225L131,223.2L126.5,218.9L124.6,216.1L123.5,214.2L123.5,212.3L124.5,209.1L125.8,207.3L125.9,205.9L124.6,204.7L119.7,202.6L108.6,199.5L104.5,197.2L100.7,194.1L97.8,192L84.3,183.2L80.3,181.8L76.7,180.2L75.7,178.7L75.8,177.2L77.2,176.1L81.1,173.8L82.6,171.3L82,167.9L80.6,164.4L81.3,163.3L82.6,163.1L85,163L90.4,162.9L101.9,166L103.5,165.6L109.8,160L112.1,156.6L112.7,153.8L113.8,152L117.1,149L117.1,146.3L115.6,142.7L114,141.3L112.5,140.8L107.9,141.2L107.1,140.4L106.5,137.7L106.2,136.1L104.8,134.2L99.9,132.5L95.7,132.1L94.7,131.4L96.3,129.6L99.1,127.8L101.3,126.7L103,124.8L103.3,122.8L101.2,121.1L98.4,119.2L94,115.6L87.8,111.7L84,110.4L82.1,110.6L75.2,113.9L71.6,116.1L68.6,120L65.4,120.8L62.1,119.1L58.5,117.3L48.4,114.8L44.1,112.7L35.3,99.7L34,97.1L34.9,94.1L35.5,89.8L36.4,87.1L37.9,84.4L38.4,82.1L37.9,79.8L36.6,78.5L35.1,78.1L33.8,77.6L32.6,74.6L31.9,75L30.9,78.7L29.6,80L27.9,80.6L26.4,80L25.7,78.6L25.3,76.1L24.4,72.7L23.2,70.6L19.5,68.3L17.8,65.4L12,59.2L7.3,54.7L5.1,50.8L7,49.3L9.4,47.2L12.2,43.8L15,39.7L16.2,37.1L17.1,36L18.8,35.3L20.7,35.8L24,37.4L28.9,39.6L33.2,42.1L34.9,44.7L37.4,47.2L39.2,47.9L40.2,47.7L43,45.9L45.4,44L45.6,41.9L47.7,40L50.6,36.9L52,34.7L53.1,34.5L54.2,35.2L58.8,41.7L59.7,42.1L61,41.1L62.8,36L64.9,34L65.4,34.5L76.5,44.2L77.7,44.1L78.8,43.6L79.7,42.2L80.6,38.9L82.1,35.2L85.7,33.3L88.5,32.9L89.5,34.6L91.9,36.9L94.8,37.3L101,33.1L103.2,32.4L105.3,32.5L107.5,32.4L109.6,30.8L111.8,28.7L112.5,24.5L113.1,20.8L114.5,19.3L116.4,18.3L119.9,16.9L127.5,13.3L129.5,11.6L131,10.6L134,12.1L137.6,15.2L139.7,17.4L141.2,19.9L141.9,22L147.7,23.7L151.3,26.2L153.7,28.2L156.2,28.1L158.5,27.6L160.1,26L162.8,26L166,26.2L167.4,26.8L170,30.4L171.1,30.9L173.6,30.6L178.1,29.4L181.7,28.7L185,30.2L191.2,34.2L189.4,37L188.1,40L185.4,42.2L183.2,42.7L182.1,45.7L181.5,50.1L182.1,52.4L183.7,53.1L185.4,54.5L186.1,56.5L186.4,60.9L186.3,65.8L186.5,67.5L187.8,67.2L189.1,66.5L191.7,67.3L195,68.6L197.1,69.9L198.8,69.7L200.2,71L200.8,73.5L202.5,75.1L207.1,78.4L210.9,78.6L214.1,82.8L217.4,81.5L218.8,83.3L225.6,82.6L230.3,80.9L232.1,81.3L236.4,84.9L239,87ZM184.7,620.6L183.5,620.6L182.7,619.8L186.4,617.1L186,618.9L186.1,619.8L184.7,620.6ZM206.7,549.2L203.4,551.7L203.1,549.7L206,548.3L207,547.2L207.9,547.2L206.7,549.2ZM194.6,115.8L194.2,116.6L192.2,114.7L190.7,113.8L191.9,111.1L194.2,114L194.6,115.8ZM224.1,99.2L218.4,104.4L216.2,104.3L218.1,98.4L219.1,97L222.5,99L224.1,99.2ZM220.8,111.2L218.7,112.3L215.9,112.2L219.1,110.1L220.8,107.6L222.1,106.7L222,108.9L220.8,111.2ZM201.2,118.7L199.7,118.9L196.5,115.5L198.1,113.7L201.8,115L202.5,115.8L202.5,116.5L201.7,118.1L201.2,118.7Z"/>
+        <path class="beam" d="M248.8,314.1 Q271.4,210.5 154,106.9"/><path class="beam" d="M248.8,314.1 Q288.0,214.1 187.2,114"/><path class="beam" d="M248.8,314.1 Q306.2,305.6 223.6,297"/><path class="beam" d="M248.8,314.1 Q298.4,423.7 188,533.3"/><path class="beam" d="M248.8,314.1 Q280.0,439.3 151.2,564.5"/>
+        <g class="isl"><circle cx="368" cy="295.4" r="2.2"/><circle cx="384" cy="297.4" r="2.2"/><circle cx="412" cy="289.1" r="2.2"/><circle cx="400" cy="276.6" r="2.2"/><circle cx="390" cy="324.5" r="2.2"/><circle cx="422" cy="276.6" r="2.2"/><circle cx="380" cy="314.1" r="2.2"/><circle cx="428" cy="314.1" r="2.2"/><circle cx="360" cy="324.5" r="2.2"/><text x="364" y="275">Hoàng Sa</text></g>
+        <g class="isl"><circle cx="493.2" cy="550" r="2.2"/><circle cx="494.4" cy="521.7" r="2.2"/><circle cx="491.2" cy="527.5" r="2.2"/><circle cx="474" cy="565.8" r="2.2"/><circle cx="506" cy="560.8" r="2.2"/><circle cx="520" cy="540.8" r="2.2"/><circle cx="396.8" cy="622.3" r="2.2"/><circle cx="436" cy="607.4" r="2.2"/><circle cx="452" cy="636.5" r="2.2"/><circle cx="484" cy="590.7" r="2.2"/><circle cx="540" cy="557.4" r="2.2"/><circle cx="476" cy="613.6" r="2.2"/><circle cx="512" cy="507.5" r="2.2"/><circle cx="560" cy="528.3" r="2.2"/><circle cx="412" cy="611.5" r="2.2"/><text x="453" y="609">Trường Sa</text></g>
+        <circle class="city" cx="154" cy="106.9" r="3.6"/><text class="lbl" x="142" y="110.9" text-anchor="end">Hà Nội</text><circle class="city" cx="187.2" cy="114" r="3.6"/><text class="lbl" x="199.2" y="118" text-anchor="start">Hải Phòng</text><circle class="city" cx="223.6" cy="297" r="3.6"/><text class="lbl" x="211.6" y="301" text-anchor="end">Huế</text><circle class="pulse" cx="248.8" cy="314.1" r="9"/><circle class="pulse p2" cx="248.8" cy="314.1" r="9"/><circle class="home-dot" cx="248.8" cy="314.1" r="6"/><text class="lbl home" x="260.8" y="318.1" text-anchor="start">Đà Nẵng</text><circle class="city" cx="188" cy="533.3" r="3.6"/><text class="lbl" x="200" y="537.3" text-anchor="start">TP.HCM</text><circle class="city" cx="151.2" cy="564.5" r="3.6"/><text class="lbl" x="139.2" y="568.5" text-anchor="end">Cần Thơ</text>
+      </svg>
+    </div>
+    <ol class="ledger reveal" aria-label="Các thành phố trong mạng lưới">
+      <li class="home part"><b>Đà Nẵng</b><span>16.05°N 108.22°E · DSUC</span></li>
+      <li class="part"><b>Hà Nội</b><span>21.03°N 105.85°E</span></li>
+      <li class="part"><b>Hải Phòng</b><span>20.86°N 106.68°E</span></li>
+      <li class="part"><b>Huế</b><span>16.46°N 107.59°E</span></li>
+      <li class="part"><b>TP.HCM</b><span>10.78°N 106.70°E</span></li>
+      <li class="part"><b>Cần Thơ</b><span>10.03°N 105.78°E</span></li>
+    </ol>
+  </div>
+
+  <div class="globe-wrap" id="globeWrap">
+    <canvas id="globe" aria-hidden="true"></canvas>
+    <div class="inner reveal">
+      <p class="sol part"><svg viewBox="0 0 398 312" aria-hidden="true"><defs><linearGradient id="solg" x1="360.9" y1="-37.5" x2="141.2" y2="383.3" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#00FFA3"/><stop offset="1" stop-color="#DC1FFF"/></linearGradient></defs><path fill="url(#solg)" d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7z"/><path fill="url(#solg)" d="M64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8z"/><path fill="url(#solg)" d="M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z"/></svg>Solana</p>
+      <h2 class="display part">Kết nối với hệ sinh thái toàn cầu.</h2>
+      <p class="lede part">Builder ở Đà Nẵng làm việc cùng cộng đồng Solana trên khắp thế giới.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ACTIVITIES ================= -->
+<section class="sec" id="activities" aria-labelledby="act-h">
+  <div class="act-head reveal">
+    <h2 class="display part" id="act-h">Những gì chúng mình làm <em>cùng nhau.</em></h2>
+    <p class="lede part">Những buổi DSUC tổ chức trong năm.</p>
+  </div>
+  <div class="acts reveal">
+    <article class="act part"><span class="num" aria-hidden="true">01</span><h3>Workshop</h3><p>Học Solana từ những bước đầu tiên, có người hướng dẫn tận tay.</p></article>
+    <article class="act part"><span class="num" aria-hidden="true">02</span><h3>Talk chuyên môn</h3><p>Nghe builder trong ngành kể chuyện thật, hỏi thẳng điều bạn thắc mắc.</p></article>
+    <article class="act part"><span class="num" aria-hidden="true">03</span><h3>Hackathon &amp; buildathon</h3><p>Lập team, ra ý tưởng, build sản phẩm trong vài ngày.</p></article>
+    <article class="act part"><span class="num" aria-hidden="true">04</span><h3>Đào tạo builder</h3><p>Luyện kỹ năng để bạn tự tin ship dự án của chính mình.</p></article>
+  </div>
+</section>
+
+<!-- ================= OPPORTUNITIES ================= -->
+<section class="sec" id="opportunities" aria-labelledby="opp-h">
+  <div class="opp-head reveal">
+    <h2 class="display part" id="opp-h">Những cánh cửa mở ra.</h2>
+    <p class="lede part">Qua Superteam Vietnam, thành viên DSUC tiếp cận các cơ hội trong hệ sinh thái Solana.</p>
+  </div>
+  <ol class="opps reveal">
+    <li class="part"><span class="mono">01</span><b>Bounty</b><p>Nhận việc nhỏ, làm xong có thưởng.</p></li>
+    <li class="part"><span class="mono">02</span><b>Hackathon</b><p>Thi đấu cùng builder khắp nơi.</p></li>
+    <li class="part"><span class="mono">03</span><b>Grant</b><p>Có ý tưởng tốt, có thể xin tài trợ để làm tiếp.</p></li>
+    <li class="part"><span class="mono">04</span><b>Thực tập</b><p>Cơ hội thực tập ở các dự án trong hệ sinh thái.</p></li>
+    <li class="part"><span class="mono">05</span><b>Kết nối</b><p>Gặp người đi trước, tìm mentor, tìm teammate.</p></li>
+  </ol>
+</section>
+
+<!-- ================= HOW TO JOIN ================= -->
+<section class="sec" id="how" aria-labelledby="how-h">
+  <div class="how-head reveal">
+    <h2 class="display part" id="how-h">Ba bước tới chỗ ngồi của bạn.</h2>
+  </div>
+  <div class="join-route reveal" id="joinRoute">
+    <svg class="path" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true"><path class="dash" d="M0 12 C 160 0, 340 24, 500 12 S 840 0, 1000 12" vector-effect="non-scaling-stroke"/><path class="cover" d="M0 12 C 160 0, 340 24, 500 12 S 840 0, 1000 12" vector-effect="non-scaling-stroke"/></svg>
+    <div class="step part"><span class="num" aria-hidden="true">1</span><h3>Chọn team</h3><p>Technical, Business hay Media. Chưa chắc thì đọc lại phần giới thiệu từng team ở trên.</p></div>
+    <div class="step part"><span class="num" aria-hidden="true">2</span><h3>Điền đơn</h3><p>Đơn mở trong tab mới. Kể một chút về bạn và điều bạn muốn học.</p></div>
+    <div class="step part"><span class="num x" aria-hidden="true">X</span><h3>DSUC liên hệ bạn</h3><p>DSUC đọc từng đơn và phản hồi qua thông tin bạn để lại.</p></div>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section class="sec" id="faq" aria-labelledby="faq-h">
+  <div class="faq">
+    <div class="sticky reveal"><h2 class="display part" id="faq-h">Câu hỏi thường gặp</h2></div>
+    <div>
+      <details class="qa"><summary>Mình chưa biết gì về blockchain, có vào được không?<span class="pm" aria-hidden="true"></span></summary><p class="ans">Được. DSUC không yêu cầu kinh nghiệm. Có workshop và training từ những bước đầu tiên.</p></details>
+      <details class="qa"><summary>DSUC có phải về đầu tư coin không?<span class="pm" aria-hidden="true"></span></summary><p class="ans">Không. DSUC học công nghệ blockchain và build sản phẩm trên Solana. CLB không kêu gọi đầu tư hay nạp tiền dưới bất kỳ hình thức nào.</p></details>
+      <details class="qa"><summary>Mình không học IT thì sao?<span class="pm" aria-hidden="true"></span></summary><p class="ans">Team Business và Media rất cần bạn. Một sản phẩm Web3 cần người làm sản phẩm, sự kiện, thiết kế và nội dung, không chỉ người viết code.</p></details>
+      <details class="qa"><summary>Khi nào hết hạn đăng ký?<span class="pm" aria-hidden="true"></span></summary><p class="ans">Hạn cụ thể sẽ có trong bài tuyển thành viên chính thức trên fanpage và X của DSUC.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div>
+    <a class="brand" href="#top"><img src="assets/dsuc-mark.png" alt="" width="34" height="34"><b>DSUC</b></a>
+    <p><b style="color:var(--text-primary);font-weight:500">DUT Superteam University Club</b><br>Cộng đồng sinh viên blockchain và Solana tại Đại học Bách khoa, Đại học Đà Nẵng.</p>
+  </div>
+  <div class="links">
+    <a href="https://www.facebook.com/superteamdut.club" target="_blank" rel="noopener">Fanpage</a>
+    <a href="https://x.com/dsuc_sol" target="_blank" rel="noopener">X</a>
+  </div>
+  <div class="fine"><span>Hình ảnh và video trên trang được tạo bằng AI.</span><span>© 2026 DSUC</span></div>
+</footer>
+
+<dialog class="form-dlg" id="formDlg" aria-labelledby="formTitle">
+  <div class="dlg-bar">
+    <p class="mono" id="formTitle">Đơn ứng tuyển</p>
+    <a class="dlg-out" id="formOut" href="#" target="_blank" rel="noopener">Mở trong tab mới</a>
+    <button class="dlg-x" id="formClose" type="button" aria-label="Đóng đơn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  </div>
+  <div class="dlg-body"><p class="dlg-wait mono" aria-hidden="true">Đang tải đơn…</p><iframe id="formFrame" title="Đơn ứng tuyển DSUC"></iframe></div>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+/* ---------- the three application forms (Google Forms, embedded) ---------- */
+const FORMS = {
+  tech: 'https://docs.google.com/forms/d/e/1FAIpQLScdcvlLp2hkYOPqqY3Aee33e00S0_v-qpnYAQb9vd2RjKTdEQ/viewform',
+  business: 'https://docs.google.com/forms/d/e/1FAIpQLSeerwKISw4wqj44yhoJwoR26sGNqIXfTg3pEnw-taFY7O-nlg/viewform',
+  media: 'https://docs.google.com/forms/d/e/1FAIpQLSc1CgG8jjh7SVRb_WUHbxxpqXdP7fBAq7NZ0KAjwIf-3YKRxA/viewform'
+};
+document.querySelectorAll('[data-form]').forEach(a => { if (a.dataset.form) a.href = FORMS[a.dataset.form]; });
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = (p, e0, e1) => { const t = clamp((p - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ---------- split headlines (seeded, identical every load) ---------- */
+function rng(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+document.querySelectorAll('[data-split]').forEach((el, idx) => {
+  const text = el.textContent.trim();
+  const em = el.dataset.em || '';
+  const r = rng(7 + idx * 31);
+  const words = text.split(' ');
+  const emStart = em ? text.indexOf(em) : -1;
+  el.textContent = '';
+  const sr = document.createElement('span'); sr.className = 'sr-only'; sr.textContent = text; el.appendChild(sr);
+  const vis = document.createElement('span'); vis.setAttribute('aria-hidden', 'true');
+  let pos = 0;
+  words.forEach((w, i) => {
+    const ws = document.createElement('span'); ws.className = 'w';
+    if (emStart >= 0 && pos >= emStart) ws.classList.add('em');
+    ws.style.setProperty('--th', (i / words.length * 0.45 + r() * 0.05).toFixed(3));
+    ws.textContent = w;
+    vis.appendChild(ws);
+    if (i < words.length - 1) vis.appendChild(document.createTextNode(' '));
+    pos += w.length + 1;
+  });
+  el.appendChild(vis);
+});
+
+/* ---------- reveal on scroll (below the hero) ---------- */
+const revIO = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  const el = e.target; el.classList.add('in'); revIO.unobserve(el);
+  setTimeout(() => el.classList.add('done'), 1600);
+}), { threshold: .18 });
+document.querySelectorAll('.reveal,#joinRoute').forEach(el => revIO.observe(el));
+
+/* ---------- nav ---------- */
+const nav = document.querySelector('.nav');
+let navSolid = null;
+function navCheck() { const s = scrollY > document.querySelector('.hero').offsetHeight - 72; if (s !== navSolid) { navSolid = s; nav.classList.toggle('solid', s); } }
+addEventListener('scroll', navCheck, { passive: true }); navCheck();
+
+/* ---------- pause everything on hidden tabs ---------- */
+document.addEventListener('visibilitychange', () => document.body.classList.toggle('paused', document.hidden));
+
+/* ================= THE HERO: a film that plays one floor at a time ================= */
+const hero = document.querySelector('.hero');
+const stage = document.getElementById('stage');
+const video = document.getElementById('hero');
+const posterLayer = document.getElementById('poster');
+const veil = document.getElementById('veil');
+const ring = document.getElementById('ring');
+const route = document.getElementById('route');
+const btnNext = document.getElementById('stepNext');
+const btnPrev = document.getElementById('stepPrev');
+const nextLabel = btnNext.querySelector('span');
+const bands = [...stage.querySelectorAll('.band')].map(el => ({ el, step: +el.dataset.step }));
+const stills = [...stage.querySelectorAll('.still')].map(el => ({ el, step: +el.dataset.step, src: el.dataset.src }));
+const stops = [...route.querySelectorAll('.stop')].map(el => ({ el, step: +el.dataset.step }));
+
+// the film's resting moments, in seconds: castle, glass dome, Tech, Business, Media, the three chairs
+const STOPS = [0, 3.9, 5.6, 7.75, 10.1, 15.0];
+const RAIL = [0, 15, 30, 50, 70, 100];      // where each moment sits on the treasure route, in %
+const LAST = STOPS.length - 1;
+const SMALL = Math.max(screen.width, screen.height) <= 1100 || matchMedia('(pointer: coarse)').matches;
+const VIDEO_URL = SMALL ? 'assets/hero-720.mp4' : 'assets/hero-1080.mp4';
+const VIDEO_BYTES = SMALL ? 6211717 : 13449182;
+
+let step = 0, busy = false, videoReady = false, videoFailed = false;
+
+function heroProgressFromTime(t) {
+  for (let i = 0; i < LAST; i++) if (t <= STOPS[i + 1]) return RAIL[i] + (RAIL[i + 1] - RAIL[i]) * (t - STOPS[i]) / (STOPS[i + 1] - STOPS[i]);
+  return 100;
+}
+let lastRail = '';
+function setRail(pct) {
+  const v = pct.toFixed(1) + '%';
+  if (v !== lastRail) { lastRail = v; route.style.setProperty('--rp', v); }
+}
+function markStops() { stops.forEach(s => s.el.classList.toggle('on', s.step <= step)); stops.forEach(s => s.el.setAttribute('aria-current', s.step === step ? 'step' : 'false')); }
+
+/* bands: fade out on departure, the CSS assembles them on arrival */
+function showBand(i) {
+  bands.forEach(b => {
+    const on = b.step === i;
+    if (on && !b.el.classList.contains('on')) b.el.classList.add('on');
+    if (!on && b.el.classList.contains('on')) { b.el.classList.remove('on'); }
+  });
+}
+function hideBands() { bands.forEach(b => b.el.classList.remove('on')); }
+function showStill(i) { stills.forEach(st => st.el.classList.toggle('on', st.step === i)); }
+
+function updateControls() {
+  btnPrev.hidden = step === 0;
+  nextLabel.textContent = step === LAST ? 'Xem thêm' : step === 0 ? 'Bắt đầu' : 'Tiếp';
+  btnNext.setAttribute('aria-label', step === LAST ? 'Xem phần tiếp theo của trang' : 'Tới chặng tiếp theo');
+  stage.classList.toggle('at-end', step === LAST);
+  markStops();
+}
+
+/* play forward to a later moment: the browser plays the film natively, which stays smooth */
+function playTo(target, rate) {
+  return new Promise(resolve => {
+    const end = Math.min(STOPS[target], video.duration - 0.05);
+    video.playbackRate = rate;
+    const done = () => { video.pause(); video.currentTime = end; setRail(RAIL[target]); resolve(); };
+    let raf = 0;
+    (function watch() {
+      const t = video.currentTime;
+      setRail(heroProgressFromTime(t));
+      if (t >= end - 0.02 || video.ended) { cancelAnimationFrame(raf); done(); return; }
+      raf = requestAnimationFrame(watch);
+    })();
+    video.play().catch(() => { cancelAnimationFrame(raf); done(); });
+  });
+}
+/* going back: a short dip through shadow, then the earlier moment */
+function cutTo(target) {
+  return new Promise(resolve => {
+    veil.classList.add('on');
+    setTimeout(() => {
+      const land = () => { setRail(RAIL[target]); veil.classList.remove('on'); resolve(); };
+      if (videoReady) { video.addEventListener('seeked', land, { once: true }); video.currentTime = Math.min(STOPS[target], video.duration - 0.05); }
+      else { showStill(target); land(); }
+    }, 320);
+  });
+}
+async function goTo(target) {
+  target = clamp(target, 0, LAST);
+  if (busy || target === step) return;
+  busy = true; stage.classList.add('moving');
+  hideBands();
+  if (videoFailed || !videoReady) {
+    await cutTo(target);
+  } else if (target > step) {
+    await playTo(target, target - step > 1 ? 1.8 : 1);
+  } else {
+    await cutTo(target);
+  }
+  step = target;
+  if (videoFailed || !videoReady) showStill(step);
+  showBand(step);
+  updateControls();
+  stage.classList.remove('moving');
+  busy = false;
+}
+const next = () => step === LAST ? leaveHero() : goTo(step + 1);
+const prev = () => goTo(step - 1);
+function leaveHero() {
+  const y = document.getElementById('network').getBoundingClientRect().top + scrollY;
+  scrollTo({ top: y, behavior: RM.matches ? 'auto' : 'smooth' });
+}
+btnNext.addEventListener('click', next);
+btnPrev.addEventListener('click', prev);
+stops.forEach(s => s.el.addEventListener('click', () => goTo(s.step)));
+
+/* wheel, keys and swipes at the top of the page step the film too */
+let armed = true, lastWheel = 0;
+const atHeroTop = () => stepOn && scrollY < innerHeight * 0.5 && !document.documentElement.classList.contains('dlg-open');
+const pinTop = () => { if (scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
+addEventListener('wheel', e => {
+  if (!atHeroTop() || e.ctrlKey) return;
+  const dir = Math.sign(e.deltaY); if (!dir) return;
+  if (dir > 0 && step === LAST && !busy) return;          // the last moment lets the page scroll on
+  if (dir < 0 && step === 0) return;
+  e.preventDefault(); pinTop();
+  const now = performance.now();
+  if (now - lastWheel > 180) armed = true;
+  lastWheel = now;
+  if (busy || !armed) return;
+  armed = false;
+  dir > 0 ? next() : prev();
+}, { passive: false });
+addEventListener('keydown', e => {
+  if (!atHeroTop()) return;
+  const k = e.key;
+  const dir = k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey) ? 1 : k === 'ArrowUp' || k === 'PageUp' ? -1 : 0;
+  if (!dir || (e.target.closest && e.target.closest('input,textarea,select,button,a,summary,.seat'))) return;
+  if (dir > 0 && step === LAST) return;
+  if (dir < 0 && step === 0) return;
+  e.preventDefault(); pinTop(); dir > 0 ? next() : prev();
+});
+let touchY = null;
+hero.addEventListener('touchstart', e => { touchY = atHeroTop() ? e.touches[0].clientY : null; }, { passive: true });
+hero.addEventListener('touchmove', e => {
+  if (touchY === null) return;
+  const dy = touchY - e.touches[0].clientY;
+  if ((dy > 0 && step < LAST) || (dy < 0 && step > 0)) e.preventDefault();
+}, { passive: false });
+hero.addEventListener('touchend', e => {
+  if (touchY === null) return;
+  const dy = touchY - e.changedTouches[0].clientY; touchY = null;
+  if (Math.abs(dy) < 40) return;
+  if (dy > 0 && step < LAST) { pinTop(); next(); } else if (dy < 0 && step > 0) { pinTop(); prev(); }
+}, { passive: true });
+
+/* motes */
+(() => { const m = document.getElementById('motes'); const r = rng(99);
+  for (let i = 0; i < 16; i++) { const s = document.createElement('span');
+    s.style.left = (r() * 100).toFixed(1) + '%'; s.style.top = (40 + r() * 60).toFixed(1) + '%';
+    s.style.animationDelay = (-r() * 18).toFixed(2) + 's'; s.style.animationDuration = (14 + r() * 10).toFixed(1) + 's';
+    m.appendChild(s); } })();
+
+/* the streamed Blob with the ring (works on hosts without range requests) */
+let started = false, heroInit = false;
+function initHeroOnce() {
+  if (heroInit) return; heroInit = true;
+  posterLayer.style.backgroundImage = "url('assets/hero-poster.jpg')";
+  const pi = new Image(); pi.onload = startBlobFetch; pi.onerror = startBlobFetch; pi.src = 'assets/hero-poster.jpg';
+  setTimeout(startBlobFetch, 4000);
+  showBand(0); updateControls(); setRail(0);
+}
+function startBlobFetch() { if (started) return; started = true; loadHeroBlob().catch(failVideo); }
+async function loadHeroBlob() {
+  const ctrl = new AbortController();
+  let watchdog = setTimeout(() => ctrl.abort(), 20000);
+  const res = await fetch(VIDEO_URL, { priority: 'low', signal: ctrl.signal });
+  if (!res.ok) throw new Error('video ' + res.status);
+  const total = Number(res.headers.get('Content-Length')) || VIDEO_BYTES;
+  const reader = res.body.getReader();
+  const chunks = []; let got = 0, lastRing = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    clearTimeout(watchdog); watchdog = setTimeout(() => ctrl.abort(), 20000);
+    chunks.push(value); got += value.length;
+    const frac = Math.min(1, got / total), now = performance.now();
+    if (now - lastRing > 100 || frac === 1) { lastRing = now; ring.style.setProperty('--ld', Math.round(126 * (1 - frac))); }
+  }
+  clearTimeout(watchdog);
+  ring.style.setProperty('--ld', 0);
+  video.src = URL.createObjectURL(new Blob(chunks, { type: 'video/mp4' }));
+  video.load();
+  video.addEventListener('canplay', () => {
+    if (videoReady) return;
+    videoReady = true;
+    video.currentTime = Math.min(STOPS[step], video.duration - 0.05);
+    stage.classList.add('video-ready');
+  }, { once: true });
+}
+video.addEventListener('error', () => failVideo());
+function failVideo() {
+  if (videoFailed) return; videoFailed = true;
+  stills.forEach(st => { st.el.style.backgroundImage = `url('${st.src}')`; });
+  showStill(step);
+  stage.classList.add('video-failed'); ring.style.display = 'none'; video.style.display = 'none';
+}
+
+/* who sees what: the film, a rotate prompt, or the photo story */
+const STATIC_Q = '(prefers-reduced-motion: reduce), (max-width: 720px) and (pointer: fine), (orientation: portrait) and (max-width: 1024px) and (pointer: fine)';
+const ROTATE_Q = '(orientation: portrait) and (pointer: coarse)';
+let stepOn = false;
+function applyHeroMode() {
+  const isStatic = matchMedia(STATIC_Q).matches, rotate = matchMedia(ROTATE_Q).matches;
+  stepOn = !isStatic && !rotate;
+  if (stepOn) initHeroOnce();
+  else if (!video.paused) video.pause();
+  document.body.classList.toggle('hero-live', stepOn);
+}
+[STATIC_Q, ROTATE_Q].map(q => matchMedia(q)).forEach(m => m.addEventListener('change', applyHeroMode));
+
+/* nav jumps land on the right moment in the film */
+const JUMPS = { teams: 2, join: LAST };
+document.querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => {
+  if (!stepOn) return;
+  e.preventDefault();
+  const go = () => goTo(JUMPS[a.dataset.jump]);
+  if (scrollY > 4) { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(go, 700); } else go();
+}));
+
+new IntersectionObserver(es => stage.classList.toggle('live', es[0].isIntersecting)).observe(hero);
+
+/* ================= MAP + GLOBE ================= */
+const map = document.getElementById('map');
+map.querySelectorAll('.beam').forEach(p => p.style.setProperty('--len', Math.ceil(p.getTotalLength())));
+new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) map.classList.add('in'); map.classList.toggle('live', e.isIntersecting); }), { threshold: .3 }).observe(map);
+
+const cv = document.getElementById('globe'), gx = cv.getContext('2d');
+let gRaf = null, gOn = false, gRot = -1.9, gLast = 0, gW = 0, gH = 0, gDpr = 1;
+const GP = []; { const N = 1100, ga = Math.PI * (3 - Math.sqrt(5)); for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = ga * i; GP.push([Math.cos(th) * r, y, Math.sin(th) * r]); } }
+const ll = (lat, lon) => { const a = lat * Math.PI / 180, b = lon * Math.PI / 180; return [Math.cos(a) * Math.cos(b), Math.sin(a), Math.cos(a) * Math.sin(b)]; };
+const VN = ll(16.05, 108.2);
+const HUBS = [[37.8, -122.4], [40.7, -74], [51.5, -0.1], [1.35, 103.8], [35.7, 139.7], [-33.9, 151.2], [-23.5, -46.6], [25.2, 55.3], [52.5, 13.4], [19.1, 72.9]].map(([a, b]) => ll(a, b));
+const ARCS = HUBS.map(h => [VN, h]).concat([[HUBS[0], HUBS[2]], [HUBS[2], HUBS[7]], [HUBS[4], HUBS[0]], [HUBS[6], HUBS[1]]]);
+function slerp(a, b, t) {
+  const d = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)); const s = Math.sin(d) || 1;
+  const k0 = Math.sin((1 - t) * d) / s, k1 = Math.sin(t * d) / s; return [a[0] * k0 + b[0] * k1, a[1] * k0 + b[1] * k1, a[2] * k0 + b[2] * k1];
+}
+function gSize() { const r = cv.getBoundingClientRect(); gDpr = Math.min(2, devicePixelRatio || 1); gW = r.width; gH = r.height; cv.width = gW * gDpr; cv.height = gH * gDpr; }
+function gDraw() {
+  gx.setTransform(gDpr, 0, 0, gDpr, 0, 0); gx.clearRect(0, 0, gW, gH);
+  const R = Math.min(gW, gH) * 0.42, cx = gW / 2, cy = gH / 2 + gH * 0.04, tilt = -0.28;
+  const ca = Math.cos(gRot), sa = Math.sin(gRot), ct = Math.cos(tilt), st = Math.sin(tilt);
+  const proj = v => { let x = v[0] * ca - v[2] * sa, z = v[0] * sa + v[2] * ca, y = v[1]; const y2 = y * ct - z * st, z2 = y * st + z * ct; return [cx + x * R, cy - y2 * R, z2]; };
+  for (const v of GP) { const [x, y, z] = proj(v); if (z < -0.05) continue; gx.globalAlpha = 0.22 + 0.68 * Math.max(0, z); gx.fillStyle = '#A9D0EC'; gx.fillRect(x - 1.15, y - 1.15, 2.3, 2.3); }
+  gx.globalAlpha = 1;
+  const grad = gx.createLinearGradient(cx - R, cy - R, cx + R, cy + R); grad.addColorStop(0, '#DC1FFF'); grad.addColorStop(1, '#00FFA3');
+  gx.strokeStyle = grad; gx.lineWidth = 1.4;
+  for (const [a, b] of ARCS) {
+    gx.beginPath(); let pen = false;
+    for (let i = 0; i <= 40; i++) { const t = i / 40, v = slerp(a, b, t), lift = 1 + 0.07 * Math.sin(Math.PI * t); const [x, y, z] = proj([v[0] * lift, v[1] * lift, v[2] * lift]); if (z < 0) { pen = false; continue; } if (!pen) { gx.moveTo(x, y); pen = true; } else gx.lineTo(x, y); }
+    gx.globalAlpha = 0.75; gx.stroke();
+  }
+  gx.globalAlpha = 1;
+  const [vx, vy, vz] = proj(VN);
+  if (vz > 0) { gx.fillStyle = '#F9FE4D'; gx.shadowColor = '#F9FE4D'; gx.shadowBlur = 16; gx.beginPath(); gx.arc(vx, vy, 4.5, 0, 7); gx.fill(); gx.shadowBlur = 0; }
+}
+function gTick(now) { const dt = Math.min(100, now - (gLast || now)); gLast = now; gRot += dt * 0.00009; gDraw(); gRaf = gOn && !RM.matches ? requestAnimationFrame(gTick) : null; }
+function gStart() { if (gRaf === null && gOn && !RM.matches) { gLast = 0; gRaf = requestAnimationFrame(gTick); } else if (RM.matches) gDraw(); }
+new IntersectionObserver(es => { gOn = es[0].isIntersecting; if (gOn) { gSize(); gStart(); } }).observe(document.getElementById('globeWrap'));
+addEventListener('resize', () => { if (gOn) { gSize(); gDraw(); } }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) gStart(); });
+
+/* ================= SEAT PICKER (the interactive moment) ================= */
+const NAMES = { tech: 'Technical', business: 'Business', media: 'Media' };
+document.querySelectorAll('.picker').forEach(pk => {
+  const seats = [...pk.querySelectorAll('.seat')];
+  const btn = pk.querySelector('.join');
+  function pick(seat) {
+    seats.forEach(s => { const on = s === seat; s.setAttribute('aria-checked', on); s.tabIndex = on ? 0 : -1; });
+    const t = seat.dataset.team;
+    btn.dataset.form = t;
+    btn.href = FORMS[t];
+    btn.firstChild.textContent = 'Ứng tuyển ' + NAMES[t] + ' ';
+  }
+  seats.forEach((s, i) => {
+    s.tabIndex = i === 0 ? 0 : -1;
+    s.addEventListener('click', () => pick(s));
+    s.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!d) return; e.preventDefault(); e.stopPropagation(); const n = seats[(i + d + seats.length) % seats.length]; n.focus(); pick(n);
+    });
+  });
+  btn.addEventListener('click', e => {
+    if (btn.dataset.form) return;
+    e.preventDefault();
+    pk.classList.remove('nudge'); void pk.offsetWidth; pk.classList.add('nudge');
+  });
+});
+
+/* ================= the application form, in a popup over the page ================= */
+const dlg = document.getElementById('formDlg');
+const frame = document.getElementById('formFrame');
+let lastSrc = '', opener = null;
+function openForm(team) {
+  const url = FORMS[team];
+  if (!url || typeof dlg.showModal !== 'function') return false;
+  const src = url + (url.includes('?') ? '&' : '?') + 'embedded=true';
+  document.getElementById('formTitle').textContent = 'Đơn ứng tuyển · ' + NAMES[team];
+  document.getElementById('formOut').href = url;
+  if (src !== lastSrc) { dlg.classList.remove('loaded'); frame.src = src; lastSrc = src; }
+  dlg.showModal();
+  document.documentElement.classList.add('dlg-open');
+  return true;
+}
+frame.addEventListener('load', () => dlg.classList.add('loaded'));
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-form]');
+  if (!a || !a.dataset.form || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  opener = a;
+  if (openForm(a.dataset.form)) e.preventDefault();
+});
+document.getElementById('formClose').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener('close', () => { document.documentElement.classList.remove('dlg-open'); if (opener) opener.focus({ preventScroll: true }); });
+
+/* ================= reduced motion, live in both directions ================= */
+function pinToFinalStates() {
+  map.classList.add('in'); document.getElementById('joinRoute').classList.add('in');
+  document.querySelectorAll('.reveal').forEach(el => el.classList.add('in', 'done'));
+  if (gRaf !== null) { cancelAnimationFrame(gRaf); gRaf = null; } if (gOn) gDraw();
+}
+function unpinFinalStates() { gStart(); }
+RM.addEventListener('change', e => { if (e.matches) pinToFinalStates(); applyHeroMode(); });
+if (RM.matches) pinToFinalStates();
+applyHeroMode();
+})();
+</script>
+</body>
+</html>
