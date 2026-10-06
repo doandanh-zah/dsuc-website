@@ -10,12 +10,13 @@ Trang tĩnh: một file `index.html` và thư mục `assets/`. Không cần buil
 - Link form ứng tuyển: sửa `FORMS` ở đầu thẻ `<script>` trong `index.html`
 - Hình ảnh và video được tạo bằng AI.
 
-## The galaxy hero
+## The sea
 
-The hero is drawn live in Three.js (`src/galaxy.js`, about 95k light points; 42k on phones).
-`assets/galaxy.js` is that file bundled with three, minified. After editing the source, rebuild:
+The whole page is one WebGL scene drawn in Three.js (`src/sea.js`): a sea of light points the camera flies over, nine chapters, and the free points gather into a shape at each one (01, 02, 03, the map of Viet Nam with Hoàng Sa and Trường Sa, 04, 05, the last ring).
+Scroll, swipe, arrow keys or the ticks at the bottom move between chapters. `#c0` to `#c8` in the URL open a chapter directly.
+`assets/sea.js` is that file bundled with three, minified. After editing the source, rebuild:
 
     npm i --no-save three@0.186.1 esbuild
-    npx esbuild src/galaxy.js --bundle --minify --format=esm --outfile=assets/galaxy.js
+    npx esbuild src/sea.js --bundle --minify --format=esm --outfile=assets/sea.js
 
-Browsers without WebGL2 get the text-only story instead (`html.no-gl`).
+Browsers without WebGL2, and anyone with reduced motion on, get the same words as a plain scrolling page (`html.static`).
