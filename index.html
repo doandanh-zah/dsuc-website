@@ -59,7 +59,14 @@ p,h1,h2{margin:0}
 .tc{left:50%;top:calc(var(--gut) - 6px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;text-decoration:none}
 .tc img{width:26px;height:26px}
 .tc b{font-family:"Chakra Petch",system-ui,sans-serif;font-weight:700;font-size:19px;letter-spacing:.04em}
-.tr{right:var(--gut);top:var(--gut);color:var(--yellow)}
+.tr{right:var(--gut);top:var(--gut);color:var(--yellow);display:flex;align-items:center;gap:20px}
+.lang{display:flex;align-items:center;color:var(--dim)}
+.lang span{opacity:.6}
+.lang button{position:relative;background:none;border:0;padding:6px 5px;margin:-6px 0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer;transition:color .3s var(--ease)}
+.lang button:hover,.lang button[aria-pressed="true"]{color:var(--text)}
+.lang button::after{content:"";position:absolute;left:5px;right:5px;bottom:calc(50% - 12px);height:1.5px;background:var(--yellow);transform:scaleX(0);transition:transform .5s var(--ease)}
+.lang button[aria-pressed="true"]::after{transform:scaleX(1)}
+@media (pointer:coarse){.lang button{min-width:32px;min-height:40px;margin:-14px 0}}
 .bl{left:var(--gut);bottom:var(--gut);color:var(--soft)}
 .br{right:var(--gut);bottom:var(--gut);color:var(--soft);display:flex;gap:18px}
 .ticks{left:50%;bottom:calc(var(--gut) - 4px);transform:translateX(-50%);display:flex;gap:2px}
@@ -238,142 +245,145 @@ dialog{color:var(--text)}
 </style>
 </head>
 <body>
-<a class="skip" href="#c8" data-go="8">Bỏ qua, tới phần ứng tuyển</a>
+<a class="skip" href="#c8" data-go="8" data-i18n="skip">Bỏ qua, tới phần ứng tuyển</a>
 <canvas class="sea" id="sea" aria-hidden="true"></canvas>
 <div class="shade" aria-hidden="true"></div>
 
 <div class="frame">
-  <p class="tl micro" id="status" aria-live="polite">Cuộn để bắt đầu</p>
-  <a class="tc" href="#c0" data-go="0" aria-label="DSUC, về đầu trang"><img src="assets/dsuc-mark.png" alt="" width="26" height="26"><b>DSUC</b></a>
-  <a class="tr micro" href="#c8" data-go="8">Ứng tuyển</a>
-  <button class="bl micro" type="button" data-faq>Hỏi đáp</button>
-  <p class="br micro"><a href="https://www.facebook.com/superteamdut.club" target="_blank" rel="noopener">Fanpage</a><a href="https://x.com/dsuc_sol" target="_blank" rel="noopener">X</a></p>
-  <nav class="ticks" id="ticks" aria-label="Các chương"></nav>
+  <p class="tl micro" id="status" aria-live="polite" data-i18n="st.scroll">Cuộn để bắt đầu</p>
+  <a class="tc" href="#c0" data-go="0" aria-label="DSUC, về đầu trang" data-i18n-attr="aria-label:nav.top"><img src="assets/dsuc-mark.png" alt="" width="26" height="26"><b>DSUC</b></a>
+  <div class="tr micro">
+    <div class="lang" role="group" aria-label="Ngôn ngữ" data-i18n-attr="aria-label:lang.aria"><button type="button" data-lang="vi" lang="vi" aria-label="Tiếng Việt" aria-pressed="true">VI</button><span aria-hidden="true">/</span><button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button></div>
+    <a href="#c8" data-go="8" data-i18n="nav.apply">Ứng tuyển</a>
+  </div>
+  <button class="bl micro" type="button" data-faq data-i18n="nav.faq">Hỏi đáp</button>
+  <p class="br micro"><a href="https://www.facebook.com/superteamdut.club" target="_blank" rel="noopener" data-i18n="nav.fb">Fanpage</a><a href="https://x.com/dsuc_sol" target="_blank" rel="noopener">X</a></p>
+  <nav class="ticks" id="ticks" aria-label="Các chương" data-i18n-attr="aria-label:ticks.aria"></nav>
 </div>
 
 <main id="main">
-  <section class="ch c0" id="c0" data-c="0" aria-label="Mở đầu">
-    <h1 class="sr-only">Mỗi người là một đốm sáng.</h1>
-    <p class="big a" aria-hidden="true">Mỗi người</p>
-    <p class="cap micro">DUT Superteam University Club. Sinh viên Đà Nẵng cùng nhau học, build và ship sản phẩm trên Solana.</p>
-    <p class="big b" aria-hidden="true">là một đốm sáng.</p>
+  <section class="ch c0" id="c0" data-c="0" aria-label="Mở đầu" data-i18n-attr="aria-label:c0.aria">
+    <h1 class="sr-only" data-i18n="c0.h1">Mỗi người là một đốm sáng.</h1>
+    <p class="big a" aria-hidden="true" data-i18n="c0.a">Mỗi người</p>
+    <p class="cap micro" data-i18n="c0.cap">DUT Superteam University Club. Sinh viên Đà Nẵng cùng nhau học, build và ship sản phẩm trên Solana.</p>
+    <p class="big b" aria-hidden="true" data-i18n="c0.b">là một đốm sáng.</p>
   </section>
 
   <section class="ch c1" id="c1" data-c="1">
-    <h2 class="big">Cùng nhau, thành con sóng.</h2>
-    <p class="cap micro">Ba team cùng ship một sản phẩm thật.<br>Chưa cần giỏi&nbsp;sẵn, chỉ cần muốn&nbsp;học.</p>
+    <h2 class="big" data-i18n="c1.h">Cùng nhau, thành con sóng.</h2>
+    <p class="cap micro" data-i18n="c1.cap">Ba team cùng ship một sản phẩm thật.<br>Chưa cần giỏi&nbsp;sẵn, chỉ cần muốn&nbsp;học.</p>
   </section>
 
   <section class="ch c2" id="c2" data-c="2">
     <span class="kick micro">Team 01</span>
     <h2 class="big">Technical<sup>(01)</sup></h2>
-    <p class="sub">Build sản phẩm thật trên Solana.</p>
-    <p class="cap micro">Học lập trình Web3 từ cơ bản, build dự án cùng team, đi hackathon thật. Hợp nếu bạn thích code và muốn tự tay làm ra sản phẩm.</p>
-    <a class="go micro" href="#" data-form="tech">Ứng tuyển Technical <span aria-hidden="true">→</span></a>
+    <p class="sub" data-i18n="tech.h">Build sản phẩm thật trên Solana.</p>
+    <p class="cap micro" data-i18n="tech.cap">Học lập trình Web3 từ cơ bản, build dự án cùng team, đi hackathon thật. Hợp nếu bạn thích code và muốn tự tay làm ra sản phẩm.</p>
+    <a class="go micro" href="#" data-form="tech"><span data-i18n="apply.tech">Ứng tuyển Technical</span> <span aria-hidden="true">→</span></a>
   </section>
 
   <section class="ch c3" id="c3" data-c="3">
     <span class="kick micro">Team 02</span>
     <h2 class="big">Business<sup>(02)</sup></h2>
-    <p class="sub">Biến ý tưởng thành sản phẩm người dùng cần.</p>
-    <p class="cap micro">Nghiên cứu thị trường, kết nối đối tác, tổ chức sự kiện. Hợp nếu bạn thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p>
-    <a class="go micro" href="#" data-form="business">Ứng tuyển Business <span aria-hidden="true">→</span></a>
+    <p class="sub" data-i18n="business.h">Biến ý tưởng thành sản phẩm người dùng cần.</p>
+    <p class="cap micro" data-i18n="business.cap">Nghiên cứu thị trường, kết nối đối tác, tổ chức sự kiện. Hợp nếu bạn thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p>
+    <a class="go micro" href="#" data-form="business"><span data-i18n="apply.business">Ứng tuyển Business</span> <span aria-hidden="true">→</span></a>
   </section>
 
   <section class="ch c4" id="c4" data-c="4">
     <span class="kick micro">Team 03</span>
     <h2 class="big">Media<sup>(03)</sup></h2>
-    <p class="sub">Kể câu chuyện của những gì chúng mình build.</p>
-    <p class="cap micro">Thiết kế, làm nội dung, quản lý mạng xã hội, chụp ảnh và quay dựng. Hợp nếu bạn thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p>
-    <a class="go micro" href="#" data-form="media">Ứng tuyển Media <span aria-hidden="true">→</span></a>
+    <p class="sub" data-i18n="media.h">Kể câu chuyện của những gì chúng mình build.</p>
+    <p class="cap micro" data-i18n="media.cap">Thiết kế, làm nội dung, quản lý mạng xã hội, chụp ảnh và quay dựng. Hợp nếu bạn thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p>
+    <a class="go micro" href="#" data-form="media"><span data-i18n="apply.media">Ứng tuyển Media</span> <span aria-hidden="true">→</span></a>
   </section>
 
   <section class="ch c5" id="c5" data-c="5">
-    <span class="kick micro">Mạng lưới</span>
+    <span class="kick micro" data-i18n="c5.kick">Mạng lưới</span>
     <h2 class="big">Superteam Vietnam</h2>
-    <p class="cap micro">Kết nối 3&nbsp;miền,<br>mở rộng mối&nbsp;quan&nbsp;hệ cộng&nbsp;đồng Builder&nbsp;quốc&nbsp;tế.</p>
+    <p class="cap micro" data-i18n="c5.cap">Kết nối 3&nbsp;miền,<br>mở rộng mối&nbsp;quan&nbsp;hệ cộng&nbsp;đồng Builder&nbsp;quốc&nbsp;tế.</p>
   </section>
 
-  <section class="ch c6" id="c6" data-c="6" aria-label="Hoạt động">
+  <section class="ch c6" id="c6" data-c="6" aria-label="Hoạt động" data-i18n-attr="aria-label:c6.aria">
     <div class="gal-head">
-      <span class="kick micro">Hoạt động</span>
-      <h2 class="big">Làm cùng nhau</h2>
-      <p class="cap micro">Workshop, talk chuyên môn, hackathon và buildathon, đào tạo builder. Những ngày như thế này.</p>
+      <span class="kick micro" data-i18n="c6.kick">Hoạt động</span>
+      <h2 class="big" data-i18n="c6.h">Làm cùng nhau</h2>
+      <p class="cap micro" data-i18n="c6.cap">Workshop, talk chuyên môn, hackathon và buildathon, đào tạo builder. Những ngày như thế này.</p>
     </div>
     <div class="gal" id="gal">
-      <button class="ph" type="button" data-i="0" aria-label="Phóng to ảnh: Talk trước giờ hackathon · Road to Colosseum"><img src="assets/act-01-s.jpg" data-full="assets/act-01.jpg" alt="Talk trước giờ hackathon · Road to Colosseum" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="1" aria-label="Phóng to ảnh: Gặp builder ở Vietnam Startup Village, Hà Nội"><img src="assets/act-02-s.jpg" data-full="assets/act-02.jpg" alt="Gặp builder ở Vietnam Startup Village, Hà Nội" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="2" aria-label="Phóng to ảnh: Cả crew sau một ngày build"><img src="assets/act-03-s.jpg" data-full="assets/act-03.jpg" alt="Cả crew sau một ngày build" width="820" height="602" decoding="async"></button>
-      <button class="ph" type="button" data-i="3" aria-label="Phóng to ảnh: Bàn ý tưởng bên bảng trắng · Road to Colosseum"><img src="assets/act-04-s.jpg" data-full="assets/act-04.jpg" alt="Bàn ý tưởng bên bảng trắng · Road to Colosseum" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="4" aria-label="Phóng to ảnh: Ảnh chung tại Summit"><img src="assets/act-05-s.jpg" data-full="assets/act-05.jpg" alt="Ảnh chung tại Summit" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="5" aria-label="Phóng to ảnh: Build ở Vietnam Startup Village, Hà Nội"><img src="assets/act-06-s.jpg" data-full="assets/act-06.jpg" alt="Build ở Vietnam Startup Village, Hà Nội" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="6" aria-label="Phóng to ảnh: Code cùng nhau"><img src="assets/act-07-s.jpg" data-full="assets/act-07.jpg" alt="Code cùng nhau" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="7" aria-label="Phóng to ảnh: Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh"><img src="assets/act-08-s.jpg" data-full="assets/act-08.jpg" alt="Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" width="820" height="462" decoding="async"></button>
-      <button class="ph" type="button" data-i="8" aria-label="Phóng to ảnh: Trao giải cùng Agora và Solana Foundation tại trường"><img src="assets/act-09-s.jpg" data-full="assets/act-09.jpg" alt="Trao giải cùng Agora và Solana Foundation tại trường" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="0" aria-label="Phóng to ảnh: Talk trước giờ hackathon · Road to Colosseum" data-i18n-attr="aria-label:ph1.aria"><img src="assets/act-01-s.jpg" data-full="assets/act-01.jpg" alt="Talk trước giờ hackathon · Road to Colosseum" data-i18n-attr="alt:ph1" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="1" aria-label="Phóng to ảnh: Gặp builder ở Vietnam Startup Village, Hà Nội" data-i18n-attr="aria-label:ph2.aria"><img src="assets/act-02-s.jpg" data-full="assets/act-02.jpg" alt="Gặp builder ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph2" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="2" aria-label="Phóng to ảnh: Cả crew sau một ngày build" data-i18n-attr="aria-label:ph3.aria"><img src="assets/act-03-s.jpg" data-full="assets/act-03.jpg" alt="Cả crew sau một ngày build" data-i18n-attr="alt:ph3" width="820" height="602" decoding="async"></button>
+      <button class="ph" type="button" data-i="3" aria-label="Phóng to ảnh: Bàn ý tưởng bên bảng trắng · Road to Colosseum" data-i18n-attr="aria-label:ph4.aria"><img src="assets/act-04-s.jpg" data-full="assets/act-04.jpg" alt="Bàn ý tưởng bên bảng trắng · Road to Colosseum" data-i18n-attr="alt:ph4" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="4" aria-label="Phóng to ảnh: Ảnh chung tại Summit" data-i18n-attr="aria-label:ph5.aria"><img src="assets/act-05-s.jpg" data-full="assets/act-05.jpg" alt="Ảnh chung tại Summit" data-i18n-attr="alt:ph5" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="5" aria-label="Phóng to ảnh: Build ở Vietnam Startup Village, Hà Nội" data-i18n-attr="aria-label:ph6.aria"><img src="assets/act-06-s.jpg" data-full="assets/act-06.jpg" alt="Build ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph6" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="6" aria-label="Phóng to ảnh: Code cùng nhau" data-i18n-attr="aria-label:ph7.aria"><img src="assets/act-07-s.jpg" data-full="assets/act-07.jpg" alt="Code cùng nhau" data-i18n-attr="alt:ph7" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="7" aria-label="Phóng to ảnh: Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" data-i18n-attr="aria-label:ph8.aria"><img src="assets/act-08-s.jpg" data-full="assets/act-08.jpg" alt="Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" data-i18n-attr="alt:ph8" width="820" height="462" decoding="async"></button>
+      <button class="ph" type="button" data-i="8" aria-label="Phóng to ảnh: Trao giải cùng Agora và Solana Foundation tại trường" data-i18n-attr="aria-label:ph9.aria"><img src="assets/act-09-s.jpg" data-full="assets/act-09.jpg" alt="Trao giải cùng Agora và Solana Foundation tại trường" data-i18n-attr="alt:ph9" width="820" height="546" decoding="async"></button>
     </div>
-    <p class="gal-foot micro" aria-hidden="true"><b id="galNum">01 / 09</b><span id="galCap">Talk trước giờ hackathon · Road to Colosseum</span></p>
+    <p class="gal-foot micro" aria-hidden="true"><b id="galNum">01 / 09</b><span id="galCap" data-i18n="ph1">Talk trước giờ hackathon · Road to Colosseum</span></p>
   </section>
 
   <section class="ch c7" id="c7" data-c="7">
-    <span class="kick micro">Cơ hội</span>
-    <h2 class="big">Cánh cửa mở ra<sup>(05)</sup></h2>
-    <p class="cap micro">Bounty, hackathon, grant, thực tập và những người đi trước. Qua Superteam Vietnam, thành viên DSUC chạm tới các cơ hội trong hệ sinh thái Solana.</p>
+    <span class="kick micro" data-i18n="c7.kick">Cơ hội</span>
+    <h2 class="big" data-i18n="c7.h">Cánh cửa mở ra<sup>(05)</sup></h2>
+    <p class="cap micro" data-i18n="c7.cap">Bounty, hackathon, grant, thực tập và những người đi trước. Qua Superteam Vietnam, thành viên DSUC chạm tới các cơ hội trong hệ sinh thái Solana.</p>
   </section>
 
-  <section class="ch c8" id="c8" data-c="8" aria-label="Ứng tuyển">
+  <section class="ch c8" id="c8" data-c="8" aria-label="Ứng tuyển" data-i18n-attr="aria-label:c8.aria">
     <div>
-      <span class="kick micro">Đốm sáng tiếp theo</span>
-      <h2 class="big">Con sóng tiếp theo<br>cần bạn.</h2>
-      <p class="cap micro">Không cần kinh nghiệm.<br>Chỉ cần chủ động và muốn&nbsp;học.</p>
+      <span class="kick micro" data-i18n="c8.kick">Đốm sáng tiếp theo</span>
+      <h2 class="big" data-i18n="c8.h">Con sóng tiếp theo<br>cần bạn.</h2>
+      <p class="cap micro" data-i18n="c8.cap">Không cần kinh nghiệm.<br>Chỉ cần chủ động và muốn&nbsp;học.</p>
     </div>
     <div class="picker">
-      <p class="pick-h micro">Chọn chỗ ngồi của bạn</p>
-      <div class="seats" role="radiogroup" aria-label="Chọn team">
-        <button class="seat" type="button" role="radio" aria-checked="false" data-team="tech"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Technical</b><small>Build sản phẩm thật</small></button>
-        <button class="seat" type="button" role="radio" aria-checked="false" data-team="business"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Business</b><small>Biến ý tưởng thành sản phẩm</small></button>
-        <button class="seat" type="button" role="radio" aria-checked="false" data-team="media"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Media</b><small>Kể câu chuyện của sản phẩm</small></button>
+      <p class="pick-h micro" data-i18n="pick.h">Chọn chỗ ngồi của bạn</p>
+      <div class="seats" role="radiogroup" aria-label="Chọn team" data-i18n-attr="aria-label:pick.aria">
+        <button class="seat" type="button" role="radio" aria-checked="false" data-team="tech"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Technical</b><small data-i18n="seat.tech">Build sản phẩm thật</small></button>
+        <button class="seat" type="button" role="radio" aria-checked="false" data-team="business"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Business</b><small data-i18n="seat.business">Biến ý tưởng thành sản phẩm</small></button>
+        <button class="seat" type="button" role="radio" aria-checked="false" data-team="media"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Media</b><small data-i18n="seat.media">Kể câu chuyện của sản phẩm</small></button>
       </div>
-      <a class="join" href="#" aria-disabled="true">Chọn một ghế để ứng tuyển</a>
-      <p class="note micro">Đơn mở trong vài giây. <button class="micro" type="button" data-faq style="color:var(--soft);border-bottom:1px solid var(--line)">Còn thắc mắc?</button></p>
+      <a class="join" href="#" aria-disabled="true" data-i18n="join">Chọn một ghế để ứng tuyển</a>
+      <p class="note micro"><span data-i18n="note">Đơn mở trong vài giây.</span> <button class="micro" type="button" data-faq style="color:var(--soft);border-bottom:1px solid var(--line)" data-i18n="note.faq">Còn thắc mắc?</button></p>
     </div>
   </section>
 
-  <p class="static-only micro">DUT Superteam University Club · Đại học Bách khoa, Đại học Đà Nẵng · © 2026 DSUC</p>
+  <p class="static-only micro" data-i18n="static.foot">DUT Superteam University Club · Đại học Bách khoa, Đại học Đà Nẵng · © 2026 DSUC</p>
 </main>
 
-<dialog class="lb" id="lb" aria-label="Xem ảnh">
+<dialog class="lb" id="lb" aria-label="Xem ảnh" data-i18n-attr="aria-label:lb.aria">
   <div class="lb-bg" data-lbclose></div>
   <div class="lb-frame" id="lbFrame"><img id="lbImg" alt=""></div>
   <div class="lb-ui">
-    <button class="dlg-x lb-x" type="button" data-lbclose aria-label="Đóng ảnh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-    <button class="lb-nav lb-prev" type="button" data-lbnav="-1" aria-label="Ảnh trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button class="lb-nav lb-next" type="button" data-lbnav="1" aria-label="Ảnh sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="dlg-x lb-x" type="button" data-lbclose aria-label="Đóng ảnh" data-i18n-attr="aria-label:lb.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <button class="lb-nav lb-prev" type="button" data-lbnav="-1" aria-label="Ảnh trước" data-i18n-attr="aria-label:lb.prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="lb-nav lb-next" type="button" data-lbnav="1" aria-label="Ảnh sau" data-i18n-attr="aria-label:lb.next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <p class="lb-cap micro" aria-live="polite"><b id="lbNum"></b><span id="lbCap"></span></p>
   </div>
 </dialog>
 
 <dialog class="sheet faq-dlg" id="faqDlg" aria-labelledby="faqTitle">
   <div class="sheet-bg" data-close></div>
-  <div class="sheet-top"><p class="micro">DSUC · Hỏi đáp</p><button class="dlg-x" type="button" data-close aria-label="Đóng"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+  <div class="sheet-top"><p class="micro" data-i18n="faq.top">DSUC · Hỏi đáp</p><button class="dlg-x" type="button" data-close aria-label="Đóng" data-i18n-attr="aria-label:faq.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
   <div class="faq-in sheet-in"><div class="faq-col">
-    <span class="kick micro">Hỏi đáp</span>
-    <h2 class="big" id="faqTitle">Trước khi<br>bạn ứng tuyển.</h2>
-    <details class="qa" open><summary>Mình chưa biết gì về blockchain, có vào được không?</summary><p>Được. DSUC không yêu cầu kinh nghiệm. Có workshop và training từ những bước đầu tiên.</p></details>
-    <details class="qa"><summary>Mình không học Bách khoa thì sao?</summary><p>Không sao. Đợt này DSUC tuyển sinh viên từ mọi trường ở Đà Nẵng.</p></details>
-    <details class="qa"><summary>Mình không học IT thì sao?</summary><p>Team Business và Media rất cần bạn. Một sản phẩm Web3 cần người làm sản phẩm, sự kiện, thiết kế và nội dung, không chỉ người viết code.</p></details>
-    <details class="qa"><summary>DSUC có phải về đầu tư coin không?</summary><p>Không. DSUC học công nghệ blockchain và build sản phẩm trên Solana. CLB không kêu gọi đầu tư hay nạp tiền dưới bất kỳ hình thức nào.</p></details>
-    <details class="qa"><summary>Khi nào hết hạn đăng ký?</summary><p>Hạn cụ thể sẽ có trong bài tuyển thành viên chính thức trên fanpage và X của DSUC.</p></details>
-    <details class="qa"><summary>DSUC là ai?</summary><p>DUT Superteam University Club, cộng đồng sinh viên blockchain và Solana bắt đầu từ Đại học Bách khoa, Đại học Đà Nẵng, thuộc mạng lưới Superteam Vietnam.</p></details>
+    <span class="kick micro" data-i18n="nav.faq">Hỏi đáp</span>
+    <h2 class="big" id="faqTitle" data-i18n="faq.h">Trước khi<br>bạn ứng tuyển.</h2>
+    <details class="qa" open><summary data-i18n="faq.q1">Mình chưa biết gì về blockchain, có vào được không?</summary><p data-i18n="faq.a1">Được. DSUC không yêu cầu kinh nghiệm. Có workshop và training từ những bước đầu tiên.</p></details>
+    <details class="qa"><summary data-i18n="faq.q2">Mình không học Bách khoa thì sao?</summary><p data-i18n="faq.a2">Không sao. Đợt này DSUC tuyển sinh viên từ mọi trường ở Đà Nẵng.</p></details>
+    <details class="qa"><summary data-i18n="faq.q3">Mình không học IT thì sao?</summary><p data-i18n="faq.a3">Team Business và Media rất cần bạn. Một sản phẩm Web3 cần người làm sản phẩm, sự kiện, thiết kế và nội dung, không chỉ người viết code.</p></details>
+    <details class="qa"><summary data-i18n="faq.q4">DSUC có phải về đầu tư coin không?</summary><p data-i18n="faq.a4">Không. DSUC học công nghệ blockchain và build sản phẩm trên Solana. CLB không kêu gọi đầu tư hay nạp tiền dưới bất kỳ hình thức nào.</p></details>
+    <details class="qa"><summary data-i18n="faq.q5">Khi nào hết hạn đăng ký?</summary><p data-i18n="faq.a5">Hạn cụ thể sẽ có trong bài tuyển thành viên chính thức trên fanpage và X của DSUC.</p></details>
+    <details class="qa"><summary data-i18n="faq.q6">DSUC là ai?</summary><p data-i18n="faq.a6">DUT Superteam University Club, cộng đồng sinh viên blockchain và Solana bắt đầu từ Đại học Bách khoa, Đại học Đà Nẵng, thuộc mạng lưới Superteam Vietnam.</p></details>
   </div></div>
 </dialog>
 
 <dialog class="sheet form-dlg" id="formDlg" aria-labelledby="formTitle">
   <div class="sheet-bg" data-close></div>
   <div class="sheet-top">
-    <p class="micro" id="formTitle">Đơn ứng tuyển</p>
-    <div class="r"><a class="dlg-out micro" id="formOut" href="#" target="_blank" rel="noopener">Mở trong tab mới ↗</a><button class="dlg-x" type="button" data-close aria-label="Đóng đơn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+    <p class="micro" id="formTitle" data-i18n="form.title">Đơn ứng tuyển</p>
+    <div class="r"><a class="dlg-out micro" id="formOut" href="#" target="_blank" rel="noopener" data-i18n="form.out">Mở trong tab mới ↗</a><button class="dlg-x" type="button" data-close aria-label="Đóng đơn" data-i18n-attr="aria-label:form.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
   </div>
-  <div class="form-in sheet-in"><p class="dlg-wait micro" aria-hidden="true">Đang tải đơn</p><iframe id="formFrame" title="Đơn ứng tuyển DSUC"></iframe></div>
+  <div class="form-in sheet-in"><p class="dlg-wait micro" aria-hidden="true" data-i18n="form.wait">Đang tải đơn</p><iframe id="formFrame" title="Đơn ứng tuyển DSUC" data-i18n-attr="title:form.frame"></iframe></div>
 </dialog>
 
 <script>
@@ -388,6 +398,134 @@ const FORMS = {
 const NAMES = { tech: 'Technical', business: 'Business', media: 'Media' };
 document.querySelectorAll('[data-form]').forEach(a => { a.href = FORMS[a.dataset.form]; });
 
+/* ---------- English copy: each key matches a data-i18n / data-i18n-attr in the HTML ----------
+   Vietnamese is not repeated here: it is read from the HTML when the page opens.
+   `vi` only holds the lines that JavaScript writes itself. */
+const STR = {
+  vi: {
+    'ch.0': 'Mở đầu', 'ch.1': 'Con sóng', 'ch.2': 'Technical', 'ch.3': 'Business', 'ch.4': 'Media',
+    'ch.5': 'Mạng lưới', 'ch.6': 'Hoạt động', 'ch.7': 'Cơ hội', 'ch.8': 'Ứng tuyển',
+    'st.scroll': 'Cuộn để bắt đầu', 'st.swipe': 'Vuốt lên để bắt đầu',
+    'st.photos': 'Cuộn để xem ảnh', 'st.photosTouch': 'Vuốt để xem ảnh',
+    'st.on': 'Tiếp tục', 'st.near': 'Sắp tới rồi', 'st.end': 'Chọn team của bạn',
+    'form.note': ''
+  },
+  en: {
+    'meta.title': 'DSUC · The next wave needs you',
+    'skip': 'Skip to the application',
+    'nav.top': 'DSUC, back to top', 'nav.apply': 'Apply', 'nav.faq': 'FAQ', 'nav.fb': 'Facebook',
+    'lang.aria': 'Language', 'ticks.aria': 'Chapters',
+    'ch.0': 'Intro', 'ch.1': 'The wave', 'ch.2': 'Technical', 'ch.3': 'Business', 'ch.4': 'Media',
+    'ch.5': 'Network', 'ch.6': 'Activities', 'ch.7': 'Opportunities', 'ch.8': 'Apply',
+    'st.scroll': 'Scroll to begin', 'st.swipe': 'Swipe up to begin',
+    'st.photos': 'Scroll through the photos', 'st.photosTouch': 'Swipe through the photos',
+    'st.on': 'Keep going', 'st.near': 'Almost there', 'st.end': 'Choose your team',
+
+    'c0.aria': 'Intro',
+    'c0.h1': 'Each of us is a point of light.',
+    'c0.a': 'Each of us', 'c0.b': 'is a point of&nbsp;light.',
+    'c0.cap': 'DUT Superteam University Club. Students in Da Nang learning, building and shipping on Solana, together.',
+    'c1.h': 'Together, we make waves.',
+    'c1.cap': 'Three teams, one real product.<br>No need to be good yet, just eager to&nbsp;learn.',
+
+    'tech.h': 'Build real products on Solana.',
+    'tech.cap': 'Learn Web3 development from the ground up, build projects as a team and compete in real hackathons. A good fit if you love coding and want to make things yourself.',
+    'apply.tech': 'Apply to Technical',
+    'business.h': 'Turn ideas into products people actually need.',
+    'business.cap': 'Research markets, build partnerships and run events. A good fit if you’re curious about markets, love bringing people together and enjoy making plans.',
+    'apply.business': 'Apply to Business',
+    'media.h': 'Tell the story of what we build.',
+    'media.cap': 'Design, create content, run our socials, shoot and edit photos and video. A good fit if you like designing, writing, photography or making videos.',
+    'apply.media': 'Apply to Media',
+
+    'c5.kick': 'Network',
+    'c5.cap': 'Builders from north to south,<br>connected to a community around the&nbsp;world.',
+    'c6.aria': 'Activities', 'c6.kick': 'Activities', 'c6.h': 'Building together',
+    'c6.cap': 'Workshops, expert talks, hackathons, buildathons and builder training. Days like these.',
+    'ph1': 'A talk before the hackathon · Road to Colosseum',
+    'ph2': 'Meeting builders at Vietnam Startup Village, Hanoi',
+    'ph3': 'The whole crew after a day of building',
+    'ph4': 'Hashing out ideas at the whiteboard · Road to Colosseum',
+    'ph5': 'Group photo at the Summit',
+    'ph6': 'Building at Vietnam Startup Village, Hanoi',
+    'ph7': 'Coding together',
+    'ph8': 'Group photo at Demo Day 2025, Ho Chi Minh City',
+    'ph9': 'Prize-giving with Agora and the Solana Foundation on campus',
+    'ph1.aria': 'Enlarge photo: A talk before the hackathon · Road to Colosseum',
+    'ph2.aria': 'Enlarge photo: Meeting builders at Vietnam Startup Village, Hanoi',
+    'ph3.aria': 'Enlarge photo: The whole crew after a day of building',
+    'ph4.aria': 'Enlarge photo: Hashing out ideas at the whiteboard · Road to Colosseum',
+    'ph5.aria': 'Enlarge photo: Group photo at the Summit',
+    'ph6.aria': 'Enlarge photo: Building at Vietnam Startup Village, Hanoi',
+    'ph7.aria': 'Enlarge photo: Coding together',
+    'ph8.aria': 'Enlarge photo: Group photo at Demo Day 2025, Ho Chi Minh City',
+    'ph9.aria': 'Enlarge photo: Prize-giving with Agora and the Solana Foundation on campus',
+    'c7.kick': 'Opportunities', 'c7.h': 'Doors that open<sup>(05)</sup>',
+    'c7.cap': 'Bounties, hackathons, grants, internships, and people who’ve been there before you. Through Superteam Vietnam, DSUC members get access to opportunities across the Solana ecosystem.',
+
+    'c8.aria': 'Apply', 'c8.kick': 'Your turn',
+    'c8.h': 'The next wave<br>needs you.',
+    'c8.cap': 'No experience needed.<br>Just take initiative and come ready to&nbsp;learn.',
+    'pick.h': 'Pick your seat', 'pick.aria': 'Choose a team',
+    'seat.tech': 'Build real products', 'seat.business': 'Turn ideas into products', 'seat.media': 'Tell the story',
+    'join': 'Pick a seat to apply',
+    'note': 'The form loads in a few seconds.', 'note.faq': 'Got questions?',
+    'static.foot': 'DUT Superteam University Club · University of Science and Technology – The University of Danang · © 2026 DSUC',
+
+    'lb.aria': 'Photo viewer', 'lb.close': 'Close photo', 'lb.prev': 'Previous photo', 'lb.next': 'Next photo',
+
+    'faq.top': 'DSUC · FAQ', 'faq.close': 'Close',
+    'faq.h': 'Before<br>you apply.',
+    'faq.q1': 'I don’t know anything about blockchain. Can I still join?',
+    'faq.a1': 'Yes. You don’t need any experience. Our workshops and training start from the very basics.',
+    'faq.q2': 'What if I’m not a DUT student?',
+    'faq.a2': 'That’s fine. This round, DSUC is open to students from every university in Da Nang.',
+    'faq.q3': 'What if I don’t study IT?',
+    'faq.a3': 'Then the Business and Media teams need you. A Web3 product needs people for product, events, design and content, not just people who write code.',
+    'faq.q4': 'Is DSUC about investing in crypto?',
+    'faq.a4': 'No. We learn blockchain technology and build products on Solana. The club will never ask you to invest or send money, in any form.',
+    'faq.q5': 'When do applications close?',
+    'faq.a5': 'The exact deadline will be in our official recruitment post on Facebook and X.',
+    'faq.q6': 'Who is DSUC?',
+    'faq.a6': 'DUT Superteam University Club: a student blockchain and Solana community that started at the University of Science and Technology – The University of Danang. We’re part of the Superteam Vietnam network.',
+
+    'form.title': 'Application', 'form.note': ' · Form in Vietnamese',
+    'form.out': 'Open in a new tab ↗', 'form.close': 'Close form',
+    'form.wait': 'Loading form', 'form.frame': 'DSUC application form'
+  }
+};
+
+/* ---------- language: Vietnamese by default, English on request (?lang=en or the VI / EN switch) ---------- */
+// copy the Vietnamese out of the HTML before anything rewrites it
+document.querySelectorAll('[data-i18n]').forEach(el => { STR.vi[el.dataset.i18n] ??= el.innerHTML; });
+document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); STR.vi[key] ??= el.getAttribute(attr); });
+STR.vi['meta.title'] = document.title;
+
+let lang = new URLSearchParams(location.search).get('lang');
+if (!STR[lang]) { try { lang = localStorage.getItem('lang'); } catch (e) {} }
+if (!STR[lang]) lang = 'vi';
+const tr = key => STR[lang][key] ?? STR.vi[key];   // a missing English line falls back to Vietnamese
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = tr('meta.title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.innerHTML = tr(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); el.setAttribute(attr, tr(key)); });
+  document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+}
+applyLang();
+
+document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.lang === lang) return;
+  lang = b.dataset.lang;
+  applyLang();
+  lastK = -1;          // the caption under the photo rail is rewritten on the next frame (the corner status follows by itself)
+  try { localStorage.setItem('lang', lang); } catch (e) {}
+  const url = new URL(location.href);
+  if (lang === 'vi') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
+  history.replaceState(null, '', url);
+}));
+
 const root = document.documentElement;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -400,7 +538,7 @@ function openForm(team) {
   const url = FORMS[team];
   if (!url || typeof formDlg.showModal !== 'function') return false;
   const src = url + (url.includes('?') ? '&' : '?') + 'embedded=true';
-  document.getElementById('formTitle').textContent = 'Đơn ứng tuyển · ' + NAMES[team];
+  document.getElementById('formTitle').textContent = tr('form.title') + ' · ' + NAMES[team] + tr('form.note');
   document.getElementById('formOut').href = url;
   if (src !== lastSrc) { formDlg.classList.remove('loaded'); frame.src = src; lastSrc = src; }
   openDlg(formDlg);
@@ -425,7 +563,8 @@ document.querySelectorAll('.picker').forEach(pk => {
     seats.forEach(x => { const on = x === seat; x.setAttribute('aria-checked', on); x.tabIndex = on ? 0 : -1; });
     const t = seat.dataset.team;
     btn.dataset.form = t; btn.href = FORMS[t]; btn.removeAttribute('aria-disabled'); btn.classList.add('ready');
-    btn.innerHTML = 'Ứng tuyển ' + NAMES[t] + ' <span aria-hidden="true">→</span>';
+    delete btn.dataset.i18n;          // from here the label is the team's "Apply to …" line, which follows a language switch
+    btn.innerHTML = '<span data-i18n="apply.' + t + '">' + tr('apply.' + t) + '</span> <span aria-hidden="true">→</span>';
   }
   seats.forEach((x, i) => {
     x.tabIndex = i === 0 ? 0 : -1;
@@ -454,10 +593,9 @@ const status = document.getElementById('status');
 const ticks = document.getElementById('ticks');
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const SMALL = Math.min(screen.width, screen.height) < 600 || TOUCH;
-const TITLES = ['Mở đầu', 'Con sóng', 'Technical', 'Business', 'Media', 'Mạng lưới', 'Hoạt động', 'Cơ hội', 'Ứng tuyển'];
 chs.forEach((_, i) => {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.go = i;
-  b.setAttribute('aria-label', TITLES[i]); b.innerHTML = '<i></i>'; ticks.appendChild(b);
+  b.dataset.i18nAttr = 'aria-label:ch.' + i; b.setAttribute('aria-label', tr('ch.' + i)); b.innerHTML = '<i></i>'; ticks.appendChild(b);
 });
 const tickBtns = [...ticks.children];
 
@@ -564,7 +702,7 @@ function paint(dt = 0) {
     chs.forEach((el, i) => { el.classList.toggle('on', i === on); el.inert = i !== on; });
     tickBtns.forEach((b, i) => b.setAttribute('aria-current', i === on ? 'step' : 'false'));
   }
-  const s = v < 0.3 ? (TOUCH ? 'Vuốt lên để bắt đầu' : 'Cuộn để bắt đầu') : on === GAL0 ? (TOUCH ? 'Vuốt để xem ảnh' : 'Cuộn để xem ảnh') : v < VMAX - 1.4 ? 'Tiếp tục' : v < VMAX - 0.3 ? 'Sắp tới rồi' : 'Chọn team của bạn';
+  const s = tr(v < 0.3 ? (TOUCH ? 'st.swipe' : 'st.scroll') : on === GAL0 ? (TOUCH ? 'st.photosTouch' : 'st.photos') : v < VMAX - 1.4 ? 'st.on' : v < VMAX - 0.3 ? 'st.near' : 'st.end');
   if (s !== lastStatus) { lastStatus = s; status.textContent = s; }
 }
 
