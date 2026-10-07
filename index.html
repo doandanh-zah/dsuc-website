@@ -233,6 +233,8 @@ dialog{color:var(--text)}
   .cap{font-size:11px;letter-spacing:.05em;max-width:34ch}
   .form-in{left:0;right:0;width:auto;margin:0;bottom:0;top:calc(var(--gut) + 52px);border-radius:10px 10px 0 0;border-bottom:0}
   .sheet-top .r{gap:14px}
+  .tr{gap:14px}
+  .lang span,.lang button[aria-pressed="true"]{display:none}
   html.live .ch{padding-left:20px;padding-right:20px}
 }
 @media (max-height:520px){
@@ -250,10 +252,10 @@ dialog{color:var(--text)}
 <div class="shade" aria-hidden="true"></div>
 
 <div class="frame">
-  <p class="tl micro" id="status" aria-live="polite" data-i18n="st.scroll">Cuộn để bắt đầu</p>
+  <p class="tl micro" id="status" aria-live="polite">Cuộn để bắt đầu</p>
   <a class="tc" href="#c0" data-go="0" aria-label="DSUC, về đầu trang" data-i18n-attr="aria-label:nav.top"><img src="assets/dsuc-mark.png" alt="" width="26" height="26"><b>DSUC</b></a>
   <div class="tr micro">
-    <div class="lang" role="group" aria-label="Ngôn ngữ" data-i18n-attr="aria-label:lang.aria"><button type="button" data-lang="vi" lang="vi" aria-label="Tiếng Việt" aria-pressed="true">VI</button><span aria-hidden="true">/</span><button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button></div>
+    <div class="lang" role="group" aria-label="Ngôn ngữ" data-i18n-attr="aria-label:lang.aria"><button type="button" data-lang="vi" lang="vi" title="Tiếng Việt" aria-pressed="true">VI</button><span aria-hidden="true">/</span><button type="button" data-lang="en" lang="en" title="English" aria-pressed="false">EN</button></div>
     <a href="#c8" data-go="8" data-i18n="nav.apply">Ứng tuyển</a>
   </div>
   <button class="bl micro" type="button" data-faq data-i18n="nav.faq">Hỏi đáp</button>
@@ -311,17 +313,17 @@ dialog{color:var(--text)}
       <p class="cap micro" data-i18n="c6.cap">Workshop, talk chuyên môn, hackathon và buildathon, đào tạo builder. Những ngày như thế này.</p>
     </div>
     <div class="gal" id="gal">
-      <button class="ph" type="button" data-i="0" aria-label="Phóng to ảnh: Talk trước giờ hackathon · Road to Colosseum" data-i18n-attr="aria-label:ph1.aria"><img src="assets/act-01-s.jpg" data-full="assets/act-01.jpg" alt="Talk trước giờ hackathon · Road to Colosseum" data-i18n-attr="alt:ph1" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="1" aria-label="Phóng to ảnh: Gặp builder ở Vietnam Startup Village, Hà Nội" data-i18n-attr="aria-label:ph2.aria"><img src="assets/act-02-s.jpg" data-full="assets/act-02.jpg" alt="Gặp builder ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph2" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="2" aria-label="Phóng to ảnh: Cả crew sau một ngày build" data-i18n-attr="aria-label:ph3.aria"><img src="assets/act-03-s.jpg" data-full="assets/act-03.jpg" alt="Cả crew sau một ngày build" data-i18n-attr="alt:ph3" width="820" height="602" decoding="async"></button>
-      <button class="ph" type="button" data-i="3" aria-label="Phóng to ảnh: Bàn ý tưởng bên bảng trắng · Road to Colosseum" data-i18n-attr="aria-label:ph4.aria"><img src="assets/act-04-s.jpg" data-full="assets/act-04.jpg" alt="Bàn ý tưởng bên bảng trắng · Road to Colosseum" data-i18n-attr="alt:ph4" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="4" aria-label="Phóng to ảnh: Ảnh chung tại Summit" data-i18n-attr="aria-label:ph5.aria"><img src="assets/act-05-s.jpg" data-full="assets/act-05.jpg" alt="Ảnh chung tại Summit" data-i18n-attr="alt:ph5" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="5" aria-label="Phóng to ảnh: Build ở Vietnam Startup Village, Hà Nội" data-i18n-attr="aria-label:ph6.aria"><img src="assets/act-06-s.jpg" data-full="assets/act-06.jpg" alt="Build ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph6" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="6" aria-label="Phóng to ảnh: Code cùng nhau" data-i18n-attr="aria-label:ph7.aria"><img src="assets/act-07-s.jpg" data-full="assets/act-07.jpg" alt="Code cùng nhau" data-i18n-attr="alt:ph7" width="820" height="546" decoding="async"></button>
-      <button class="ph" type="button" data-i="7" aria-label="Phóng to ảnh: Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" data-i18n-attr="aria-label:ph8.aria"><img src="assets/act-08-s.jpg" data-full="assets/act-08.jpg" alt="Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" data-i18n-attr="alt:ph8" width="820" height="462" decoding="async"></button>
-      <button class="ph" type="button" data-i="8" aria-label="Phóng to ảnh: Trao giải cùng Agora và Solana Foundation tại trường" data-i18n-attr="aria-label:ph9.aria"><img src="assets/act-09-s.jpg" data-full="assets/act-09.jpg" alt="Trao giải cùng Agora và Solana Foundation tại trường" data-i18n-attr="alt:ph9" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="0"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-01-s.jpg" data-full="assets/act-01.jpg" alt="Talk trước giờ hackathon · Road to Colosseum" data-i18n-attr="alt:ph1" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="1"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-02-s.jpg" data-full="assets/act-02.jpg" alt="Gặp builder ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph2" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="2"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-03-s.jpg" data-full="assets/act-03.jpg" alt="Cả crew sau một ngày build" data-i18n-attr="alt:ph3" width="820" height="602" decoding="async"></button>
+      <button class="ph" type="button" data-i="3"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-04-s.jpg" data-full="assets/act-04.jpg" alt="Bàn ý tưởng bên bảng trắng · Road to Colosseum" data-i18n-attr="alt:ph4" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="4"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-05-s.jpg" data-full="assets/act-05.jpg" alt="Ảnh chung tại Summit" data-i18n-attr="alt:ph5" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="5"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-06-s.jpg" data-full="assets/act-06.jpg" alt="Build ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph6" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="6"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-07-s.jpg" data-full="assets/act-07.jpg" alt="Code cùng nhau" data-i18n-attr="alt:ph7" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="7"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-08-s.jpg" data-full="assets/act-08.jpg" alt="Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" data-i18n-attr="alt:ph8" width="820" height="462" decoding="async"></button>
+      <button class="ph" type="button" data-i="8"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-09-s.jpg" data-full="assets/act-09.jpg" alt="Trao giải cùng Agora và Solana Foundation tại trường" data-i18n-attr="alt:ph9" width="820" height="546" decoding="async"></button>
     </div>
-    <p class="gal-foot micro" aria-hidden="true"><b id="galNum">01 / 09</b><span id="galCap" data-i18n="ph1">Talk trước giờ hackathon · Road to Colosseum</span></p>
+    <p class="gal-foot micro" aria-hidden="true"><b id="galNum">01 / 09</b><span id="galCap">Talk trước giờ hackathon · Road to Colosseum</span></p>
   </section>
 
   <section class="ch c7" id="c7" data-c="7">
@@ -380,7 +382,7 @@ dialog{color:var(--text)}
 <dialog class="sheet form-dlg" id="formDlg" aria-labelledby="formTitle">
   <div class="sheet-bg" data-close></div>
   <div class="sheet-top">
-    <p class="micro" id="formTitle" data-i18n="form.title">Đơn ứng tuyển</p>
+    <p class="micro" id="formTitle">Đơn ứng tuyển</p>
     <div class="r"><a class="dlg-out micro" id="formOut" href="#" target="_blank" rel="noopener" data-i18n="form.out">Mở trong tab mới ↗</a><button class="dlg-x" type="button" data-close aria-label="Đóng đơn" data-i18n-attr="aria-label:form.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
   </div>
   <div class="form-in sheet-in"><p class="dlg-wait micro" aria-hidden="true" data-i18n="form.wait">Đang tải đơn</p><iframe id="formFrame" title="Đơn ứng tuyển DSUC" data-i18n-attr="title:form.frame"></iframe></div>
@@ -408,7 +410,7 @@ const STR = {
     'st.scroll': 'Cuộn để bắt đầu', 'st.swipe': 'Vuốt lên để bắt đầu',
     'st.photos': 'Cuộn để xem ảnh', 'st.photosTouch': 'Vuốt để xem ảnh',
     'st.on': 'Tiếp tục', 'st.near': 'Sắp tới rồi', 'st.end': 'Chọn team của bạn',
-    'form.note': ''
+    'form.title': 'Đơn ứng tuyển'
   },
   en: {
     'meta.title': 'DSUC · The next wave needs you',
@@ -418,7 +420,7 @@ const STR = {
     'ch.0': 'Intro', 'ch.1': 'The wave', 'ch.2': 'Technical', 'ch.3': 'Business', 'ch.4': 'Media',
     'ch.5': 'Network', 'ch.6': 'Activities', 'ch.7': 'Opportunities', 'ch.8': 'Apply',
     'st.scroll': 'Scroll to begin', 'st.swipe': 'Swipe up to begin',
-    'st.photos': 'Scroll through the photos', 'st.photosTouch': 'Swipe through the photos',
+    'st.photos': 'Scroll through the photos', 'st.photosTouch': 'Swipe for photos',
     'st.on': 'Keep going', 'st.near': 'Almost there', 'st.end': 'Choose your team',
 
     'c0.aria': 'Intro',
@@ -451,15 +453,7 @@ const STR = {
     'ph7': 'Coding together',
     'ph8': 'Group photo at Demo Day 2025, Ho Chi Minh City',
     'ph9': 'Prize-giving with Agora and the Solana Foundation on campus',
-    'ph1.aria': 'Enlarge photo: A talk before the hackathon · Road to Colosseum',
-    'ph2.aria': 'Enlarge photo: Meeting builders at Vietnam Startup Village, Hanoi',
-    'ph3.aria': 'Enlarge photo: The whole crew after a day of building',
-    'ph4.aria': 'Enlarge photo: Hashing out ideas at the whiteboard · Road to Colosseum',
-    'ph5.aria': 'Enlarge photo: Group photo at the Summit',
-    'ph6.aria': 'Enlarge photo: Building at Vietnam Startup Village, Hanoi',
-    'ph7.aria': 'Enlarge photo: Coding together',
-    'ph8.aria': 'Enlarge photo: Group photo at Demo Day 2025, Ho Chi Minh City',
-    'ph9.aria': 'Enlarge photo: Prize-giving with Agora and the Solana Foundation on campus',
+    'ph.zoom': 'Enlarge photo: ',
     'c7.kick': 'Opportunities', 'c7.h': 'Doors that open<sup>(05)</sup>',
     'c7.cap': 'Bounties, hackathons, grants, internships, and people who’ve been there before you. Through Superteam Vietnam, DSUC members get access to opportunities across the Solana ecosystem.',
 
@@ -489,7 +483,7 @@ const STR = {
     'faq.q6': 'Who is DSUC?',
     'faq.a6': 'DUT Superteam University Club: a student blockchain and Solana community that started at the University of Science and Technology – The University of Danang. We’re part of the Superteam Vietnam network.',
 
-    'form.title': 'Application', 'form.note': ' · Form in Vietnamese',
+    'form.title': 'Form in Vietnamese',
     'form.out': 'Open in a new tab ↗', 'form.close': 'Close form',
     'form.wait': 'Loading form', 'form.frame': 'DSUC application form'
   }
@@ -497,13 +491,13 @@ const STR = {
 
 /* ---------- language: Vietnamese by default, English on request (?lang=en or the VI / EN switch) ---------- */
 // copy the Vietnamese out of the HTML before anything rewrites it
-document.querySelectorAll('[data-i18n]').forEach(el => { STR.vi[el.dataset.i18n] ??= el.innerHTML; });
-document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); STR.vi[key] ??= el.getAttribute(attr); });
+document.querySelectorAll('[data-i18n]').forEach(el => { STR.vi[el.dataset.i18n] = el.innerHTML; });
+document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); STR.vi[key] = el.getAttribute(attr); });
 STR.vi['meta.title'] = document.title;
 
 let lang = new URLSearchParams(location.search).get('lang');
-if (!STR[lang]) { try { lang = localStorage.getItem('lang'); } catch (e) {} }
-if (!STR[lang]) lang = 'vi';
+if (!STR.hasOwnProperty(lang)) { try { lang = localStorage.getItem('lang'); } catch (e) {} }
+if (!STR.hasOwnProperty(lang)) lang = 'vi';
 const tr = key => STR[lang][key] ?? STR.vi[key];   // a missing English line falls back to Vietnamese
 
 function applyLang() {
@@ -513,13 +507,14 @@ function applyLang() {
   document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); el.setAttribute(attr, tr(key)); });
   document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
 }
-applyLang();
+if (lang !== 'vi') applyLang();   // the HTML is already Vietnamese
 
 document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.lang === lang) return;
   lang = b.dataset.lang;
   applyLang();
-  lastK = -1;          // the caption under the photo rail is rewritten on the next frame (the corner status follows by itself)
+  if (!b.offsetWidth) document.querySelector('.lang [aria-pressed="false"]').focus();   // on phones only the other language shows, so keep focus on the switch
+  lastStatus = ''; lastK = -1; if (live) paint();   // the corner status and the photo caption are written by paint(), so redraw them now
   try { localStorage.setItem('lang', lang); } catch (e) {}
   const url = new URL(location.href);
   if (lang === 'vi') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
@@ -538,7 +533,7 @@ function openForm(team) {
   const url = FORMS[team];
   if (!url || typeof formDlg.showModal !== 'function') return false;
   const src = url + (url.includes('?') ? '&' : '?') + 'embedded=true';
-  document.getElementById('formTitle').textContent = tr('form.title') + ' · ' + NAMES[team] + tr('form.note');
+  document.getElementById('formTitle').textContent = tr('form.title') + ' · ' + NAMES[team];
   document.getElementById('formOut').href = url;
   if (src !== lastSrc) { formDlg.classList.remove('loaded'); frame.src = src; lastSrc = src; }
   openDlg(formDlg);
@@ -632,7 +627,7 @@ addEventListener('wheel', e => {
   jump = false; lastInput = performance.now();
 }, { passive: false });
 addEventListener('keydown', e => {
-  if (!live || blocked() || (e.target.closest && e.target.closest('input,textarea,select,.seat'))) return;
+  if (!live || blocked() || (e.target.closest && e.target.closest('input,textarea,select,.seat,.lang'))) return;
   const k = e.key;
   const d = k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey) || (k === 'ArrowRight' && v >= GAL0 - 0.3 && v <= GAL1) ? 1
     : k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey) || (k === 'ArrowLeft' && v >= GAL0 && v <= GAL1 + 0.3) ? -1 : 0;

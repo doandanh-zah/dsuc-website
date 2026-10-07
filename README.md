@@ -8,7 +8,7 @@ Trang tĩnh: một file `index.html` và thư mục `assets/`. Không cần buil
 
 - Xem thử trên máy: `python3 -m http.server 8080` rồi mở http://localhost:8080
 - Link form ứng tuyển: sửa `FORMS` ở đầu thẻ `<script>` trong `index.html`
-- Bản tiếng Anh: sửa `STR.en` ngay dưới `FORMS`. Mỗi key khớp với một `data-i18n` trong HTML; tiếng Việt thì sửa thẳng trong HTML. Link mở thẳng bản tiếng Anh: https://hire.dsuc.fun/?lang=en
+- Bản tiếng Anh: sửa `STR.en` ngay dưới `FORMS`. Mỗi key khớp với một `data-i18n` trong HTML; tiếng Việt thì sửa thẳng trong HTML, trừ các dòng do JavaScript tự viết (dòng trạng thái ở góc, tên các chương, tiêu đề đơn) nằm trong `STR.vi`. Link mở thẳng bản tiếng Anh: https://hire.dsuc.fun/?lang=en
 - Hình ảnh và video được tạo bằng AI.
 
 ## The sea
