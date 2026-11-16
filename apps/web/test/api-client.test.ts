@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, createApiFetch, type ApiAuth } from "@/lib/api/client";
+
+const BASE = "https://api.example.test";
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function setup(responses: Response[], tokens: (string | null)[] = ["tok-1"]) {
+  const fetchMock = vi.fn<typeof fetch>();
+  for (const r of responses) fetchMock.mockResolvedValueOnce(r);
+  const getAccessToken = vi.fn<ApiAuth["getAccessToken"]>();
+  for (const t of tokens) getAccessToken.mockResolvedValueOnce(t);
+  const onSessionExpired = vi.fn();
+  const auth: ApiAuth = { getAccessToken, onSessionExpired };
+  const apiFetch = createApiFetch({ baseUrl: BASE, getAuth: () => auth, fetch: fetchMock });
+  const authHeader = (call: number) => new Headers(fetchMock.mock.calls[call][1]?.headers).get("Authorization");
+  return { apiFetch, fetchMock, getAccessToken, onSessionExpired, authHeader };
+}
+
+describe("apiFetch", () => {
+  it("sends the Privy access token as a Bearer header and parses JSON", async () => {
+    const t = setup([json(200, { id: "u1" })]);
+    await expect(t.apiFetch("/me")).resolves.toEqual({ id: "u1" });
+    expect(t.fetchMock).toHaveBeenCalledTimes(1);
+    expect(t.fetchMock.mock.calls[0][0]).toBe(`${BASE}/me`);
+    expect(t.authHeader(0)).toBe("Bearer tok-1");
+  });
+
+  it("omits Authorization when there is no token", async () => {
+    const t = setup([json(200, {})], [null]);
+    await t.apiFetch("/me");
+    expect(t.authHeader(0)).toBeNull();
+  });
+
+  it("on 401 retries once with a fresh token", async () => {
+    const t = setup([json(401, {}), json(200, { ok: true })], ["stale", "fresh"]);
+    await expect(t.apiFetch("/me")).resolves.toEqual({ ok: true });
+    expect(t.fetchMock).toHaveBeenCalledTimes(2);
+    expect(t.authHeader(1)).toBe("Bearer fresh");
+    expect(t.onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("on repeated 401 ends the session and throws session_expired", async () => {
+    const t = setup([json(401, {}), json(401, { error: { code: "invalid_token", message: "expired" } })], ["a", "b"]);
+    const err = await t.apiFetch("/me").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 401, code: "session_expired", message: "expired" });
+    expect(t.fetchMock).toHaveBeenCalledTimes(2);
+    expect(t.onSessionExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it("on 401 with no fresh token ends the session without a second request", async () => {
+    const t = setup([json(401, {})], ["a", null]);
+    await expect(t.apiFetch("/me")).rejects.toMatchObject({ status: 401 });
+    expect(t.fetchMock).toHaveBeenCalledTimes(1);
+    expect(t.onSessionExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws a typed 403 without retrying or logging out", async () => {
+    const t = setup([json(403, { error: { code: "not_admin", message: "Admins only" } })]);
+    const err = await t.apiFetch("/admin/users").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 403, code: "not_admin", message: "Admins only" });
+    expect(t.fetchMock).toHaveBeenCalledTimes(1);
+    expect(t.onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a default code for non-JSON errors", async () => {
+    const t = setup([new Response("nope", { status: 403 })]);
+    await expect(t.apiFetch("/x")).rejects.toMatchObject({ status: 403, code: "forbidden" });
+  });
+
+  it("returns undefined for 204", async () => {
+    const t = setup([new Response(null, { status: 204 })]);
+    await expect(t.apiFetch("/x", { method: "DELETE" })).resolves.toBeUndefined();
+  });
+});
+
+describe("apiFetch mock mode", () => {
+  it("serves GET /me from the Privy identity without calling fetch", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const auth: ApiAuth = {
+      getAccessToken: async () => "tok",
+      onSessionExpired: () => {},
+      identity: () => ({ did: "did:privy:abc", solanaAddress: "So1anaAddr" }),
+    };
+    const apiFetch = createApiFetch({ baseUrl: BASE, mock: true, getAuth: () => auth, fetch: fetchMock });
+    await expect(apiFetch("/me")).resolves.toMatchObject({
+      privy_did: "did:privy:abc",
+      solana_address: "So1anaAddr",
+      role: "community",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
