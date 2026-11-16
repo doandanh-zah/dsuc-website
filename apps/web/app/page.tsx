@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { Suspense } from "react";
+import { AuthStatus } from "./auth-status";
 
 export default function Home() {
   return (
@@ -7,6 +9,9 @@ export default function Home() {
       <p className="font-display text-lg font-semibold tracking-wide sm:text-xl">
         dsuc.website — đang xây dựng
       </p>
+      <Suspense fallback={null}>
+        <AuthStatus />
+      </Suspense>
     </main>
   );
 }
