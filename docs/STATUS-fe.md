@@ -8,8 +8,8 @@ Cập nhật: 2026-11-16
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
 |---|------|--------|-----------|------------|--------------|
-| D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | Chờ chủ dự án duyệt style |
-| F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Đang làm | |
+| D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | File Figma đặt trong team của chủ dự án; chờ duyệt style |
+| F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Đang làm | Preview Vercel làm sau, khi chủ dự án cho biết team Vercel |
 | F1 | Privy provider, đăng nhập, ví Solana nhúng, guard, client API + mock | `fe/auth` | F0, `contracts/` v0 | Chưa bắt đầu | Chờ F0 merge và contract v0 từ Backend |
 | F2 | Layout + nav + landing khách (hero `sea`, giới thiệu, Ứng tuyển) | `fe/landing` | F0, D0 duyệt | Chưa bắt đầu | Chặn bởi D0 |
 | F3 | HOME đã đăng nhập | `fe/home` | F1, F2 | Chưa bắt đầu | |
