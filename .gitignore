@@ -1,3 +1,27 @@
 .DS_Store
 *.zip
 _lab.html
+
+# dependencies and build output
+node_modules/
+.next/
+out/
+.vercel/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# env files: only the examples are committed
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+
+# local tool config, never committed
+CLAUDE.md
+.claude/
+.codex/
+.cursor/
+.aider*
