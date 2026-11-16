@@ -21,9 +21,11 @@ Cập nhật: 2026-11-16
 
 ## Cần chủ dự án cung cấp
 
-- [ ] Privy App ID; đã bật Google / X / GitHub / ví ngoài và ví Solana nhúng (tạo khi đăng nhập) trong dashboard Privy chưa
-- [ ] URL Google Form ứng tuyển (`NEXT_PUBLIC_APPLY_FORM_URL`)
-- [ ] Tài khoản / team Vercel dùng cho project
+- [ ] Tạo Privy app riêng cho dsuc.website, bật Google / X / GitHub / ví ngoài và ví Solana nhúng tạo khi đăng nhập; gửi App ID (App Secret đưa cho Backend qua Render, không gửi vào repo)
+- [x] Ứng tuyển: `NEXT_PUBLIC_APPLY_FORM_URL=https://hire.dsuc.fun`
+- [x] Vercel: tài khoản đang kết nối, team `lilzahs-projects`
+- [x] Figma: đặt trong team của chủ dự án
+- [x] Tác giả commit: `doandanh-zah` với email noreply của GitHub
 - [ ] Duyệt style Figma (D0)
 
 ## Phối hợp với Backend
