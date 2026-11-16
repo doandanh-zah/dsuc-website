@@ -40,14 +40,16 @@ Không sửa thư mục của bên kia. Cần đổi → mở PR/ghi chú để 
 
 ## Commit và PR — KHÔNG để lại dấu vết công cụ AI
 
-Cấm trong commit message, PR title/body, tên branch, comment code, tài liệu:
+Cấm trong commit message, tác giả commit, PR title, tên branch, comment code, tài liệu:
 - trailer `Co-Authored-By:` (bất kỳ),
 - dòng "Generated with …", emoji robot,
 - tên Claude, Codex, Anthropic, OpenAI hay "AI-generated".
 
 Công cụ thường tự thêm các dòng này: xoá trước khi commit. Tác giả commit là danh tính git của chủ dự án; không đổi `user.name` / `user.email`. Không commit file cấu hình riêng của công cụ (`CLAUDE.md`, `.claude/`, `.codex/`…); đã có trong `.gitignore`. Commit message tiếng Anh, thể mệnh lệnh, ngắn (`Add Privy login modal`).
 
-Chặn bằng máy: hook `commit-msg` cục bộ (`scripts/hooks/commit-msg`, cài bằng `scripts/install-hooks.sh`) và GitHub Action `commit-hygiene` trên PR đều từ chối chuỗi (không phân biệt hoa thường): `claude`, `codex`, `anthropic`, `openai`, `co-authored-by`, `generated with`, `🤖`.
+Footer mà môi trường tự chèn vào cuối PR body được chấp nhận, vì không ảnh hưởng tới danh sách contributor.
+
+Chặn bằng máy: hook `commit-msg` cục bộ (`scripts/hooks/commit-msg`, cài bằng `scripts/install-hooks.sh`) và GitHub Action `commit-hygiene` trên PR (kiểm tra commit message, tác giả/committer, PR title, tên branch) đều từ chối chuỗi (không phân biệt hoa thường): `claude`, `codex`, `anthropic`, `openai`, `co-authored-by`, `generated with`, `🤖`.
 
 ## Secrets
 
