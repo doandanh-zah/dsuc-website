@@ -1,0 +1,51 @@
+name: commit-hygiene
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      # Only commit and PR text is checked, never file contents.
+      # All event values reach the shell through env, never inline.
+      - name: Check commits, PR title, PR body and branch name
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -uo pipefail
+          check=scripts/check-commit-hygiene.sh
+          fail=0
+
+          git fetch --no-tags origin "$BASE_SHA" >/dev/null 2>&1 || true
+          range="$BASE_SHA..$HEAD_SHA"
+          echo "Commits in $range:"
+          git log --format='  %h %s' "$range"
+
+          git log --format=%B "$range" | HYGIENE_LABEL="commit messages" "$check" || fail=1
+          git log --format='%an <%ae>%n%cn <%ce>' "$range" | HYGIENE_LABEL="commit author/committer" "$check" || fail=1
+          printf '%s\n' "$PR_TITLE" | HYGIENE_LABEL="PR title" "$check" || fail=1
+          printf '%s\n' "$PR_BODY" | HYGIENE_LABEL="PR body" "$check" || fail=1
+          printf '%s\n' "$BRANCH" | HYGIENE_LABEL="branch name" "$check" || fail=1
+
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::Tool-attribution text found. See AGENTS.md ('Commit và PR')."
+            exit 1
+          fi
+          echo "commit-hygiene: clean."
+
+      - name: Self-test the checker
+        run: bash scripts/test-commit-hygiene.sh
