@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="vi" class="static">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DSUC · Con sóng tiếp theo cần bạn</title>
+<meta name="description" content="DUT Superteam University Club: sinh viên Đà Nẵng học, build và ship sản phẩm trên Solana. Ba team Technical, Business, Media. Không cần kinh nghiệm.">
+<meta name="theme-color" content="#02040B">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DSUC · Con sóng tiếp theo cần bạn">
+<meta property="og:description" content="Sinh viên Đà Nẵng học, build và ship sản phẩm trên Solana.">
+<meta property="og:image" content="https://hire.dsuc.fun/assets/og.jpg">
+<meta property="og:url" content="https://hire.dsuc.fun/">
+<meta property="og:locale" content="vi_VN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23011DE4'/%3E%3Cpath d='M38 4a30 30 0 0 1 0 56c-9 0-19-3-24-9 14 2 26-8 26-22 0-10-5-19-12-24 3-1 7-1 10-1z' fill='%23F9FE4D'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500&family=Chakra+Petch:wght@600;700&subset=vietnamese&display=swap" rel="stylesheet">
+<script>
+/* decide before first paint: the live flight needs WebGL2 and a person who has not asked for less motion */
+(function(){ try {
+  var ok = !!document.createElement('canvas').getContext('webgl2') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (ok) document.documentElement.className = 'live';
+} catch (e) {} })();
+</script>
+<style>
+:root{
+  --night:#02040B;
+  --blue:#011DE4;
+  --yellow:#F9FE4D;
+  --text:#E9ECFA;
+  --soft:#C3CAE6;
+  --dim:#8790B8;
+  --line:rgba(195,202,230,.28);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --gut:clamp(16px,2.4vw,32px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--night);color:var(--text)}
+body{font-family:"Be Vietnam Pro",system-ui,sans-serif;font-weight:400;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit}
+button{font:inherit;color:inherit}
+p,h1,h2{margin:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+:focus-visible{outline:1.5px solid var(--yellow);outline-offset:4px;border-radius:4px}
+.skip{position:fixed;left:var(--gut);top:-60px;z-index:100;background:var(--yellow);color:#000;padding:8px 14px;border-radius:8px;text-decoration:none;transition:top .3s var(--ease)}
+.skip:focus{top:12px}
+
+/* small print: the voice of the frame */
+.micro{font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;line-height:1.4}
+.micro a,a.micro,button.micro{text-decoration:none;background:none;border:0;padding:0;cursor:pointer;transition:color .3s var(--ease)}
+.micro a:hover,a.micro:hover,button.micro:hover{color:var(--yellow)}
+
+/* the frame: four corners and the ticks */
+.frame{position:fixed;inset:0;z-index:20;pointer-events:none;padding:calc(var(--gut) + env(safe-area-inset-top,0px)) var(--gut) calc(var(--gut) + env(safe-area-inset-bottom,0px))}
+.frame > *{position:absolute;pointer-events:auto}
+.tl{left:var(--gut);top:var(--gut);color:var(--soft)}
+.tc{left:50%;top:calc(var(--gut) - 6px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;text-decoration:none}
+.tc img{width:26px;height:26px}
+.tc b{font-family:"Chakra Petch",system-ui,sans-serif;font-weight:700;font-size:19px;letter-spacing:.04em}
+.tr{right:var(--gut);top:var(--gut);color:var(--yellow);display:flex;align-items:center;gap:20px}
+.lang{display:flex;align-items:center;color:var(--dim)}
+.lang span{opacity:.6}
+.lang button{position:relative;background:none;border:0;padding:6px 5px;margin:-6px 0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer;transition:color .3s var(--ease)}
+.lang button:hover,.lang button[aria-pressed="true"]{color:var(--text)}
+.lang button::after{content:"";position:absolute;left:5px;right:5px;bottom:calc(50% - 12px);height:1.5px;background:var(--yellow);transform:scaleX(0);transition:transform .5s var(--ease)}
+.lang button[aria-pressed="true"]::after{transform:scaleX(1)}
+@media (pointer:coarse){.lang button{min-width:32px;min-height:40px;margin:-14px 0}}
+.bl{left:var(--gut);bottom:var(--gut);color:var(--soft)}
+.br{right:var(--gut);bottom:var(--gut);color:var(--soft);display:flex;gap:18px}
+.ticks{left:50%;bottom:calc(var(--gut) - 4px);transform:translateX(-50%);display:flex;gap:2px}
+.ticks button{width:18px;height:28px;background:none;border:0;padding:0;cursor:pointer;display:flex;align-items:flex-end;justify-content:center}
+.ticks button i{display:block;width:1px;height:9px;background:var(--dim);transition:height .5s var(--ease),background .5s var(--ease)}
+.ticks button[aria-current="step"] i{height:22px;background:var(--text)}
+.ticks button:hover i{background:var(--yellow)}
+
+/* ---------- the chapters ---------- */
+.ch{text-align:center}
+.kick{display:block;color:var(--dim);margin-bottom:20px}
+.big{font-weight:400;letter-spacing:-.045em;line-height:.98;font-size:clamp(2.9rem,7.6vw,8.8rem);
+  background:linear-gradient(180deg,#F4F6FF 0%,#C9D2F4 55%,#AEB9EC 100%);-webkit-background-clip:text;background-clip:text;color:transparent;padding:.24em 0 .18em;margin:-.24em 0 -.18em}
+.big sup{font-size:.2em;letter-spacing:0;vertical-align:top;position:relative;top:.55em;margin-left:.18em;color:var(--dim);-webkit-text-fill-color:var(--dim)}
+.sub{font-size:clamp(1.05rem,1.6vw,1.5rem);letter-spacing:-.01em;color:#DCE1F7;margin-top:14px}
+.cap{color:var(--soft);max-width:52ch;margin:20px auto 0;line-height:1.75;text-wrap:balance}
+.go{display:inline-flex;align-items:center;gap:8px;margin-top:26px;color:var(--yellow);text-decoration:none;border-bottom:1px solid rgba(249,254,77,.45);padding-bottom:3px;transition:border-color .3s var(--ease),gap .3s var(--ease)}
+.go:hover{border-color:var(--yellow);gap:12px}
+
+/* chapter 0: the title holds two corners, like a poster */
+.c0 .big{font-size:clamp(3.2rem,9.4vw,10.5rem)}
+.c0 .a{text-align:left}
+.c0 .b{text-align:right}
+
+/* the last chapter: words above the ring, choices below it */
+.pick-h{color:var(--dim)}
+.note{color:var(--dim);margin-top:18px}
+
+/* the photo chapter: nine real photos on a curved rail; the hand's scroll slides them sideways */
+.gal-head{text-align:center}
+.c6 .big{font-size:clamp(2.4rem,5.2vw,5.6rem)}
+.gal{position:relative;width:100%;--pw:min(clamp(210px,30vw,520px),calc(34vh * 1.5));height:calc(var(--pw) / 1.5 + 70px);perspective:1200px;margin-top:clamp(10px,3vh,36px)}
+.ph{position:absolute;left:50%;top:50%;width:var(--pw);aspect-ratio:3/2;margin:0;padding:0;border:0;border-radius:8px;overflow:hidden;background:#0A1030;cursor:zoom-in;will-change:transform,opacity;box-shadow:0 30px 60px -30px rgba(0,0,0,.85);transform:translate3d(-50%,-50%,0)}
+.ph img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.85);transition:transform .7s var(--ease),filter .5s var(--ease)}
+.ph:hover img,.ph:focus-visible img{transform:scale(1.045);filter:saturate(1)}
+.gal-foot{display:flex;gap:18px;justify-content:center;align-items:baseline;color:var(--soft);margin-top:clamp(8px,2vh,22px);min-height:1.4em}
+.gal-foot b{font-weight:500;color:var(--dim)}
+html.live .ch.c6{justify-content:flex-start;padding-top:clamp(72px,11vh,124px);padding-left:0;padding-right:0}
+html.static .gal{display:flex;gap:14px;height:auto;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px var(--gut) 24px;perspective:none;margin-top:36px}
+html.static .ph{position:relative;left:auto;top:auto;flex:none;width:min(72vw,440px);transform:none;scroll-snap-align:center}
+html.static .gal-foot{display:none}
+@media (max-width:640px){.gal{--pw:min(70vw,calc(34vh * 1.5))}}
+@media (max-height:620px){html.live .ch.c6{padding-top:52px}.c6 .gal-head .cap{display:none}.c6 .kick{margin-bottom:8px}.c6 .big{font-size:clamp(1.8rem,4.4vw,2.8rem)}.gal{--pw:min(30vw,calc(44vh * 1.5));height:calc(var(--pw) / 1.5 + 40px)}}
+
+/* the lightbox: a photo grows out of the rail */
+.lb{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
+.lb[open]{animation:none}
+.lb::backdrop{background:transparent}
+.lb-bg{position:absolute;inset:0;background:rgba(2,4,11,.93);opacity:0;transition:opacity .5s var(--ease)}
+.lb-frame{position:fixed;overflow:hidden;border-radius:8px;transition:left .6s var(--ease),top .6s var(--ease),width .6s var(--ease),height .6s var(--ease),border-radius .6s var(--ease);box-shadow:0 40px 120px rgba(0,0,0,.6)}
+.lb-frame img{display:block;width:100%;height:100%;object-fit:cover;transition:opacity .3s var(--ease)}
+.lb-frame img.swap{opacity:0}
+.lb-ui{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s var(--ease) .1s}
+.lb-ui > *{pointer-events:auto}
+.lb.show .lb-bg,.lb.show .lb-ui{opacity:1}
+.lb.show .lb-frame{border-radius:4px}
+.lb-cap{position:absolute;left:0;right:0;bottom:calc(var(--gut) + 6px);text-align:center;color:var(--soft);display:flex;gap:16px;justify-content:center;padding:0 72px}
+.lb-cap b{font-weight:500;color:var(--dim)}
+.lb-x{position:absolute;right:var(--gut);top:var(--gut)}
+.lb-nav{position:absolute;top:50%;width:48px;height:48px;margin-top:-24px;border-radius:50%;border:1px solid var(--line);background:rgba(2,4,11,.4);display:grid;place-items:center;cursor:pointer;transition:border-color .3s,color .3s}
+.lb-nav:hover{border-color:var(--yellow);color:var(--yellow)}
+.lb-nav svg{width:18px;height:18px}
+.lb-prev{left:var(--gut)}.lb-next{right:var(--gut)}
+@media (max-width:640px){.lb-nav{top:auto;bottom:calc(var(--gut) + 40px);margin:0}.lb-cap{padding:0 16px;bottom:var(--gut)}}
+
+/* the seats: three chairs on one floor line, the last choice of the flight */
+.seats{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,170px));justify-content:center;gap:clamp(16px,5vw,72px);margin:6px auto 0;padding-bottom:4px}
+.seats::after{content:"";position:absolute;left:-8%;right:-8%;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(195,202,230,.5) 15%,rgba(195,202,230,.5) 85%,transparent)}
+.seat{position:relative;background:none;border:0;cursor:pointer;padding:26px 4px 16px;display:flex;flex-direction:column;align-items:center;color:var(--text)}
+.seat svg.chair{width:clamp(48px,6vw,70px);height:auto;aspect-ratio:1;color:rgba(214,222,250,.78);transition:transform .6s var(--ease),color .4s var(--ease)}
+.seat:hover svg.chair{transform:translateY(-5px);color:var(--text)}
+.seat b{display:block;margin-top:12px;font-weight:500;font-size:1.08rem;letter-spacing:-.01em;position:relative}
+.seat b::after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:1.5px;background:var(--yellow);transform:scaleX(0);transition:transform .5s var(--ease)}
+.seat small{display:block;color:var(--dim);font-size:13px;margin-top:9px;line-height:1.4;max-width:16ch}
+.seat .xm{position:absolute;top:0;left:50%;width:20px;height:20px;margin-left:-10px;color:var(--yellow);opacity:0;transform:scale(.4) rotate(-30deg);transition:opacity .4s var(--ease),transform .5s var(--ease)}
+.seat[aria-checked="true"] svg.chair{color:var(--yellow);filter:drop-shadow(0 0 14px rgba(249,254,77,.35))}
+.seat[aria-checked="true"] b::after{transform:scaleX(1)}
+.seat[aria-checked="true"] .xm{opacity:1;transform:none}
+.join{display:inline-flex;align-items:center;gap:10px;margin-top:22px;text-decoration:none;border-radius:999px;padding:14px 26px;font-size:15px;font-weight:500;border:1px solid rgba(233,236,250,.3);color:var(--soft);transition:background .35s var(--ease),color .35s var(--ease),border-color .35s var(--ease)}
+.join.ready{background:var(--yellow);border-color:var(--yellow);color:#000}
+.join.ready:hover{background:#FCFF8A}
+.picker.nudge .seat svg.chair{animation:nudge .7s var(--ease)}
+.picker.nudge .seat:nth-child(2) svg.chair{animation-delay:.08s}
+.picker.nudge .seat:nth-child(3) svg.chair{animation-delay:.16s}
+@keyframes nudge{30%{transform:translateY(-8px);color:var(--yellow)}100%{transform:none}}
+@media (max-width:640px){.seats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.seat small{display:none}}
+@media (max-height:620px){.seat small{display:none}.seat{padding:20px 4px 10px}.seat svg.chair{width:44px}.join{margin-top:12px;padding:11px 20px}.note{margin-top:10px}}
+
+/* ---------- LIVE: one fixed screen, the chapters stacked, the script drives them ---------- */
+html.live,html.live body{height:100%;overflow:hidden;overscroll-behavior:none}
+html.live body{touch-action:none}
+.sea{display:none}
+html.live .sea{display:block;position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity 2s var(--ease)}
+html.live.ready .sea{opacity:1}
+html.live .shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 70% 55% at 50% 48%,rgba(2,4,11,.34) 0%,rgba(2,4,11,.12) 55%,rgba(2,4,11,0) 80%),linear-gradient(rgba(2,4,11,.55),rgba(2,4,11,0) 22%,rgba(2,4,11,0) 78%,rgba(2,4,11,.6))}
+html.live .ch{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:96px var(--gut);
+  opacity:var(--o,0);transform:translate3d(0,var(--y,0px),0) scale(var(--s,1));filter:blur(var(--bl,0px));will-change:opacity,transform,filter;pointer-events:none;visibility:hidden}
+html.live .ch.vis{visibility:visible}
+html.live .ch.on{pointer-events:auto}
+html.live .ch .big,html.live .ch .sub{text-shadow:none}
+html.live .c0{justify-content:space-between;align-items:stretch;padding-top:clamp(64px,10vh,110px);padding-bottom:clamp(78px,12vh,120px)}
+html.live .c0 .cap{margin:0 auto}
+html.live .c8 .cap{margin-top:10px}
+html.live .c8{justify-content:space-between;padding-top:clamp(70px,11vh,120px);padding-bottom:clamp(70px,11vh,110px)}
+html.live .c5{align-items:flex-start;text-align:left;padding-left:clamp(16px,7vw,120px)}
+html.live .c5 .cap{margin-left:0}
+html.live .c5 .big{max-width:9ch}
+@media (max-aspect-ratio:11/10){html.live .c5{align-items:center;text-align:center;padding-left:var(--gut)}html.live .c5 .cap{margin-left:auto}html.live .c5 .big{max-width:none}}
+html.live .static-only{display:none}
+
+/* ---------- STATIC: the same words as a plain page (no WebGL, or reduced motion) ---------- */
+html.static .frame{position:absolute;height:auto;bottom:auto}
+html.static .tl,html.static .ticks,html.static .bl,html.static .br{display:none}
+html.static .tc{position:absolute}
+html.static main{background:radial-gradient(ellipse 80% 40% at 50% 0%,rgba(1,29,228,.28),rgba(1,29,228,0) 70%)}
+html.static .ch{min-height:72vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px var(--gut);border-bottom:1px solid rgba(195,202,230,.12)}
+html.static .c0{min-height:92vh}
+html.static .c0 .a,html.static .c0 .b{text-align:center}
+html.static .c0 .cap{margin:22px auto 30px}
+html.static .c8{border-bottom:0}
+html.static .picker{margin-top:44px}
+html.static .static-only{display:block;text-align:center;color:var(--dim);padding:40px var(--gut) 56px}
+
+/* ---------- dialogs: full-screen sheets over the flight, in the page's own frame and type ---------- */
+html.dlg-open{overflow:hidden}
+dialog{color:var(--text)}
+.sheet{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:hidden}
+.sheet::backdrop{background:transparent}
+.sheet-bg{position:absolute;inset:0;background:rgba(2,4,11,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.sheet[open] .sheet-bg{animation:shFade .45s var(--ease) both}
+.sheet[open] .sheet-in{animation:shRise .7s var(--ease) both}
+.sheet[open] .sheet-top{animation:shFade .6s var(--ease) .1s both}
+@keyframes shFade{from{opacity:0}}
+@keyframes shRise{from{opacity:0;transform:translateY(22px)}}
+.sheet-top{position:absolute;left:var(--gut);right:var(--gut);top:var(--gut);z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.sheet-top p{color:var(--soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-top .r{display:flex;align-items:center;gap:22px}
+.dlg-x{width:40px;height:40px;flex:none;border-radius:50%;border:1px solid var(--line);background:rgba(2,4,11,.4);display:grid;place-items:center;cursor:pointer;transition:border-color .3s,color .3s}
+.dlg-x:hover{border-color:var(--yellow);color:var(--yellow)}
+.dlg-x svg{width:15px;height:15px}
+.dlg-out{color:var(--soft);text-decoration:none;transition:color .3s}
+.dlg-out:hover{color:var(--yellow)}
+.faq-in{position:absolute;inset:0;overflow:auto;padding:clamp(88px,15vh,150px) var(--gut) 72px}
+.faq-col{max-width:780px;margin:0 auto;text-align:left}
+.faq-col .big{font-size:clamp(2.4rem,5.4vw,5rem);margin-bottom:clamp(28px,5vh,52px)}
+.qa{border-top:1px solid rgba(195,202,230,.16)}
+.qa:last-child{border-bottom:1px solid rgba(195,202,230,.16)}
+.qa summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding:22px 0;font-size:clamp(1.05rem,1.6vw,1.35rem);letter-spacing:-.015em;color:#DCE1F7;transition:color .3s var(--ease)}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary:hover{color:#fff}
+.qa summary::after{content:"+";flex:none;font-size:20px;line-height:1;color:var(--dim);transition:transform .4s var(--ease),color .3s}
+.qa[open] summary::after{transform:rotate(45deg);color:var(--yellow)}
+.qa p{color:var(--soft);padding:0 0 26px;max-width:60ch}
+.form-in{position:absolute;left:0;right:0;margin:0 auto;top:calc(var(--gut) + 58px);bottom:var(--gut);width:min(780px,calc(100vw - 2 * var(--gut)));border-radius:10px;overflow:hidden;background:#0A0F24;border:1px solid rgba(195,202,230,.16);box-shadow:0 40px 120px rgba(0,0,0,.6)}
+.form-in iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#F0EBF8;opacity:0;transition:opacity .5s var(--ease)}
+.form-dlg.loaded .form-in iframe{opacity:1}
+.dlg-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:12px;color:var(--soft);margin:0}
+.dlg-wait::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--yellow);box-shadow:0 0 14px rgba(249,254,77,.6);animation:waitPulse 1.2s ease-in-out infinite}
+@keyframes waitPulse{50%{opacity:.25;transform:scale(.7)}}
+
+@media (max-width:640px){
+  .tc b{display:none}
+  .br{gap:14px}
+  .cap{font-size:11px;letter-spacing:.05em;max-width:34ch}
+  .form-in{left:0;right:0;width:auto;margin:0;bottom:0;top:calc(var(--gut) + 52px);border-radius:10px 10px 0 0;border-bottom:0}
+  .sheet-top .r{gap:14px}
+  .tr{gap:14px}
+  .lang span,.lang button[aria-pressed="true"]{display:none}
+  html.live .ch{padding-left:20px;padding-right:20px}
+}
+@media (max-height:520px){
+  .big{font-size:clamp(2rem,6.4vw,4.4rem)}
+  .c0 .big{font-size:clamp(2.2rem,7vw,5rem)}
+  .cap{margin-top:12px}
+  .go{margin-top:12px}
+  .ticks{display:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#c8" data-go="8" data-i18n="skip">Bỏ qua, tới phần ứng tuyển</a>
+<canvas class="sea" id="sea" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"></div>
+
+<div class="frame">
+  <p class="tl micro" id="status" aria-live="polite">Cuộn để bắt đầu</p>
+  <a class="tc" href="#c0" data-go="0" aria-label="DSUC, về đầu trang" data-i18n-attr="aria-label:nav.top"><img src="assets/dsuc-mark.png" alt="" width="26" height="26"><b>DSUC</b></a>
+  <div class="tr micro">
+    <div class="lang" role="group" aria-label="Ngôn ngữ" data-i18n-attr="aria-label:lang.aria"><button type="button" data-lang="vi" lang="vi" title="Tiếng Việt" aria-pressed="true">VI</button><span aria-hidden="true">/</span><button type="button" data-lang="en" lang="en" title="English" aria-pressed="false">EN</button></div>
+    <a href="#c8" data-go="8" data-i18n="nav.apply">Ứng tuyển</a>
+  </div>
+  <button class="bl micro" type="button" data-faq data-i18n="nav.faq">Hỏi đáp</button>
+  <p class="br micro"><a href="https://www.facebook.com/superteamdut.club" target="_blank" rel="noopener" data-i18n="nav.fb">Fanpage</a><a href="https://x.com/dsuc_sol" target="_blank" rel="noopener">X</a></p>
+  <nav class="ticks" id="ticks" aria-label="Các chương" data-i18n-attr="aria-label:ticks.aria"></nav>
+</div>
+
+<main id="main">
+  <section class="ch c0" id="c0" data-c="0" aria-label="Mở đầu" data-i18n-attr="aria-label:c0.aria">
+    <h1 class="sr-only" data-i18n="c0.h1">Mỗi người là một đốm sáng.</h1>
+    <p class="big a" aria-hidden="true" data-i18n="c0.a">Mỗi người</p>
+    <p class="cap micro" data-i18n="c0.cap">DUT Superteam University Club. Sinh viên Đà Nẵng cùng nhau học, build và ship sản phẩm trên Solana.</p>
+    <p class="big b" aria-hidden="true" data-i18n="c0.b">là một đốm sáng.</p>
+  </section>
+
+  <section class="ch c1" id="c1" data-c="1">
+    <h2 class="big" data-i18n="c1.h">Cùng nhau, thành con sóng.</h2>
+    <p class="cap micro" data-i18n="c1.cap">Ba team cùng ship một sản phẩm thật.<br>Chưa cần giỏi&nbsp;sẵn, chỉ cần muốn&nbsp;học.</p>
+  </section>
+
+  <section class="ch c2" id="c2" data-c="2">
+    <span class="kick micro">Team 01</span>
+    <h2 class="big">Technical<sup>(01)</sup></h2>
+    <p class="sub" data-i18n="tech.h">Build sản phẩm thật trên Solana.</p>
+    <p class="cap micro" data-i18n="tech.cap">Học lập trình Web3 từ cơ bản, build dự án cùng team, đi hackathon thật. Hợp nếu bạn thích code và muốn tự tay làm ra sản phẩm.</p>
+    <a class="go micro" href="#" data-form="tech"><span data-i18n="apply.tech">Ứng tuyển Technical</span> <span aria-hidden="true">→</span></a>
+  </section>
+
+  <section class="ch c3" id="c3" data-c="3">
+    <span class="kick micro">Team 02</span>
+    <h2 class="big">Business<sup>(02)</sup></h2>
+    <p class="sub" data-i18n="business.h">Biến ý tưởng thành sản phẩm người dùng cần.</p>
+    <p class="cap micro" data-i18n="business.cap">Nghiên cứu thị trường, kết nối đối tác, tổ chức sự kiện. Hợp nếu bạn thích tìm hiểu thị trường, kết nối mọi người và lên kế hoạch.</p>
+    <a class="go micro" href="#" data-form="business"><span data-i18n="apply.business">Ứng tuyển Business</span> <span aria-hidden="true">→</span></a>
+  </section>
+
+  <section class="ch c4" id="c4" data-c="4">
+    <span class="kick micro">Team 03</span>
+    <h2 class="big">Media<sup>(03)</sup></h2>
+    <p class="sub" data-i18n="media.h">Kể câu chuyện của những gì chúng mình build.</p>
+    <p class="cap micro" data-i18n="media.cap">Thiết kế, làm nội dung, quản lý mạng xã hội, chụp ảnh và quay dựng. Hợp nếu bạn thích thiết kế, viết, chụp ảnh hoặc quay dựng.</p>
+    <a class="go micro" href="#" data-form="media"><span data-i18n="apply.media">Ứng tuyển Media</span> <span aria-hidden="true">→</span></a>
+  </section>
+
+  <section class="ch c5" id="c5" data-c="5">
+    <span class="kick micro" data-i18n="c5.kick">Mạng lưới</span>
+    <h2 class="big">Superteam Vietnam</h2>
+    <p class="cap micro" data-i18n="c5.cap">Kết nối 3&nbsp;miền,<br>mở rộng mối&nbsp;quan&nbsp;hệ cộng&nbsp;đồng Builder&nbsp;quốc&nbsp;tế.</p>
+  </section>
+
+  <section class="ch c6" id="c6" data-c="6" aria-label="Hoạt động" data-i18n-attr="aria-label:c6.aria">
+    <div class="gal-head">
+      <span class="kick micro" data-i18n="c6.kick">Hoạt động</span>
+      <h2 class="big" data-i18n="c6.h">Làm cùng nhau</h2>
+      <p class="cap micro" data-i18n="c6.cap">Workshop, talk chuyên môn, hackathon và buildathon, đào tạo builder. Những ngày như thế này.</p>
+    </div>
+    <div class="gal" id="gal">
+      <button class="ph" type="button" data-i="0"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-01-s.jpg" data-full="assets/act-01.jpg" alt="Talk trước giờ hackathon · Road to Colosseum" data-i18n-attr="alt:ph1" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="1"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-02-s.jpg" data-full="assets/act-02.jpg" alt="Gặp builder ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph2" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="2"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-03-s.jpg" data-full="assets/act-03.jpg" alt="Cả crew sau một ngày build" data-i18n-attr="alt:ph3" width="820" height="602" decoding="async"></button>
+      <button class="ph" type="button" data-i="3"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-04-s.jpg" data-full="assets/act-04.jpg" alt="Bàn ý tưởng bên bảng trắng · Road to Colosseum" data-i18n-attr="alt:ph4" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="4"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-05-s.jpg" data-full="assets/act-05.jpg" alt="Ảnh chung tại Summit" data-i18n-attr="alt:ph5" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="5"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-06-s.jpg" data-full="assets/act-06.jpg" alt="Build ở Vietnam Startup Village, Hà Nội" data-i18n-attr="alt:ph6" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="6"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-07-s.jpg" data-full="assets/act-07.jpg" alt="Code cùng nhau" data-i18n-attr="alt:ph7" width="820" height="546" decoding="async"></button>
+      <button class="ph" type="button" data-i="7"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-08-s.jpg" data-full="assets/act-08.jpg" alt="Chụp chung tại Demo Day 2025 tại TP. Hồ Chí Minh" data-i18n-attr="alt:ph8" width="820" height="462" decoding="async"></button>
+      <button class="ph" type="button" data-i="8"><span class="sr-only" data-i18n="ph.zoom">Phóng to ảnh: </span><img src="assets/act-09-s.jpg" data-full="assets/act-09.jpg" alt="Trao giải cùng Agora và Solana Foundation tại trường" data-i18n-attr="alt:ph9" width="820" height="546" decoding="async"></button>
+    </div>
+    <p class="gal-foot micro" aria-hidden="true"><b id="galNum">01 / 09</b><span id="galCap">Talk trước giờ hackathon · Road to Colosseum</span></p>
+  </section>
+
+  <section class="ch c7" id="c7" data-c="7">
+    <span class="kick micro" data-i18n="c7.kick">Cơ hội</span>
+    <h2 class="big" data-i18n="c7.h">Cánh cửa mở ra<sup>(05)</sup></h2>
+    <p class="cap micro" data-i18n="c7.cap">Bounty, hackathon, grant, thực tập và những người đi trước. Qua Superteam Vietnam, thành viên DSUC chạm tới các cơ hội trong hệ sinh thái Solana.</p>
+  </section>
+
+  <section class="ch c8" id="c8" data-c="8" aria-label="Ứng tuyển" data-i18n-attr="aria-label:c8.aria">
+    <div>
+      <span class="kick micro" data-i18n="c8.kick">Đốm sáng tiếp theo</span>
+      <h2 class="big" data-i18n="c8.h">Con sóng tiếp theo<br>cần bạn.</h2>
+      <p class="cap micro" data-i18n="c8.cap">Không cần kinh nghiệm.<br>Chỉ cần chủ động và muốn&nbsp;học.</p>
+    </div>
+    <div class="picker">
+      <p class="pick-h micro" data-i18n="pick.h">Chọn chỗ ngồi của bạn</p>
+      <div class="seats" role="radiogroup" aria-label="Chọn team" data-i18n-attr="aria-label:pick.aria">
+        <button class="seat" type="button" role="radio" aria-checked="false" data-team="tech"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Technical</b><small data-i18n="seat.tech">Build sản phẩm thật</small></button>
+        <button class="seat" type="button" role="radio" aria-checked="false" data-team="business"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Business</b><small data-i18n="seat.business">Biến ý tưởng thành sản phẩm</small></button>
+        <button class="seat" type="button" role="radio" aria-checked="false" data-team="media"><svg class="xm" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chair" viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 44V12q16-9 32 0v32"/><path d="M34 16v26M42 13v29M50 16v26"/><path d="M19 44h46l-4 8H23z"/><path d="M24 52l-3 26M60 52l3 26M31 52v20M53 52v20M22 66h40"/></svg><b>Media</b><small data-i18n="seat.media">Kể câu chuyện của sản phẩm</small></button>
+      </div>
+      <a class="join" href="#" aria-disabled="true" data-i18n="join">Chọn một ghế để ứng tuyển</a>
+      <p class="note micro"><span data-i18n="note">Đơn mở trong vài giây.</span> <button class="micro" type="button" data-faq style="color:var(--soft);border-bottom:1px solid var(--line)" data-i18n="note.faq">Còn thắc mắc?</button></p>
+    </div>
+  </section>
+
+  <p class="static-only micro" data-i18n="static.foot">DUT Superteam University Club · Đại học Bách khoa, Đại học Đà Nẵng · © 2026 DSUC</p>
+</main>
+
+<dialog class="lb" id="lb" aria-label="Xem ảnh" data-i18n-attr="aria-label:lb.aria">
+  <div class="lb-bg" data-lbclose></div>
+  <div class="lb-frame" id="lbFrame"><img id="lbImg" alt=""></div>
+  <div class="lb-ui">
+    <button class="dlg-x lb-x" type="button" data-lbclose aria-label="Đóng ảnh" data-i18n-attr="aria-label:lb.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <button class="lb-nav lb-prev" type="button" data-lbnav="-1" aria-label="Ảnh trước" data-i18n-attr="aria-label:lb.prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="lb-nav lb-next" type="button" data-lbnav="1" aria-label="Ảnh sau" data-i18n-attr="aria-label:lb.next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <p class="lb-cap micro" aria-live="polite"><b id="lbNum"></b><span id="lbCap"></span></p>
+  </div>
+</dialog>
+
+<dialog class="sheet faq-dlg" id="faqDlg" aria-labelledby="faqTitle">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-top"><p class="micro" data-i18n="faq.top">DSUC · Hỏi đáp</p><button class="dlg-x" type="button" data-close aria-label="Đóng" data-i18n-attr="aria-label:faq.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+  <div class="faq-in sheet-in"><div class="faq-col">
+    <span class="kick micro" data-i18n="nav.faq">Hỏi đáp</span>
+    <h2 class="big" id="faqTitle" data-i18n="faq.h">Trước khi<br>bạn ứng tuyển.</h2>
+    <details class="qa" open><summary data-i18n="faq.q1">Mình chưa biết gì về blockchain, có vào được không?</summary><p data-i18n="faq.a1">Được. DSUC không yêu cầu kinh nghiệm. Có workshop và training từ những bước đầu tiên.</p></details>
+    <details class="qa"><summary data-i18n="faq.q2">Mình không học Bách khoa thì sao?</summary><p data-i18n="faq.a2">Không sao. Đợt này DSUC tuyển sinh viên từ mọi trường ở Đà Nẵng.</p></details>
+    <details class="qa"><summary data-i18n="faq.q3">Mình không học IT thì sao?</summary><p data-i18n="faq.a3">Team Business và Media rất cần bạn. Một sản phẩm Web3 cần người làm sản phẩm, sự kiện, thiết kế và nội dung, không chỉ người viết code.</p></details>
+    <details class="qa"><summary data-i18n="faq.q4">DSUC có phải về đầu tư coin không?</summary><p data-i18n="faq.a4">Không. DSUC học công nghệ blockchain và build sản phẩm trên Solana. CLB không kêu gọi đầu tư hay nạp tiền dưới bất kỳ hình thức nào.</p></details>
+    <details class="qa"><summary data-i18n="faq.q5">Khi nào hết hạn đăng ký?</summary><p data-i18n="faq.a5">Hạn cụ thể sẽ có trong bài tuyển thành viên chính thức trên fanpage và X của DSUC.</p></details>
+    <details class="qa"><summary data-i18n="faq.q6">DSUC là ai?</summary><p data-i18n="faq.a6">DUT Superteam University Club, cộng đồng sinh viên blockchain và Solana bắt đầu từ Đại học Bách khoa, Đại học Đà Nẵng, thuộc mạng lưới Superteam Vietnam.</p></details>
+  </div></div>
+</dialog>
+
+<dialog class="sheet form-dlg" id="formDlg" aria-labelledby="formTitle">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-top">
+    <p class="micro" id="formTitle">Đơn ứng tuyển</p>
+    <div class="r"><a class="dlg-out micro" id="formOut" href="#" target="_blank" rel="noopener" data-i18n="form.out">Mở trong tab mới ↗</a><button class="dlg-x" type="button" data-close aria-label="Đóng đơn" data-i18n-attr="aria-label:form.close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+  </div>
+  <div class="form-in sheet-in"><p class="dlg-wait micro" aria-hidden="true" data-i18n="form.wait">Đang tải đơn</p><iframe id="formFrame" title="Đơn ứng tuyển DSUC" data-i18n-attr="title:form.frame"></iframe></div>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+/* ---------- the three application forms (Google Forms) ---------- */
+const FORMS = {
+  tech: 'https://docs.google.com/forms/d/e/1FAIpQLScdcvlLp2hkYOPqqY3Aee33e00S0_v-qpnYAQb9vd2RjKTdEQ/viewform',
+  business: 'https://docs.google.com/forms/d/e/1FAIpQLSeerwKISw4wqj44yhoJwoR26sGNqIXfTg3pEnw-taFY7O-nlg/viewform',
+  media: 'https://docs.google.com/forms/d/e/1FAIpQLSc1CgG8jjh7SVRb_WUHbxxpqXdP7fBAq7NZ0KAjwIf-3YKRxA/viewform'
+};
+const NAMES = { tech: 'Technical', business: 'Business', media: 'Media' };
+document.querySelectorAll('[data-form]').forEach(a => { a.href = FORMS[a.dataset.form]; });
+
+/* ---------- English copy: each key matches a data-i18n / data-i18n-attr in the HTML ----------
+   Vietnamese is not repeated here: it is read from the HTML when the page opens.
+   `vi` only holds the lines that JavaScript writes itself. */
+const STR = {
+  vi: {
+    'ch.0': 'Mở đầu', 'ch.1': 'Con sóng', 'ch.2': 'Technical', 'ch.3': 'Business', 'ch.4': 'Media',
+    'ch.5': 'Mạng lưới', 'ch.6': 'Hoạt động', 'ch.7': 'Cơ hội', 'ch.8': 'Ứng tuyển',
+    'st.scroll': 'Cuộn để bắt đầu', 'st.swipe': 'Vuốt lên để bắt đầu',
+    'st.photos': 'Cuộn để xem ảnh', 'st.photosTouch': 'Vuốt để xem ảnh',
+    'st.on': 'Tiếp tục', 'st.near': 'Sắp tới rồi', 'st.end': 'Chọn team của bạn',
+    'form.title': 'Đơn ứng tuyển'
+  },
+  en: {
+    'meta.title': 'DSUC · The next wave needs you',
+    'skip': 'Skip to the application',
+    'nav.top': 'DSUC, back to top', 'nav.apply': 'Apply', 'nav.faq': 'FAQ', 'nav.fb': 'Facebook',
+    'lang.aria': 'Language', 'ticks.aria': 'Chapters',
+    'ch.0': 'Intro', 'ch.1': 'The wave', 'ch.2': 'Technical', 'ch.3': 'Business', 'ch.4': 'Media',
+    'ch.5': 'Network', 'ch.6': 'Activities', 'ch.7': 'Opportunities', 'ch.8': 'Apply',
+    'st.scroll': 'Scroll to begin', 'st.swipe': 'Swipe up to begin',
+    'st.photos': 'Scroll through the photos', 'st.photosTouch': 'Swipe for photos',
+    'st.on': 'Keep going', 'st.near': 'Almost there', 'st.end': 'Choose your team',
+
+    'c0.aria': 'Intro',
+    'c0.h1': 'Each of us is a point of light.',
+    'c0.a': 'Each of us', 'c0.b': 'is a point of&nbsp;light.',
+    'c0.cap': 'DUT Superteam University Club. Students in Da Nang learning, building and shipping on Solana, together.',
+    'c1.h': 'Together, we make waves.',
+    'c1.cap': 'Three teams, one real product.<br>No need to be good yet, just eager to&nbsp;learn.',
+
+    'tech.h': 'Build real products on Solana.',
+    'tech.cap': 'Learn Web3 development from the ground up, build projects as a team and compete in real hackathons. A good fit if you love coding and want to make things yourself.',
+    'apply.tech': 'Apply to Technical',
+    'business.h': 'Turn ideas into products people actually need.',
+    'business.cap': 'Research markets, build partnerships and run events. A good fit if you’re curious about markets, love bringing people together and enjoy making plans.',
+    'apply.business': 'Apply to Business',
+    'media.h': 'Tell the story of what we build.',
+    'media.cap': 'Design, create content, run our socials, shoot and edit photos and video. A good fit if you like designing, writing, photography or making videos.',
+    'apply.media': 'Apply to Media',
+
+    'c5.kick': 'Network',
+    'c5.cap': 'Builders from north to south,<br>connected to a community around the&nbsp;world.',
+    'c6.aria': 'Activities', 'c6.kick': 'Activities', 'c6.h': 'Building together',
+    'c6.cap': 'Workshops, expert talks, hackathons, buildathons and builder training. Days like these.',
+    'ph1': 'A talk before the hackathon · Road to Colosseum',
+    'ph2': 'Meeting builders at Vietnam Startup Village, Hanoi',
+    'ph3': 'The whole crew after a day of building',
+    'ph4': 'Hashing out ideas at the whiteboard · Road to Colosseum',
+    'ph5': 'Group photo at the Summit',
+    'ph6': 'Building at Vietnam Startup Village, Hanoi',
+    'ph7': 'Coding together',
+    'ph8': 'Group photo at Demo Day 2025, Ho Chi Minh City',
+    'ph9': 'Prize-giving with Agora and the Solana Foundation on campus',
+    'ph.zoom': 'Enlarge photo: ',
+    'c7.kick': 'Opportunities', 'c7.h': 'Doors that open<sup>(05)</sup>',
+    'c7.cap': 'Bounties, hackathons, grants, internships, and people who’ve been there before you. Through Superteam Vietnam, DSUC members get access to opportunities across the Solana ecosystem.',
+
+    'c8.aria': 'Apply', 'c8.kick': 'Your turn',
+    'c8.h': 'The next wave<br>needs you.',
+    'c8.cap': 'No experience needed.<br>Just take initiative and come ready to&nbsp;learn.',
+    'pick.h': 'Pick your seat', 'pick.aria': 'Choose a team',
+    'seat.tech': 'Build real products', 'seat.business': 'Turn ideas into products', 'seat.media': 'Tell the story',
+    'join': 'Pick a seat to apply',
+    'note': 'The form loads in a few seconds.', 'note.faq': 'Got questions?',
+    'static.foot': 'DUT Superteam University Club · University of Science and Technology – The University of Danang · © 2026 DSUC',
+
+    'lb.aria': 'Photo viewer', 'lb.close': 'Close photo', 'lb.prev': 'Previous photo', 'lb.next': 'Next photo',
+
+    'faq.top': 'DSUC · FAQ', 'faq.close': 'Close',
+    'faq.h': 'Before<br>you apply.',
+    'faq.q1': 'I don’t know anything about blockchain. Can I still join?',
+    'faq.a1': 'Yes. You don’t need any experience. Our workshops and training start from the very basics.',
+    'faq.q2': 'What if I’m not a DUT student?',
+    'faq.a2': 'That’s fine. This round, DSUC is open to students from every university in Da Nang.',
+    'faq.q3': 'What if I don’t study IT?',
+    'faq.a3': 'Then the Business and Media teams need you. A Web3 product needs people for product, events, design and content, not just people who write code.',
+    'faq.q4': 'Is DSUC about investing in crypto?',
+    'faq.a4': 'No. We learn blockchain technology and build products on Solana. The club will never ask you to invest or send money, in any form.',
+    'faq.q5': 'When do applications close?',
+    'faq.a5': 'The exact deadline will be in our official recruitment post on Facebook and X.',
+    'faq.q6': 'Who is DSUC?',
+    'faq.a6': 'DUT Superteam University Club: a student blockchain and Solana community that started at the University of Science and Technology – The University of Danang. We’re part of the Superteam Vietnam network.',
+
+    'form.title': 'Form in Vietnamese',
+    'form.out': 'Open in a new tab ↗', 'form.close': 'Close form',
+    'form.wait': 'Loading form', 'form.frame': 'DSUC application form'
+  }
+};
+
+/* ---------- language: Vietnamese by default, English on request (?lang=en or the VI / EN switch) ---------- */
+// copy the Vietnamese out of the HTML before anything rewrites it
+document.querySelectorAll('[data-i18n]').forEach(el => { STR.vi[el.dataset.i18n] = el.innerHTML; });
+document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); STR.vi[key] = el.getAttribute(attr); });
+STR.vi['meta.title'] = document.title;
+
+let lang = new URLSearchParams(location.search).get('lang');
+if (!STR.hasOwnProperty(lang)) { try { lang = localStorage.getItem('lang'); } catch (e) {} }
+if (!STR.hasOwnProperty(lang)) lang = 'vi';
+const tr = key => STR[lang][key] ?? STR.vi[key];   // a missing English line falls back to Vietnamese
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = tr('meta.title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.innerHTML = tr(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-attr]').forEach(el => { const [attr, key] = el.dataset.i18nAttr.split(':'); el.setAttribute(attr, tr(key)); });
+  document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+}
+if (lang !== 'vi') applyLang();   // the HTML is already Vietnamese
+
+document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.lang === lang) return;
+  lang = b.dataset.lang;
+  applyLang();
+  if (!b.offsetWidth) document.querySelector('.lang [aria-pressed="false"]').focus();   // on phones only the other language shows, so keep focus on the switch
+  lastStatus = ''; lastK = -1; if (live) paint();   // the corner status and the photo caption are written by paint(), so redraw them now
+  try { localStorage.setItem('lang', lang); } catch (e) {}
+  const url = new URL(location.href);
+  if (lang === 'vi') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
+  history.replaceState(null, '', url);
+}));
+
+const root = document.documentElement;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+/* ---------- dialogs: the form and the questions ---------- */
+const formDlg = document.getElementById('formDlg'), frame = document.getElementById('formFrame'), faqDlg = document.getElementById('faqDlg');
+let lastSrc = '', opener = null;
+function openDlg(d) { d.showModal(); root.classList.add('dlg-open'); }
+function openForm(team) {
+  const url = FORMS[team];
+  if (!url || typeof formDlg.showModal !== 'function') return false;
+  const src = url + (url.includes('?') ? '&' : '?') + 'embedded=true';
+  document.getElementById('formTitle').textContent = tr('form.title') + ' · ' + NAMES[team];
+  document.getElementById('formOut').href = url;
+  if (src !== lastSrc) { formDlg.classList.remove('loaded'); frame.src = src; lastSrc = src; }
+  openDlg(formDlg);
+  return true;
+}
+frame.addEventListener('load', () => formDlg.classList.add('loaded'));
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-form]');
+  if (a && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { opener = a; if (openForm(a.dataset.form)) e.preventDefault(); return; }
+  const f = e.target.closest('[data-faq]');
+  if (f && typeof faqDlg.showModal === 'function') { opener = f; openDlg(faqDlg); }
+});
+[formDlg, faqDlg].forEach(d => {
+  d.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', () => d.close()));
+  d.addEventListener('close', () => { root.classList.remove('dlg-open'); if (opener) opener.focus({ preventScroll: true }); });
+});
+
+/* ---------- the seats: pick a chair, then the button opens that team's form ---------- */
+document.querySelectorAll('.picker').forEach(pk => {
+  const seats = [...pk.querySelectorAll('.seat')], btn = pk.querySelector('.join');
+  function pick(seat) {
+    seats.forEach(x => { const on = x === seat; x.setAttribute('aria-checked', on); x.tabIndex = on ? 0 : -1; });
+    const t = seat.dataset.team;
+    btn.dataset.form = t; btn.href = FORMS[t]; btn.removeAttribute('aria-disabled'); btn.classList.add('ready');
+    delete btn.dataset.i18n;          // from here the label is the team's "Apply to …" line, which follows a language switch
+    btn.innerHTML = '<span data-i18n="apply.' + t + '">' + tr('apply.' + t) + '</span> <span aria-hidden="true">→</span>';
+  }
+  seats.forEach((x, i) => {
+    x.tabIndex = i === 0 ? 0 : -1;
+    x.addEventListener('click', () => pick(x));
+    x.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return; e.preventDefault(); e.stopPropagation(); const n = seats[(i + d + seats.length) % seats.length]; n.focus(); pick(n);
+    });
+  });
+  btn.addEventListener('click', e => {
+    if (btn.dataset.form) return;
+    e.preventDefault();
+    pk.classList.remove('nudge'); void pk.offsetWidth; pk.classList.add('nudge');
+  });
+});
+
+/* ---------- the flight ----------
+   v is where the hand is: one unit per chapter, except the photo chapter, which runs
+   three units so its nine photos have room to pass. u is where the camera is. */
+const chs = [...document.querySelectorAll('.ch')];
+const GAL0 = 6, GLEN = 3, GAL1 = GAL0 + GLEN;
+const SPAN = chs.map((_, i) => i < GAL0 ? [i, i] : i === GAL0 ? [GAL0, GAL1] : [i + GLEN, i + GLEN]);
+const VMAX = SPAN[SPAN.length - 1][1], LASTC = chs.length - 1;
+const uOf = v => v <= GAL0 ? v : v <= GAL1 ? GAL0 + (v - GAL0) / GLEN * 0.25 : v <= GAL1 + 1 ? GAL0 + 0.25 + (v - GAL1) * 0.75 : v - GLEN;
+const status = document.getElementById('status');
+const ticks = document.getElementById('ticks');
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+const SMALL = Math.min(screen.width, screen.height) < 600 || TOUCH;
+chs.forEach((_, i) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.go = i;
+  b.dataset.i18nAttr = 'aria-label:ch.' + i; b.setAttribute('aria-label', tr('ch.' + i)); b.innerHTML = '<i></i>'; ticks.appendChild(b);
+});
+const tickBtns = [...ticks.children];
+
+/* the photos */
+const gal = document.getElementById('gal'), phs = [...gal.querySelectorAll('.ph')], NP = phs.length;
+const galNum = document.getElementById('galNum'), galCap = document.getElementById('galCap');
+const pad2 = n => String(n).padStart(2, '0');
+const photoV = k => GAL0 + k / (NP - 1) * GLEN;
+const STOPS = [];
+SPAN.forEach(([a, b], i) => { if (i === GAL0) for (let k = 0; k < NP; k++) STOPS.push(photoV(k)); else STOPS.push(a); });
+const nearest = t => STOPS.reduce((best, x) => Math.abs(x - t) < Math.abs(best - t) ? x : best, STOPS[0]);
+const nextStop = (t, d) => d > 0 ? (STOPS.find(x => x > t + 1e-3) ?? VMAX) : ([...STOPS].reverse().find(x => x < t - 1e-3) ?? 0);
+
+let v = 0, target = 0, lastInput = 0, jump = false, live = root.classList.contains('live'), scene = null;
+const hm = /^#c(\d)$/.exec(location.hash);
+const hc = hm ? clamp(+hm[1], 0, LASTC) : { '#join': LASTC, '#teams': 2 }[location.hash];
+if (hc !== undefined) { v = target = SPAN[hc][0]; }
+
+function goV(x) { target = clamp(x, 0, VMAX); jump = true; lastInput = performance.now(); }
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]');
+  if (!g || !live) return;
+  e.preventDefault(); goV(SPAN[+g.dataset.go][0]);
+});
+
+const blocked = () => root.classList.contains('dlg-open');
+addEventListener('wheel', e => {
+  if (!live || blocked() || e.ctrlKey) return;
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+  const inGal = v > GAL0 - 0.3 && v < GAL1 + 0.3;
+  const dy = Math.abs(e.deltaX) > Math.abs(e.deltaY) && inGal ? e.deltaX : e.deltaY;
+  target = clamp(target + clamp(dy * k, -240, 240) * 0.0017, 0, VMAX);
+  jump = false; lastInput = performance.now();
+}, { passive: false });
+addEventListener('keydown', e => {
+  if (!live || blocked() || (e.target.closest && e.target.closest('input,textarea,select,.seat,.lang'))) return;
+  const k = e.key;
+  const d = k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey) || (k === 'ArrowRight' && v >= GAL0 - 0.3 && v <= GAL1) ? 1
+    : k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey) || (k === 'ArrowLeft' && v >= GAL0 && v <= GAL1 + 0.3) ? -1 : 0;
+  if (d) { e.preventDefault(); goV(nextStop(target, d)); }
+  else if (k === 'Home') { e.preventDefault(); goV(0); }
+  else if (k === 'End') { e.preventDefault(); goV(VMAX); }
+});
+let ty = null, tx = 0, t0 = 0;
+addEventListener('touchstart', e => { if (!live || blocked()) return; ty = e.touches[0].clientY; tx = e.touches[0].clientX; t0 = target; }, { passive: true });
+addEventListener('touchmove', e => {
+  if (ty === null) return;
+  const dy = ty - e.touches[0].clientY, dx = tx - e.touches[0].clientX;
+  const inGal = v > GAL0 - 0.3 && v < GAL1 + 0.3;
+  const d = inGal && Math.abs(dx) > Math.abs(dy) ? dx / innerWidth * 1.2 : dy / innerHeight * 1.9;   // in the photos a sideways swipe works too
+  target = clamp(t0 + d, 0, VMAX);
+  jump = false; lastInput = performance.now() + 120;
+}, { passive: true });
+addEventListener('touchend', () => { ty = null; }, { passive: true });
+
+/* focus walks the chapters too: tabbing to a link brings its chapter in, tabbing to a photo brings it to the middle */
+document.addEventListener('focusin', e => {
+  if (!live || !e.target.closest) return;
+  const p = e.target.closest('.ph');
+  if (p) { goV(photoV(+p.dataset.i)); return; }
+  const c = e.target.closest('.ch');
+  if (c) { const [a, b] = SPAN[+c.dataset.c]; if (v < a || v > b) goV(a); }
+});
+
+let lastOn = -1, lastStatus = '', lastV = 0, vel = 0, lastK = -1, pw = 0;
+const measure = () => { pw = phs[0].offsetWidth; };
+addEventListener('resize', measure);
+function paintGallery(dt) {
+  if (!pw) measure();
+  // speed bends the rail: the faster the hand, the more the photos curve up
+  const sp = dt > 0 ? (v - lastV) / dt : 0; lastV = v;
+  vel += (sp - vel) * Math.min(1, dt * 6);
+  const bend = Math.min(1.4, Math.abs(vel) * 0.9);
+  const g = (v - GAL0) / GLEN, pitch = pw * 1.1, half = innerWidth * 0.5;
+  const shift = g * (NP - 1) * pitch;
+  phs.forEach((el, k) => {
+    const x = k * pitch - shift, n = x / half, n2 = n * n;
+    const y = -(14 + 46 * bend) * n2, z = -(110 + 120 * bend) * n2;
+    const ry = -n * (20 + 18 * bend), rz = -n * (2.5 + 6 * bend) * Math.sign(vel || 1);
+    const sc = 1 - Math.min(1, Math.abs(n)) * 0.07;
+    el.style.transform = `translate3d(calc(-50% + ${x.toFixed(1)}px),calc(-50% + ${y.toFixed(1)}px),${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+    el.style.opacity = (1 - smooth(1.1, 1.75, Math.abs(n))).toFixed(3);
+  });
+  const k = clamp(Math.round(g * (NP - 1)), 0, NP - 1);
+  if (k !== lastK) { lastK = k; galNum.textContent = pad2(k + 1) + ' / ' + pad2(NP); galCap.textContent = phs[k].querySelector('img').alt; }
+}
+function paint(dt = 0) {
+  let on = 0, best = 1e9;
+  chs.forEach((el, i) => {
+    const [a, b] = SPAN[i];
+    const d = v < a ? v - a : v > b ? v - b : 0, ad = Math.abs(d);
+    if (ad < best) { best = ad; on = i; }
+    const o = 1 - smooth(0.14, 0.42, ad);
+    el.style.setProperty('--o', o.toFixed(3));
+    el.style.setProperty('--y', (-d * 46).toFixed(1) + 'px');
+    el.style.setProperty('--s', (1 + d * 0.035).toFixed(4));
+    el.style.setProperty('--bl', (smooth(0.06, 0.42, ad) * 9).toFixed(2) + 'px');
+    el.classList.toggle('vis', o > 0.005);
+  });
+  if (v > GAL0 - 1 && v < GAL1 + 1) paintGallery(dt); else lastV = v;
+  if (on !== lastOn) {
+    lastOn = on;
+    chs.forEach((el, i) => { el.classList.toggle('on', i === on); el.inert = i !== on; });
+    tickBtns.forEach((b, i) => b.setAttribute('aria-current', i === on ? 'step' : 'false'));
+  }
+  const s = tr(v < 0.3 ? (TOUCH ? 'st.swipe' : 'st.scroll') : on === GAL0 ? (TOUCH ? 'st.photosTouch' : 'st.photos') : v < VMAX - 1.4 ? 'st.on' : v < VMAX - 0.3 ? 'st.near' : 'st.end');
+  if (s !== lastStatus) { lastStatus = s; status.textContent = s; }
+}
+
+function tick(dt) {
+  const now = performance.now();
+  // a gentle magnet to the nearest stop once the hand is still, so words and photos always land readable
+  if (!jump && ty === null && now - lastInput > 240) target += (nearest(target) - target) * Math.min(1, dt * 3.2);
+  if (!jump) target = clamp(target, v - 1.2, v + 1.2);          // a hard fling cannot skip a chapter whole
+  const k = 1 - Math.exp(-dt * (jump ? 2.2 : 3.4));
+  v += (target - v) * k;
+  if (Math.abs(target - v) < 1e-4) { v = target; jump = false; }
+  paint(dt);
+  return uOf(v);
+}
+
+/* ---------- the lightbox: a photo grows out of the rail and goes back into it ---------- */
+const lb = document.getElementById('lb'), lbFrame = document.getElementById('lbFrame'), lbImg = document.getElementById('lbImg');
+const lbNum = document.getElementById('lbNum'), lbCap = document.getElementById('lbCap');
+let lbK = -1, lbOpener = null, lbTimer = 0;
+const setRect = (el, r) => { el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px'; };
+function fitRect(img) {
+  const nw = img.naturalWidth || 3, nh = img.naturalHeight || 2;
+  const mw = innerWidth * (innerWidth < 640 ? 0.94 : 0.84), mh = innerHeight * (innerWidth < 640 ? 0.62 : 0.74);
+  const sc = Math.min(mw / nw, mh / nh), w = nw * sc, h = nh * sc;
+  return { left: (innerWidth - w) / 2, top: (innerHeight - h) / 2 - innerHeight * 0.02, width: w, height: h };
+}
+function lbShow(k) {
+  const th = phs[k].querySelector('img');
+  lbK = k; lbImg.alt = th.alt; lbCap.textContent = th.alt; lbNum.textContent = pad2(k + 1) + ' / ' + pad2(NP);
+  lbImg.src = th.currentSrc || th.src;
+  const full = new Image(); full.src = th.dataset.full;
+  full.onload = () => { if (lbK === k) lbImg.src = full.src; };
+  return fitRect(th);
+}
+function lbOpen(k) {
+  if (typeof lb.showModal !== 'function') return;
+  clearTimeout(lbTimer);
+  lbOpener = phs[k];
+  const from = phs[k].getBoundingClientRect();
+  const to = lbShow(k);
+  lbFrame.style.transition = 'none'; setRect(lbFrame, from);
+  lb.showModal(); root.classList.add('dlg-open');
+  lbFrame.getBoundingClientRect();
+  lbFrame.style.transition = '';
+  requestAnimationFrame(() => { lb.classList.add('show'); setRect(lbFrame, to); });
+}
+function lbClose() {
+  if (!lb.open) return;
+  const back = phs[lbK].getBoundingClientRect();
+  lb.classList.remove('show');
+  if (back.width > 0) setRect(lbFrame, back);
+  lbTimer = setTimeout(() => { lb.close(); root.classList.remove('dlg-open'); if (lbOpener) lbOpener.focus({ preventScroll: true }); }, 560);
+}
+function lbNav(d) {
+  const k = (lbK + d + NP) % NP;
+  lbOpener = phs[k];
+  if (live) { target = v = photoV(k); paint(0); }                // the rail follows, so closing lands on this photo
+  else phs[k].scrollIntoView({ inline: 'center', block: 'nearest' });
+  lbImg.classList.add('swap');
+  setTimeout(() => { setRect(lbFrame, lbShow(k)); lbImg.classList.remove('swap'); }, 180);
+}
+phs.forEach((p, k) => p.addEventListener('click', () => lbOpen(k)));
+lb.addEventListener('click', e => {
+  if (e.target.closest('[data-lbclose]')) lbClose();
+  const n = e.target.closest('[data-lbnav]'); if (n) lbNav(+n.dataset.lbnav);
+});
+lb.addEventListener('cancel', e => { e.preventDefault(); lbClose(); });
+lb.addEventListener('keydown', e => { if (e.key === 'ArrowRight') lbNav(1); else if (e.key === 'ArrowLeft') lbNav(-1); });
+addEventListener('resize', () => { if (lb.open && lb.classList.contains('show')) setRect(lbFrame, fitRect(phs[lbK].querySelector('img'))); });
+
+function goStatic() {
+  live = false; root.classList.remove('live', 'ready'); root.classList.add('static');
+  chs.forEach(el => { el.inert = false; ['--o', '--y', '--s', '--bl'].forEach(p => el.style.removeProperty(p)); });
+  phs.forEach(el => { el.style.transform = ''; el.style.opacity = ''; });
+  if (scene) scene.stop();
+}
+if (live) {
+  paint();
+  import('./assets/sea.js')
+    .then(m => m.createSea(document.getElementById('sea'), { tick, small: SMALL }))
+    .then(sc => { scene = sc; root.classList.add('ready'); if (!document.hidden) sc.start(); })
+    .catch(goStatic);
+  document.addEventListener('visibilitychange', () => { if (scene) document.hidden ? scene.stop() : scene.start(); });
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => { if (e.matches) goStatic(); });
+}
+})();
+</script>
+</body>
+</html>
