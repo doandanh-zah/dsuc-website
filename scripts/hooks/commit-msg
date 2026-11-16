@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Git commit-msg hook: block tool-attribution text in the commit message.
+# Installed by scripts/install-hooks.sh (sets core.hooksPath=scripts/hooks).
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+# Drop what git strips anyway: the verbose diff below the scissors line and comment lines.
+sed -e '/^# -\{24\} >8 -\{24\}$/,$d' -e '/^#/d' "$1" | HYGIENE_LABEL="commit message" "$root/scripts/check-commit-hygiene.sh"
