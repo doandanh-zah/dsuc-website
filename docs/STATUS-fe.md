@@ -2,14 +2,14 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-16
+Cập nhật: 2026-11-16 19:27 UTC
 
 ## Task
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
 |---|------|--------|-----------|------------|--------------|
-| D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | File Figma đặt trong team của chủ dự án; chờ duyệt style |
-| F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Chờ review/merge | PR #2. CI `web` xanh. `commit-hygiene` đỏ chỉ vì footer môi trường tự chèn vào PR body (chủ dự án xoá tay). Preview Vercel tạo sau khi merge |
+| D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | File Figma `22qHF6vq8Wjn9BSruAQZKe`: đã có foundation (variables, 16 text style, 5 effect). Chờ chủ dự án cho phép host `mcp.figma.com` để tải ảnh lên |
+| F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Chờ merge | PR #2 đã review; CI `commit-hygiene` và `web` xanh. Preview Vercel tạo sau khi merge |
 | F1 | Privy provider, đăng nhập, ví Solana nhúng, guard, client API + mock | `fe/auth` | F0, `contracts/` v0 | Chưa bắt đầu | Chờ F0 merge và contract v0 từ Backend |
 | F2 | Layout + nav + landing khách (hero `sea`, giới thiệu, Ứng tuyển) | `fe/landing` | F0, D0 duyệt | Chưa bắt đầu | Chặn bởi D0 |
 | F3 | HOME đã đăng nhập | `fe/home` | F1, F2 | Chưa bắt đầu | |
