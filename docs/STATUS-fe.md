@@ -9,7 +9,7 @@ Cập nhật: 2026-11-16
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
 |---|------|--------|-----------|------------|--------------|
 | D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | File Figma đặt trong team của chủ dự án; chờ duyệt style |
-| F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Đang làm | Preview Vercel làm sau, khi chủ dự án cho biết team Vercel |
+| F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Chờ review/merge | PR #2. CI `web` xanh. `commit-hygiene` đỏ chỉ vì footer môi trường tự chèn vào PR body (chủ dự án xoá tay). Preview Vercel tạo sau khi merge |
 | F1 | Privy provider, đăng nhập, ví Solana nhúng, guard, client API + mock | `fe/auth` | F0, `contracts/` v0 | Chưa bắt đầu | Chờ F0 merge và contract v0 từ Backend |
 | F2 | Layout + nav + landing khách (hero `sea`, giới thiệu, Ứng tuyển) | `fe/landing` | F0, D0 duyệt | Chưa bắt đầu | Chặn bởi D0 |
 | F3 | HOME đã đăng nhập | `fe/home` | F1, F2 | Chưa bắt đầu | |
@@ -21,7 +21,8 @@ Cập nhật: 2026-11-16
 
 ## Cần chủ dự án cung cấp
 
-- [ ] Tạo Privy app riêng cho dsuc.website, bật Google / X / GitHub / ví ngoài và ví Solana nhúng tạo khi đăng nhập; gửi App ID (App Secret đưa cho Backend qua Render, không gửi vào repo)
+- [x] Privy app đã tạo, có App ID (đưa vào biến môi trường Vercel). App Secret: chủ dự án đặt trên Render cho Backend; cần xoay lại vì đã lộ trong chat
+- [ ] Xác nhận trong dashboard Privy đã bật Google / X / GitHub / ví ngoài và ví Solana nhúng tạo khi đăng nhập
 - [x] Ứng tuyển: `NEXT_PUBLIC_APPLY_FORM_URL=https://hire.dsuc.fun`
 - [x] Vercel: tài khoản đang kết nối, team `lilzahs-projects`
 - [x] Figma: đặt trong team của chủ dự án
