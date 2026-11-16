@@ -32,4 +32,6 @@ Cập nhật: 2026-11-16 20:00 UTC
 
 ## Phối hợp với Backend
 
+- Cần Backend: hai bảng nội dung trang chủ (số liệu, đối tác) trong allowlist CRUD admin + endpoint đọc công khai cho landing (xem `docs/DECISIONS.md`, 2026-11-16). Đã nhờ chủ dự án chuyển lời.
+
 - F1 cần `contracts/openapi.yaml` v0 (Backend). Backend chờ F0 merge rồi mới tạo `apps/api/`.
