@@ -4,3 +4,10 @@ packages:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Optional native/postinstall scripts pulled in by @privy-io/react-auth; JS fallbacks are used.
+allowBuilds:
+  "@reown/appkit": false
+  bufferutil: false
+  keccak: false
+  utf-8-validate: false
