@@ -1,0 +1,211 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { CheckIcon, CloseIcon, TrashIcon, UploadIcon } from "@/components/ui/icons";
+import { TextareaField } from "@/components/ui/textarea-field";
+import { uploadImage } from "@/lib/api/upload";
+import {
+  PROJECT_LIMITS,
+  formFromProject,
+  inputFromForm,
+  validateProject,
+  type Project,
+  type ProjectErrors,
+  type ProjectForm,
+  type ProjectInput,
+} from "@/lib/profile/projects";
+import { ACCEPTED_TYPES } from "@/lib/upload/rules";
+
+/**
+ * Figma "Dự án · Drawer sửa" (80:2912) / bottom sheet on mobile (80:2986).
+ * Render inside <Sheet variant="responsive">. Lưu stays disabled until something changes.
+ */
+export function ProjectDrawer({
+  project,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  /** null when adding. */
+  project: Project | null;
+  onClose: () => void;
+  onSave: (input: ProjectInput) => Promise<void>;
+  onDelete: () => void;
+}) {
+  const initial = formFromProject(project);
+  const [form, setForm] = useState<ProjectForm>(initial);
+  const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  const errors: ProjectErrors = validateProject(form);
+  const shown = (k: keyof ProjectForm) => (touched ? errors[k] : undefined);
+  const dirty = JSON.stringify(inputFromForm(form)) !== JSON.stringify(inputFromForm(initial));
+  const set = (k: keyof ProjectForm, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const descLength = [...form.description.trim()].length;
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadError(null);
+    setPreview(URL.createObjectURL(file));
+    setUploading(true);
+    try {
+      const uploaded = await uploadImage(file);
+      set("image_url", uploaded.url);
+    } catch (e) {
+      setPreview(null);
+      setUploadError(e instanceof Error ? e.message : "Tải ảnh lên không thành công.");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    setError(null);
+    if (Object.keys(errors).length > 0) {
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(inputFromForm(form));
+    } catch (err) {
+      setSaving(false);
+      setError(err instanceof Error && err.message ? `Chưa lưu được: ${err.message}` : "Chưa lưu được. Thử lại sau.");
+    }
+  };
+
+  const image = preview ?? (form.image_url || null);
+
+  return (
+    <form ref={formRef} noValidate onSubmit={submit} className="flex max-h-[92dvh] flex-col gap-5 overflow-y-auto px-5 pt-3 pb-7 md:h-full md:max-h-none md:px-6 md:pt-6">
+      <span aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-line md:hidden" />
+      <div className="flex items-center gap-[10px]">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h2 className="type-h3 text-fg">{project ? "Sửa dự án" : "Thêm dự án"}</h2>
+          <p className="type-micro text-dim">Hiện trên hồ sơ công khai</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Đóng"
+          className="flex rounded-md border border-line-subtle p-2 text-soft transition-colors hover:border-line hover:text-fg"
+        >
+          <CloseIcon size={16} />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <div aria-hidden="true" className={`relative h-[72px] w-[120px] shrink-0 overflow-hidden rounded-md bg-skeleton ${uploading ? "animate-pulse" : ""}`}>
+          {image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={image} alt="" className="absolute inset-0 size-full object-cover" />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <input
+            ref={fileRef}
+            type="file"
+            accept={ACCEPTED_TYPES}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => void pick(e.target.files?.[0])}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="s" disabled={uploading} onClick={() => fileRef.current?.click()} icon={<UploadIcon size={16} />}>
+              {uploading ? "Đang tải lên…" : form.image_url ? "Đổi ảnh" : "Tải ảnh lên"}
+            </Button>
+            {form.image_url && !uploading && (
+              <Button variant="ghost" size="s" onClick={() => set("image_url", "")}>
+                Gỡ ảnh
+              </Button>
+            )}
+          </div>
+          <p role={uploadError ? "alert" : undefined} className={uploadError ? "type-body-s text-danger" : "type-micro text-dim"}>
+            {uploadError ?? "JPG/PNG/WebP, tỉ lệ 2:1, tối đa 2 MB."}
+          </p>
+        </div>
+      </div>
+
+      <Field label="Tên dự án" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={PROJECT_LIMITS.title + 20} error={shown("title")} data-autofocus />
+      <Field
+        label="Kết quả / nhãn (không bắt buộc)"
+        placeholder="Giải 2 · Hackathon"
+        value={form.result}
+        onChange={(e) => set("result", e.target.value)}
+        error={shown("result")}
+      />
+      <TextareaField
+        label="Mô tả ngắn"
+        value={form.description}
+        onChange={(e) => set("description", e.target.value)}
+        helper={`Tối đa ${PROJECT_LIMITS.description} ký tự · còn ${Math.max(0, PROJECT_LIMITS.description - descLength)}.`}
+        error={errors.description}
+      />
+      <Field
+        label="Tag"
+        placeholder="Anchor, Next.js"
+        value={form.tags}
+        onChange={(e) => set("tags", e.target.value)}
+        helper={`Phân cách bằng dấu phẩy, tối đa ${PROJECT_LIMITS.tags}.`}
+        error={shown("tags")}
+      />
+      <Field
+        label="Link mã nguồn (không bắt buộc)"
+        placeholder="https://github.com/…"
+        inputMode="url"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={form.repo_url}
+        onChange={(e) => set("repo_url", e.target.value)}
+        error={shown("repo_url")}
+      />
+      <Field
+        label="Link demo (không bắt buộc)"
+        placeholder="https://…"
+        inputMode="url"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={form.demo_url}
+        onChange={(e) => set("demo_url", e.target.value)}
+        error={shown("demo_url")}
+      />
+
+      {error && (
+        <p role="alert" className="type-body-s text-danger">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
+        {project && (
+          <Button variant="danger" onClick={onDelete} disabled={saving} icon={<TrashIcon />}>
+            Xoá
+          </Button>
+        )}
+        <span className="flex-1" />
+        <Button variant="ghost" onClick={onClose} disabled={saving} className="max-md:hidden">
+          Huỷ
+        </Button>
+        <Button type="submit" disabled={!dirty || saving || uploading} aria-busy={saving || undefined} icon={<CheckIcon />}>
+          {saving ? "Đang lưu…" : "Lưu dự án"}
+        </Button>
+      </div>
+    </form>
+  );
+}
