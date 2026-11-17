@@ -30,6 +30,8 @@ export type Me = {
   /** Only meaningful when role === "member": president, vice_president, corelead, ... */
   position?: string | null;
   department?: string | null;
+  /** Club number shown as #001 on the member card (members and mentors). */
+  member_number?: number | null;
   created_at: string;
 };
 
