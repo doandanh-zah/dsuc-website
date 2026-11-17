@@ -294,3 +294,48 @@ export function UserIcon(props: IconProps) {
     </Icon24>
   );
 }
+
+export function LockIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </Icon24>
+  );
+}
+
+export function CopyIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <rect x="8" y="8" width="13" height="13" rx="2" />
+      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+    </Icon24>
+  );
+}
+
+export function UploadIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m17 8-5-5-5 5" />
+      <path d="M12 3v12" />
+    </Icon24>
+  );
+}
+
+export function CodeIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="m16 18 6-6-6-6" />
+      <path d="m8 6-6 6 6 6" />
+    </Icon24>
+  );
+}
+
+export function StarIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="m12 2.5 2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95L12 2.5Z" />
+    </Icon24>
+  );
+}

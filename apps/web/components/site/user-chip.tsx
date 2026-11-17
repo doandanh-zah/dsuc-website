@@ -19,7 +19,16 @@ const itemClass =
  * (Hồ sơ, Admin for admins only, Đăng xuất). On mobile only the avatar and chevron show.
  * A disclosure, not an ARIA menu: Tab moves through the items, Esc and outside clicks close it.
  */
-export function UserChip({ className = "" }: { className?: string }) {
+export function UserChip({
+  className = "",
+  active = false,
+  showRole = true,
+}: {
+  className?: string;
+  /** Yellow ring when the current page is the user's own profile (Figma 49:939). */
+  active?: boolean;
+  showRole?: boolean;
+}) {
   const session = useSession();
   const { me } = useMe();
   const [open, setOpen] = useState(false);
@@ -65,11 +74,13 @@ export function UserChip({ className = "" }: { className?: string }) {
         aria-controls={panelId}
         aria-label={`Tài khoản: ${name}`}
         onClick={() => setOpen((o) => !o)}
-        className="flex max-w-[min(320px,80vw)] items-center gap-2.5 rounded-full border border-line bg-overlay py-1 pr-3 pl-1 text-fg transition-colors hover:border-accent"
+        className={`flex max-w-[min(320px,80vw)] items-center gap-2.5 rounded-full border bg-overlay py-1 pr-3 pl-1 text-fg transition-colors hover:border-accent ${
+          active ? "border-accent" : "border-line"
+        }`}
       >
         <Avatar name={me?.display_name || me?.handle || null} src={me?.avatar_url} size={32} />
         <span className="type-label-s truncate max-md:hidden">{name}</span>
-        {me && <RoleBadge role={me.role} className="max-md:hidden" />}
+        {me && showRole && <RoleBadge role={me.role} className="max-md:hidden" />}
         <ChevronDownIcon size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
