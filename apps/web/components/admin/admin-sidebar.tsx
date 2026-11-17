@@ -1,0 +1,100 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Logo } from "@/components/site/logo";
+import {
+  ArrowLeftIcon,
+  BookOpenIcon,
+  FileTextIcon,
+  ShieldIcon,
+  SparkleIcon,
+  UsersIcon,
+  type IconProps,
+} from "@/components/ui/icons";
+import { ADMIN_NAV, initials, POSITION_LABELS, type AdminNavItem } from "@/lib/admin-nav";
+import { useMe } from "@/lib/api/use-me";
+import { useSession } from "@/lib/auth/session";
+import { shortAddress } from "@/lib/auth/wallet";
+
+const ICONS: Record<AdminNavItem["icon"], (props: IconProps) => React.ReactNode> = {
+  shield: ShieldIcon,
+  users: UsersIcon,
+  file: FileTextIcon,
+  book: BookOpenIcon,
+  sparkle: SparkleIcon,
+};
+
+/** Admin navigation (Figma "Admin/Sidebar"). `onNavigate` lets the mobile panel close itself. */
+export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const { me } = useMe();
+  const session = useSession();
+
+  const address = me?.solana_address ?? session.solanaAddress;
+  const name = me?.display_name?.trim() || me?.handle?.trim() || (address ? shortAddress(address) : "Admin");
+  const position = me?.position ? POSITION_LABELS[me.position] : undefined;
+
+  return (
+    <div className="flex h-full flex-col gap-1 bg-raised px-4 py-6">
+      <div className="flex items-center gap-[10px] px-2 pb-5">
+        <Logo />
+        <span className="type-micro rounded-sm border border-(--position-border) px-[6px] py-[2px] text-(--position)">
+          Admin
+        </span>
+      </div>
+
+      <nav aria-label="Quản trị" className="flex flex-col gap-1">
+        {ADMIN_NAV.map((item) => {
+          const Icon = ICONS[item.icon];
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`type-label-s flex items-center gap-3 rounded-md px-3 py-[10px] transition-colors ${
+                active
+                  ? "bg-surface-selected text-fg shadow-[inset_0_0_0_1px_var(--line)]"
+                  : "text-soft hover:bg-surface-hover hover:text-fg"
+              }`}
+            >
+              <Icon className={active ? "text-accent" : ""} />
+              <span className="min-w-0 flex-1">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="min-h-4 flex-1" />
+
+      <Link
+        href="/"
+        onClick={onNavigate}
+        className="type-label-s flex items-center gap-[10px] rounded-md px-3 py-[10px] text-dim transition-colors hover:text-fg"
+      >
+        <ArrowLeftIcon />
+        Về trang chủ
+      </Link>
+
+      <div className="flex items-center gap-[10px] rounded-lg bg-surface p-3">
+        <span
+          aria-hidden="true"
+          className="type-label-s flex size-8 shrink-0 items-center justify-center rounded-full border border-line bg-(--blue-muted) text-(--role-member)"
+        >
+          {initials(name)}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-[2px]">
+          <p className="type-label-s max-w-full truncate text-fg">{name}</p>
+          {position && (
+            <span className="type-micro inline-flex items-center gap-[6px] rounded-sm border border-(--position-border) px-2 py-1 text-(--position)">
+              <ShieldIcon size={12} />
+              {position}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

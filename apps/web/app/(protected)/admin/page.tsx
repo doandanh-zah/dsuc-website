@@ -1,6 +1,9 @@
+import { redirect } from "next/navigation";
+
 // Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
 export const instant = false;
 
+// No dashboard yet: the first built admin screen is the entry point.
 export default function Page() {
-  return <p className="p-4">/admin: trang giữ chỗ (đã đăng nhập).</p>;
+  redirect("/admin/content");
 }
