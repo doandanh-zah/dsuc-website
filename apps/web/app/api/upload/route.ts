@@ -3,8 +3,8 @@ import { privyJwksUrl, remoteKeys, verifyPrivyToken } from "@/lib/upload/privy-t
 
 // Image upload for avatars and other pictures (docs/DECISIONS.md, 2026-11-17: images live on imgbb).
 // Needs a valid access token; IMGBB_API_KEY is read here only, on the server.
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
+// Runs on the Node.js runtime (the default for route handlers). `export const runtime = "nodejs"` is not
+// allowed here: Next.js rejects route segment config when `cacheComponents` is on. POST is never cached.
 
 const appId = (process.env.NEXT_PUBLIC_PRIVY_APP_ID ?? "").trim();
 const keys = remoteKeys(privyJwksUrl(appId));
