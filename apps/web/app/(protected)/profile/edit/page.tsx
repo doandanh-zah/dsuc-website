@@ -11,7 +11,7 @@ export default function Page() {
   return (
     <>
       <AppHeader />
-      <main className="relative isolate flex flex-1 flex-col">
+      <main className="relative isolate flex flex-1 flex-col overflow-x-clip">
         <div
           aria-hidden="true"
           className="halo top-[-160px] left-1/2 -z-10 -translate-x-1/2"
