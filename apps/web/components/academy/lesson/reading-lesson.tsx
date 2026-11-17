@@ -1,0 +1,156 @@
+"use client";
+
+import { Children, isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
+import Markdown, { type Components } from "react-markdown";
+import { CodePanel, type CodeFocus } from "@/components/academy/lesson/code-panel";
+import { EXTERNAL_LINK_PROPS } from "@/lib/links";
+import { markdownHeadings, parseLineRef, safeUrl, slugify, type LineRef, type ReadingContent } from "@/lib/academy/lesson";
+
+function textOf(node: ReactNode): string {
+  return Children.toArray(node)
+    .map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : isValidElement<{ children?: ReactNode }>(c) ? textOf(c.props.children) : ""))
+    .join("");
+}
+
+/** Markdown elements in DSUC type styles. Raw HTML in the markdown is never rendered (react-markdown default). */
+function markdownComponents(onLineRef: (ref: LineRef) => void): Components {
+  return {
+    h2: ({ children }) => (
+      <h2 id={slugify(textOf(children))} className="type-h4 mt-2 scroll-mt-24 text-fg first:mt-0">
+        {children}
+      </h2>
+    ),
+    h3: ({ children }) => <h3 className="type-label-s mt-1 text-fg">{children}</h3>,
+    p: ({ children }) => <p className="type-body-l text-soft">{children}</p>,
+    ul: ({ children }) => <ul className="type-body-l flex list-disc flex-col gap-1.5 pl-6 text-soft marker:text-dim">{children}</ul>,
+    ol: ({ children }) => <ol className="type-body-l flex list-decimal flex-col gap-1.5 pl-6 text-soft marker:text-dim">{children}</ol>,
+    strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
+    blockquote: ({ children }) => (
+      <blockquote className="flex flex-col gap-2 rounded-lg border border-[var(--blue-hover)]/50 bg-[var(--blue-muted)] px-4 py-3 [&_p]:text-[15px] [&_p]:text-fg">
+        {children}
+      </blockquote>
+    ),
+    code: ({ children, className }) =>
+      className ? (
+        <code className="type-code block overflow-x-auto rounded-lg border border-line-subtle bg-[var(--code-bg)] p-4 text-fg">{children}</code>
+      ) : (
+        <code className="type-code rounded-sm bg-surface-hover px-1.5 py-0.5 text-[0.9em] text-fg">{children}</code>
+      ),
+    pre: ({ children }) => <pre className="whitespace-pre">{children}</pre>,
+    a: ({ href, children }) => {
+      const ref = parseLineRef(href);
+      if (ref) {
+        return (
+          <button
+            type="button"
+            onClick={() => onLineRef(ref)}
+            className="rounded-sm text-[var(--accent-text)] underline decoration-dotted underline-offset-4 hover:decoration-solid"
+          >
+            {children}
+            <span className="sr-only"> (xem trong panel code)</span>
+          </button>
+        );
+      }
+      if (href?.startsWith("#")) return <a href={href} className="text-[var(--link)] underline underline-offset-2">{children}</a>;
+      const url = safeUrl(href);
+      return url ? (
+        <a href={url} {...EXTERNAL_LINK_PROPS} className="text-[var(--link)] underline underline-offset-2">
+          {children}
+        </a>
+      ) : (
+        <span>{children}</span>
+      );
+    },
+    img: ({ src, alt }) => {
+      const url = typeof src === "string" ? safeUrl(src) : null;
+      // Lesson images live on the image host.
+      // eslint-disable-next-line @next/next/no-img-element
+      return url ? <img src={url} alt={alt ?? ""} loading="lazy" className="rounded-lg border border-line-subtle" /> : null;
+    },
+  };
+}
+
+/** Highlights the heading of the section being read. */
+function useActiveHeading(ids: string[]): string | null {
+  const [active, setActive] = useState<string | null>(ids[0] ?? null);
+  useEffect(() => {
+    const els = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActive(top.target.id);
+      },
+      { rootMargin: "-80px 0px -65% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [ids]);
+  return active;
+}
+
+export function ReadingToc({ markdown, hasQuestions }: { markdown: string; hasQuestions: boolean }) {
+  const headings = markdownHeadings(markdown);
+  const [ids] = useState(() => headings.map((h) => h.id));
+  const active = useActiveHeading(ids);
+  if (!headings.length && !hasQuestions) return null;
+  return (
+    <nav aria-label="Trong bài này" className="flex flex-col gap-2">
+      <p className="type-micro text-[var(--accent-text)]">Trong bài này</p>
+      <ul className="flex flex-col gap-1">
+        {headings.map((h) => (
+          <li key={h.id}>
+            <a
+              href={`#${h.id}`}
+              aria-current={active === h.id ? "location" : undefined}
+              className={`type-body-s block rounded-md border-l-2 px-3 py-2 transition-colors ${
+                active === h.id ? "border-accent bg-surface-hover text-fg" : "border-line-subtle text-soft hover:text-fg"
+              }`}
+            >
+              {h.title}
+            </a>
+          </li>
+        ))}
+        {hasQuestions && (
+          <li>
+            <a href="#cau-hoi" className="type-body-s block px-0 py-2 text-soft transition-colors hover:text-fg">
+              Câu hỏi cuối bài
+            </a>
+          </li>
+        )}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * Figma "Học bài · Đọc dài (split view)" (83:1328 / 83:1521): article and a sticky code panel side by side
+ * from 1024px; the panel sticks only within the article area. Stacked on mobile.
+ */
+export function ReadingLesson({ content }: { content: ReadingContent }) {
+  const [focus, setFocus] = useState<CodeFocus | null>(null);
+  const onLineRef = useCallback((ref: LineRef) => {
+    setFocus((f) => ({ ...ref, seq: (f?.seq ?? 0) + 1 }));
+    // Under 1024px the panel sits below the article: bring it into view.
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      document.getElementById("code-panel")?.scrollIntoView({ block: "start" });
+    }
+  }, []);
+  const [components] = useState(() => markdownComponents(onLineRef));
+  const hasCode = content.files.length > 0;
+
+  return (
+    <div className={hasCode ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-10" : "max-w-[720px]"}>
+      <article className="flex min-w-0 flex-col gap-5">
+        <Markdown components={components} skipHtml>
+          {content.markdown}
+        </Markdown>
+      </article>
+      {hasCode && (
+        <div id="code-panel" className="min-w-0 scroll-mt-20 lg:sticky lg:top-[88px]">
+          <CodePanel files={content.files} focus={focus} className="max-h-[70vh] lg:max-h-[calc(100vh-112px)]" />
+        </div>
+      )}
+    </div>
+  );
+}

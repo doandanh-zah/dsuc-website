@@ -46,6 +46,17 @@
   --role-community-bg: rgba(255, 255, 255, 0.1);
   --skeleton: rgba(255, 255, 255, 0.08);
   --success-text: #86f0b9;
+  /* Code panel (Academy), Figma "Học bài · Đọc dài" 83:1328. */
+  --code-bg: #0a0d12;
+  --code-keyword: #8a9bff;
+  --code-string: #86f0b9;
+  --code-function: #86f0b9;
+  --code-attr: #f9fe4d;
+  --code-type: #c2cbff;
+  --code-number: #ffb547;
+  --code-comment: #8790b8;
+  --code-line-highlight: rgba(249, 254, 77, 0.08);
+  --code-line-focus: rgba(249, 254, 77, 0.16);
   /* Member card backgrounds: a vertical gradient per kind (owner's option B, 2026-11-17). */
   --card-member: #2f3fd6;
   --card-member-end: #0c1366;
