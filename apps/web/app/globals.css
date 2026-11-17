@@ -546,9 +546,9 @@ body {
   }
 }
 
-/* Set before paint by the inline script on "/" when a login session is stored: hide the guest landing
+/* Set before paint by the inline script on "/" (AUTH_HINT_SCRIPT) when a login session is stored: hide the guest landing
    until the login service is ready, so a signed-in visitor never sees it flash. */
-html[data-auth-hint="1"] [data-guest-only] {
+[data-guest-only][data-auth-hint="1"] {
   visibility: hidden;
 }
 
