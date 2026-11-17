@@ -1,0 +1,101 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { CourseCard, courseStatus } from "@/components/academy/course-card";
+import { MemberCard, type MemberCardData } from "@/components/members/member-card";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import type { Course } from "@/lib/api/home";
+import { departmentLabel, displayName, initials, memberKind } from "@/lib/members/labels";
+
+const base: MemberCardData = {
+  handle: "minhkhoa",
+  display_name: "Trần Minh Khoa",
+  avatar_url: null,
+  role: "member",
+  position: "corelead",
+  department: "Technical",
+  member_number: 2,
+  socials: { x: "https://x.com/k", github: "javascript:alert(1)", telegram: null, website: null },
+};
+
+describe("member labels", () => {
+  it("builds plain initials from the last two words", () => {
+    expect(initials("Nguyễn Ánh Dương")).toBe("AD");
+    expect(initials("Đức")).toBe("DU");
+    expect(initials("  ")).toBe("?");
+  });
+
+  it("falls back from display name to handle to the given text", () => {
+    expect(displayName({ display_name: " ", handle: "khoa" }, "bạn")).toBe("khoa");
+    expect(displayName(null, "bạn")).toBe("bạn");
+  });
+
+  it("picks the card colour kind", () => {
+    expect(memberKind({ role: "member", position: "corelead" })).toBe("lead");
+    expect(memberKind({ role: "member", position: "media" })).toBe("member");
+    expect(memberKind({ role: "mentor", position: "president" })).toBe("mentor");
+    expect(departmentLabel("Ban Media")).toBe("Ban Media");
+  });
+});
+
+describe("MemberCard", () => {
+  it("shows number, badges, title and only safe social links", () => {
+    const html = renderToStaticMarkup(<MemberCard member={base} />);
+    expect(html).toContain("#002");
+    expect(html).toContain("Core lead");
+    expect(html).toContain('href="/members/minhkhoa"');
+    expect(html).toContain("https://x.com/k");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toMatch(/K2\d/);
+  });
+
+  it("shows the department for a plain member and no position badge for mentors", () => {
+    const html = renderToStaticMarkup(<MemberCard member={{ ...base, role: "mentor", position: null }} />);
+    expect(html).toContain("Ban Technical");
+    expect(html).not.toContain("Core lead");
+  });
+
+  it("removes decorative copies from the tab order", () => {
+    const html = renderToStaticMarkup(<MemberCard member={base} tabbable={false} />);
+    expect(html.match(/tabindex="-1"/g)?.length).toBe(2);
+  });
+});
+
+const course: Course = {
+  id: "c1",
+  slug: "rust",
+  title: "Rust & Anchor",
+  track: "Solana Developer",
+  cover_url: null,
+  lesson_count: 12,
+  duration_minutes: 480,
+  level: "beginner",
+};
+
+describe("CourseCard", () => {
+  it("derives the status from progress", () => {
+    expect([courseStatus(undefined), courseStatus(0), courseStatus(60), courseStatus(100)]).toEqual([
+      "not_started",
+      "not_started",
+      "in_progress",
+      "completed",
+    ]);
+  });
+
+  it("renders each status", () => {
+    expect(renderToStaticMarkup(<CourseCard course={course} />)).toContain("Bắt đầu học");
+    const progress = renderToStaticMarkup(<CourseCard course={course} progress={60} />);
+    expect(progress).toContain("Học tiếp");
+    expect(progress).toContain('aria-valuenow="60"');
+    const done = renderToStaticMarkup(<CourseCard course={course} progress={100} />);
+    expect(done).toContain("Xem chứng chỉ");
+    expect(done).toContain("Lộ trình Solana Developer");
+    expect(done).toContain("8 giờ");
+  });
+});
+
+describe("ProgressBar", () => {
+  it("clamps and turns complete at 100", () => {
+    expect(renderToStaticMarkup(<ProgressBar value={140} />)).toContain("Hoàn thành");
+    expect(renderToStaticMarkup(<ProgressBar value={-3} />)).toContain('aria-valuenow="0"');
+  });
+});
