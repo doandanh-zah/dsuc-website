@@ -7,7 +7,7 @@ import { parseFeaturedMember, type FeaturedMember } from "@/lib/api/home";
 import { parseBadges, type Badge } from "@/lib/profile/badges";
 import { DEPARTMENTS } from "@/lib/profile/departments";
 
-export const PAGE_SIZE = 12;
+export const PAGE_SIZE = 8;
 
 export type RoleFilter = "member" | "mentor";
 

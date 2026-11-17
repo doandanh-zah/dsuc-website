@@ -213,7 +213,7 @@ export function MemberPublic() {
     <div className="flex flex-col gap-8 md:gap-14">
       <Link href="/members" className="type-micro inline-flex w-fit items-center gap-2 text-soft hover:text-accent">
         <ArrowLeftIcon size={16} />
-        Members
+        Danh bạ
       </Link>
       {!current ? (
         <Skeleton />
