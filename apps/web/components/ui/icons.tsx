@@ -200,3 +200,97 @@ export function GripIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** For icons copied from the 24px grid of the Figma set: scaled to 18 so the stroke lands at 1.2. */
+function Icon24({ children, ...props }: IconProps & { children: ReactNode }) {
+  return (
+    <Icon {...props}>
+      <g transform="scale(0.75)" strokeWidth={1.6}>
+        {children}
+      </g>
+    </Icon>
+  );
+}
+
+export function ArrowRightIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M5 12h14" />
+      <path d="m12 5 7 7-7 7" />
+    </Icon24>
+  );
+}
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M6 4.5v15a.5.5 0 0 0 .76.43l12.5-7.5a.5.5 0 0 0 0-.86L6.76 4.07A.5.5 0 0 0 6 4.5Z" />
+    </Icon24>
+  );
+}
+
+export function ClockIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </Icon24>
+  );
+}
+
+export function AwardIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <circle cx="12" cy="8" r="6" />
+      <path d="m15.48 12.89 1.52 8.61-5-3-5 3 1.52-8.61" />
+    </Icon24>
+  );
+}
+
+export function CalendarIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <rect x="3" y="4.5" width="18" height="16.5" rx="2" />
+      <path d="M16 3v3" />
+      <path d="M8 3v3" />
+      <path d="M3 10h18" />
+    </Icon24>
+  );
+}
+
+export function GithubIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65S8.93 17.38 9 18v4" />
+      <path d="M9 18c-4.51 2-5-2-7-2" />
+    </Icon24>
+  );
+}
+
+export function SendIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M21.5 2.5 11 13" />
+      <path d="m21.5 2.5-6.5 19-4-8.5-8.5-4 19-6.5Z" />
+    </Icon24>
+  );
+}
+
+export function LogOutIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5" />
+      <path d="M21 12H9" />
+    </Icon24>
+  );
+}
+
+export function UserIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </Icon24>
+  );
+}
