@@ -213,8 +213,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `Button`, `ButtonLink`, `buttonClass()` | `components/ui/button.tsx` | `variant`: `primary` (vàng + glow, tối đa một nút/màn), `secondary` (graphite + viền), `ghost`, `danger`; `size`: `m` (`type-label`), `s` (`type-micro`); `icon` | hover, `focus-visible`, `disabled` / `aria-disabled` |
 | `Field` | `components/ui/field.tsx` | label, ghi chú, lỗi | focus (viền + ring vàng), `aria-invalid`, ghi chú qua `aria-describedby` |
 | `Toggle` | `components/ui/toggle.tsx` | `checked`, nhãn | `role=switch` + `aria-checked`, `disabled` |
-| `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px), `responsive` (drawer phải ≥ 768, bottom sheet `.sheet-bottom` < 768; sheet ví cao vừa nội dung nhờ `.wallet-sheet`) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
-| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`, `Slides`, `Download`, `Maximize`; `size` (mặc định 18) | `aria-hidden` |
+| `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px, giữa màn hình), `responsive` (drawer phải ≥ 768, bottom sheet `.sheet-bottom` < 768; sheet ví cao vừa nội dung nhờ `.wallet-sheet`); `fit` (bottom sheet cao theo nội dung) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
+| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`, `Slides`, `Download`, `Maximize`, `Flag`, `List`, `Unlock`; `size` (mặc định 18) | `aria-hidden` |
 | `Logo` | `components/site/logo.tsx` | mark 26px + chữ "DSUC" | link về `/` |
 | `StickyHeader` | `components/site/sticky-header.tsx` | hiện sau khi cuộn qua một mốc | |
 | `SiteMenu` | `components/site/site-menu.tsx` | full màn hình (mobile) / sheet 420px (≥ 768) | `<dialog>`, khoá cuộn trang |
@@ -240,6 +240,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `TrackCard` | `components/academy/track-card.tsx` | số khoá, tên lộ trình, mô tả, tiến độ, số thứ tự "ma" ở góc | nút bật/tắt lọc theo lộ trình (`aria-pressed`, chọn = viền `--blue-hover` + `Glow/Blue/S`) |
 | `ChapterList` | `components/academy/chapter-list.tsx` | một thẻ mỗi chương; nhãn chương: đã đạt bài test (xanh), đang học (vàng), lý do khoá (mờ) | hàng bài: đã học (check xanh), bài tiếp theo (play vàng + nền `--surface-hover`, `aria-current="step"`), chưa học (icon theo loại), khoá (ổ khoá, không bấm được) |
 | Học bài | `components/academy/lesson/*` | `LessonView` (khung trang, thanh điều hướng, đánh dấu đã học), `CourseOutline`, `VideoLesson`, `SlideLesson`, `ReadingLesson` + `ReadingToc`, `CodePanel`, `LessonQuestions` | loading, 404, 403 "Bài này chưa mở", lỗi + Thử lại; phím ← → và F ở slide (bỏ qua khi đang gõ); panel code: tab file, Copy, số dòng, tô dòng; câu hỏi: đúng (xanh) / sai (đỏ) + giải thích, Làm lại |
+| Bài test | `components/academy/test/*` | `TestView` (bắt đầu → đang làm → kết quả), `TestIntro`, `TestRunner` (toàn màn hình, lưới câu: xanh = đã làm, vàng = đang xem, cam = đánh dấu), `TestResultView` | đồng hồ (đỏ khi còn dưới 5 phút), tự lưu, xác nhận nộp, hết giờ tự nộp, hết lượt, chờ lượt tiếp |
 | `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
 | Ví | `components/wallet/*` (`WalletProvider`, `WalletDrawer`, `WalletOverview`, `WithdrawFlow`, `WalletMenuEntry`), dòng gọn `components/profile/wallet-line.tsx` | tổng quan, ví rỗng + Nạp, Rút 4 bước, đang gửi, thành công, thất bại | loading skeleton `aria-busy`, lỗi + Thử lại, lịch sử rỗng; nút chính vàng duy nhất mỗi màn |
 
@@ -279,7 +280,10 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | `/academy/<slug>/<bài>` video — desktop / mobile | `65:557` / `65:728` | Đã code (API mock) |
 | `/academy/<slug>/<bài>` đọc dài (split view) — desktop / mobile | `83:1328` / `83:1521` | Đã code (API mock; câu hỏi full width dưới vùng split, theo bố cục đã chốt) |
 | `/academy/<slug>/<bài>` slide — desktop / mobile | `83:1076` / `83:1227` | Đã code (API mock) |
-| Bài test chương | `84:3538`… | Chưa code |
+| `/academy/<slug>/test/<id>` bắt đầu — desktop / mobile | `84:3538` / `84:3611` | Đã code (API mock) |
+| Bài test đang làm — desktop / mobile / sheet danh sách câu | `84:3672` / `84:3798` / `84:3866` | Đã code (API mock) |
+| Bài test xác nhận nộp — desktop / mobile | `84:4008` / `84:4162` | Đã code (API mock) |
+| Bài test kết quả đạt / chưa đạt — desktop / mobile | `84:4258` / `84:4446`, `84:4350` / `84:4524` | Đã code (API mock) |
 | Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
 | 403 / 404 | — | Chưa thiết kế |
 

@@ -12,6 +12,7 @@ export function Sheet({
   onClose,
   label,
   variant = "right",
+  fit = false,
   children,
 }: {
   open: boolean;
@@ -19,6 +20,8 @@ export function Sheet({
   label: string;
   /** "responsive": right drawer from 768px, bottom sheet below. */
   variant?: "right" | "left" | "confirm" | "responsive";
+  /** Bottom sheet only as tall as its content (variant "responsive", under 768px). */
+  fit?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -44,7 +47,7 @@ export function Sheet({
       : variant === "left"
         ? "sheet sheet-left"
         : variant === "responsive"
-          ? "sheet sheet-bottom"
+          ? `sheet sheet-bottom${fit ? " sheet-fit" : ""}`
           : "sheet";
   return (
     <dialog ref={ref} aria-label={label} className={look} onClose={onClose} onClick={onBackdrop}>

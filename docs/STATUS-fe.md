@@ -35,7 +35,7 @@ Cập nhật: 2026-11-17 17:40 UTC
 
 ## Phối hợp với Backend
 
-- Cần Backend (2026-11-17): Academy. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/academy/*`: `GET /tracks`, `GET /courses` (kèm `progress` của user), `GET /courses/:slug` (chương, bài, trạng thái khoá, kết quả test). Server tính khoá chương và không trả nội dung của chương đang khoá. Bài học: `GET /lessons/:id` (403 `lesson_locked`), `POST /lessons/:id/complete`, `POST /lessons/:id/answers` (server chấm, không gửi đáp án trong GET). Video chỉ YouTube/Vimeo/file; slide là ảnh trang + PDF. Endpoint bài test bổ sung ở PR sau.
+- Cần Backend (2026-11-17): Academy. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/academy/*`: `GET /tracks`, `GET /courses` (kèm `progress` của user), `GET /courses/:slug` (chương, bài, trạng thái khoá, kết quả test). Server tính khoá chương và không trả nội dung của chương đang khoá. Bài học: `GET /lessons/:id` (403 `lesson_locked`), `POST /lessons/:id/complete`, `POST /lessons/:id/answers` (server chấm, không gửi đáp án trong GET). Video chỉ YouTube/Vimeo/file; slide là ảnh trang + PDF. Bài test: `GET /tests/:id`, `POST /tests/:id/attempts`, `GET`/`PATCH /tests/attempts/:id`, `POST /tests/attempts/:id/submit`; **server chấm**, không gửi đáp án trước khi nộp, tự kiểm thời gian, giới hạn lượt, thời gian chờ.
 
 - Cần Backend (2026-11-17): user thêm `bio`, `skills` (mảng), `socials` {x, github, telegram, website}, `show_wallet` (bool), `avatar_url` (URL imgbb); **không** có trường khoá. Bảng huy hiệu (`badges`: tên, mô tả, icon_url, tiêu chí) và `user_badges` (cấp/thu hồi, ngày đạt), có trong allowlist admin + audit log. Upload ảnh do web làm (`/api/upload` → imgbb), Backend chỉ lưu URL. Đã nhờ chủ dự án chuyển lời.
 

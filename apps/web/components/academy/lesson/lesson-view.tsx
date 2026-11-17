@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { CourseOutline } from "@/components/academy/lesson/course-outline";
+import { TestView } from "@/components/academy/test/test-view";
 import { LessonQuestions } from "@/components/academy/lesson/lesson-questions";
 import { ReadingLesson, ReadingToc } from "@/components/academy/lesson/reading-lesson";
 import { SlideLesson } from "@/components/academy/lesson/slide-lesson";
@@ -193,11 +194,10 @@ export function LessonView() {
 
   if (route?.kind === "test") {
     return (
-      <Message
-        title="Bài test chương sắp có"
-        text="Trang làm bài test đang được làm. Bạn có thể xem lại các bài học trong khoá."
-        courseSlug={route.course}
-      />
+      <div className="relative isolate px-4 pt-8 pb-20 md:px-12 md:pt-16">
+        <div aria-hidden="true" className="halo halo-soft top-[-160px] left-1/2 -z-10 h-[360px] w-[900px] -translate-x-1/2" />
+        <TestView courseSlug={route.course} testId={route.test} />
+      </div>
     );
   }
   if (!lessonId) return <Message title="Không tìm thấy bài học" text="Đường dẫn không đúng." courseSlug={null} />;
