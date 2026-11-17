@@ -65,6 +65,24 @@ Cột "Figma" là tên biến/style trong file Figma (biến màu/space/radius �
 | `--warning-bg` | `--warning-bg` | `rgba(255,181,71,.12)` | — | Nền khối cảnh báo |
 | `--danger` | `--danger` | `#ff9b9b` | `text-danger`, `border-danger/50` | Lỗi, nút xoá (chưa đối chiếu) |
 | `--dot-grid` | `--dot-grid` | `rgba(255,255,255,.14)` | — (`.dot-grid`) | Lưới chấm hero (chưa đối chiếu) |
+| `--role-member-bg` | `--role-member-bg` | `rgba(66,79,201,.5)` | — | Nền nhãn role member |
+| `--role-mentor` / `--role-mentor-bg` | `--role-mentor` / `--role-mentor-bg` | `#cdb4ff` / `rgba(167,123,255,.32)` | — | Chữ / nền nhãn role mentor |
+| `--role-community` / `--role-community-bg` | `--role-community` / `--role-community-bg` | `#c3cae6` / `rgba(255,255,255,.1)` | — | Chữ / nền nhãn role community |
+| `--skeleton` | `--skeleton` | `rgba(255,255,255,.08)` | `bg-skeleton` | Khối skeleton khi tải, ô ảnh của thẻ member |
+| `--success-text` | `--success-text` | `#86f0b9` | — | Chữ "100%", "Đã có chứng chỉ" |
+
+#### Màu thẻ thành viên (MemberCard)
+
+Phương án B, chủ dự án chốt ngày 2026-11-17. Nền thẻ là gradient dọc từ màu đầu (trên) tới màu cuối (dưới). Thẻ chỉ đọc token, không viết cứng màu; đổi màu thì sửa ở `globals.css` và bảng này.
+
+| Loại thẻ | Ai | Token đầu → cuối | Giá trị |
+|---|---|---|---|
+| member | `role = member`, không có position admin | `--card-member` → `--card-member-end` | `#2f3fd6` → `#0c1366` (xanh) |
+| mentor | `role = mentor` | `--card-mentor` → `--card-mentor-end` | `#9b2fc9` → `#2e0c44` (tím hồng) |
+| lead | `role = member` và position `president` / `vice_president` / `corelead` (Ban chủ nhiệm) | `--card-lead` → `--card-lead-end` | `#b8892a` → `#3a2808` (vàng đồng) |
+| community | `role = community` (chỉ thẻ của chính mình trên `/profile`) | `--card-community` → `--card-community-end` | `#222222` → `#0e1116` (graphite) |
+
+Viền thẻ vẫn là `--line`; glow quanh thẻ (Profile, hồ sơ công khai) là `Glow/Blue/S`, không dẫn xuất từ màu thẻ.
 
 ### 2.2 Spacing
 
@@ -138,6 +156,9 @@ Text style là utility `@utility type-*` trong `globals.css`. Cỡ chữ khác n
 | Body/M | `type-body-m` | Be Vietnam Pro 400 | 16 | 1.55 | |
 | Body/S | `type-body-s` | Be Vietnam Pro 400 | 14 | 1.5 | |
 | (Label/S) | `type-label-s` | Be Vietnam Pro 500 | 13 | 1.3 | (chưa đối chiếu) |
+| Display/M | `type-display-m` | Unbounded 700 | 32 → 56 | 1.08 | In hoa. Tiêu đề trang (Academy, Hồ sơ, Danh bạ) |
+| Display/S | `type-display-s` | Unbounded 700 | 30 → 40 | 1.16 | In hoa. Tiêu đề thẻ Event / Hackathon |
+| Heading/H4 | `type-h4` | Chakra Petch 600 | 18 | 1.3 | Tên trên thẻ, tiêu đề nhóm form |
 | Label/Mono | `type-label` | JetBrains Mono 500 | 13 | 1.2 | `0.08em`, in hoa. Nút size M |
 | Micro | `type-micro` | JetBrains Mono 500 | 12 | 1.4 | `0.08em`, in hoa. Nút size S, nhãn nhỏ |
 | (Code) | `type-code` | JetBrains Mono 400 | 14 | 1.6 | (chưa đối chiếu) |
@@ -167,6 +188,7 @@ Glow là `box-shadow` (Tailwind `shadow-*`) trừ `--glow-text` là `filter: dro
 | Gradient/Text Bright | `--gradient-text-bright` | `#fff` → `#c2cbff` dọc | `.text-bright` | Chữ display sáng |
 | Gradient/Wordmark | `--gradient-wordmark` | trắng → xanh → trong suốt dọc | `.wordmark` | Wordmark footer |
 | (impact) | `--gradient-impact` | đáy xanh/tím trên `--bg` | — | Nền section Số liệu (chưa đối chiếu) |
+| (project cover) | `--gradient-project-cover` | chéo 135°: `--blue` → `--violet` → vàng nhạt | `ProjectCover` | Ảnh giữ chỗ khi dự án chưa có ảnh: gradient + chữ cái đầu tên dự án (hoặc icon code) |
 
 Lớp trang trí khác trong `globals.css`: `.dot-grid` (lưới chấm 40px ở hero), `.chapter-title` (chữ chương ghost + bản sáng hiện dần), `.reveal-word` (sứ mệnh), `.wall*` (tường ảnh xoay), `.faq-panel`, `.site-menu`, `.sheet`, `.sheet-left`, `.confirm`.
 
@@ -201,6 +223,19 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | Admin | `components/admin/*` | `AdminShell`, `AdminSidebar`, `AdminPageHeader`, `AdminComingSoon` | sidebar ≥ 1024, nút Menu dưới 1024 |
 | Admin · Nội dung | `components/admin/content/*` | `HomeContentAdmin`, `ContentPanel`, `StatDrawer`, `PartnerDrawer`, `DrawerFrame` | loading (skeleton `aria-busy`), rỗng, lỗi, lỗi lưu; kéo thả + bàn phím đổi thứ tự |
 | Guard | `components/auth/auth-guard.tsx`, `admin-guard.tsx` | | chờ phiên, chuyển hướng / 403 |
+| `MemberCard` | `components/members/member-card.tsx` | loại thẻ theo role/position (bảng màu ở 2.1); `fluid` (rộng theo lưới); `tabbable` | cả thẻ là link; không hiện "khoá"; các thẻ trong một hàng cùng chiều cao |
+| `MemberRow` | `components/members/member-row.tsx` | hàng gọn của danh bạ trên mobile | link tới hồ sơ |
+| `CourseCard` | `components/academy/course-card.tsx` | chưa học / đang học / hoàn thành | thanh tiến độ, nút theo trạng thái |
+| `ProgressBar` | `components/ui/progress-bar.tsx` | `showMeta` | `role="progressbar"`, 100% chuyển xanh |
+| `RoleBadge`, `PositionBadge` | `components/ui/badge.tsx` | community / member / mentor; position có khiên | luôn có chữ |
+| `Avatar` | `components/ui/avatar.tsx` | 32 / 48 / 96 | ảnh hoặc 2 chữ cái đầu bỏ dấu |
+| `UserChip` | `components/site/user-chip.tsx` | `active` (viền vàng), `showRole` | menu Hồ sơ / Admin (chỉ admin) / Đăng xuất; Esc và bấm ra ngoài để đóng |
+| `AppHeader` | `components/site/app-header.tsx` | nav mono · logo · chip; dưới 1024 nav vào menu | trang đã đăng nhập |
+| `FilterChip`, `Tag` | `components/ui/chip.tsx` | chip lọc (`aria-pressed`), tag không bấm được | |
+| `TextareaField`, `SelectField` | `components/ui/textarea-field.tsx`, `select-field.tsx` | cùng nhãn/viền/lỗi với `Field` | |
+| `Toast` | `components/ui/toast.tsx` | | `role="status"`, tự ẩn |
+| `ProjectCard`, `ProjectCover` | `components/members/project-card.tsx`, `project-cover.tsx` | ảnh hoặc ảnh giữ chỗ (`--gradient-project-cover`) | link mã nguồn/demo mở tab mới |
+| `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
 
 Component mới dùng chung đặt ở `components/ui/`; component của một khu đặt theo khu (`site/`, `landing/`, `admin/`…). Tạo component trong Figma (`1:3`) trước khi code.
 
@@ -227,9 +262,11 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | `/` (khách) — desktop / mobile | `20:2` / `23:108` | Đã code |
 | Section Số liệu / Đối tác trên `/` | `24:436` / `24:439` | Đã code (ẩn khi không có dữ liệu) |
 | `/admin/content` | `27:746`, `27:69`, `27:928`, `27:365`, `27:630` | Đã code (API mock) |
-| `/` HOME đã đăng nhập | — | Chưa thiết kế |
-| `/profile`, `/profile/edit` | — | Chưa thiết kế |
-| `/members`, `/members/[handle]` | — | Chưa thiết kế |
+| `/` HOME đã đăng nhập — desktop / mobile | `45:2` / `45:1395` | Đã code (API mock) |
+| `/profile` — desktop / mobile | `49:914` / `49:1158` | Đã code (API mock; khối Ví đang làm lại) |
+| `/profile/edit` — desktop / mobile; drawer Dự án / sheet mobile; Dự án rỗng | `51:1119` / `51:1280`; `80:2912` / `80:2986`; `80:3055` / `80:3071` | Đã code (API mock) |
+| `/members` — desktop / mobile; rỗng; đang tải | `53:1274` / `53:1583`; `53:1726`; `53:1804` | Đã code (API mock) |
+| `/members/<handle>` — desktop / mobile | `55:1717` / `55:1915` | Đã code (API mock; trang tĩnh `member-view` qua rewrite) |
 | `/academy/**` | — | Chưa thiết kế |
 | Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
 | 403 / 404 | — | Chưa thiết kế |
