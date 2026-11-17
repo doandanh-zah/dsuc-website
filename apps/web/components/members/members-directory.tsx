@@ -1,0 +1,223 @@
+"use client";
+
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { MemberCard } from "@/components/members/member-card";
+import { MemberRow } from "@/components/members/member-row";
+import { Button } from "@/components/ui/button";
+import { FilterChip } from "@/components/ui/chip";
+import { SearchIcon } from "@/components/ui/icons";
+import { apiFetch } from "@/lib/api/client";
+import {
+  EMPTY_FILTERS,
+  filtersFromParams,
+  filtersToSearch,
+  membersPath,
+  parseMembersPage,
+  type MemberFilters,
+  type MemberSummary,
+} from "@/lib/members/directory";
+import { ROLE_LABELS } from "@/lib/members/labels";
+import { DEPARTMENTS } from "@/lib/profile/departments";
+
+const SEARCH_DEBOUNCE_MS = 300;
+
+type ListState = {
+  key: string;
+  items: MemberSummary[];
+  next: string | null;
+  total: number | null;
+  status: "loading" | "ready" | "error";
+  loadingMore: boolean;
+  moreError: boolean;
+};
+
+function summary(f: MemberFilters, count: number | null): string {
+  const parts = [count === null ? null : `${count} người`];
+  if (f.role) parts.push(ROLE_LABELS[f.role]);
+  if (f.dept) parts.push(`Ban ${DEPARTMENTS.find((d) => d.value === f.dept)?.label ?? f.dept}`);
+  if (f.q) parts.push(`“${f.q}”`);
+  return parts.filter(Boolean).join(" · ");
+}
+
+function GridSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải danh bạ">
+      <div className="hidden grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6 md:grid">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="h-[433px] animate-pulse rounded-xl bg-skeleton" />
+        ))}
+      </div>
+      <div className="flex flex-col gap-[10px] md:hidden">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="h-[103px] animate-pulse rounded-lg bg-skeleton" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Figma "Members" (53:1274 / 53:1583), empty (53:1726) and loading (53:1804) states. */
+export function MembersDirectory() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const filters = useMemo(() => filtersFromParams(new URLSearchParams(params.toString())), [params]);
+  const key = filtersToSearch(filters);
+
+  const [query, setQuery] = useState(filters.q);
+  const [list, setList] = useState<ListState | null>(null);
+  const [nonce, setNonce] = useState(0);
+
+  const navigate = useCallback(
+    (next: MemberFilters) => router.replace(`${pathname}${filtersToSearch(next)}`, { scroll: false }),
+    [router, pathname],
+  );
+
+  // Typing updates the URL after a short pause; the URL drives the list.
+  useEffect(() => {
+    if (query.trim() === filters.q) return;
+    const t = setTimeout(() => navigate({ ...filters, q: query }), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [query, filters, navigate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<unknown>(membersPath(filters)).then(
+      (raw) => {
+        if (cancelled) return;
+        const page = parseMembersPage(raw);
+        setList({ key, items: page.items, next: page.next_cursor, total: page.total, status: "ready", loadingMore: false, moreError: false });
+      },
+      () => {
+        if (!cancelled) setList({ key, items: [], next: null, total: null, status: "error", loadingMore: false, moreError: false });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [key, filters, nonce]);
+
+  const current = list?.key === key ? list : null;
+
+  const loadMore = async () => {
+    if (!current?.next || current.loadingMore) return;
+    setList({ ...current, loadingMore: true, moreError: false });
+    try {
+      const page = parseMembersPage(await apiFetch<unknown>(membersPath(filters, current.next)));
+      setList((l) =>
+        l && l.key === key
+          ? { ...l, items: [...l.items, ...page.items.filter((m) => !l.items.some((x) => x.id === m.id))], next: page.next_cursor, total: page.total ?? l.total, loadingMore: false }
+          : l,
+      );
+    } catch {
+      setList((l) => (l && l.key === key ? { ...l, loadingMore: false, moreError: true } : l));
+    }
+  };
+
+  const clear = () => {
+    setQuery("");
+    navigate(EMPTY_FILTERS);
+  };
+  const hasFilters = Boolean(filters.q || filters.role || filters.dept);
+  const count = current?.status === "ready" ? (current.total ?? current.items.length) : null;
+
+  return (
+    <div className="flex flex-col gap-5 md:gap-8">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+        <label className="flex h-[46px] items-center gap-[10px] rounded-md border border-line bg-raised px-[14px] focus-within:border-accent focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] md:w-[360px] md:shrink-0">
+          <SearchIcon className="text-soft" />
+          <span className="sr-only">Tìm member</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Tìm theo tên, kỹ năng…"
+            maxLength={80}
+            className="type-body-m min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
+          />
+        </label>
+        <div role="group" aria-label="Lọc" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
+          <FilterChip selected={!filters.role} onClick={() => navigate({ ...filters, role: null })}>
+            Tất cả
+          </FilterChip>
+          {(["member", "mentor"] as const).map((role) => (
+            <FilterChip key={role} selected={filters.role === role} onClick={() => navigate({ ...filters, role: filters.role === role ? null : role })}>
+              {ROLE_LABELS[role]}
+            </FilterChip>
+          ))}
+          <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />
+          {DEPARTMENTS.map((d) => (
+            <FilterChip
+              key={d.value}
+              selected={filters.dept === d.value}
+              onClick={() => navigate({ ...filters, dept: filters.dept === d.value ? null : d.value })}
+            >
+              {d.label}
+            </FilterChip>
+          ))}
+        </div>
+      </div>
+
+      <p role="status" aria-live="polite" className="type-micro text-dim">
+        {current?.status === "ready" ? summary(filters, count) : "Đang tải…"}
+      </p>
+
+      {!current || current.status === "loading" ? (
+        <GridSkeleton />
+      ) : current.status === "error" ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-line-subtle bg-surface px-6 py-12 text-center">
+          <p className="type-h4 text-fg">Chưa tải được danh bạ</p>
+          <p className="type-body-s text-soft">Kiểm tra kết nối rồi thử lại.</p>
+          <Button variant="secondary" size="s" onClick={() => setNonce((n) => n + 1)}>
+            Thử lại
+          </Button>
+        </div>
+      ) : current.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-line-subtle bg-surface px-6 py-12 text-center">
+          <SearchIcon size={22} className="text-soft" />
+          <p className="type-h4 text-fg">{hasFilters ? "Không có ai khớp bộ lọc" : "Danh bạ đang trống"}</p>
+          <p className="type-body-s text-soft">
+            {hasFilters ? "Thử bỏ bớt bộ lọc hoặc tìm từ khác." : "Member và mentor sẽ hiện ở đây khi được Ban điều hành duyệt."}
+          </p>
+          {hasFilters && (
+            <Button variant="secondary" size="s" onClick={clear}>
+              Xoá bộ lọc
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <ul className="hidden grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6 md:grid">
+            {current.items.map((m) => (
+              <li key={m.id} className="flex">
+                <MemberCard member={m} fluid />
+              </li>
+            ))}
+          </ul>
+          <ul className="flex flex-col gap-[10px] md:hidden">
+            {current.items.map((m) => (
+              <li key={m.id}>
+                <MemberRow member={m} />
+              </li>
+            ))}
+          </ul>
+          {(current.next || current.moreError) && (
+            <div className="flex flex-col items-start gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void loadMore()}
+                disabled={current.loadingMore}
+                aria-busy={current.loadingMore || undefined}
+                className="max-md:w-full"
+              >
+                {current.loadingMore ? "Đang tải…" : "Tải thêm"}
+              </Button>
+              {current.moreError && <p className="type-body-s text-danger">Chưa tải thêm được. Bấm để thử lại.</p>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
