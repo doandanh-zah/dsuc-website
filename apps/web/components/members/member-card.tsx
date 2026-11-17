@@ -60,9 +60,10 @@ export function MemberCard({
 }) {
   const kind = memberKind(member);
   const name = displayName(member, "Thành viên DSUC");
-  const socials = SOCIALS.map((s) => ({ ...s, url: socialUrl(s.key, member.socials?.[s.key]) })).filter(
-    (s) => s.url,
-  );
+  const socials = SOCIALS.flatMap((s) => {
+    const url = socialUrl(s.key, member.socials?.[s.key]);
+    return url ? [{ ...s, url }] : [];
+  });
   const tabIndex = tabbable ? undefined : -1;
 
   return (
