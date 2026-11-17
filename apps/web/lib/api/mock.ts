@@ -19,6 +19,8 @@ import { isAdmin } from "@/lib/auth/roles";
 import { ADMIN_CONTENT_PATHS } from "./admin-content";
 import { ApiError } from "./errors";
 import { HOME_PATHS } from "./home";
+import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
+import { fold } from "@/lib/members/directory";
 import {
   MOCK_BADGES,
   MOCK_BADGES_STORAGE_KEY,
@@ -229,6 +231,37 @@ export async function mockFetch(
     const rows = readMockListOr(key, fallback);
     const limit = Number(new URLSearchParams(path.split("?")[1] ?? "").get("limit"));
     return Number.isInteger(limit) && limit > 0 ? rows.slice(0, limit) : rows;
+  }
+
+  // Member directory: members and mentors only; cursor is an offset in mock mode.
+  if (method === "GET" && (pathname === "/members" || pathname.startsWith("/members/"))) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const rows = readMockListOr(MOCK_MEMBERS_STORAGE_KEY, MOCK_MEMBERS).filter(
+      (r): r is Record<string, unknown> =>
+        typeof r === "object" && r !== null && (r as { role?: unknown }).role !== "community",
+    );
+    if (pathname !== "/members") {
+      const handle = decodeURIComponent(pathname.slice("/members/".length));
+      const found = rows.find((r) => r.handle === handle);
+      if (!found) throw new ApiError(404, "not_found", "Không tìm thấy member (mock).");
+      return found;
+    }
+    const params = new URLSearchParams(path.split("?")[1] ?? "");
+    const q = fold(params.get("q") ?? "").trim();
+    const role = params.get("role");
+    const dept = params.get("dept");
+    const matches = rows.filter((r) => {
+      if (role && r.role !== role) return false;
+      if (dept && r.department !== dept) return false;
+      if (!q) return true;
+      const hay = [r.display_name, r.handle, ...(Array.isArray(r.skills) ? r.skills : [])].map((v) => fold(String(v ?? ""))).join(" ");
+      return hay.includes(q);
+    });
+    const offset = Math.max(0, Number(params.get("cursor")) || 0);
+    const limit = Math.min(50, Math.max(1, Number(params.get("limit")) || 12));
+    const items = matches.slice(offset, offset + limit);
+    const next = offset + limit < matches.length ? String(offset + limit) : null;
+    return { items, next_cursor: next, total: matches.length };
   }
 
   // Admin homepage content: same access rule the backend applies to /admin/*.
