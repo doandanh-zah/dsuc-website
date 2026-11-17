@@ -5,9 +5,15 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Repo-wide rules live in the root AGENTS.md; do not let `next dev` write its own copy here.
   agentRules: false,
-  // /members/<handle> is one static page that reads the handle in the browser (see app/(protected)/member-view).
+  // Pages with a slug in the URL are static pages that read it in the browser
+  // (see app/(protected)/member-view and docs/DECISIONS.md).
   async rewrites() {
-    return [{ source: "/members/:handle", destination: "/member-view" }];
+    return [
+      { source: "/members/:handle", destination: "/member-view" },
+      { source: "/academy/:course/test/:test", destination: "/lesson-view" },
+      { source: "/academy/:course/:lesson", destination: "/lesson-view" },
+      { source: "/academy/:course", destination: "/course-view" },
+    ];
   },
   turbopack: {
     rules: {
