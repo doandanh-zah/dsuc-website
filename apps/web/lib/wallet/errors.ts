@@ -1,0 +1,87 @@
+import { RpcError, TxError } from "./rpc";
+
+export type WithdrawFailure = {
+  /** Short machine code shown as "Mã lỗi". */
+  code: string;
+  /** Plain Vietnamese explanation. */
+  message: string;
+  /** True when we know nothing left the wallet (the balance line says "không đổi"). */
+  fundsUnchanged: boolean;
+  /** The transaction may still land: point to Solscan instead of offering "Thử lại". */
+  uncertain: boolean;
+  /** Present when a signature exists (the user can look it up). */
+  signature?: string;
+};
+
+const REJECTED = /reject|denied|cancel|exited|closed by user|user closed/i;
+const INSUFFICIENT = /insufficient|InsufficientFunds|0x1\b/i;
+
+/** Maps anything thrown by the withdraw flow to a message a member can act on. */
+export function describeWithdrawError(e: unknown, signature?: string): WithdrawFailure {
+  const text = e instanceof Error ? `${e.name} ${e.message}` : String(e);
+  const code = e instanceof TxError || e instanceof RpcError ? e.code : "";
+
+  if (code === "BlockhashNotFound" || /blockhash/i.test(text)) {
+    return {
+      code: "BlockhashNotFound",
+      message: "Mạng Solana đang bận nên giao dịch đã hết hạn (blockhash expired). Tiền chưa bị trừ khỏi ví.",
+      fundsUnchanged: true,
+      uncertain: false,
+      signature,
+    };
+  }
+  if (code === "ConfirmTimeout") {
+    return {
+      code,
+      message:
+        "Chưa nhận được xác nhận từ mạng Solana. Giao dịch có thể vẫn thành công: xem trên Solscan trước khi rút lại.",
+      fundsUnchanged: false,
+      uncertain: true,
+      signature,
+    };
+  }
+  if (!signature && REJECTED.test(text)) {
+    return {
+      code: "UserRejected",
+      message: "Bạn đã huỷ ký giao dịch. Tiền chưa bị trừ khỏi ví.",
+      fundsUnchanged: true,
+      uncertain: false,
+    };
+  }
+  if (INSUFFICIENT.test(text)) {
+    return {
+      code: "InsufficientFunds",
+      message: "Ví không đủ SOL để trả phí mạng. Nạp thêm một ít SOL rồi thử lại.",
+      fundsUnchanged: !signature,
+      uncertain: false,
+      signature,
+    };
+  }
+  if (code === "NetworkError" || code === "RateLimited" || /fetch|network/i.test(text)) {
+    return {
+      code: code || "NetworkError",
+      message: "Không kết nối được mạng Solana. Kiểm tra kết nối mạng rồi thử lại.",
+      fundsUnchanged: !signature,
+      uncertain: Boolean(signature),
+      signature,
+    };
+  }
+  if (e instanceof TxError) {
+    return {
+      code: code || "TransactionError",
+      message: "Mạng Solana từ chối giao dịch. Số tiền rút chưa bị trừ, chỉ phí mạng có thể đã bị trừ.",
+      fundsUnchanged: false,
+      uncertain: false,
+      signature,
+    };
+  }
+  return {
+    code: code || "SendFailed",
+    message: signature
+      ? "Không rõ giao dịch đã thành công hay chưa. Xem trên Solscan trước khi rút lại."
+      : "Không gửi được giao dịch. Tiền chưa bị trừ khỏi ví, hãy thử lại sau ít phút.",
+    fundsUnchanged: !signature,
+    uncertain: Boolean(signature),
+    signature,
+  };
+}
