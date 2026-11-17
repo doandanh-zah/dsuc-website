@@ -2,7 +2,7 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-17 05:40 UTC
+Cập nhật: 2026-11-17 10:30 UTC
 
 ## Task
 
@@ -12,7 +12,7 @@ Cập nhật: 2026-11-17 05:40 UTC
 | F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Xong | PR #2 merge. Vercel project `dsuc-website` (team `lilzahs-projects`, root `apps/web`, Node 22.x) chạy ở https://dsuc-website.vercel.app |
 | F1 | Privy provider, đăng nhập, ví Solana nhúng, guard, client API + mock | `fe/auth` | F0, `contracts/` v0 | Xong | PR #4 merge. Vercel đặt `NEXT_PUBLIC_API_MOCK=1` cho tới khi API thật chạy. Kiểu `Me` tạm, thay khi có `contracts/openapi.yaml`. Đăng nhập OAuth thật cần chủ dự án thử trên dsuc-website.vercel.app |
 | F2 | Layout + nav + landing khách (hero, sea, sứ mệnh, bốn chương, hoạt động, hỏi đáp, footer; số liệu/đối tác có điều kiện) | `fe/landing` | F0, D0 duyệt | Xong | PR #7 merge 2026-11-17 |
-| F2b | Admin · Nội dung trang chủ (`/admin/content`: số liệu, đối tác; mock CRUD) + layout admin | `fe/admin-content` | F2 | Đang làm | Hợp đồng API tạm, chờ Backend |
+| F2b | Admin · Nội dung trang chủ (`/admin/content`: số liệu, đối tác; mock CRUD) + layout admin | `fe/admin-content` | F2 | Xong (mock) | PR #9 merge 2026-11-17. Hợp đồng API tạm, chờ Backend thêm `site_stats`, `partners` |
 | F3 | HOME đã đăng nhập | `fe/home` | F1, F2 | Chưa bắt đầu | |
 | F4 | Profile + Members | `fe/profile-members` | F1, D0 duyệt | Chưa bắt đầu | |
 | F5 | Academy | `fe/academy` | F1, D0 duyệt | Chưa bắt đầu | |
