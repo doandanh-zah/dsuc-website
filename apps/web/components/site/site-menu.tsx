@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, type MouseEvent, type RefObject } from "react";
 import { ApplyButton } from "@/components/site/apply-button";
 import { LoginControl } from "@/components/site/login-control";
@@ -7,6 +8,7 @@ import { Logo } from "@/components/site/logo";
 import { Button } from "@/components/ui/button";
 import { CloseIcon, ExternalLinkIcon } from "@/components/ui/icons";
 import { useSectionLinks } from "@/components/landing/home-content";
+import type { NavLink } from "@/lib/home/nav";
 import { OUTBOUND_NAV } from "@/lib/landing/nav";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/links";
 
@@ -20,9 +22,12 @@ const rowClass =
 export function SiteMenu({
   dialogRef,
   onOpenChange,
+  links: appLinks,
 }: {
   dialogRef: RefObject<HTMLDialogElement | null>;
   onOpenChange: (open: boolean) => void;
+  /** Replaces the landing's section anchors and outbound links (signed-in pages). */
+  links?: NavLink[];
 }) {
   const links = useSectionLinks();
   const close = () => dialogRef.current?.close();
@@ -52,12 +57,24 @@ export function SiteMenu({
         </div>
 
         <nav aria-label="Điều hướng" className="mt-6 flex flex-col">
-          {links.map((link) => (
+          {appLinks?.map((link) =>
+            link.external ? (
+              <a key={link.href} href={link.href} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
+                {link.label}
+                <ExternalLinkIcon size={14} className="text-dim" />
+              </a>
+            ) : (
+              <Link key={link.href} href={link.href} onClick={close} className={rowClass}>
+                {link.label}
+              </Link>
+            ),
+          )}
+          {!appLinks && links.map((link) => (
             <a key={link.id} href={`#${link.id}`} onClick={close} className={rowClass}>
               {link.label}
             </a>
           ))}
-          {OUTBOUND_NAV.map((link) => (
+          {!appLinks && OUTBOUND_NAV.map((link) => (
             <a key={link.href} href={link.href} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
               {link.label}
               <ExternalLinkIcon size={14} className="text-dim" />

@@ -3,6 +3,7 @@ import { ApplyButton } from "@/components/site/apply-button";
 import { Logo } from "@/components/site/logo";
 import { GlobeIcon, XLogoIcon } from "@/components/ui/icons";
 import { FooterNav } from "@/components/landing/section-nav";
+import type { NavLink } from "@/lib/home/nav";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/links";
 
 const SOCIALS = [
@@ -12,7 +13,8 @@ const SOCIALS = [
 
 const COPYRIGHT_YEAR = 2026;
 
-export function SiteFooter() {
+/** `navLinks` replaces the landing's section anchors in the "Điều hướng" column (signed-in pages). */
+export function SiteFooter({ navLinks }: { navLinks?: NavLink[] } = {}) {
   return (
     <footer className="relative overflow-clip bg-bg px-4 pt-6 md:px-8 md:pt-10">
       <div
@@ -61,7 +63,7 @@ export function SiteFooter() {
         </div>
 
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <FooterNav />
+          <FooterNav navLinks={navLinks} />
           <p className="type-micro text-soft md:pb-[30px] md:text-right">
             © {COPYRIGHT_YEAR} DSUC ·<span className="max-md:hidden"> DUT Superteam University Club ·</span> Đại học Bách khoa, Đại
             học Đà Nẵng
