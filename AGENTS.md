@@ -19,7 +19,9 @@ dsuc.website: portfolio của DUT Superteam University Club + nơi để tài li
 - Admin = `role = member` VÀ `position ∈ {president, vice_president, corelead}`. Backend kiểm tra ở mọi endpoint `/admin/*`; ẩn nút ở frontend chỉ là UX.
 - Khách chưa đăng nhập chỉ thấy landing + nút Ứng tuyển (Google Form). Academy, Members, Profile, Admin cần đăng nhập.
 - Event = link Luma, Hackathon = link superteam.fun/earn: link ngoài, không build.
-- Không làm: feed/bình luận/chat, leaderboard, quỹ CLB, form ứng tuyển tự build, giao dịch on-chain.
+- Không làm: feed/bình luận/chat, leaderboard, quỹ CLB, form ứng tuyển tự build.
+- Ví nhúng: user tự ký giao dịch rút (withdraw) SOL/USDC từ ví nhúng của mình ngay trên trình duyệt; DSUC không giữ khoá, server không gửi giao dịch thay user.
+- `social.dsuc.website`: công cụ nội bộ cho team Media và Ban chủ nhiệm (agent lên lịch và đăng bài mạng xã hội). Hiện chỉ có thiết kế, build sau.
 
 ## Ai được sửa gì
 
