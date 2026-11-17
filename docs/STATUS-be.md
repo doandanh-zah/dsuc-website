@@ -8,8 +8,8 @@ Cập nhật: 2026-11-17 (Asia/Ho_Chi_Minh)
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
 |---|---|---|---|---|---|
-| B0 | OpenAPI 3.1 v1, ví dụ JSON và `docs/ENDPOINTS.md` | `be/contract` | Không | Đã mở brief; chờ session thực hiện | Issue #13; contract cần bao gồm public stats/partners và admin homepage content đang được Frontend mock |
-| B1 | `apps/api`: TypeScript framework, lint/test, `/health`, PostgreSQL, migration, Render config | `be/scaffold` | F0 đã merge; B0 contract | Chưa bắt đầu | F0 PR #2 đã merge; ORM chưa chốt |
+| B0 | OpenAPI 3.1 v1, ví dụ JSON và `docs/ENDPOINTS.md` | `be/contract` | Không | Brief cập nhật; chờ session thực hiện | Issue #13; gồm HOME, badges, profile mới, stats/partners và Academy |
+| B1 | `apps/api`: TypeScript framework, lint/test, `/health`, PostgreSQL, migration, Render config | `be/scaffold` | F0 đã merge; B0 contract | Đã mở brief; chờ B0 | Issue #20; ORM chưa chốt |
 | B2 | Privy token verification, user upsert, Solana wallet server-side sync, shared RBAC guard + tests | `be/auth` | B1 | Chưa bắt đầu | Quyền admin: role member + position president/vice_president/corelead |
 | B3 | `/me`, Members, Projects | `be/profile-members` | B2 | Chưa bắt đầu | Cần khóa schema và migration để không xung đột |
 | B4 | Academy: courses, lessons, progress, quiz/submissions, certificates + sample seed | `be/academy` | B2 | Chưa bắt đầu | Chứng chỉ idempotent; không lộ đáp án quiz |
@@ -21,9 +21,11 @@ Cập nhật: 2026-11-17 (Asia/Ho_Chi_Minh)
 
 - Repo: `doandanh-zah/dsuc-website` (private, main); Backend đã kiểm tra quyền đọc/ghi.
 - F0 PR #2 đã merge: `AGENTS.md`, `apps/web`, `legacy`, workspace, CI đều có trên `main`.
-- Frontend F1 PR #4, landing PR #7 và admin content PR #9 đã merge. Frontend đang dùng mock và hợp đồng tạm.
+- Frontend F1 PR #4, landing PR #7, admin content PR #9 và HOME PR #16 đã merge. Frontend đang dùng mock và hợp đồng tạm.
 - Không có `apps/api/` hoặc `contracts/` trên `main` tại lần kiểm tra này; không sửa `apps/web/`.
-- B0 cần đọc `docs/DECISIONS.md` và các API type/mock ở `apps/web/lib/api/`, giữ tương thích với `GET /public/stats`, `GET /public/partners`, và các endpoint `/admin/site_stats`, `/admin/partners`.
+- B0 cần đọc `docs/DECISIONS.md` và các API type/mock ở `apps/web/lib/api/`, giữ tương thích với `GET /public/stats`, `GET /public/partners`, `/admin/site_stats`, `/admin/partners`, `GET /members/featured`, `GET /me/learning` và `GET /courses?limit=3`.
+- Quyết định mới: profile có `bio`, `skills`, `show_wallet`, `member_number`; có `badges`/`user_badges` (cấp và thu hồi theo Admin, có audit); avatar/logo/ảnh khoá học dùng URL ảnh từ server upload route của Frontend. Academy có bài đọc, video, slide, quiz và bài tập. Playground và `social.dsuc.website` hiện chỉ thiết kế, chưa làm API.
+- Ví Solana cho phép client tự ký rút SOL/USDC; DSUC API không giữ private key/seed phrase và không ký giao dịch thay người dùng.
 - Luật role/position, whitelist profile, server-side Solana wallet derivation, admin allowlist, audit log và HTTP 401/403 là các yêu cầu bảo mật cần test.
 - Frontend đang dùng cấu hình tạo ví nhúng cho người chưa có ví; yêu cầu sản phẩm là mọi tài khoản có ví Solana nhúng, kể cả người dùng đăng nhập bằng ví ngoài. Cần phối hợp Frontend để xử lý trước khi xác nhận E2E.
 
