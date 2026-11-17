@@ -64,7 +64,7 @@ export const MOCK_ACADEMY_COURSES: CourseSeed[] = [
     title: "Solana từ con số 0",
     track_key: "developer",
     description: "Ví, giao dịch, account và phí trên Solana, giải thích cho người chưa từng viết smart contract.",
-    cover_url: "/images/mock/course-2.jpg",
+    cover_url: "/images/act-01.jpg",
     level: "beginner",
     mentor: { handle: "quanghuy", display_name: "Trương Quang Huy" },
     tags: ["Solana", "Web3"],
@@ -138,7 +138,7 @@ export const MOCK_ACADEMY_COURSES: CourseSeed[] = [
     title: "Thiết kế sản phẩm Web3",
     track_key: "product",
     description: "Tìm vấn đề đáng giải, viết đặc tả và đo xem sản phẩm có ai dùng không.",
-    cover_url: "/images/act-04.jpg",
+    cover_url: "/images/mock/course-2.jpg",
     level: "beginner",
     mentor: { handle: "tanloc", display_name: "Huỳnh Tấn Lộc" },
     tags: ["Product", "UX"],
@@ -154,7 +154,7 @@ export const MOCK_ACADEMY_COURSES: CourseSeed[] = [
     title: "Nghiên cứu người dùng",
     track_key: "product",
     description: "Lên kế hoạch phỏng vấn, ghi chép và rút ra điều người dùng thật sự cần.",
-    cover_url: "/images/act-05.jpg",
+    cover_url: "/images/act-02.jpg",
     level: "beginner",
     mentor: null,
     tags: ["Research"],
@@ -169,7 +169,7 @@ export const MOCK_ACADEMY_COURSES: CourseSeed[] = [
     title: "Viết nội dung cho cộng đồng",
     track_key: "media",
     description: "Viết bài, thread và recap sự kiện sao cho người ngoài ngành vẫn đọc hết.",
-    cover_url: "/images/act-06.jpg",
+    cover_url: "/images/act-05.jpg",
     level: "beginner",
     mentor: { handle: "ngocmai", display_name: "Bùi Ngọc Mai" },
     tags: ["Content", "X"],
@@ -273,7 +273,7 @@ function chaptersOf(seed: CourseSeed, state: MockAcademyState): Chapter[] {
     const attempts = test ? (state.tests[test.id] ?? []) : [];
     const best = attempts.reduce<MockTestResult | null>((b, a) => (!b || a.score > b.score ? a : b), null);
     const locked = !previousTestPassed;
-    previousTestPassed = test ? attempts.some((a) => a.passed) : true;
+    previousTestPassed = previousTestPassed && (test ? attempts.some((a) => a.passed) : true);
     const done = lessons.filter((l) => l.completed).length;
     return {
       id: `${seed.id}-ch${i + 1}`,

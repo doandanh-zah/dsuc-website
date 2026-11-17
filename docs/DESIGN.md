@@ -14,7 +14,7 @@ Chuẩn thiết kế cho mọi task giao diện của `apps/web`. Frontend sở 
 | `1:3` Components | Component dùng chung |
 | `1:4` Screens · Public | Landing khách (desktop + mobile), Số liệu, Đối tác |
 | `1:5` Screens · Member | HOME đã đăng nhập, Profile, Members (chưa thiết kế) |
-| `1:6` Screens · Academy | Academy (chưa thiết kế) |
+| `1:6` Screens · Academy | Academy: danh sách, chi tiết khoá, học bài (video, đọc, slide), bài test, Playground |
 | `1:7` Screens · Admin | Admin · Nội dung trang chủ |
 | `1:8` Screens · System | 403/404 (chưa thiết kế) |
 | `16:2` Archive | Bản cũ, không dùng làm chuẩn |
@@ -212,7 +212,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `Field` | `components/ui/field.tsx` | label, ghi chú, lỗi | focus (viền + ring vàng), `aria-invalid`, ghi chú qua `aria-describedby` |
 | `Toggle` | `components/ui/toggle.tsx` | `checked`, nhãn | `role=switch` + `aria-checked`, `disabled` |
 | `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px), `responsive` (drawer phải ≥ 768, bottom sheet `.sheet-bottom` < 768; sheet ví cao vừa nội dung nhờ `.wallet-sheet`) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
-| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`; `size` (mặc định 18) | `aria-hidden` |
+| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`, `Slides`; `size` (mặc định 18) | `aria-hidden` |
 | `Logo` | `components/site/logo.tsx` | mark 26px + chữ "DSUC" | link về `/` |
 | `StickyHeader` | `components/site/sticky-header.tsx` | hiện sau khi cuộn qua một mốc | |
 | `SiteMenu` | `components/site/site-menu.tsx` | full màn hình (mobile) / sheet 420px (≥ 768) | `<dialog>`, khoá cuộn trang |
@@ -235,6 +235,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `TextareaField`, `SelectField` | `components/ui/textarea-field.tsx`, `select-field.tsx` | cùng nhãn/viền/lỗi với `Field` | |
 | `Toast` | `components/ui/toast.tsx` | | `role="status"`, tự ẩn |
 | `ProjectCard`, `ProjectCover` | `components/members/project-card.tsx`, `project-cover.tsx` | ảnh hoặc ảnh giữ chỗ (`--gradient-project-cover`) | link mã nguồn/demo mở tab mới |
+| `TrackCard` | `components/academy/track-card.tsx` | số khoá, tên lộ trình, mô tả, tiến độ, số thứ tự "ma" ở góc | nút bật/tắt lọc theo lộ trình (`aria-pressed`, chọn = viền `--blue-hover` + `Glow/Blue/S`) |
+| `ChapterList` | `components/academy/chapter-list.tsx` | một thẻ mỗi chương; nhãn chương: đã đạt bài test (xanh), đang học (vàng), lý do khoá (mờ) | hàng bài: đã học (check xanh), bài tiếp theo (play vàng + nền `--surface-hover`, `aria-current="step"`), chưa học (icon theo loại), khoá (ổ khoá, không bấm được) |
 | `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
 | Ví | `components/wallet/*` (`WalletProvider`, `WalletDrawer`, `WalletOverview`, `WithdrawFlow`, `WalletMenuEntry`), dòng gọn `components/profile/wallet-line.tsx` | tổng quan, ví rỗng + Nạp, Rút 4 bước, đang gửi, thành công, thất bại | loading skeleton `aria-busy`, lỗi + Thử lại, lịch sử rỗng; nút chính vàng duy nhất mỗi màn |
 
@@ -269,7 +271,9 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | `/members` — desktop / mobile; rỗng; đang tải | `53:1274` / `53:1583`; `53:1726`; `53:1804` | Đã code (API mock) |
 | `/members/<handle>` — desktop / mobile | `55:1717` / `55:1915` | Đã code (API mock; trang tĩnh `member-view` qua rewrite) |
 | Ví (drawer/sheet, mở từ Profile và menu người dùng) | `79:3868`, `79:3976`, `79:4086`, `79:4606` → `80:2427`, `80:2467`, `80:2678`, `80:2874`, dòng gọn `78:3273` | Đã code (mock + mainnet) |
-| `/academy/**` | — | Chưa thiết kế |
+| `/academy` — desktop / mobile | `57:2` / `57:309` | Đã code (API mock) |
+| `/academy/<slug>` — desktop / mobile | `57:469` / `57:666` | Đã code (API mock; trang tĩnh `course-view` qua rewrite) |
+| Bài học, bài test chương | `65:557`…, `83:1076`…, `84:3538`… | Chưa code |
 | Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
 | 403 / 404 | — | Chưa thiết kế |
 
