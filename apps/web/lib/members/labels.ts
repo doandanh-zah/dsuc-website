@@ -34,13 +34,18 @@ export function memberKind(person: { role: Role; position?: string | null }): Me
   return person.role;
 }
 
-/** Up to two initials: "Nguyễn Ánh Dương" → "AD" (given names), "anhduong" → "AN". */
+/** Removes Vietnamese diacritics: "Ánh Đức" → "Anh Duc". */
+function plain(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+}
+
+/** Up to two plain initials from the last two words: "Nguyễn Ánh Dương" → "AD", "anhduong" → "AN". */
 export function initials(name: string | null | undefined): string {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  const words = plain(name ?? "").trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
-  if (words.length === 1) return words[0].slice(0, 2).toLocaleUpperCase("vi");
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   const [a, b] = words.slice(-2);
-  return (a[0] + b[0]).toLocaleUpperCase("vi");
+  return (a[0] + b[0]).toUpperCase();
 }
 
 /** Name to greet or show: display name, then handle, then `fallback`. */
