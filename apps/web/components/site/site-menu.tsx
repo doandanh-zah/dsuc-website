@@ -1,0 +1,83 @@
+"use client";
+
+import { useEffect, type MouseEvent, type RefObject } from "react";
+import { ApplyButton } from "@/components/site/apply-button";
+import { LoginControl } from "@/components/site/login-control";
+import { Logo } from "@/components/site/logo";
+import { Button } from "@/components/ui/button";
+import { CloseIcon, ExternalLinkIcon } from "@/components/ui/icons";
+import { useSectionLinks } from "@/components/landing/home-content";
+import { OUTBOUND_NAV } from "@/lib/landing/nav";
+import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/links";
+
+const rowClass =
+  "type-label flex items-center justify-between gap-3 border-b border-line-subtle py-4 text-soft transition-colors hover:text-fg";
+
+/**
+ * Site menu as a modal <dialog>: the browser traps focus inside it, closes it on Esc
+ * and gives focus back to the button that opened it. Page scroll is locked in CSS.
+ */
+export function SiteMenu({
+  dialogRef,
+  onOpenChange,
+}: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const links = useSectionLinks();
+  const close = () => dialogRef.current?.close();
+
+  // `close` fires for the button, Esc and link clicks alike.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const onClose = () => onOpenChange(false);
+    dialog.addEventListener("close", onClose);
+    return () => dialog.removeEventListener("close", onClose);
+  }, [dialogRef, onOpenChange]);
+
+  // A click on the backdrop lands on the <dialog> itself, not on its content.
+  const onBackdrop = (e: MouseEvent<HTMLDialogElement>) => {
+    if (e.target === e.currentTarget) close();
+  };
+
+  return (
+    <dialog ref={dialogRef} id="site-menu" aria-label="Menu" className="site-menu" onClick={onBackdrop}>
+      <div className="flex h-full flex-col overflow-y-auto px-4 py-3 md:px-8 md:py-6">
+        <div className="flex items-center justify-between gap-4 py-2">
+          <Logo />
+          <Button variant="secondary" size="s" onClick={close} autoFocus icon={<CloseIcon size={16} />}>
+            Đóng
+          </Button>
+        </div>
+
+        <nav aria-label="Điều hướng" className="mt-6 flex flex-col">
+          {links.map((link) => (
+            <a key={link.id} href={`#${link.id}`} onClick={close} className={rowClass}>
+              {link.label}
+            </a>
+          ))}
+          {OUTBOUND_NAV.map((link) => (
+            <a key={link.href} href={link.href} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
+              {link.label}
+              <ExternalLinkIcon size={14} className="text-dim" />
+            </a>
+          ))}
+          <a href={SOCIAL_LINKS.fanpage} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
+            Fanpage
+            <ExternalLinkIcon size={14} className="text-dim" />
+          </a>
+          <a href={SOCIAL_LINKS.x} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
+            X
+            <ExternalLinkIcon size={14} className="text-dim" />
+          </a>
+        </nav>
+
+        <div className="mt-auto flex flex-col gap-3 pt-8 pb-2">
+          <LoginControl className="w-full [&>button]:flex-1" onNavigate={close} />
+          <ApplyButton label="Ứng tuyển vào DSUC" className="w-full" />
+        </div>
+      </div>
+    </dialog>
+  );
+}
