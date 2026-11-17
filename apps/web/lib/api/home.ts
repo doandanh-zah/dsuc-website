@@ -6,20 +6,15 @@
 //   GET /me/learning       → LearningItem[]     (courses the user started, any order)
 //   GET /courses?limit=3   → Course[]           (published courses, newest first)
 
-import type { Role } from "./types";
+import type { Role, SocialLinks } from "./types";
+
+export type { SocialLinks };
 
 export const HOME_PATHS = {
   featuredMembers: "/members/featured",
   myLearning: "/me/learning",
   courses: (limit: number) => `/courses?limit=${limit}`,
 } as const;
-
-export type SocialLinks = {
-  x?: string | null;
-  github?: string | null;
-  telegram?: string | null;
-  website?: string | null;
-};
 
 export type FeaturedMember = {
   id: string;

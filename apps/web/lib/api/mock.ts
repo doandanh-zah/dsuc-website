@@ -20,6 +20,8 @@ import { ADMIN_CONTENT_PATHS } from "./admin-content";
 import { ApiError } from "./errors";
 import { HOME_PATHS } from "./home";
 import {
+  MOCK_BADGES,
+  MOCK_BADGES_STORAGE_KEY,
   MOCK_COURSES,
   MOCK_COURSES_STORAGE_KEY,
   MOCK_FEATURED,
@@ -38,6 +40,29 @@ export type MockIdentity = {
   email?: string | null;
   solanaAddress?: string | null;
 };
+
+function writeMockOverrides(overrides: Partial<Me>): void {
+  try {
+    globalThis.localStorage?.setItem(MOCK_ME_STORAGE_KEY, JSON.stringify(overrides));
+  } catch {
+    // Storage full or blocked: the change is lost on reload.
+  }
+}
+
+/** Fields PATCH /me may change (the rest, e.g. role, stays with the board). */
+const EDITABLE_ME_FIELDS = [
+  "avatar_url",
+  "display_name",
+  "handle",
+  "department",
+  "bio",
+  "skills",
+  "socials",
+  "show_wallet",
+] as const satisfies readonly (keyof Me)[];
+
+/** Handles that "belong to someone else" in mock mode, to try the 409 path. */
+export const MOCK_TAKEN_HANDLES = ["admin", "dsuc", "minhkhoa", "thuha"];
 
 export function readMockOverrides(): Partial<Me> {
   try {
@@ -141,7 +166,10 @@ export function mockMe(identity: MockIdentity | null, overrides: Partial<Me> = r
     handle: null,
     display_name: null,
     avatar_url: null,
+    bio: null,
+    skills: [],
     socials: null,
+    show_wallet: false,
     solana_address: identity?.solanaAddress ?? null,
     role: "community",
     position: null,
@@ -162,6 +190,27 @@ export async function mockFetch(
   if (method === "GET" && pathname === "/me") {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     return mockMe(identity);
+  }
+
+  // Profile edits persist in localStorage (same key as the role overrides), so a reload keeps them.
+  if (method === "PATCH" && pathname === "/me") {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const body = parseBody(init);
+    const current = readMockOverrides();
+    if (typeof body.handle === "string" && body.handle !== current.handle && MOCK_TAKEN_HANDLES.includes(body.handle)) {
+      throw new ApiError(409, "handle_taken", "Handle này đã có người dùng.");
+    }
+    const next: Partial<Me> = { ...current };
+    for (const key of EDITABLE_ME_FIELDS) {
+      if (key in body) (next as Record<string, unknown>)[key] = body[key];
+    }
+    writeMockOverrides(next);
+    return mockMe(identity, next);
+  }
+
+  if (method === "GET" && pathname === "/me/badges") {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    return readMockListOr(MOCK_BADGES_STORAGE_KEY, MOCK_BADGES);
   }
 
   // Public homepage content: no identity needed.
