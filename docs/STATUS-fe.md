@@ -2,7 +2,7 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-17 11:25 UTC
+Cập nhật: 2026-11-17 12:20 UTC
 
 ## Task
 
@@ -13,10 +13,11 @@ Cập nhật: 2026-11-17 11:25 UTC
 | F1 | Privy provider, đăng nhập, ví Solana nhúng, guard, client API + mock | `fe/auth` | F0, `contracts/` v0 | Xong | PR #4 merge. Vercel đặt `NEXT_PUBLIC_API_MOCK=1` cho tới khi API thật chạy. Kiểu `Me` tạm, thay khi có `contracts/openapi.yaml`. Đăng nhập OAuth thật cần chủ dự án thử trên dsuc-website.vercel.app |
 | F2 | Layout + nav + landing khách (hero, sea, sứ mệnh, bốn chương, hoạt động, hỏi đáp, footer; số liệu/đối tác có điều kiện) | `fe/landing` | F0, D0 duyệt | Xong | PR #7 merge 2026-11-17 |
 | F2b | Admin · Nội dung trang chủ (`/admin/content`: số liệu, đối tác; mock CRUD) + layout admin | `fe/admin-content` | F2 | Xong (mock) | PR #9 merge 2026-11-17. Hợp đồng API tạm, chờ Backend thêm `site_stats`, `partners` |
-| F3 | HOME đã đăng nhập | `fe/home` | F1, F2 | Chưa bắt đầu | |
-| F4 | Profile + Members | `fe/profile-members` | F1, D0 duyệt | Chưa bắt đầu | |
+| F3 | HOME đã đăng nhập (member/mentor nổi bật, lối vào Academy, link Event/Hackathon) | `fe/home` | F1, F2 | Xong (mock) | PR #16 merge 2026-11-17 |
+| F4 | Profile (xem/sửa, upload ảnh imgbb) + Members (danh bạ, hồ sơ, lọc) | `fe/profile`, sau đó `fe/members` | F1, D0 duyệt | Đang làm | Profile đang code; Ví và Dự án chờ thiết kế mới; Members đã có thiết kế |
 | F5 | Academy | `fe/academy` | F1, D0 duyệt | Chưa bắt đầu | |
 | F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
+| D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
 | F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | |
 | F8 | Deploy production Vercel, domain `dsuc.website` | — | tất cả | Chưa bắt đầu | Làm cùng chủ dự án |
 
