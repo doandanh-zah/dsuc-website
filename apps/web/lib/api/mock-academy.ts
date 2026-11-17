@@ -6,6 +6,8 @@
 // Contract: lib/academy/catalog.ts. Chapter n is locked until the test of chapter n-1 is passed.
 
 import type { Chapter, CourseDetail, CourseSummary, LessonKind, Track } from "@/lib/academy/catalog";
+import { normalizeAnswer, type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
+import { mockLessonBody } from "./mock-academy-content";
 import type { CourseLevel, LearningItem } from "./home";
 import { ApiError } from "./errors";
 
@@ -98,7 +100,7 @@ export const MOCK_ACADEMY_COURSES: CourseSeed[] = [
         title: "Token SPL",
         lessons: [
           L("l-2-1", "Mint và token account", "video", 14),
-          L("l-2-2", "Viết lệnh mint", "reading", 20),
+          L("l-2-2", "Mint token bằng CPI", "reading", 15),
           L("l-2-3", "Tạo token SPL đầu tiên", "video", 12),
           L("l-2-4", "Tóm tắt token SPL", "slide", 6),
           L("l-2-t", "Bài test chương 2", "test", 8),
@@ -219,6 +221,8 @@ export type MockAcademyState = {
   completed: Record<string, string>;
   /** test lesson id → submitted attempts, oldest first. */
   tests: Record<string, MockTestResult[]>;
+  /** lesson id → question id → latest answer. */
+  answers?: Record<string, Record<string, AnswerResult>>;
 };
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -375,8 +379,114 @@ export function mockLearningFromAcademy(state = readAcademyState()): LearningIte
   });
 }
 
+function findLesson(lessonId: string) {
+  for (const seed of MOCK_ACADEMY_COURSES) {
+    const flat = seed.chapters.flatMap((ch, ci) => ch.lessons.map((l, li) => ({ l, ci, li })));
+    const index = flat.findIndex((x) => x.l.id === lessonId);
+    if (index !== -1) return { seed, flat, index, ...flat[index] };
+  }
+  return null;
+}
+
+function bodyBody(init: RequestInit | undefined): Record<string, unknown> {
+  try {
+    const parsed: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    if (isRecord(parsed)) return parsed;
+  } catch {
+    // fall through
+  }
+  throw new ApiError(400, "bad_request", "Body không hợp lệ (mock).");
+}
+
+/** Looks the lesson up and refuses it while its chapter is locked, like the server does. */
+function openLesson(lessonId: string, state: MockAcademyState) {
+  const found = findLesson(lessonId);
+  if (!found) throw new ApiError(404, "not_found", "Không tìm thấy bài học (mock).");
+  const chapter = chaptersOf(found.seed, state)[found.ci];
+  if (chapter.status === "locked") {
+    throw new ApiError(403, "lesson_locked", chapter.lock_reason ?? "Chương này chưa mở.");
+  }
+  return { ...found, chapter };
+}
+
+export function mockLessonDetail(lessonId: string, state = readAcademyState()): LessonDetail {
+  const { seed, flat, index, l, ci, li, chapter } = openLesson(lessonId, state);
+  if (l.kind === "test") throw new ApiError(404, "not_found", "Bài test dùng /tests (mock).");
+  const body = mockLessonBody(l.id, l.title, l.kind);
+  const link = (i: number) => {
+    const x = flat[i];
+    return x ? { id: x.l.id, number: `${x.ci + 1}.${x.li + 1}`, title: x.l.title, kind: x.l.kind } : null;
+  };
+  const questions: Question[] = body.questions.map((q) => {
+    if (q.type === "choice") return { id: q.id, type: q.type, prompt: q.prompt, options: q.options };
+    if (q.type === "text") return { id: q.id, type: q.type, prompt: q.prompt };
+    return q;
+  });
+  return {
+    id: l.id,
+    course_slug: seed.slug,
+    course_title: seed.title,
+    number: `${ci + 1}.${li + 1}`,
+    title: l.title,
+    kind: l.kind,
+    duration_minutes: l.minutes ?? null,
+    chapter: { number: ci + 1, title: chapter.title },
+    completed: l.id in state.completed,
+    prev: link(index - 1),
+    next: link(index + 1),
+    content: body.content,
+    questions,
+    answers: Object.values(state.answers?.[l.id] ?? {}),
+  };
+}
+
+function completeLesson(lessonId: string) {
+  const state = readAcademyState();
+  const { seed, l } = openLesson(lessonId, state);
+  if (l.kind === "test") throw new ApiError(400, "bad_request", "Bài test hoàn thành khi đạt (mock).");
+  if (!(l.id in state.completed)) state.completed[l.id] = new Date().toISOString();
+  writeAcademyState(state);
+  return { completed: true, course_progress: progressOf(seed, state) ?? 0 };
+}
+
+function answerQuestion(lessonId: string, init: RequestInit | undefined): AnswerResult {
+  const state = readAcademyState();
+  const { l } = openLesson(lessonId, state);
+  if (l.kind === "test") throw new ApiError(400, "bad_request", "Bài test nộp qua /tests (mock).");
+  const body = bodyBody(init);
+  const question = mockLessonBody(l.id, l.title, l.kind).questions.find((q) => q.id === body.question_id);
+  if (!question) throw new ApiError(404, "not_found", "Không có câu hỏi này (mock).");
+  if (question.type === "code") throw new ApiError(400, "bad_request", "Bài code chấm trong Playground (mock).");
+  const answer = typeof body.answer === "string" ? body.answer.slice(0, 200) : "";
+  if (!answer.trim()) throw new ApiError(400, "bad_request", "Chưa có đáp án.");
+  const correct =
+    question.type === "choice" ? answer === question.answer : normalizeAnswer(answer) === normalizeAnswer(question.answer);
+  const result: AnswerResult = {
+    question_id: question.id,
+    answer,
+    correct,
+    correct_answer: question.answer,
+    explanation: question.explanation,
+  };
+  state.answers = { ...state.answers, [l.id]: { ...state.answers?.[l.id], [question.id]: result } };
+  writeAcademyState(state);
+  return result;
+}
+
 /** Academy routes of the mock backend; returns `undefined` when the path is not an Academy path. */
-export function mockAcademyFetch(method: string, pathname: string, search: URLSearchParams): unknown {
+export function mockAcademyFetch(
+  method: string,
+  pathname: string,
+  search: URLSearchParams,
+  init?: RequestInit,
+): unknown {
+  const lesson = /^\/lessons\/([^/]+)(\/complete|\/answers)?$/.exec(pathname);
+  if (lesson) {
+    const lessonId = decodeURIComponent(lesson[1]);
+    if (method === "GET" && !lesson[2]) return mockLessonDetail(lessonId);
+    if (method === "POST" && lesson[2] === "/complete") return completeLesson(lessonId);
+    if (method === "POST" && lesson[2] === "/answers") return answerQuestion(lessonId, init);
+  }
   if (method === "GET" && pathname === "/tracks") return MOCK_TRACKS;
   if (method === "GET" && pathname === "/courses") {
     const rows = mockCourseSummaries();
