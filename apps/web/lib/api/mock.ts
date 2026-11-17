@@ -18,6 +18,15 @@
 import { isAdmin } from "@/lib/auth/roles";
 import { ADMIN_CONTENT_PATHS } from "./admin-content";
 import { ApiError } from "./errors";
+import { HOME_PATHS } from "./home";
+import {
+  MOCK_COURSES,
+  MOCK_COURSES_STORAGE_KEY,
+  MOCK_FEATURED,
+  MOCK_FEATURED_STORAGE_KEY,
+  MOCK_LEARNING,
+  MOCK_LEARNING_STORAGE_KEY,
+} from "./mock-home";
 import type { Me } from "./types";
 
 export const MOCK_ME_STORAGE_KEY = "dsuc.mockMe";
@@ -50,6 +59,18 @@ export function readMockList(key: string): unknown[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+/** The list stored under `key`, or `fallback` when the key is missing or not a JSON array. */
+function readMockListOr(key: string, fallback: unknown[]): unknown[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(key);
+    if (raw == null) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
   }
 }
 
@@ -146,6 +167,20 @@ export async function mockFetch(
   // Public homepage content: no identity needed.
   if (method === "GET" && pathname === "/public/stats") return readMockList(MOCK_STATS_STORAGE_KEY);
   if (method === "GET" && pathname === "/public/partners") return readMockList(MOCK_PARTNERS_STORAGE_KEY);
+
+  // Signed-in home page (tentative contract in ./home.ts).
+  const homeLists: [string, string, unknown[]][] = [
+    [HOME_PATHS.featuredMembers, MOCK_FEATURED_STORAGE_KEY, MOCK_FEATURED],
+    [HOME_PATHS.myLearning, MOCK_LEARNING_STORAGE_KEY, MOCK_LEARNING],
+    ["/courses", MOCK_COURSES_STORAGE_KEY, MOCK_COURSES],
+  ];
+  for (const [listPath, key, fallback] of homeLists) {
+    if (method !== "GET" || pathname !== listPath) continue;
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const rows = readMockListOr(key, fallback);
+    const limit = Number(new URLSearchParams(path.split("?")[1] ?? "").get("limit"));
+    return Number.isInteger(limit) && limit > 0 ? rows.slice(0, limit) : rows;
+  }
 
   // Admin homepage content: same access rule the backend applies to /admin/*.
   for (const [base, key] of ADMIN_COLLECTIONS) {
