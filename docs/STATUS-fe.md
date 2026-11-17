@@ -2,7 +2,7 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-17 10:35 UTC
+Cập nhật: 2026-11-17 11:25 UTC
 
 ## Task
 
@@ -32,6 +32,8 @@ Cập nhật: 2026-11-17 10:35 UTC
 - [ ] Duyệt style Figma (D0)
 
 ## Phối hợp với Backend
+
+- Cần Backend (2026-11-17): user thêm `bio`, `skills` (mảng), `socials` {x, github, telegram, website}, `show_wallet` (bool), `avatar_url` (URL imgbb); **không** có trường khoá. Bảng huy hiệu (`badges`: tên, mô tả, icon_url, tiêu chí) và `user_badges` (cấp/thu hồi, ngày đạt), có trong allowlist admin + audit log. Upload ảnh do web làm (`/api/upload` → imgbb), Backend chỉ lưu URL. Đã nhờ chủ dự án chuyển lời.
 
 - Cần Backend: hai bảng nội dung trang chủ (số liệu, đối tác) trong allowlist CRUD admin + endpoint đọc công khai cho landing (xem `docs/DECISIONS.md`, 2026-11-16). Đã nhờ chủ dự án chuyển lời.
 
