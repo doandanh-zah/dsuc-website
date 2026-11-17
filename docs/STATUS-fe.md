@@ -2,7 +2,7 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-17 12:20 UTC
+Cập nhật: 2026-11-17 17:40 UTC
 
 ## Task
 
@@ -14,7 +14,8 @@ Cập nhật: 2026-11-17 12:20 UTC
 | F2 | Layout + nav + landing khách (hero, sea, sứ mệnh, bốn chương, hoạt động, hỏi đáp, footer; số liệu/đối tác có điều kiện) | `fe/landing` | F0, D0 duyệt | Xong | PR #7 merge 2026-11-17 |
 | F2b | Admin · Nội dung trang chủ (`/admin/content`: số liệu, đối tác; mock CRUD) + layout admin | `fe/admin-content` | F2 | Xong (mock) | PR #9 merge 2026-11-17. Hợp đồng API tạm, chờ Backend thêm `site_stats`, `partners` |
 | F3 | HOME đã đăng nhập (member/mentor nổi bật, lối vào Academy, link Event/Hackathon) | `fe/home` | F1, F2 | Xong (mock) | PR #16 merge 2026-11-17 |
-| F4 | Profile (xem/sửa, upload ảnh imgbb) + Members (danh bạ, hồ sơ, lọc) | `fe/profile`, sau đó `fe/members` | F1, D0 duyệt | Đang làm | Profile đang code; Ví và Dự án chờ thiết kế mới; Members đã có thiết kế |
+| F4 | Profile (xem/sửa, upload ảnh imgbb) + Members (danh bạ, hồ sơ, lọc) + Dự án | `fe/profile`, `fe/members`, `fe/projects` | F1, D0 duyệt | Xong (mock) | Profile PR #19, Members PR #22, Dự án PR #23 merge 2026-11-17. Màu thẻ phương án B + ảnh giữ chỗ dự án: `fe/card-colors-polish` |
+| F9 | Ví / Rút (drawer ví nhúng, rút SOL/USDC do user tự ký) | `fe/wallet` | F4, thiết kế Ví duyệt | Đang làm | Session khác. Tránh đụng `components/wallet/`, `lib/wallet/`, `components/profile/wallet-line.tsx` |
 | F5 | Academy | `fe/academy` | F1, D0 duyệt | Chưa bắt đầu | |
 | F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
