@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { RoleBadge } from "@/components/ui/badge";
 import { ChevronDownIcon, LogOutIcon, ShieldIcon, UserIcon } from "@/components/ui/icons";
+import { WalletMenuEntry } from "@/components/wallet/wallet-menu-entry";
 import { useMe } from "@/lib/api/use-me";
 import { isAdmin } from "@/lib/auth/roles";
 import { useSession } from "@/lib/auth/session";
@@ -87,8 +88,9 @@ export function UserChip({
       <div
         id={panelId}
         hidden={!open}
-        className="absolute top-[calc(100%+8px)] right-0 z-50 w-56 rounded-lg border border-line bg-raised p-1.5 shadow-modal"
+        className="absolute top-[calc(100%+8px)] right-0 z-50 w-64 rounded-lg border border-line bg-raised p-1.5 shadow-modal"
       >
+        {open && <WalletMenuEntry onOpen={close} />}
         <ul className="flex flex-col">
           <li>
             <Link href="/profile" onClick={close} className={itemClass}>

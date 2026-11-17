@@ -3,6 +3,7 @@
 import { usePrivy } from "@privy-io/react-auth";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { setApiAuth } from "@/lib/api/client";
+import { MOCK_WALLET_ADDRESS } from "@/lib/wallet/constants";
 import { embeddedSolanaAddress } from "./wallet";
 
 /**
@@ -50,7 +51,8 @@ const devSession: Session = {
   authenticated: true,
   privyDid: DEV_DID,
   email: "dev@localhost",
-  solanaAddress: null,
+  // Sample embedded wallet, the same one the mock wallet drawer shows.
+  solanaAddress: MOCK_WALLET_ADDRESS,
   login: () => {},
   logout: async () => {},
 };
@@ -62,7 +64,7 @@ const devSession: Session = {
 const devApiAuth = {
   getAccessToken: async () => null,
   onSessionExpired: () => {},
-  identity: () => ({ did: DEV_DID, email: devSession.email, solanaAddress: null }),
+  identity: () => ({ did: DEV_DID, email: devSession.email, solanaAddress: devSession.solanaAddress }),
 };
 
 export function DevSessionProvider({ children }: { children: ReactNode }) {

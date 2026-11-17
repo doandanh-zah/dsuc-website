@@ -211,8 +211,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `Button`, `ButtonLink`, `buttonClass()` | `components/ui/button.tsx` | `variant`: `primary` (vàng + glow, tối đa một nút/màn), `secondary` (graphite + viền), `ghost`, `danger`; `size`: `m` (`type-label`), `s` (`type-micro`); `icon` | hover, `focus-visible`, `disabled` / `aria-disabled` |
 | `Field` | `components/ui/field.tsx` | label, ghi chú, lỗi | focus (viền + ring vàng), `aria-invalid`, ghi chú qua `aria-describedby` |
 | `Toggle` | `components/ui/toggle.tsx` | `checked`, nhãn | `role=switch` + `aria-checked`, `disabled` |
-| `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
-| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`; `size` (mặc định 18) | `aria-hidden` |
+| `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px), `responsive` (drawer phải ≥ 768, bottom sheet `.sheet-bottom` < 768; sheet ví cao vừa nội dung nhờ `.wallet-sheet`) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
+| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`; `size` (mặc định 18) | `aria-hidden` |
 | `Logo` | `components/site/logo.tsx` | mark 26px + chữ "DSUC" | link về `/` |
 | `StickyHeader` | `components/site/sticky-header.tsx` | hiện sau khi cuộn qua một mốc | |
 | `SiteMenu` | `components/site/site-menu.tsx` | full màn hình (mobile) / sheet 420px (≥ 768) | `<dialog>`, khoá cuộn trang |
@@ -236,6 +236,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `Toast` | `components/ui/toast.tsx` | | `role="status"`, tự ẩn |
 | `ProjectCard`, `ProjectCover` | `components/members/project-card.tsx`, `project-cover.tsx` | ảnh hoặc ảnh giữ chỗ (`--gradient-project-cover`) | link mã nguồn/demo mở tab mới |
 | `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
+| Ví | `components/wallet/*` (`WalletProvider`, `WalletDrawer`, `WalletOverview`, `WithdrawFlow`, `WalletMenuEntry`), dòng gọn `components/profile/wallet-line.tsx` | tổng quan, ví rỗng + Nạp, Rút 4 bước, đang gửi, thành công, thất bại | loading skeleton `aria-busy`, lỗi + Thử lại, lịch sử rỗng; nút chính vàng duy nhất mỗi màn |
 
 Component mới dùng chung đặt ở `components/ui/`; component của một khu đặt theo khu (`site/`, `landing/`, `admin/`…). Tạo component trong Figma (`1:3`) trước khi code.
 
@@ -263,10 +264,11 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | Section Số liệu / Đối tác trên `/` | `24:436` / `24:439` | Đã code (ẩn khi không có dữ liệu) |
 | `/admin/content` | `27:746`, `27:69`, `27:928`, `27:365`, `27:630` | Đã code (API mock) |
 | `/` HOME đã đăng nhập — desktop / mobile | `45:2` / `45:1395` | Đã code (API mock) |
-| `/profile` — desktop / mobile | `49:914` / `49:1158` | Đã code (API mock; khối Ví đang làm lại) |
+| `/profile` — desktop / mobile | `49:914` / `49:1158` | Đã code (API mock; dòng Ví gọn mở drawer ví) |
 | `/profile/edit` — desktop / mobile; drawer Dự án / sheet mobile; Dự án rỗng | `51:1119` / `51:1280`; `80:2912` / `80:2986`; `80:3055` / `80:3071` | Đã code (API mock) |
 | `/members` — desktop / mobile; rỗng; đang tải | `53:1274` / `53:1583`; `53:1726`; `53:1804` | Đã code (API mock) |
 | `/members/<handle>` — desktop / mobile | `55:1717` / `55:1915` | Đã code (API mock; trang tĩnh `member-view` qua rewrite) |
+| Ví (drawer/sheet, mở từ Profile và menu người dùng) | `79:3868`, `79:3976`, `79:4086`, `79:4606` → `80:2427`, `80:2467`, `80:2678`, `80:2874`, dòng gọn `78:3273` | Đã code (mock + mainnet) |
 | `/academy/**` | — | Chưa thiết kế |
 | Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
 | 403 / 404 | — | Chưa thiết kế |

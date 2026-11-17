@@ -114,7 +114,7 @@ function Profile({ m }: { m: MemberDetail }) {
               ))}
             </ul>
           )}
-          {m.solana_address && <WalletLine address={m.solana_address} />}
+          {m.solana_address && <WalletLine address={m.solana_address} readOnly />}
         </div>
       </section>
 
