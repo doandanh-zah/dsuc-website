@@ -133,7 +133,7 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
                   }`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.image_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-60" />
+                  <img src={p.image_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-35" />
                   <span className={`type-micro relative ${i === index ? "text-accent" : "text-soft"}`}>
                     {String(i + 1).padStart(2, "0")}
                   </span>
