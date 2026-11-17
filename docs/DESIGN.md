@@ -1,0 +1,245 @@
+# DESIGN
+
+Chuẩn thiết kế cho mọi task giao diện của `apps/web`. Frontend sở hữu file này. Đổi style thì cập nhật file này trong cùng PR.
+
+## 1. Nguồn và nguyên tắc
+
+- Figma: [`22qHF6vq8Wjn9BSruAQZKe`](https://www.figma.com/design/22qHF6vq8Wjn9BSruAQZKe), đặt trong team của chủ dự án.
+- Page trong file:
+
+| Page | Nội dung |
+|---|---|
+| `0:1` Cover | Bìa |
+| `1:2` Foundations | So sánh font display (chọn Unbounded) |
+| `1:3` Components | Component dùng chung |
+| `1:4` Screens · Public | Landing khách (desktop + mobile), Số liệu, Đối tác |
+| `1:5` Screens · Member | HOME đã đăng nhập, Profile, Members (chưa thiết kế) |
+| `1:6` Screens · Academy | Academy (chưa thiết kế) |
+| `1:7` Screens · Admin | Admin · Nội dung trang chủ |
+| `1:8` Screens · System | 403/404 (chưa thiết kế) |
+| `16:2` Archive | Bản cũ, không dùng làm chuẩn |
+
+- **Figma trước, code sau.** Màn chưa có trong Figma thì chưa code UI (trừ trang giữ chỗ).
+- UI lệch Figma: sửa code cho khớp. Muốn giữ cách làm trong code thì sửa Figma **và** file này trong cùng PR, chỉ khi chủ dự án đồng ý.
+- Token chỉ đặt ở `apps/web/app/globals.css` (`:root` + `@theme inline`), font ở `apps/web/app/fonts.ts`. **Tên CSS variable trong code là chuẩn**; tên Figma ghi kèm để tra cứu.
+- Không dùng màu/cỡ chữ viết cứng khi đã có token. Giá trị riêng lẻ (`max-w-[640px]`, `h-[46px]`) chấp nhận được khi lấy đúng từ Figma.
+
+## 2. Token
+
+Cột "Figma" là tên biến/style trong file Figma (biến màu/space/radius đã gắn code syntax nên Figma hiện luôn tên code). Cột "Tailwind" là class dùng trong JSX; "—" nghĩa là chỉ dùng `var(--…)` trong CSS hoặc giá trị tuỳ ý (`bg-[var(--warning-bg)]`).
+
+Đối chiếu giá trị với Figma bằng một lần đọc biến của frame landing desktop `20:2`. Token không xuất hiện trong frame đó ghi "chưa đối chiếu".
+
+### 2.1 Màu
+
+| Figma | CSS variable | Giá trị | Tailwind | Dùng cho |
+|---|---|---|---|---|
+| `--bg` | `--bg` | `#07090c` | `bg-bg` | Nền trang |
+| `--surface` | `--surface` | `#0e1116` | `bg-surface` | Thẻ, ô |
+| `--bg-raised` | `--bg-raised` | `#0e1116` | `bg-raised` | Drawer, dialog, input (chưa đối chiếu) |
+| `--surface-hover` | `--surface-hover` | `#14171d` | `bg-surface-hover` | Hover hàng/nút ghost (chưa đối chiếu) |
+| `--surface-selected` | `--surface-selected` | `#1b1f26` | `bg-surface-selected` | Mục đang chọn (chưa đối chiếu) |
+| `--bg-overlay` | `--bg-overlay` | `rgba(2,4,11,.86)` | `bg-overlay` | Nền menu |
+| `--text` | `--text` | `#ffffff` | `text-fg` | Chữ chính |
+| `--soft` | `--soft` | `#c3cae6` | `text-soft` | Chữ phụ |
+| `--dim` | `--dim` | `#8790b8` | `text-dim` | Chữ mờ, nhãn |
+| `--ghost` | `--ghost` | `rgba(255,255,255,.22)` | `text-ghost` | Chữ "ma" (chương chưa sáng, từ sứ mệnh chưa đọc). Chỉ trang trí, không dùng cho chữ cần đọc |
+| `--text-disabled` | `--text-disabled` | `#4a5278` | `text-disabled` | Chữ bị vô hiệu, placeholder (chưa đối chiếu) |
+| `--line` | `--line` | `rgba(255,255,255,.16)` | `border-line` | Viền |
+| `--line-subtle` | `--line-subtle` | `rgba(255,255,255,.08)` | `border-line-subtle` | Viền nhạt, kẻ phân cách |
+| `--yellow` | `--yellow` | `#f9fe4d` | `bg-accent`, `text-accent` | Màu nhấn DSUC, nút chính, focus ring |
+| `--yellow-hover` | `--yellow-hover` | `#fcff8a` | `bg-accent-hover` | Hover nút chính (chưa đối chiếu) |
+| `--accent-text` | `--accent-text` | `#f9fe4d` | — | Chữ màu nhấn (chưa đối chiếu) |
+| `--on-accent` | `--on-accent` | `#000000` | `text-on-accent` | Chữ trên nền vàng |
+| `--button-secondary` | `--button-secondary` | `#222222` | `bg-graphite` | Nền nút phụ |
+| `--blue` | `--blue` | `#011de4` | `bg-blue` | Xanh thương hiệu (chưa đối chiếu) |
+| `--blue-hover` | `--blue-hover` | `#3d55ff` | `bg-blue-hover` | Hover xanh, màu chọn chữ (`::selection`) |
+| `--violet` | `--violet` | `#4b3fd1` | `bg-violet` | Tím trong glow/gradient (chưa đối chiếu) |
+| `--blue-muted` | `--blue-muted` | `rgba(1,29,228,.22)` | — | Nền nhãn role (chưa đối chiếu) |
+| `--role-member` | `--role-member` | `#c2cbff` | — | Chữ nhãn role member (chưa đối chiếu) |
+| `--position` | `--position` | `#f9fe4d` | — | Chữ nhãn chức vụ (chưa đối chiếu) |
+| `--position-border` | `--position-border` | `rgba(249,254,77,.45)` | — | Viền nhãn chức vụ (chưa đối chiếu) |
+| `--link` | `--link` | `#8a9bff` | `text-link` | Link trong nội dung (chưa đối chiếu) |
+| `--success` | `--success` | `#3ee08f` | `text-success` | Thành công (chưa đối chiếu) |
+| `--warning` | `--warning` | `#ffb547` | — | Cảnh báo |
+| `--warning-bg` | `--warning-bg` | `rgba(255,181,71,.12)` | — | Nền khối cảnh báo |
+| `--danger` | `--danger` | `#ff9b9b` | `text-danger`, `border-danger/50` | Lỗi, nút xoá (chưa đối chiếu) |
+| `--dot-grid` | `--dot-grid` | `rgba(255,255,255,.14)` | — (`.dot-grid`) | Lưới chấm hero (chưa đối chiếu) |
+
+### 2.2 Spacing
+
+Bước 4px. Code dùng thang mặc định của Tailwind (`p-4` = 16px…) và giá trị lấy thẳng từ Figma; biến `--space-*` có sẵn cho CSS.
+
+| Figma / CSS variable | Giá trị | Tailwind tương đương |
+|---|---|---|
+| `--space-0` | 0 | `*-0` |
+| `--space-2` | 8px | `*-2` |
+| `--space-3` | 12px | `*-3` |
+| `--space-4` | 16px | `*-4` |
+| `--space-5` | 20px | `*-5` (chưa đối chiếu) |
+| `--space-6` | 24px | `*-6` |
+| `--space-8` | 32px | `*-8` |
+| `--space-10` | 40px | `*-10` |
+| `--space-12` | 48px | `*-12` |
+| `--space-16` | 64px | `*-16` |
+| `--space-20` | 80px | `*-20` (chưa đối chiếu) |
+
+Lề trang: 16px ở 390, rộng dần theo frame desktop.
+
+### 2.3 Radius
+
+| Figma / CSS variable | Giá trị | Tailwind | Dùng cho |
+|---|---|---|---|
+| `--radius-sm` | 6px | `rounded-sm` | Nút |
+| `--radius-md` | 8px | `rounded-md` | Input |
+| `--radius-lg` | 12px | `rounded-lg` | Thẻ, bảng, dialog xác nhận |
+| `--radius-xl` | 16px | `rounded-xl` | Khối lớn (chưa đối chiếu) |
+| `--radius-2xl` | 24px | `rounded-2xl` | Khối rất lớn (chưa đối chiếu) |
+
+`@theme inline` ghi đè `--radius-*` của Tailwind bằng giá trị trên, nên `rounded-sm` là 6px chứ không phải 4px mặc định. Ô ảnh của tường ảnh dùng 10px viết trong `.wall-tile`.
+
+### 2.4 Breakpoint
+
+Frame Figma: **390** (mobile), **768**, **1024**, **1440** (desktop). Code mobile-first, dùng breakpoint mặc định của Tailwind:
+
+| Frame | Tailwind | Ghi chú |
+|---|---|---|
+| 390 | (không tiền tố) | Viết style mobile trước |
+| 768 | `md:` | Đổi bố cục chính (menu dạng sheet 420px, lưới nhiều cột) |
+| 1024 | `lg:` | Admin hiện sidebar; dưới mức này sidebar thu thành nút Menu |
+| 1440 | — | Frame desktop; cỡ chữ co giãn đạt giá trị Figma desktop ở đây (`--fluid` = 1px) |
+
+Code có dùng `xl:` (1280) và `2xl:` (1536) mặc định của Tailwind ở vài chỗ; không có breakpoint 1440 riêng. Không thêm breakpoint mới nếu Figma không có frame tương ứng.
+
+### 2.5 Typography
+
+Font (`apps/web/app/fonts.ts`, `next/font/google`, tự host, subset `vietnamese` + `latin`, `display: swap`):
+
+| Font | Weight | Biến CSS (next/font) | Tailwind | Dùng cho |
+|---|---|---|---|---|
+| Unbounded | 700, 900 | `--font-unbounded` | `font-display` | Tiêu đề, chữ lớn, chương, wordmark khổng lồ ở footer |
+| Be Vietnam Pro | 400, 500, 600 | `--font-be-vietnam-pro` | `font-sans` (mặc định của `body`) | Chữ thường |
+| JetBrains Mono | 400, 500 | `--font-jetbrains-mono` | `font-mono` | Nhãn, nav, nút, chú thích |
+| Chakra Petch | 600, 700 | `--font-chakra-petch` | `font-brand` | Chữ "DSUC" của logo, slogan footer, Heading/H3 |
+
+Text style là utility `@utility type-*` trong `globals.css`. Cỡ chữ khác nhau giữa frame 390 và 1440 co giãn tuyến tính: `calc(<cỡ 390> + <chênh lệch> * var(--fluid))`, với `--fluid: clamp(0px, (100vw - 390px) / 1050, 1px)` (0 ở 390, 1px ở 1440 trở lên).
+
+| Figma | Utility | Font / weight | Cỡ 390 → 1440 | Line-height | Khác |
+|---|---|---|---|---|---|
+| Display/XL | `type-chapter` | Unbounded 900 | 64 → 160 | 1 | In hoa |
+| Display/L | `type-display-l` | Unbounded 700 | 30 → 80 | 1.04 (mobile 1.14) | In hoa |
+| Mission | `type-mission` | Unbounded 700 | 24 → 52 | 1.2 (mobile 1.3) | |
+| Heading/H1 | `type-h1` | Unbounded 700 | 28 → 48 | 1.12 | In hoa |
+| Heading/H2 | `type-h2` | Unbounded 700 | 22 → 32 | 1.18 | In hoa (chưa đối chiếu) |
+| Heading/H3 | `type-h3` | Chakra Petch 600 | 24 | 1.25 | |
+| (số liệu) | `type-stat` | Unbounded 700 | 40 → 64 | 1 | In hoa (chưa đối chiếu) |
+| (slogan) | `type-slogan` | Chakra Petch 600 | 18 → 24 | 1.25 | (chưa đối chiếu) |
+| Body/L | `type-body-l` | Be Vietnam Pro 400 | 16 → 18 | 1.6 | |
+| Body/M | `type-body-m` | Be Vietnam Pro 400 | 16 | 1.55 | |
+| Body/S | `type-body-s` | Be Vietnam Pro 400 | 14 | 1.5 | |
+| (Label/S) | `type-label-s` | Be Vietnam Pro 500 | 13 | 1.3 | (chưa đối chiếu) |
+| Label/Mono | `type-label` | JetBrains Mono 500 | 13 | 1.2 | `0.08em`, in hoa. Nút size M |
+| Micro | `type-micro` | JetBrains Mono 500 | 12 | 1.4 | `0.08em`, in hoa. Nút size S, nhãn nhỏ |
+| (Code) | `type-code` | JetBrains Mono 400 | 14 | 1.6 | (chưa đối chiếu) |
+| Wordmark | (trong `Logo`) | Chakra Petch 700 | 19 | 1 | `0.04em` |
+| Wordmark/Giant | `.wordmark` | Unbounded 900 | 95.6 → 380 | 0.9 | `-0.02em`, in hoa, gradient |
+
+Letter-spacing Figma tính theo % (8 = 8%) → code dùng `em` (`0.08em`).
+
+### 2.6 Glow, blur, gradient
+
+Glow là `box-shadow` (Tailwind `shadow-*`) trừ `--glow-text` là `filter: drop-shadow` (text-shadow sẽ vẽ đè lên chữ tô gradient).
+
+| Figma | CSS variable | Giá trị code | Tailwind / class | Dùng cho |
+|---|---|---|---|---|
+| Glow/Yellow | `--glow-yellow` | `0 0 24px rgba(249,254,77,.35)` | `shadow-glow-yellow` | Nút chính |
+| Glow/Yellow Hover | `--glow-yellow-hover` | `0 0 32px rgba(249,254,77,.5)` | `shadow-glow-yellow-hover` | Hover nút chính (chưa đối chiếu) |
+| Glow/Blue/S | `--glow-blue-s` | `0 0 16px rgba(61,85,255,.45)` | `shadow-glow-blue-s` | Hover nút phụ |
+| Glow/Blue/M | `--glow-blue-m` | `0 8px 48px rgba(1,29,228,.45), 0 16px 96px rgba(75,63,209,.25)` | `shadow-glow-blue-m` | Khối nổi bật |
+| Glow/Text | `--glow-text` | `drop-shadow(0 0 12px rgba(61,85,255,.6))` | `.text-bright` | Chữ display tô gradient |
+| Blur/Sheet | `--blur-sheet` | `9px` | `.site-menu` | `backdrop-filter` của menu |
+| (modal) | `--shadow-modal` (trong `@theme`) | `0 40px 120px rgba(0,0,0,.6)` | `shadow-modal` | Drawer, dialog |
+| Gradient/Halo | `--gradient-halo` | radial xanh → tím → trong suốt | `.halo` | Quầng sáng sau khối |
+| Gradient/Halo Soft | `--gradient-halo-soft` | radial xanh nhạt | `.halo.halo-soft` | Quầng sáng nhẹ |
+| Gradient/Horizon | `--gradient-horizon` | radial xanh | — | Chân trời cảnh sea |
+| Gradient/Horizon Line | `--gradient-horizon-line` | linear ngang, sáng ở giữa | — | Vạch chân trời |
+| Gradient/Vignette | `--gradient-vignette` | radial tối dần ra mép | — | Viền tối ảnh/cảnh |
+| Gradient/Text Bright | `--gradient-text-bright` | `#fff` → `#c2cbff` dọc | `.text-bright` | Chữ display sáng |
+| Gradient/Wordmark | `--gradient-wordmark` | trắng → xanh → trong suốt dọc | `.wordmark` | Wordmark footer |
+| (impact) | `--gradient-impact` | đáy xanh/tím trên `--bg` | — | Nền section Số liệu (chưa đối chiếu) |
+
+Lớp trang trí khác trong `globals.css`: `.dot-grid` (lưới chấm 40px ở hero), `.chapter-title` (chữ chương ghost + bản sáng hiện dần), `.reveal-word` (sứ mệnh), `.wall*` (tường ảnh xoay), `.faq-panel`, `.site-menu`, `.sheet`, `.sheet-left`, `.confirm`.
+
+### 2.7 Chỗ lệch giữa Figma và code
+
+Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự án chọn bên đúng.
+
+| Token | Figma | Code | Ghi chú |
+|---|---|---|---|
+| Blur/Sheet | background blur radius 18 | `--blur-sheet: 9px` | Code theo quy ước "blur Figma = 2 × blur CSS" ghi trong `globals.css` |
+| Glow/Text | radius 24 | `drop-shadow(… 12px …)` | Cùng quy ước chia đôi |
+| Glow/Yellow, Glow/Blue/S, Glow/Blue/M | radius 24 / 16 / 48 + 96 | 24px / 16px / 48px + 96px | **Không** chia đôi, trái với quy ước trên. Hai nhóm đang dùng hai cách quy đổi khác nhau; cần chốt một cách |
+| Gradient/Halo Violet | có style trong Figma, frame `20:2` có dùng | không có `--gradient-halo-violet` | Code chưa có token tương ứng |
+| Spacing | biến `--space-*` | Tailwind dùng thang mặc định, không map `--space-*` | Cùng giá trị (bước 4px), chỉ khác cách gọi |
+
+## 3. Component
+
+| Component | File | Variant / prop | Trạng thái |
+|---|---|---|---|
+| `Button`, `ButtonLink`, `buttonClass()` | `components/ui/button.tsx` | `variant`: `primary` (vàng + glow, tối đa một nút/màn), `secondary` (graphite + viền), `ghost`, `danger`; `size`: `m` (`type-label`), `s` (`type-micro`); `icon` | hover, `focus-visible`, `disabled` / `aria-disabled` |
+| `Field` | `components/ui/field.tsx` | label, ghi chú, lỗi | focus (viền + ring vàng), `aria-invalid`, ghi chú qua `aria-describedby` |
+| `Toggle` | `components/ui/toggle.tsx` | `checked`, nhãn | `role=switch` + `aria-checked`, `disabled` |
+| `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
+| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`; `size` (mặc định 18) | `aria-hidden` |
+| `Logo` | `components/site/logo.tsx` | mark 26px + chữ "DSUC" | link về `/` |
+| `StickyHeader` | `components/site/sticky-header.tsx` | hiện sau khi cuộn qua một mốc | |
+| `SiteMenu` | `components/site/site-menu.tsx` | full màn hình (mobile) / sheet 420px (≥ 768) | `<dialog>`, khoá cuộn trang |
+| `SiteFooter` | `components/site/site-footer.tsx` | slogan, link, wordmark, minh hoạ Đà Nẵng | |
+| `ApplyButton` | `components/site/apply-button.tsx` | nút Ứng tuyển → `hire.dsuc.fun` | link ngoài |
+| `LoginControl`, `LoginIntent` | `components/site/login-*.tsx` | đăng nhập / tài khoản | chưa đăng nhập, đang tải, đã đăng nhập |
+| Landing | `components/landing/*` | `Hero`, `HeroNav`/`FooterNav`, `SeaSection`/`SeaStage`/`SeaCanvas` (+ `sea-scene.ts`), `Mission`, `Chapters`, `Activities`/`PhotoWall`, `StatsSection`, `PartnersSection`, `Faq`/`FaqList`, `DaNangClock`, `HomeContentProvider` | mục có điều kiện, reduced motion, fallback WebGL2 |
+| Admin | `components/admin/*` | `AdminShell`, `AdminSidebar`, `AdminPageHeader`, `AdminComingSoon` | sidebar ≥ 1024, nút Menu dưới 1024 |
+| Admin · Nội dung | `components/admin/content/*` | `HomeContentAdmin`, `ContentPanel`, `StatDrawer`, `PartnerDrawer`, `DrawerFrame` | loading (skeleton `aria-busy`), rỗng, lỗi, lỗi lưu; kéo thả + bàn phím đổi thứ tự |
+| Guard | `components/auth/auth-guard.tsx`, `admin-guard.tsx` | | chờ phiên, chuyển hướng / 403 |
+
+Component mới dùng chung đặt ở `components/ui/`; component của một khu đặt theo khu (`site/`, `landing/`, `admin/`…). Tạo component trong Figma (`1:3`) trước khi code.
+
+## 4. Quy tắc UI
+
+- **Dark only.** Nền `--bg`, không có theme sáng.
+- **Glow chỉ để trang trí.** Không đặt halo/glow ngay sau chữ nhỏ (Body, Label, Micro); chỉ sau chữ display hoặc khối lớn. Lớp trang trí có `pointer-events: none` và `aria-hidden`.
+- **Tương phản WCAG AA**: chữ thường ≥ 4.5:1, chữ lớn ≥ 3:1. `--ghost` và `--text-disabled` không dùng cho chữ cần đọc.
+- **Mobile-first**: viết style cho 390 trước, thêm `md:` / `lg:` sau. Không cuộn ngang trang; bảng admin cuộn ngang trong khung riêng.
+- **Focus ring**: `:focus-visible` toàn cục `outline: 2px solid var(--yellow)`, offset 2px. Input dùng viền vàng + ring kép. Không xoá outline mà không thay bằng ring khác.
+- **`prefers-reduced-motion: reduce`**: tắt smooth scroll và scroll-reveal (sứ mệnh hiện trắng hết, chương sáng sẵn), tắt chuyển động accordion, dừng tường ảnh; cảnh sea dùng ảnh tĩnh và không tải chunk `three`.
+- **Không có WebGL2**: cảnh sea giữ ảnh tĩnh (luôn nằm dưới canvas). Canvas dừng render khi ra khỏi màn hình hoặc tab ẩn, giải phóng WebGL khi unmount.
+- **Loading / rỗng / lỗi**: mọi màn đọc dữ liệu có đủ ba trạng thái. Loading dùng skeleton `aria-busy`; rỗng có tiêu đề + hướng dẫn; lỗi có thông báo và cách thử lại.
+- **Link ngoài** (Ứng tuyển, Luma, superteam.fun/earn, mạng xã hội, link đối tác) mở tab mới với `target="_blank" rel="noopener noreferrer"`: dùng `EXTERNAL_LINK_PROPS` trong `lib/links.ts`, URL qua `safeExternalUrl()`.
+- **Mục có điều kiện**: Số liệu và Đối tác chỉ hiện khi có ít nhất một dòng đang bật. Không có dữ liệu hoặc API lỗi thì ẩn cả section **và** link tương ứng ở nav và footer ("Tác động", "Đối tác"). Không hiện số liệu bịa.
+- **Dialog**: dùng `<dialog>` gốc qua `Sheet` hoặc như `SiteMenu`; không thêm thư viện modal.
+- **Chữ tiếng Việt**: font display có dấu; chữ in hoa có dấu cần chừa chỗ trên (xem `.chapter-title`).
+- **Nút chính** (vàng): tối đa một nút trên một màn.
+
+## 5. Route ↔ node Figma ↔ trạng thái
+
+| Route / màn | Node Figma | Trạng thái |
+|---|---|---|
+| `/` (khách) — desktop / mobile | `20:2` / `23:108` | Đã code |
+| Section Số liệu / Đối tác trên `/` | `24:436` / `24:439` | Đã code (ẩn khi không có dữ liệu) |
+| `/admin/content` | `27:746`, `27:69`, `27:928`, `27:365`, `27:630` | Đã code (API mock) |
+| `/` HOME đã đăng nhập | — | Chưa thiết kế |
+| `/profile`, `/profile/edit` | — | Chưa thiết kế |
+| `/members`, `/members/[handle]` | — | Chưa thiết kế |
+| `/academy/**` | — | Chưa thiết kế |
+| Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
+| 403 / 404 | — | Chưa thiết kế |
+
+Khi thêm màn mới: thêm frame vào page tương ứng, chủ dự án duyệt, rồi cập nhật bảng này với node ID.
+
+## 6. Nội dung tạm
+
+| Chỗ | Tình trạng |
+|---|---|
+| Minh hoạ Đà Nẵng ở footer (`public/images/danang-placeholder.jpg`) | Ảnh giữ chỗ, cần thay bằng tranh thật |
+| Câu hero, đoạn sứ mệnh, nội dung FAQ | Bản nháp, chờ chủ dự án duyệt câu chữ |
+| Link GitHub, Telegram của CLB | Chưa có; hiện chỉ có Fanpage và X (`SOCIAL_LINKS` trong `lib/links.ts`) |
