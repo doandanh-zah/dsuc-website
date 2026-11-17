@@ -7,6 +7,15 @@ export const DEFAULT_LINKS = {
   hackathon: "https://superteam.fun/earn",
 } as const;
 
+/** Club channels. Plain constants: they do not change per environment. */
+export const SOCIAL_LINKS = {
+  fanpage: "https://www.facebook.com/superteamdut.club",
+  x: "https://x.com/dsuc_sol",
+} as const;
+
+/** Attributes for every link that leaves the site. */
+export const EXTERNAL_LINK_PROPS = { target: "_blank", rel: "noopener noreferrer" } as const;
+
 export type ExternalLink = keyof typeof DEFAULT_LINKS;
 
 /** Returns `value` when it is an absolute http(s) URL, otherwise `fallback`. */
