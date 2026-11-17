@@ -263,3 +263,85 @@ function genericBody(title: string, kind: "video" | "reading" | "slide" | "quiz"
 export function mockLessonBody(lessonId: string, title: string, kind: "video" | "reading" | "slide" | "quiz"): MockLessonBody {
   return BODIES[lessonId] ?? genericBody(title, kind);
 }
+
+// ---- Chapter tests ----
+
+export type MockTestQuestion =
+  | { id: string; type: "choice"; prompt: string; options: string[]; answer: number; explanation: string; lesson: string }
+  | { id: string; type: "text"; prompt: string; answer: string; explanation: string; lesson: string };
+
+export type MockTest = { description: string; minutes: number; questions: MockTestQuestion[] };
+
+const C = (id: string, lesson: string, prompt: string, options: string[], answer: number, explanation: string): MockTestQuestion => ({
+  id, type: "choice", prompt, options, answer, explanation, lesson,
+});
+const T = (id: string, lesson: string, prompt: string, answer: string, explanation: string): MockTestQuestion => ({
+  id, type: "text", prompt, answer, explanation, lesson,
+});
+
+const TESTS: Record<string, MockTest> = {
+  "l-1-t": {
+    description: "Account, chương trình và môi trường Anchor. Làm đạt để mở chương 2.",
+    minutes: 15,
+    questions: [
+      C("t1", "l-1-1", "Trên Solana, dữ liệu của chương trình nằm ở đâu?", ["Trong chương trình", "Trong account riêng", "Trong ví người gọi"], 1, "Chương trình không giữ trạng thái; dữ liệu nằm trong account."),
+      C("t2", "l-1-1", "Account chứa mã chương trình được đánh dấu là gì?", ["executable", "writable", "signer"], 0, "Account chương trình có cờ executable."),
+      C("t3", "l-1-1", "Ai trả phí lưu trữ (rent) cho account mới?", ["Validator", "Người tạo account", "Chương trình System"], 1, "Người tạo nạp lamport để account được miễn rent."),
+      T("t4", "l-1-2", "Lệnh tạo dự án Anchor mới là anchor ____", "init", "anchor init <tên> tạo khung dự án."),
+      C("t5", "l-1-2", "File khai báo cluster và ví mặc định của Anchor là?", ["Cargo.toml", "Anchor.toml", "package.json"], 1, "Anchor.toml giữ cấu hình provider."),
+      T("t6", "l-1-2", "Lệnh build chương trình Anchor là anchor ____", "build", "anchor build biên dịch và tạo IDL."),
+      C("t7", "l-1-1", "Một giao dịch gồm những gì?", ["Chỉ chữ ký", "Danh sách instruction và chữ ký", "Chỉ số lamport"], 1, "Giao dịch gom nhiều instruction và các chữ ký cần thiết."),
+      C("t8", "l-1-2", "Macro nào đánh dấu module chứa các instruction?", ["#[account]", "#[program]", "#[derive(Accounts)]"], 1, "#[program] đánh dấu module instruction."),
+      C("t9", "l-1-1", "Mạng nào dùng để thử miễn phí?", ["mainnet-beta", "devnet", "Không có"], 1, "devnet có faucet miễn phí."),
+      T("t10", "l-1-2", "Ngôn ngữ viết chương trình Anchor là ____", "Rust", "Anchor là framework Rust."),
+    ],
+  },
+  "l-2-t": {
+    description: "Token và CPI. Làm đạt để mở khoá chương 3. Đề gồm trắc nghiệm và điền đáp án.",
+    minutes: 15,
+    questions: [
+      C("t1", "l-2-2", "Trong lời gọi token::mint_to, account nào bắt buộc phải ký giao dịch?", ["mint", "authority (mint authority)", "token_program", "Tài khoản nhận (to)"], 1, "Chỉ mint authority được phép tạo thêm token."),
+      C("t2", "l-2-1", "Account nào giữ tổng cung của token?", ["Mint", "Token account", "Ví owner"], 0, "Mint account giữ supply và decimals."),
+      T("t3", "l-2-2", "Hàm CPI dùng để mint là token::______", "mint_to", "token::mint_to gọi Token Program qua CPI."),
+      C("t4", "l-2-1", "Số dư token của một ví nằm ở đâu?", ["Trong ví", "Trong token account", "Trong mint"], 1, "Mỗi ví giữ token trong một token account riêng."),
+      C("t5", "l-2-3", "decimals = 6 nghĩa là 1 token bằng bao nhiêu đơn vị nhỏ nhất?", ["1.000", "1.000.000", "6"], 1, "10^6 đơn vị nhỏ nhất."),
+      T("t6", "l-2-4", "Viết tắt của Associated Token Account là ___", "ATA", "ATA tính được từ ví và mint."),
+      C("t7", "l-2-2", "Lỗi nào xảy ra khi authority không ký?", ["OwnerMismatch hoặc thiếu chữ ký", "InsufficientFunds", "Không có lỗi"], 0, "Token Program từ chối khi authority không khớp hoặc không ký."),
+      C("t8", "l-2-3", "Lệnh CLI tạo mint mới là?", ["spl-token create-token", "solana mint", "anchor mint"], 0, "spl-token create-token tạo mint mới."),
+    ],
+  },
+  "l-3-t": {
+    description: "PDA và CPI. Bài test cuối khoá: đạt để nhận chứng chỉ.",
+    minutes: 12,
+    questions: [
+      C("t1", "l-3-1", "PDA được tạo từ những gì?", ["Chỉ program id", "Seeds + program id + bump", "Khoá bí mật"], 1, "PDA = hash(seeds, program id, bump), không có private key."),
+      T("t2", "l-3-1", "Hàm tìm PDA và bump là Pubkey::______", "find_program_address", "find_program_address thử bump từ 255."),
+      C("t3", "l-3-2", "CPI là gì?", ["Gọi chương trình khác từ chương trình của mình", "Một loại ví", "Phí giao dịch"], 0, "Cross-Program Invocation."),
+      C("t4", "l-3-2", "PDA ký thay trong CPI bằng hàm nào?", ["invoke", "invoke_signed", "sign"], 1, "invoke_signed truyền seeds để runtime xác nhận PDA."),
+      C("t5", "l-3-1", "Vì sao PDA không có private key?", ["Nằm ngoài đường cong ed25519", "Bị xoá", "Do validator giữ"], 0, "Bump đẩy địa chỉ ra khỏi đường cong."),
+      T("t6", "l-3-2", "Kiểu context dùng cho CPI trong Anchor là ______", "CpiContext", "CpiContext::new / new_with_signer."),
+    ],
+  },
+};
+
+function genericTest(testId: string, chapterTitle: string, lessonIds: string[]): MockTest {
+  const l = (i: number) => lessonIds[i % Math.max(1, lessonIds.length)] ?? "";
+  return {
+    description: `Ôn lại chương “${chapterTitle}”. Làm đạt để mở chương tiếp theo.`,
+    minutes: 10,
+    questions: [
+      C(`${testId}-1`, l(0), `Ý chính của chương “${chapterTitle}” là gì?`, ["Làm nhỏ, ship sớm, đo kết quả", "Học hết rồi mới làm", "Không cần thử"], 0, "Academy hướng tới việc ship."),
+      C(`${testId}-2`, l(1), "Khi bí, bạn nên làm gì trước?", ["Bỏ cuộc", "Đọc lại bài và hỏi mentor", "Đoán"], 1, "Mentor luôn sẵn lòng."),
+      T(`${testId}-3`, l(0), "Tên CLB viết tắt là ____", "DSUC", "DUT Superteam University Club."),
+      C(`${testId}-4`, l(1), "Bài nộp nên kèm gì?", ["Link mã nguồn hoặc demo", "Không gì cả", "Ảnh chụp màn hình mờ"], 0, "Người khác cần thử được."),
+    ],
+  };
+}
+
+export function mockTest(testId: string, chapterTitle: string, lessonIds: string[]): MockTest {
+  return TESTS[testId] ?? genericTest(testId, chapterTitle, lessonIds);
+}
+
+export function mockTestQuestionCount(testId: string): number | null {
+  return TESTS[testId]?.questions.length ?? null;
+}
