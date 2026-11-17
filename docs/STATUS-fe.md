@@ -2,16 +2,17 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-16 20:00 UTC
+Cập nhật: 2026-11-17 05:40 UTC
 
 ## Task
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
 |---|------|--------|-----------|------------|--------------|
-| D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | File Figma `22qHF6vq8Wjn9BSruAQZKe`: đã có foundation (variables, 16 text style, 5 effect). Chờ chủ dự án cho phép host `mcp.figma.com` để tải ảnh lên |
+| D0 | Figma chốt style (foundation, component, màn desktop + mobile) → chủ dự án duyệt → `docs/DESIGN.md` | `fe/design-doc` | — | Đang làm | Style đã duyệt (Landing khách, Admin · Nội dung trang chủ). Còn `docs/DESIGN.md` và các màn khác (HOME, Profile, Members, Academy, Admin còn lại, 403/404) |
 | F0 | `legacy/`, khung `apps/web` (Next.js + TS + Tailwind), workspace, `.env.example`, `AGENTS.md`, hook + Action chặn commit, preview Vercel | `fe/scaffold` | — | Xong | PR #2 merge. Vercel project `dsuc-website` (team `lilzahs-projects`, root `apps/web`, Node 22.x) chạy ở https://dsuc-website.vercel.app |
 | F1 | Privy provider, đăng nhập, ví Solana nhúng, guard, client API + mock | `fe/auth` | F0, `contracts/` v0 | Xong | PR #4 merge. Vercel đặt `NEXT_PUBLIC_API_MOCK=1` cho tới khi API thật chạy. Kiểu `Me` tạm, thay khi có `contracts/openapi.yaml`. Đăng nhập OAuth thật cần chủ dự án thử trên dsuc-website.vercel.app |
-| F2 | Layout + nav + landing khách (hero `sea`, giới thiệu, Ứng tuyển) | `fe/landing` | F0, D0 duyệt | Chưa bắt đầu | Chặn bởi D0 |
+| F2 | Layout + nav + landing khách (hero, sea, sứ mệnh, bốn chương, hoạt động, hỏi đáp, footer; số liệu/đối tác có điều kiện) | `fe/landing` | F0, D0 duyệt | Xong | PR #7 merge 2026-11-17 |
+| F2b | Admin · Nội dung trang chủ (`/admin/content`: số liệu, đối tác; mock CRUD) + layout admin | `fe/admin-content` | F2 | Đang làm | Hợp đồng API tạm, chờ Backend |
 | F3 | HOME đã đăng nhập | `fe/home` | F1, F2 | Chưa bắt đầu | |
 | F4 | Profile + Members | `fe/profile-members` | F1, D0 duyệt | Chưa bắt đầu | |
 | F5 | Academy | `fe/academy` | F1, D0 duyệt | Chưa bắt đầu | |
