@@ -246,7 +246,7 @@ export async function mockFetch(
   // Academy: catalog and progress (tentative contract in lib/academy/*).
   if (/^\/(tracks|courses|lessons|tests)(\/|$)/.test(pathname)) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""));
+    const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init);
     if (result !== undefined) return result;
   }
 
