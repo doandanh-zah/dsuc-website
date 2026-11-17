@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { ProjectCover } from "@/components/members/project-cover";
 import { ProjectDrawer } from "@/components/profile/project-drawer";
 import { Button } from "@/components/ui/button";
 import { AlertCircleIcon, CloseIcon, GripIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/ui/icons";
@@ -235,12 +236,7 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
                 >
                   <GripIcon />
                 </button>
-                <div aria-hidden="true" className="relative h-12 w-[72px] shrink-0 overflow-hidden rounded-md bg-skeleton max-sm:hidden">
-                  {p.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.image_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
-                  )}
-                </div>
+                <ProjectCover src={p.image_url} title={p.title} size="thumb" className="h-12 w-[72px] shrink-0 rounded-md max-sm:hidden" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{p.title}</p>
                   {meta && <p className="type-micro truncate text-dim">{meta}</p>}

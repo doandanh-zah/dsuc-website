@@ -16,15 +16,16 @@ import {
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { socialUrl } from "@/lib/profile/links";
 
-// Figma "MemberCard" (10:587): a trading card. Colour by kind: lead = green, member = indigo,
-// mentor = violet, community = graphite. The whole card links to the member's page.
+// Figma "MemberCard" (10:587): a trading card. Colour by kind (option B, docs/DECISIONS.md 2026-11-17):
+// member = blue, mentor = pink-violet, lead (board) = bronze gold, community = graphite. Colours are the
+// --card-<kind> / --card-<kind>-end tokens in globals.css. The whole card links to the member's page.
 // The club year ("K22…") is intentionally not shown (docs/DECISIONS.md, 2026-11-17).
 
-const KIND_COLOR: Record<MemberKind, string> = {
-  lead: "var(--card-lead)",
-  member: "var(--card-member)",
-  mentor: "var(--card-mentor)",
-  community: "var(--card-community)",
+const KIND_BACKGROUND: Record<MemberKind, string> = {
+  lead: "linear-gradient(180deg, var(--card-lead) 0%, var(--card-lead-end) 100%)",
+  member: "linear-gradient(180deg, var(--card-member) 0%, var(--card-member-end) 100%)",
+  mentor: "linear-gradient(180deg, var(--card-mentor) 0%, var(--card-mentor-end) 100%)",
+  community: "linear-gradient(180deg, var(--card-community) 0%, var(--card-community-end) 100%)",
 };
 
 const SOCIALS: { key: keyof SocialLinks; label: string; Icon: ComponentType<IconProps> }[] = [
@@ -73,7 +74,7 @@ export function MemberCard({
     <article
       className={`group relative flex h-full ${fluid ? "w-full" : "w-[260px]"} shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
       style={{
-        backgroundImage: `linear-gradient(180deg, rgba(2, 4, 11, 0) 0%, rgba(2, 4, 11, 0.85) 100%), linear-gradient(${KIND_COLOR[kind]}, ${KIND_COLOR[kind]})`,
+        backgroundImage: KIND_BACKGROUND[kind],
       }}
     >
       <div className="flex items-center justify-between">

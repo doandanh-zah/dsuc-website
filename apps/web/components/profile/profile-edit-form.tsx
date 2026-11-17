@@ -143,66 +143,66 @@ function EditForm({ me }: { me: Me }) {
 
         {/* Projects save on their own (and have their own forms), so they sit outside this form. */}
         <form id="profile-form" ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-6 md:gap-10">
-        <Group title="Thông tin công khai" note="Hiện trên thẻ member và trang hồ sơ.">
-          <AvatarUpload
-            name={form.display_name || form.handle}
-            url={form.avatar_url}
-            onChange={(url) => set("avatar_url", url)}
-          />
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              label="Họ và tên"
-              value={form.display_name}
-              onChange={(e) => set("display_name", e.target.value)}
-              autoComplete="name"
-              error={shown("display_name")}
+          <Group title="Thông tin công khai" note="Hiện trên thẻ member và trang hồ sơ.">
+            <AvatarUpload
+              name={form.display_name || form.handle}
+              url={form.avatar_url}
+              onChange={(url) => set("avatar_url", url)}
             />
-            <Field
-              label="Handle"
-              value={form.handle}
-              onChange={(e) => set("handle", e.target.value.toLowerCase())}
-              autoCapitalize="none"
-              spellCheck={false}
-              helper="3–20 ký tự: a–z, 0–9, dấu gạch dưới."
-              error={shown("handle")}
-            />
-          </div>
-          <SelectField
-            label="Ban"
-            options={DEPARTMENTS}
-            placeholder="Chưa chọn"
-            value={form.department}
-            onChange={(e) => set("department", e.target.value)}
-            error={shown("department")}
-            className="md:w-[calc(50%-8px)]"
-          />
-          <TextareaField
-            label="Giới thiệu ngắn"
-            value={form.bio}
-            onChange={(e) => set("bio", e.target.value)}
-            helper={`Tối đa ${BIO_MAX} ký tự · còn ${Math.max(0, BIO_MAX - bioLength)}.`}
-            error={errors.bio ? `${errors.bio} Đang có ${bioLength}.` : undefined}
-          />
-          <SkillsInput value={form.skills} onChange={(skills) => set("skills", skills)} error={shown("skills")} />
-        </Group>
-
-        <Group title="Liên kết" note="Dán link hoặc chỉ gõ handle.">
-          <div className="grid gap-4 md:grid-cols-2">
-            {SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
+            <div className="grid gap-4 md:grid-cols-2">
               <Field
-                key={key}
-                label={label}
-                placeholder={placeholder}
-                value={form.socials[key]}
-                onChange={(e) => set("socials", { ...form.socials, [key]: e.target.value })}
+                label="Họ và tên"
+                value={form.display_name}
+                onChange={(e) => set("display_name", e.target.value)}
+                autoComplete="name"
+                error={shown("display_name")}
+              />
+              <Field
+                label="Handle"
+                value={form.handle}
+                onChange={(e) => set("handle", e.target.value.toLowerCase())}
                 autoCapitalize="none"
                 spellCheck={false}
-                inputMode="url"
-                error={shown(key)}
+                helper="3–20 ký tự: a–z, 0–9, dấu gạch dưới."
+                error={shown("handle")}
               />
-            ))}
-          </div>
-        </Group>
+            </div>
+            <SelectField
+              label="Ban"
+              options={DEPARTMENTS}
+              placeholder="Chưa chọn"
+              value={form.department}
+              onChange={(e) => set("department", e.target.value)}
+              error={shown("department")}
+              className="md:w-[calc(50%-8px)]"
+            />
+            <TextareaField
+              label="Giới thiệu ngắn"
+              value={form.bio}
+              onChange={(e) => set("bio", e.target.value)}
+              helper={`Tối đa ${BIO_MAX} ký tự · còn ${Math.max(0, BIO_MAX - bioLength)}.`}
+              error={errors.bio ? `${errors.bio} Đang có ${bioLength}.` : undefined}
+            />
+            <SkillsInput value={form.skills} onChange={(skills) => set("skills", skills)} error={shown("skills")} />
+          </Group>
+
+          <Group title="Liên kết" note="Dán link hoặc chỉ gõ handle.">
+            <div className="grid gap-4 md:grid-cols-2">
+              {SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
+                <Field
+                  key={key}
+                  label={label}
+                  placeholder={placeholder}
+                  value={form.socials[key]}
+                  onChange={(e) => set("socials", { ...form.socials, [key]: e.target.value })}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  inputMode="url"
+                  error={shown(key)}
+                />
+              ))}
+            </div>
+          </Group>
         </form>
 
         <ProjectsEditor />

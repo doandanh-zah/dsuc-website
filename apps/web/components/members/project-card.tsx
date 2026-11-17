@@ -1,3 +1,4 @@
+import { ProjectCover } from "@/components/members/project-cover";
 import { Tag } from "@/components/ui/chip";
 import { ExternalLinkIcon, GithubIcon, GlobeIcon } from "@/components/ui/icons";
 import type { Project } from "@/lib/members/directory";
@@ -11,13 +12,7 @@ export function ProjectCard({ project }: { project: Project }) {
   ].flatMap((l) => (l.href ? [{ ...l, href: l.href }] : []));
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-xl border border-line-subtle bg-surface">
-      <div aria-hidden="true" className="relative h-[180px] shrink-0 bg-skeleton">
-        {project.image_url && (
-          // Project images live on the image host (any URL), so a plain lazy <img>.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={project.image_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
-        )}
-      </div>
+      <ProjectCover src={project.image_url} title={project.title} className="h-[180px] shrink-0" />
       <div className="flex flex-1 flex-col items-start gap-[10px] p-5">
         {project.result && <p className="type-micro text-[var(--accent-text)]">{project.result}</p>}
         <h3 className="type-h4 text-fg">{project.title}</h3>

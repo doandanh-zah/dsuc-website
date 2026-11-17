@@ -46,10 +46,17 @@
   --role-community-bg: rgba(255, 255, 255, 0.1);
   --skeleton: rgba(255, 255, 255, 0.08);
   --success-text: #86f0b9;
-  --card-member: #424fc9;
-  --card-mentor: #4b3fd1;
-  --card-lead: #1f7a35;
+  /* Member card backgrounds: a vertical gradient per kind (owner's option B, 2026-11-17). */
+  --card-member: #2f3fd6;
+  --card-member-end: #0c1366;
+  --card-mentor: #9b2fc9;
+  --card-mentor-end: #2e0c44;
+  --card-lead: #b8892a;
+  --card-lead-end: #3a2808;
   --card-community: #222222;
+  --card-community-end: #0e1116;
+  /* Placeholder cover for a project without an image: DSUC blue to pale yellow. */
+  --gradient-project-cover: linear-gradient(135deg, #011de4 0%, #4b3fd1 45%, #f9fe4d 140%);
 
   /* Space */
   --space-0: 0px;
