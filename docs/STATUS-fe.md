@@ -15,8 +15,8 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F2b | Admin · Nội dung trang chủ (`/admin/content`: số liệu, đối tác; mock CRUD) + layout admin | `fe/admin-content` | F2 | Xong (mock) | PR #9 merge 2026-11-17. Hợp đồng API tạm, chờ Backend thêm `site_stats`, `partners` |
 | F3 | HOME đã đăng nhập (member/mentor nổi bật, lối vào Academy, link Event/Hackathon) | `fe/home` | F1, F2 | Xong (mock) | PR #16 merge 2026-11-17 |
 | F4 | Profile (xem/sửa, upload ảnh imgbb) + Members (danh bạ, hồ sơ, lọc) + Dự án | `fe/profile`, `fe/members`, `fe/projects` | F1, D0 duyệt | Xong (mock) | Profile PR #19, Members PR #22, Dự án PR #23 merge 2026-11-17. Màu thẻ phương án B + ảnh giữ chỗ dự án: `fe/card-colors-polish` |
-| F9 | Ví nhúng (drawer/sheet): số dư SOL + USDC, ≈ USD, Nạp (địa chỉ + QR), Rút SOL/USDC (user tự ký, mainnet), lịch sử; mở từ dòng Ví ở Profile và menu người dùng | `fe/wallet` | F1, F4 | Đang review | PR mở 2026-11-17. Chưa thử giao dịch mainnet thật |
-| F5 | Academy | `fe/academy` | F1, D0 duyệt | Chưa bắt đầu | |
+| F9 | Ví nhúng (drawer/sheet): số dư SOL + USDC, ≈ USD, Nạp (địa chỉ + QR), Rút SOL/USDC (user tự ký, mainnet), lịch sử; mở từ dòng Ví ở Profile và menu người dùng | `fe/wallet` | F1, F4 | Xong | PR #25 merge 2026-11-17. Chưa thử giao dịch mainnet thật |
+| F5 | Academy | `fe/academy-catalog`, `fe/academy-lesson`, `fe/academy-test` | F1, D0 duyệt | Đang làm | PR A: danh sách + chi tiết khoá (mock). PR B: trang bài học. PR C: bài test chương |
 | F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
 | F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | |
@@ -34,6 +34,8 @@ Cập nhật: 2026-11-17 17:40 UTC
 - [ ] Duyệt style Figma (D0)
 
 ## Phối hợp với Backend
+
+- Cần Backend (2026-11-17): Academy. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/academy/*`: `GET /tracks`, `GET /courses` (kèm `progress` của user), `GET /courses/:slug` (chương, bài, trạng thái khoá, kết quả test). Server tính khoá chương và không trả nội dung của chương đang khoá. Các endpoint bài học / bài test bổ sung ở PR sau.
 
 - Cần Backend (2026-11-17): user thêm `bio`, `skills` (mảng), `socials` {x, github, telegram, website}, `show_wallet` (bool), `avatar_url` (URL imgbb); **không** có trường khoá. Bảng huy hiệu (`badges`: tên, mô tả, icon_url, tiêu chí) và `user_badges` (cấp/thu hồi, ngày đạt), có trong allowlist admin + audit log. Upload ảnh do web làm (`/api/upload` → imgbb), Backend chỉ lưu URL. Đã nhờ chủ dự án chuyển lời.
 
