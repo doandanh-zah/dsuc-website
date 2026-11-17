@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PRIVY_ISSUER, verifyPrivyToken, type KeySource } from "@/lib/upload/privy-token";
 
 const APP = "app-123";
@@ -41,5 +41,33 @@ describe("verifyPrivyToken", async () => {
     await reject(await sign(a.pair.privateKey, { ...good, exp: now - 3600 }, header));
     await reject(await sign(a.pair.privateKey, good, { ...header, alg: "none" }));
     await reject("not.a.jwt");
+  });
+});
+
+describe("remoteKeys", () => {
+  it("refetches for an unknown key id at most once a minute", async () => {
+    const { remoteKeys, UNKNOWN_KID_REFETCH_MS } = await import("@/lib/upload/privy-token");
+    let t = 1_000_000;
+    const fetchImpl = vi.fn(async () => Response.json({ keys: [{ kty: "EC", crv: "P-256", kid: "k1", x: "x", y: "y" }] }));
+    const keys = remoteKeys("https://example.test/jwks.json", fetchImpl as unknown as typeof fetch, () => t);
+    await keys("k1");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await keys("k1");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await keys("junk-1");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 20; i++) await keys(`junk-${i}`);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    t += UNKNOWN_KID_REFETCH_MS;
+    await keys("junk-x");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("shares one request between concurrent first calls", async () => {
+    const { remoteKeys } = await import("@/lib/upload/privy-token");
+    const fetchImpl = vi.fn(async () => Response.json({ keys: [] }));
+    const keys = remoteKeys("https://example.test/jwks.json", fetchImpl as unknown as typeof fetch);
+    await Promise.all([keys(undefined), keys(undefined), keys("a")]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

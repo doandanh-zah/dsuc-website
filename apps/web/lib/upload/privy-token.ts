@@ -36,19 +36,38 @@ function decodeJson(part: string): Record<string, unknown> {
 
 export type KeySource = (kid: string | undefined) => Promise<Jwk[]>;
 
-/** A cached JWKS fetcher; refetches once when a token names an unknown key id. */
-export function remoteKeys(url: string, fetchImpl: typeof fetch = fetch): KeySource {
+/** Minimum time between two JWKS fetches caused by an unknown key id. */
+export const UNKNOWN_KID_REFETCH_MS = 60 * 1000;
+
+/**
+ * A cached JWKS fetcher. Keys are refreshed after JWKS_TTL_MS; a token naming an unknown key id
+ * triggers at most one extra fetch per UNKNOWN_KID_REFETCH_MS, so junk tokens cannot make us
+ * hammer the login service.
+ */
+export function remoteKeys(url: string, fetchImpl: typeof fetch = fetch, now: () => number = Date.now): KeySource {
   let cache: { keys: Jwk[]; at: number } | null = null;
-  const load = async () => {
-    const res = await fetchImpl(url, { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(`jwks ${res.status}`);
-    const body = (await res.json()) as { keys?: Jwk[] };
-    cache = { keys: Array.isArray(body.keys) ? body.keys : [], at: Date.now() };
-    return cache.keys;
+  let lastUnknownKidFetch = -Infinity;
+  let inflight: Promise<Jwk[]> | null = null;
+  const load = () => {
+    inflight ??= (async () => {
+      try {
+        const res = await fetchImpl(url, { headers: { Accept: "application/json" } });
+        if (!res.ok) throw new Error(`jwks ${res.status}`);
+        const body = (await res.json()) as { keys?: Jwk[] };
+        cache = { keys: Array.isArray(body.keys) ? body.keys : [], at: now() };
+        return cache.keys;
+      } finally {
+        inflight = null;
+      }
+    })();
+    return inflight;
   };
   return async (kid) => {
-    if (!cache || Date.now() - cache.at > JWKS_TTL_MS) return load();
-    if (kid && !cache.keys.some((k) => k.kid === kid)) return load();
+    if (!cache || now() - cache.at > JWKS_TTL_MS) return load();
+    if (kid && !cache.keys.some((k) => k.kid === kid) && now() - lastUnknownKidFetch >= UNKNOWN_KID_REFETCH_MS) {
+      lastUnknownKidFetch = now();
+      return load();
+    }
     return cache.keys;
   };
 }
