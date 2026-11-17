@@ -33,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="vi"
+      data-scroll-behavior="smooth"
       className={`${beVietnamPro.variable} ${unbounded.variable} ${jetBrainsMono.variable} ${chakraPetch.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">

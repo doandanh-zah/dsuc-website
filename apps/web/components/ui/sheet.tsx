@@ -1,0 +1,47 @@
+"use client";
+
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+
+/**
+ * A modal <dialog> controlled by `open`. The browser traps focus, closes on Esc and
+ * returns focus to the opener; a click on the backdrop closes too. `variant` picks the
+ * look: a right-hand drawer, a left-hand panel, or a small centred confirm box.
+ */
+export function Sheet({
+  open,
+  onClose,
+  label,
+  variant = "right",
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  variant?: "right" | "left" | "confirm";
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // showModal() focuses the first control; a form wants its first field instead.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  const onBackdrop = (e: MouseEvent<HTMLDialogElement>) => {
+    if (e.target === e.currentTarget) onClose();
+  };
+
+  const look = variant === "confirm" ? "confirm" : variant === "left" ? "sheet sheet-left" : "sheet";
+  return (
+    <dialog ref={ref} aria-label={label} className={look} onClose={onClose} onClick={onBackdrop}>
+      {/* Content is mounted only while open, so every opening starts from fresh state. */}
+      {open && children}
+    </dialog>
+  );
+}

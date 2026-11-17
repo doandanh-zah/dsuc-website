@@ -3,7 +3,7 @@ import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "reac
 // Figma component "Button": 6px corners, uppercase mono label.
 // Primary = DSUC yellow with glow (main CTA, at most one per screen); Secondary = graphite with a hairline border.
 
-export type ButtonVariant = "primary" | "secondary";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "m" | "s";
 
 const base =
@@ -25,6 +25,10 @@ const variants: Record<ButtonVariant, string> = {
     "border border-line bg-graphite text-fg " +
     "hover:border-accent hover:bg-surface hover:text-accent hover:shadow-glow-blue-s " +
     "disabled:border-line-subtle disabled:bg-transparent disabled:text-disabled disabled:shadow-none",
+  ghost: "border border-transparent text-soft hover:bg-surface-hover hover:text-fg disabled:text-disabled disabled:bg-transparent",
+  danger:
+    "border border-danger/50 bg-danger/10 text-danger hover:border-danger hover:bg-danger/20 " +
+    "disabled:border-line-subtle disabled:bg-transparent disabled:text-disabled",
 };
 
 export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize = "m", className = ""): string {
