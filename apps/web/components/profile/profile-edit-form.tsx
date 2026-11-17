@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
+import { ProjectsEditor } from "@/components/profile/projects-editor";
 import { SkillsInput } from "@/components/profile/skills-input";
 import { WalletLine } from "@/components/profile/wallet-line";
 import { Button } from "@/components/ui/button";
@@ -130,7 +131,7 @@ function EditForm({ me }: { me: Me }) {
       : "Chưa có thay đổi";
 
   return (
-    <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col">
+    <div className="flex flex-col">
       <div className="mx-auto flex w-full max-w-[800px] flex-col gap-6 px-4 pt-8 pb-12 md:gap-10 md:px-0 md:pt-10">
         <div className="flex flex-col gap-6 md:gap-10">
           <Link href="/profile" className="type-micro inline-flex w-fit items-center gap-2 text-soft hover:text-accent">
@@ -140,6 +141,8 @@ function EditForm({ me }: { me: Me }) {
           <h1 className="type-h1 text-fg">Sửa hồ sơ</h1>
         </div>
 
+        {/* Projects save on their own (and have their own forms), so they sit outside this form. */}
+        <form id="profile-form" ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-6 md:gap-10">
         <Group title="Thông tin công khai" note="Hiện trên thẻ member và trang hồ sơ.">
           <AvatarUpload
             name={form.display_name || form.handle}
@@ -200,6 +203,9 @@ function EditForm({ me }: { me: Me }) {
             ))}
           </div>
         </Group>
+        </form>
+
+        <ProjectsEditor />
 
         <Group title="Ví Solana" note="Ví nhúng do dịch vụ đăng nhập tạo. DSUC không giữ khoá.">
           <WalletLine address={me.solana_address ?? session.solanaAddress} />
@@ -224,6 +230,7 @@ function EditForm({ me }: { me: Me }) {
         </Button>
         <Button
           type="submit"
+          form="profile-form"
           variant="primary"
           disabled={!dirty || saving}
           aria-busy={saving || undefined}
@@ -233,7 +240,7 @@ function EditForm({ me }: { me: Me }) {
           {saving ? "Đang lưu…" : "Lưu thay đổi"}
         </Button>
       </div>
-    </form>
+    </div>
   );
 }
 

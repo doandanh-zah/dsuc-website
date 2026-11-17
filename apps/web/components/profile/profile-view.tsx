@@ -6,6 +6,7 @@ import { useCallback, type ComponentType } from "react";
 import { MemberCard } from "@/components/members/member-card";
 import { BadgesSection } from "@/components/profile/badges-section";
 import { LearningSection } from "@/components/profile/learning-section";
+import { MyProjectsSection } from "@/components/profile/my-projects-section";
 import { WalletLine } from "@/components/profile/wallet-line";
 import { PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
@@ -157,9 +158,14 @@ export function ProfileView() {
         </div>
       </section>
 
-      <div className="mt-16 flex max-w-[728px] flex-col gap-12">
-        <BadgesSection />
-        <LearningSection />
+      <div className="mt-16 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-12">
+          <MyProjectsSection />
+          <BadgesSection />
+        </div>
+        <div className="min-w-0">
+          <LearningSection />
+        </div>
       </div>
 
       <Toast message={saved ? "Đã lưu hồ sơ." : null} onDone={clearSaved} />

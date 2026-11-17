@@ -48,16 +48,16 @@ export function LearningSection() {
             return (
               <li
                 key={item.course.id}
-                className="flex flex-col gap-3 border-line-subtle bg-bg px-5 py-4 not-first:border-t md:flex-row md:items-center md:gap-6"
+                className="flex items-center gap-4 border-line-subtle bg-bg px-4 py-4 not-first:border-t"
               >
-                <div className="flex min-w-0 flex-col gap-1 md:w-[280px] md:shrink-0">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Link href={courseHref(item.course)} className="text-[15px] leading-[1.3] font-medium text-fg hover:text-accent">
                     {item.course.title}
                   </Link>
                   <p className={`type-micro ${status.done ? "text-[var(--success-text)]" : "text-dim"}`}>{status.text}</p>
                 </div>
-                <div className="flex flex-1 items-center gap-6">
-                  <ProgressBar value={item.progress} showMeta={false} label={`Tiến độ ${item.course.title}`} className="flex-1" />
+                <div className="flex shrink-0 items-center gap-4">
+                  <ProgressBar value={item.progress} showMeta={false} label={`Tiến độ ${item.course.title}`} className="w-[72px]" />
                   <span className={`type-label-s w-10 text-right ${status.done ? "text-[var(--success-text)]" : "text-fg"}`}>
                     {item.progress}%
                   </span>

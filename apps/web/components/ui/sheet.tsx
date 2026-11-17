@@ -17,7 +17,8 @@ export function Sheet({
   open: boolean;
   onClose: () => void;
   label: string;
-  variant?: "right" | "left" | "confirm";
+  /** "responsive": right drawer from 768px, bottom sheet below. */
+  variant?: "right" | "left" | "confirm" | "responsive";
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -37,7 +38,14 @@ export function Sheet({
     if (e.target === e.currentTarget) onClose();
   };
 
-  const look = variant === "confirm" ? "confirm" : variant === "left" ? "sheet sheet-left" : "sheet";
+  const look =
+    variant === "confirm"
+      ? "confirm"
+      : variant === "left"
+        ? "sheet sheet-left"
+        : variant === "responsive"
+          ? "sheet sheet-bottom"
+          : "sheet";
   return (
     <dialog ref={ref} aria-label={label} className={look} onClose={onClose} onClick={onBackdrop}>
       {/* Content is mounted only while open, so every opening starts from fresh state. */}
