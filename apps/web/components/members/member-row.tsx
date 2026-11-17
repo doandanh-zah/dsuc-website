@@ -17,7 +17,7 @@ export function MemberRow({ member }: { member: MemberSummary }) {
       <Avatar name={name} src={member.avatar_url} size={48} />
       <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
         <span className="type-h4 w-full truncate text-fg">{name}</span>
-        <span className="flex flex-wrap items-center gap-1.5">
+        <span className="flex max-w-full items-center gap-1.5 overflow-hidden">
           <RoleBadge role={member.role} />
           {member.role === "member" && member.position && <PositionBadge position={member.position} />}
         </span>
