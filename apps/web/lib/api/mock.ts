@@ -36,6 +36,8 @@ import type { Me } from "./types";
 export const MOCK_ME_STORAGE_KEY = "dsuc.mockMe";
 export const MOCK_STATS_STORAGE_KEY = "dsuc.mockStats";
 export const MOCK_PARTNERS_STORAGE_KEY = "dsuc.mockPartners";
+/** The signed-in user's projects (/me/projects); also shown on their public profile. */
+export const MOCK_PROJECTS_STORAGE_KEY = "dsuc.mockProjects";
 
 export type MockIdentity = {
   did: string;
@@ -98,6 +100,14 @@ function readMockListOr(key: string, fallback: unknown[]): unknown[] {
     return Array.isArray(parsed) ? parsed : fallback;
   } catch {
     return fallback;
+  }
+}
+
+function hasMockKey(key: string): boolean {
+  try {
+    return globalThis.localStorage?.getItem(key) != null;
+  } catch {
+    return false;
   }
 }
 
@@ -233,6 +243,12 @@ export async function mockFetch(
     return Number.isInteger(limit) && limit > 0 ? rows.slice(0, limit) : rows;
   }
 
+  // The user's own projects: CRUD over localStorage, like the admin lists.
+  if (pathname === "/me/projects" || pathname.startsWith("/me/projects/")) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    return mockCollection(MOCK_PROJECTS_STORAGE_KEY, method, pathname.slice("/me/projects".length), init);
+  }
+
   // Member directory: members and mentors only; cursor is an offset in mock mode.
   if (method === "GET" && (pathname === "/members" || pathname.startsWith("/members/"))) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
@@ -244,6 +260,10 @@ export async function mockFetch(
       const handle = decodeURIComponent(pathname.slice("/members/".length));
       const found = rows.find((r) => r.handle === handle);
       if (!found) throw new ApiError(404, "not_found", "Không tìm thấy member (mock).");
+      // The signed-in user's own page shows the projects they manage in /profile/edit.
+      if (handle === readMockOverrides().handle && hasMockKey(MOCK_PROJECTS_STORAGE_KEY)) {
+        return { ...found, projects: readMockList(MOCK_PROJECTS_STORAGE_KEY) };
+      }
       return found;
     }
     const params = new URLSearchParams(path.split("?")[1] ?? "");
