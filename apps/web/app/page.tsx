@@ -1,17 +1,38 @@
-import Image from "next/image";
 import { Suspense } from "react";
-import { AuthStatus } from "./auth-status";
+import { Activities } from "@/components/landing/activities";
+import { Chapters } from "@/components/landing/chapters";
+import { Faq } from "@/components/landing/faq";
+import { Hero } from "@/components/landing/hero";
+import { HomeContentProvider } from "@/components/landing/home-content";
+import { HomePartners, HomeStats } from "@/components/landing/home-sections";
+import { Mission } from "@/components/landing/mission";
+import { SeaSection } from "@/components/landing/sea-section";
+import { LoginIntent } from "@/components/site/login-intent";
+import { SiteFooter } from "@/components/site/site-footer";
+import { StickyHeader } from "@/components/site/sticky-header";
+import { SECTION_IDS } from "@/lib/landing/nav";
 
+const HERO_ID = "hero";
+
+// Guest landing. Signed-in users see it too until their own home page exists.
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 px-4 text-center">
-      <Image src="/dsuc-mark.png" alt="DSUC" width={96} height={96} priority />
-      <p className="font-display text-lg font-semibold tracking-wide sm:text-xl">
-        dsuc.website — đang xây dựng
-      </p>
+    <HomeContentProvider>
       <Suspense fallback={null}>
-        <AuthStatus />
+        <LoginIntent />
       </Suspense>
-    </main>
+      <StickyHeader afterId={HERO_ID} />
+      <main className="flex-1">
+        <Hero id={HERO_ID} />
+        <SeaSection id={SECTION_IDS.about} />
+        <Mission id={SECTION_IDS.mission} />
+        <Chapters />
+        <HomeStats id={SECTION_IDS.impact} />
+        <Activities id={SECTION_IDS.activities} />
+        <HomePartners id={SECTION_IDS.partners} />
+        <Faq id={SECTION_IDS.faq} />
+      </main>
+      <SiteFooter />
+    </HomeContentProvider>
   );
 }
