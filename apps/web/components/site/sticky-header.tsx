@@ -1,17 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginControl } from "@/components/site/login-control";
 import { Logo } from "@/components/site/logo";
 import { SiteMenu } from "@/components/site/site-menu";
 import { buttonClass } from "@/components/ui/button";
 import { MenuIcon } from "@/components/ui/icons";
+import type { NavLink } from "@/lib/home/nav";
 
 /**
  * Floating header: Đăng nhập · logo · Menu. It appears once the element with
  * `afterId` (the hero) has scrolled out, so the hero keeps its own minimal header.
  */
-export function StickyHeader({ afterId }: { afterId: string }) {
+export function StickyHeader({
+  afterId,
+  leading,
+  menuLinks,
+}: {
+  afterId: string;
+  /** Left slot; defaults to the login control. */
+  leading?: ReactNode;
+  /** Menu entries for signed-in pages; defaults to the landing's sections. */
+  menuLinks?: NavLink[];
+}) {
   const [shown, setShown] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -46,7 +57,7 @@ export function StickyHeader({ afterId }: { afterId: string }) {
             shown ? "pointer-events-auto" : ""
           }`}
         >
-          <LoginControl size="s" compact className="justify-self-start" />
+          {leading ?? <LoginControl size="s" compact className="justify-self-start" />}
           <Logo />
           <button
             type="button"
@@ -62,7 +73,7 @@ export function StickyHeader({ afterId }: { afterId: string }) {
           </button>
         </div>
       </header>
-      <SiteMenu dialogRef={dialogRef} onOpenChange={onOpenChange} />
+      <SiteMenu dialogRef={dialogRef} onOpenChange={onOpenChange} links={menuLinks} />
     </>
   );
 }

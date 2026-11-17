@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { ExternalLinkIcon } from "@/components/ui/icons";
+import type { NavLink } from "@/lib/home/nav";
 import { useSectionLinks } from "@/components/landing/home-content";
 import { OUTBOUND_NAV } from "@/lib/landing/nav";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/links";
@@ -37,7 +39,7 @@ const footerHeading = "type-micro text-dim";
 const footerItem = "type-body-s inline-flex items-center gap-1.5 text-fg transition-colors hover:text-accent";
 
 /** The two link columns of the footer card. */
-export function FooterNav({ className = "" }: { className?: string }) {
+export function FooterNav({ className = "", navLinks }: { className?: string; navLinks?: NavLink[] }) {
   const links = useSectionLinks();
   const resources = [
     ...OUTBOUND_NAV.map((l) => ({ href: l.href as string, label: l.footerLabel })),
@@ -49,13 +51,23 @@ export function FooterNav({ className = "" }: { className?: string }) {
       <nav aria-label="Điều hướng" className="w-[140px] md:w-auto">
         <p className={footerHeading}>Điều hướng</p>
         <ul className="mt-[10px] flex flex-col items-start gap-[10px]">
-          {links.map((link) => (
-            <li key={link.id} className="flex">
-              <a href={`#${link.id}`} className={footerItem}>
-                {link.label}
-              </a>
-            </li>
-          ))}
+          {navLinks
+            ? navLinks
+                .filter((link) => !link.external)
+                .map((link) => (
+                  <li key={link.href} className="flex">
+                    <Link href={link.href} className={footerItem}>
+                      {link.label}
+                    </Link>
+                  </li>
+                ))
+            : links.map((link) => (
+                <li key={link.id} className="flex">
+                  <a href={`#${link.id}`} className={footerItem}>
+                    {link.label}
+                  </a>
+                </li>
+              ))}
         </ul>
       </nav>
       <nav aria-label="Tài nguyên">
