@@ -397,3 +397,34 @@ export function SlidesIcon(props: IconProps) {
     </Icon24>
   );
 }
+
+export function DownloadIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M12 15V3" />
+    </Icon24>
+  );
+}
+
+export function MaximizeIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+      <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+      <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+      <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+    </Icon24>
+  );
+}
+
+export function InfoIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </Icon24>
+  );
+}
