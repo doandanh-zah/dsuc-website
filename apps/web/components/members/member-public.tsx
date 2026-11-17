@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { notFound, useParams } from "next/navigation";
+import { notFound, usePathname } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
 import { MemberCard } from "@/components/members/member-card";
 import { ProjectCard } from "@/components/members/project-card";
@@ -182,14 +182,33 @@ function Profile({ m }: { m: MemberDetail }) {
   );
 }
 
+/** "/members/thuha" → "thuha"; "" for any other path. */
+export function handleFromPath(path: string): string {
+  const m = /^\/members\/([^/]+)\/?$/.exec(path);
+  if (!m) return "";
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return "";
+  }
+}
+
 /** Figma "Member · Hồ sơ" (55:1717 / 55:1915). No learning progress here; 404 for unknown or community users. */
 export function MemberPublic() {
-  const params = useParams<{ handle: string }>();
-  const handle = decodeURIComponent(params.handle ?? "");
+  // Served through a rewrite: the browser URL (/members/<handle>) holds the handle. It is read after
+  // mount, because the prerendered HTML was made for the rewrite destination, not this URL.
+  const pathname = usePathname();
+  const [handle, setHandle] = useState<string | null>(null);
   const [state, setState] = useState<State | null>(null);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is only known in the browser
+    setHandle(handleFromPath(window.location.pathname));
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!handle) return;
     let cancelled = false;
     apiFetch<unknown>(memberPath(handle)).then(
       (raw) => {
@@ -206,8 +225,8 @@ export function MemberPublic() {
     };
   }, [handle, nonce]);
 
-  const current = state?.handle === handle ? state : null;
-  if (current?.status === "missing") notFound();
+  const current = handle !== null && state?.handle === handle ? state : null;
+  if (handle === "" || current?.status === "missing") notFound();
 
   return (
     <div className="flex flex-col gap-8 md:gap-14">

@@ -95,3 +95,14 @@ describe("mock /members", () => {
     await expect(mockFetch("/members/featured", undefined, me)).resolves.toHaveLength(12);
   });
 });
+
+describe("handleFromPath", () => {
+  it("reads the handle from /members/<handle> only", async () => {
+    const { handleFromPath } = await import("@/components/members/member-public");
+    expect(handleFromPath("/members/thuha")).toBe("thuha");
+    expect(handleFromPath("/members/anh%5Fduong/")).toBe("anh_duong");
+    expect(handleFromPath("/member-view")).toBe("");
+    expect(handleFromPath("/members/a/b")).toBe("");
+    expect(handleFromPath("/members/%E0%A4")).toBe("");
+  });
+});
