@@ -10,7 +10,7 @@ Cập nhật: 2026-11-17 (Asia/Ho_Chi_Minh)
 |---|---|---|---|---|---|
 | B0 | OpenAPI 3.1 v1, ví dụ JSON và `docs/ENDPOINTS.md` | `be/contract` | Không | Brief cập nhật; chờ session thực hiện | Issue #13; gồm HOME, badges, profile mới, stats/partners và Academy |
 | B1 | `apps/api`: TypeScript framework, lint/test, `/health`, PostgreSQL, migration, Render config | `be/scaffold` | F0 đã merge; B0 contract | Đã mở brief; chờ B0 | Issue #20; ORM chưa chốt |
-| B2 | Privy token verification, user upsert, Solana wallet server-side sync, shared RBAC guard + tests | `be/auth` | B1 | Chưa bắt đầu | Quyền admin: role member + position president/vice_president/corelead |
+| B2 | Privy token verification, user upsert, Solana wallet server-side sync, shared RBAC guard + tests | `be/auth` | B1 | Đã mở brief; chờ B1 | Issue #21; có ma trận test 401/403 và bootstrap admin |
 | B3 | `/me`, Members, Projects | `be/profile-members` | B2 | Chưa bắt đầu | Cần khóa schema và migration để không xung đột |
 | B4 | Academy: courses, lessons, progress, quiz/submissions, certificates + sample seed | `be/academy` | B2 | Chưa bắt đầu | Chứng chỉ idempotent; không lộ đáp án quiz |
 | B5 | Admin users/roles, allowlisted CRUD, landing content, audit log | `be/admin` | B2 | Chưa bắt đầu | Có hai bảng `site_stats`, `partners`; mọi ghi admin có audit |
