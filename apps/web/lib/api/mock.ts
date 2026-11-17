@@ -11,7 +11,12 @@
 //     { id: "1", value: "120+", label_vi: "Thành viên", label_en: "Members", sort_order: 1, visible: true }]))
 //   localStorage.setItem("dsuc.mockPartners", JSON.stringify([
 //     { id: "1", name: "Superteam", logo_url: "/dsuc-mark.png", url: "https://superteam.fun", sort_order: 1, visible: true }]))
+//
+// Admin · "Nội dung trang chủ" (/admin/site_stats, /admin/partners) reads and writes the same two
+// keys, so what an admin edits in mock mode shows up on the landing after a reload.
 
+import { isAdmin } from "@/lib/auth/roles";
+import { ADMIN_CONTENT_PATHS } from "./admin-content";
 import { ApiError } from "./errors";
 import type { Me } from "./types";
 
@@ -48,6 +53,65 @@ export function readMockList(key: string): unknown[] {
   }
 }
 
+function writeMockList(key: string, rows: unknown[]): void {
+  try {
+    globalThis.localStorage?.setItem(key, JSON.stringify(rows));
+  } catch {
+    // Storage full or blocked: the change lasts until the next read only.
+  }
+}
+
+type MockRow = Record<string, unknown> & { id: string };
+
+function mockId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `mock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function parseBody(init: RequestInit | undefined): Record<string, unknown> {
+  try {
+    const parsed: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  } catch {
+    // fall through
+  }
+  throw new ApiError(400, "bad_request", "Body không hợp lệ (mock).");
+}
+
+/** CRUD over one localStorage list. `rest` is the path after the collection: "" or "/<id>". */
+function mockCollection(key: string, method: string, rest: string, init: RequestInit | undefined): unknown {
+  const rows = readMockList(key).filter(
+    (row): row is MockRow => typeof row === "object" && row !== null && "id" in row,
+  );
+  const id = rest ? decodeURIComponent(rest.slice(1)) : null;
+
+  if (id === null) {
+    if (method === "GET") return rows;
+    if (method === "POST") {
+      const created: MockRow = { ...parseBody(init), id: mockId() };
+      writeMockList(key, [...rows, created]);
+      return created;
+    }
+  } else {
+    const index = rows.findIndex((row) => String(row.id) === id);
+    if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy dòng này (mock).");
+    if (method === "PATCH") {
+      const updated: MockRow = { ...rows[index], ...parseBody(init), id: rows[index].id };
+      writeMockList(key, rows.map((row, i) => (i === index ? updated : row)));
+      return updated;
+    }
+    if (method === "DELETE") {
+      writeMockList(key, rows.filter((_, i) => i !== index));
+      return undefined;
+    }
+  }
+  throw new ApiError(405, "method_not_allowed", `Mock không hỗ trợ ${method} ở đây.`);
+}
+
+const ADMIN_COLLECTIONS: [string, string][] = [
+  [ADMIN_CONTENT_PATHS.stats, MOCK_STATS_STORAGE_KEY],
+  [ADMIN_CONTENT_PATHS.partners, MOCK_PARTNERS_STORAGE_KEY],
+];
+
 export function mockMe(identity: MockIdentity | null, overrides: Partial<Me> = readMockOverrides()): Me {
   return {
     id: "mock-user",
@@ -82,6 +146,14 @@ export async function mockFetch(
   // Public homepage content: no identity needed.
   if (method === "GET" && pathname === "/public/stats") return readMockList(MOCK_STATS_STORAGE_KEY);
   if (method === "GET" && pathname === "/public/partners") return readMockList(MOCK_PARTNERS_STORAGE_KEY);
+
+  // Admin homepage content: same access rule the backend applies to /admin/*.
+  for (const [base, key] of ADMIN_COLLECTIONS) {
+    if (pathname !== base && !pathname.startsWith(`${base}/`)) continue;
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    if (!isAdmin(mockMe(identity))) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
+    return mockCollection(key, method, pathname.slice(base.length), init);
+  }
 
   throw new ApiError(404, "mock_not_implemented", `Mock chưa hỗ trợ ${method} ${pathname}.`);
 }
