@@ -1,0 +1,168 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, type ComponentType } from "react";
+import { MemberCard } from "@/components/members/member-card";
+import { BadgesSection } from "@/components/profile/badges-section";
+import { LearningSection } from "@/components/profile/learning-section";
+import { WalletLine } from "@/components/profile/wallet-line";
+import { PositionBadge, RoleBadge } from "@/components/ui/badge";
+import { buttonClass } from "@/components/ui/button";
+import {
+  ExternalLinkIcon,
+  GithubIcon,
+  GlobeIcon,
+  PencilIcon,
+  SendIcon,
+  XLogoIcon,
+  type IconProps,
+} from "@/components/ui/icons";
+import { Toast } from "@/components/ui/toast";
+import { useMe } from "@/lib/api/use-me";
+import { useSession } from "@/lib/auth/session";
+import { EXTERNAL_LINK_PROPS } from "@/lib/links";
+import { departmentLabel, displayName } from "@/lib/members/labels";
+import { socialUrl, type SocialKey } from "@/lib/profile/links";
+
+const SOCIALS: { key: SocialKey; label: string; Icon: ComponentType<IconProps> }[] = [
+  { key: "x", label: "X", Icon: XLogoIcon },
+  { key: "github", label: "GitHub", Icon: GithubIcon },
+  { key: "telegram", label: "Telegram", Icon: SendIcon },
+  { key: "website", label: "Website", Icon: GlobeIcon },
+];
+
+function ProfileSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải hồ sơ" className="flex flex-col gap-8 md:flex-row md:items-center md:gap-14">
+      <div className="mx-auto h-[433px] w-[260px] animate-pulse rounded-xl bg-skeleton md:mx-0" />
+      <div className="flex flex-1 flex-col gap-4">
+        <div className="h-4 w-28 animate-pulse rounded bg-skeleton" />
+        <div className="h-14 w-3/4 animate-pulse rounded bg-skeleton" />
+        <div className="h-5 w-1/2 animate-pulse rounded bg-skeleton" />
+      </div>
+    </div>
+  );
+}
+
+/** Figma "Profile · Desktop" (49:914) / "Profile · Mobile" (49:1158), without the club year. */
+export function ProfileView() {
+  const { me, loading, error, refresh } = useMe();
+  const session = useSession();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const saved = searchParams.get("saved") === "1";
+  const clearSaved = useCallback(() => router.replace("/profile", { scroll: false }), [router]);
+
+  if (loading) return <ProfileSkeleton />;
+  if (error || !me) {
+    return (
+      <div className="rounded-xl border border-line-subtle bg-surface p-6">
+        <h1 className="type-h4 text-fg">Chưa tải được hồ sơ</h1>
+        <p className="type-body-s mt-2 text-soft">Kiểm tra kết nối rồi thử lại.</p>
+        <button type="button" onClick={refresh} className={buttonClass("secondary", "s", "mt-4")}>
+          Thử lại
+        </button>
+      </div>
+    );
+  }
+
+  const name = displayName(me, "Thành viên DSUC");
+  const isPublic = me.role !== "community" && Boolean(me.handle);
+  const department = departmentLabel(me.department);
+  const socials = SOCIALS.flatMap((s) => {
+    const url = socialUrl(s.key, me.socials?.[s.key]);
+    return url ? [{ ...s, url }] : [];
+  });
+
+  return (
+    <>
+      <section aria-labelledby="profile-title" className="flex flex-col gap-8 md:flex-row md:items-center md:gap-14">
+        <div className="mx-auto md:mx-0 lg:[zoom:1.15]">
+          <MemberCard
+            member={{
+              handle: me.handle ?? "",
+              display_name: me.display_name ?? null,
+              avatar_url: me.avatar_url ?? null,
+              role: me.role,
+              position: me.position ?? null,
+              department: me.department ?? null,
+              member_number: me.member_number ?? 0,
+              socials: me.socials ?? null,
+            }}
+            href={isPublic ? `/members/${encodeURIComponent(me.handle!)}` : null}
+            className="shadow-glow-blue-s"
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-4">
+          <p className="type-micro text-[var(--accent-text)]">Hồ sơ của tôi</p>
+          <h1 id="profile-title" className="type-display-m w-full break-words text-fg">
+            {name}
+          </h1>
+          {me.handle ? (
+            <p className="type-code text-link">@{me.handle}</p>
+          ) : (
+            <p className="type-body-s text-dim">Chưa có handle. Thêm trong Sửa hồ sơ.</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <RoleBadge role={me.role} />
+            {me.role === "member" && me.position && <PositionBadge position={me.position} />}
+            {department && <span className="type-body-s text-soft">{department}</span>}
+          </div>
+          {me.bio ? (
+            <p className="type-body-l max-w-[760px] text-soft">{me.bio}</p>
+          ) : (
+            <p className="type-body-s text-dim">Chưa có giới thiệu.</p>
+          )}
+          {me.skills && me.skills.length > 0 && (
+            <ul aria-label="Kỹ năng" className="flex flex-wrap gap-2">
+              {me.skills.map((skill) => (
+                <li key={skill} className="type-label-s rounded-sm border border-line-subtle bg-surface-hover px-2 py-1 text-fg">
+                  {skill}
+                </li>
+              ))}
+            </ul>
+          )}
+          {socials.length > 0 && (
+            <ul className="flex gap-[10px]">
+              {socials.map(({ key, label, Icon, url }) => (
+                <li key={key}>
+                  <a
+                    href={url}
+                    {...EXTERNAL_LINK_PROPS}
+                    aria-label={`${label} (mở tab mới)`}
+                    title={label}
+                    className="flex rounded-md border border-line bg-surface p-[10px] text-fg transition-colors hover:border-accent hover:text-accent"
+                  >
+                    <Icon />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <WalletLine address={me.solana_address ?? session.solanaAddress} />
+          <div className="flex flex-wrap gap-3 pt-1">
+            <Link href="/profile/edit" className={buttonClass("primary", "m")}>
+              Sửa hồ sơ
+              <PencilIcon />
+            </Link>
+            {isPublic && (
+              <Link href={`/members/${encodeURIComponent(me.handle!)}`} className={buttonClass("secondary", "m")}>
+                Trang công khai
+                <ExternalLinkIcon />
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="mt-16 flex max-w-[728px] flex-col gap-12">
+        <BadgesSection />
+        <LearningSection />
+      </div>
+
+      <Toast message={saved ? "Đã lưu hồ sơ." : null} onDone={clearSaved} />
+    </>
+  );
+}
