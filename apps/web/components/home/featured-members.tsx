@@ -20,7 +20,7 @@ function CardRow({ members, reverse }: { members: FeaturedMember[]; reverse?: bo
     return (
       <ul className="flex flex-wrap justify-center gap-6 px-4">
         {members.map((m) => (
-          <li key={m.id}>
+          <li key={m.id} className="flex">
             <MemberCard member={m} />
           </li>
         ))}
@@ -38,7 +38,7 @@ function CardRow({ members, reverse }: { members: FeaturedMember[]; reverse?: bo
         {[false, true].map((copy) => (
           <ul key={String(copy)} aria-hidden={copy || undefined} className="flex shrink-0 gap-6 pr-6">
             {members.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="flex">
                 <MemberCard member={m} tabbable={!copy} />
               </li>
             ))}

@@ -13,7 +13,8 @@ import {
   positionLabel,
   type MemberKind,
 } from "@/lib/members/labels";
-import { EXTERNAL_LINK_PROPS, safeExternalUrl } from "@/lib/links";
+import { EXTERNAL_LINK_PROPS } from "@/lib/links";
+import { socialUrl } from "@/lib/profile/links";
 
 // Figma "MemberCard" (10:587): a trading card. Colour by kind: lead = green, member = indigo,
 // mentor = violet, community = graphite. The whole card links to the member's page.
@@ -59,14 +60,14 @@ export function MemberCard({
 }) {
   const kind = memberKind(member);
   const name = displayName(member, "Thành viên DSUC");
-  const socials = SOCIALS.map((s) => ({ ...s, url: safeExternalUrl(member.socials?.[s.key] ?? undefined, "") })).filter(
+  const socials = SOCIALS.map((s) => ({ ...s, url: socialUrl(s.key, member.socials?.[s.key]) })).filter(
     (s) => s.url,
   );
   const tabIndex = tabbable ? undefined : -1;
 
   return (
     <article
-      className={`group relative flex w-[260px] shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
+      className={`group relative flex h-full w-[260px] shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
       style={{
         backgroundImage: `linear-gradient(180deg, rgba(2, 4, 11, 0) 0%, rgba(2, 4, 11, 0.85) 100%), linear-gradient(${KIND_COLOR[kind]}, ${KIND_COLOR[kind]})`,
       }}
@@ -104,7 +105,7 @@ export function MemberCard({
         </h3>
         <p className="type-micro text-soft">{subtitle(member, kind)}</p>
       </div>
-      <div aria-hidden="true" className="h-px bg-line" />
+      <div aria-hidden="true" className="mt-auto h-px bg-line" />
       <ul className="relative z-10 flex min-h-4 items-center justify-center gap-4">
         {socials.map(({ key, label, Icon, url }) => (
           <li key={key} className="flex">
