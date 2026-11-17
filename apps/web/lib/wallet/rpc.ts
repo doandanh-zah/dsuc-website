@@ -1,3 +1,4 @@
+import { address, isOffCurveAddress } from "@solana/kit";
 import { SOLANA_RPC_URL, USDC_MINT, type TokenSymbol } from "./constants";
 import type { LatestBlockhash } from "./transaction";
 import { usdcAccountOf } from "./transaction";
@@ -57,13 +58,22 @@ export async function fetchBalances(owner: string): Promise<Balances> {
   return { sol: BigInt(sol.value), usdc: BigInt(usdc) };
 }
 
+type AccountMeta = { owner: string; executable: boolean } | null;
+
 export async function fetchRecipientInfo(recipient: string): Promise<RecipientInfo> {
   const ata = await usdcAccountOf(recipient);
-  const res = await rpcCall<Ctx<(unknown | null)[]>>("getMultipleAccounts", [
+  const res = await rpcCall<Ctx<AccountMeta[]>>("getMultipleAccounts", [
     [recipient, ata],
     { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "confirmed" },
   ]);
-  return { exists: res.value[0] != null, hasUsdcAccount: res.value[1] != null };
+  const account = res.value[0];
+  return {
+    exists: account != null,
+    hasUsdcAccount: res.value[1] != null,
+    owner: account?.owner ?? null,
+    executable: Boolean(account?.executable),
+    offCurve: isOffCurveAddress(address(recipient)),
+  };
 }
 
 export async function fetchLatestBlockhash(): Promise<LatestBlockhash> {

@@ -39,7 +39,44 @@ export type RecipientInfo = {
   exists: boolean;
   /** The recipient already has a USDC associated token account. */
   hasUsdcAccount: boolean;
+  /** Program that owns the recipient account (null when it does not exist yet). */
+  owner?: string | null;
+  /** The address is a deployed program. */
+  executable?: boolean;
+  /** Not a point on ed25519: a program-derived address, no private key can sign for it. */
+  offCurve?: boolean;
 };
+
+export const TOKEN_PROGRAMS = [
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+];
+
+export type RecipientProblem = { error: string } | { warning: string } | null;
+
+/**
+ * Blocks recipients that are not wallets: a token account or mint (owned by a token
+ * program; USDC sent there would land in an account nobody controls) or a program.
+ * An off-curve address that does not exist yet is allowed for USDC only after the user
+ * confirms the warning.
+ */
+export function recipientProblem(token: TokenSymbol, info: RecipientInfo): RecipientProblem {
+  if (info.executable) {
+    return { error: "Đây là địa chỉ chương trình (program), không phải ví. Hãy nhập địa chỉ ví Solana của người nhận." };
+  }
+  if (info.exists && info.owner && TOKEN_PROGRAMS.includes(info.owner)) {
+    return {
+      error: "Đây là địa chỉ tài khoản token, không phải địa chỉ ví. Hãy nhập địa chỉ ví Solana của người nhận.",
+    };
+  }
+  if (token === "USDC" && info.offCurve && !info.exists) {
+    return {
+      warning:
+        "Địa chỉ này không phải ví thông thường (không có khoá riêng, thường là địa chỉ do chương trình tạo). Chỉ tiếp tục nếu bạn chắc người nhận dùng được địa chỉ này.",
+    };
+  }
+  return null;
+}
 
 export type FeePlan = {
   /** Network fee in lamports (one signature). */

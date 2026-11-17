@@ -14,6 +14,7 @@ import {
   feePlan,
   isEmptyWallet,
   maxWithdrawable,
+  recipientProblem,
   validateRecipient,
 } from "@/lib/wallet/withdraw";
 
@@ -76,6 +77,40 @@ describe("validateRecipient", () => {
       ok: false,
       error: "Đây là địa chỉ ví nhúng của chính bạn. Hãy nhập một ví khác.",
     });
+  });
+});
+
+describe("recipientProblem", () => {
+  const SYSTEM = "11111111111111111111111111111111";
+  const wallet = { exists: true, hasUsdcAccount: true, owner: SYSTEM, executable: false, offCurve: false };
+
+  it("accepts a normal wallet, existing or new", () => {
+    expect(recipientProblem("USDC", wallet)).toBeNull();
+    expect(recipientProblem("SOL", { ...wallet, exists: false, owner: null })).toBeNull();
+  });
+
+  it("blocks token accounts and mints (classic and Token-2022) for SOL and USDC", () => {
+    for (const owner of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]) {
+      for (const token of ["SOL", "USDC"] as const) {
+        expect(recipientProblem(token, { ...wallet, owner })).toEqual({
+          error: "Đây là địa chỉ tài khoản token, không phải địa chỉ ví. Hãy nhập địa chỉ ví Solana của người nhận.",
+        });
+      }
+    }
+  });
+
+  it("blocks programs", () => {
+    const problem = recipientProblem("SOL", { ...wallet, owner: "BPFLoaderUpgradeab1e11111111111111111111111", executable: true });
+    expect(problem && "error" in problem && problem.error).toMatch(/địa chỉ chương trình/);
+  });
+
+  it("warns (USDC only) about an off-curve address that does not exist yet", () => {
+    const pda = { exists: false, hasUsdcAccount: false, owner: null, executable: false, offCurve: true };
+    const usdc = recipientProblem("USDC", pda);
+    expect(usdc && "warning" in usdc && usdc.warning).toMatch(/không phải ví thông thường/);
+    expect(recipientProblem("SOL", pda)).toBeNull();
+    // An existing off-curve account owned by another program is allowed (e.g. a multisig vault).
+    expect(recipientProblem("USDC", { ...pda, exists: true, owner: "SMPLecH534NA9acpos4G6x7uf3LWbCAwZQE9e8ZekMu" })).toBeNull();
   });
 });
 
@@ -233,6 +268,18 @@ describe("misc", () => {
     expect(parsePrices(null)).toBeNull();
   });
 
+  it("rejects the USDC mint in the mock like on mainnet", async () => {
+    vi.useFakeTimers();
+    try {
+      const b = mockBackend();
+      const info = b.recipientInfo(USDC_MINT);
+      await vi.runAllTimersAsync();
+      expect(recipientProblem("USDC", await info)).toHaveProperty("error");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("derives the websocket RPC URL", () => {
     expect(rpcSubscriptionsUrl("https://api.mainnet-beta.solana.com")).toBe("wss://api.mainnet-beta.solana.com");
     expect(rpcSubscriptionsUrl("http://localhost:8899")).toBe("ws://localhost:8899");
@@ -275,5 +322,33 @@ describe("mock backend", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("fetchRecipientInfo", () => {
+  it("reads owner, executable and curve from getMultipleAccounts", async () => {
+    const { fetchRecipientInfo } = await import("@/lib/wallet/rpc");
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            context: { slot: 1 },
+            value: [{ owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", executable: false, lamports: 1, data: ["", "base64"] }, null],
+          },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const info = await fetchRecipientInfo(USDC_MINT);
+    expect(info).toEqual({
+      exists: true,
+      hasUsdcAccount: false,
+      owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      executable: false,
+      offCurve: true,
+    });
+    expect(recipientProblem("SOL", info)).toHaveProperty("error");
   });
 });

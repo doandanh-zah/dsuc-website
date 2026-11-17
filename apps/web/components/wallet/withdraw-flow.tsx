@@ -21,6 +21,7 @@ import {
   amountError,
   feePlan,
   maxWithdrawable,
+  recipientProblem,
   validateRecipient,
   type Balances,
   type RecipientInfo,
@@ -57,15 +58,18 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
   const [recipient, setRecipient] = useState<RecipientInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
+  // Off-curve recipient for USDC: shown once, and the user must tick to go on.
+  const [warning, setWarning] = useState<string | null>(null);
+  const [warningAck, setWarningAck] = useState(false);
   const [amountText, setAmountText] = useState("");
   // Balances at the moment the user started, used for "Số dư mới" and "(không đổi)".
   const [startBalances] = useState(balances);
 
   const addressCheck = validateRecipient(to, own);
   const linked = backend.linkedWallets.find((w) => w.address === to.trim());
-  const recipientLabel = (full = false) => {
+  const recipientLabel = () => {
     const addr = to.trim();
-    const shown = full ? middleShort(addr, 7, 7) : shortAddress(addr);
+    const shown = shortAddress(addr);
     return linked ? `${shown} (${linked.name})` : shown;
   };
 
@@ -88,7 +92,17 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
     setChecking(true);
     setCheckError(null);
     try {
-      setRecipient(await backend.recipientInfo(addressCheck.address));
+      const info = await backend.recipientInfo(addressCheck.address);
+      const problem = recipientProblem(token, info);
+      if (problem && "error" in problem) {
+        setCheckError(problem.error);
+        return;
+      }
+      setRecipient(info);
+      if (problem && "warning" in problem && !warningAck) {
+        setWarning(problem.warning);
+        return;
+      }
       setStep({ kind: "amount" });
     } catch {
       setCheckError("Không kiểm tra được ví nhận. Kiểm tra kết nối rồi thử lại.");
@@ -99,6 +113,8 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
 
   const send = async () => {
     if (!addressCheck.ok || !parsed.ok || !recipient) return;
+    const problem = recipientProblem(token, recipient);
+    if (problem && "error" in problem) return;
     setStep({ kind: "sending", signature: null });
     let signature: string | undefined;
     try {
@@ -206,6 +222,8 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
             onChange={(e) => {
               setTo(e.target.value);
               setCheckError(null);
+              setWarning(null);
+              setWarningAck(false);
               if (e.target.value.trim().length >= 32) setToTouched(true);
             }}
             onBlur={() => to.trim() && setToTouched(true)}
@@ -228,6 +246,8 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
                     setTo(w.address);
                     setToTouched(true);
                     setCheckError(null);
+                    setWarning(null);
+                    setWarningAck(false);
                   }}
                   className="flex items-center gap-2.5 rounded-md border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-accent"
                 >
@@ -236,6 +256,20 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
                   <code className="type-code text-soft">{shortAddress(w.address)}</code>
                 </button>
               ))}
+            </div>
+          )}
+          {warning && (
+            <div className="flex flex-col gap-3">
+              <Notice tone="warning">{warning}</Notice>
+              <label className="type-body-s flex cursor-pointer items-start gap-2.5 text-soft">
+                <input
+                  type="checkbox"
+                  checked={warningAck}
+                  onChange={(e) => setWarningAck(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--yellow)]"
+                />
+                Tôi đã kiểm tra, người nhận dùng được địa chỉ này.
+              </label>
             </div>
           )}
           <Notice tone="info">Kiểm tra kỹ địa chỉ. Giao dịch trên blockchain không hoàn tác được.</Notice>
@@ -247,7 +281,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
               type="submit"
               className="flex-1 justify-start"
               icon={<ArrowRightIcon size={18} />}
-              disabled={!addressCheck.ok || checking}
+              disabled={!addressCheck.ok || checking || (warning !== null && !warningAck)}
             >
               {checking ? "Đang kiểm tra…" : "Tiếp tục"}
             </Button>
@@ -335,7 +369,16 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
           rows={[
             { label: "Token", value: token },
             { label: "Số lượng", value: amountLabel },
-            { label: "Đến", value: recipientLabel(true), mono: true },
+            {
+              label: "Đến",
+              value: (
+                <>
+                  <span className="break-all">{to.trim()}</span>
+                  {linked && <span className="block text-dim">({linked.name})</span>}
+                </>
+              ),
+              mono: true,
+            },
             { label: "Mạng", value: "Solana · mainnet" },
             { label: "Phí mạng", value: `~${formatToken(fees.networkFee, "SOL")} SOL`, mono: true },
             ...(fees.accountRent > 0n
