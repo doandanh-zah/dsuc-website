@@ -3,6 +3,14 @@
 
 export type Role = "community" | "member" | "mentor";
 
+/** Profile links: a URL or a bare handle, as the user typed them (validated in lib/profile). */
+export type SocialLinks = {
+  x?: string | null;
+  github?: string | null;
+  telegram?: string | null;
+  website?: string | null;
+};
+
 export type Me = {
   id: string;
   privy_did: string;
@@ -10,7 +18,13 @@ export type Me = {
   handle?: string | null;
   display_name?: string | null;
   avatar_url?: string | null;
-  socials?: Record<string, string> | null;
+  /** Short bio, at most 160 characters. */
+  bio?: string | null;
+  /** Up to 10 skill tags. */
+  skills?: string[] | null;
+  socials?: SocialLinks | null;
+  /** Show the Solana address on the public profile. */
+  show_wallet?: boolean | null;
   solana_address?: string | null;
   role: Role;
   /** Only meaningful when role === "member": president, vice_president, corelead, ... */

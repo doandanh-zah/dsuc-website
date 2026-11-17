@@ -1,0 +1,120 @@
+// Profile editing: the form model, its validation and the PATCH /me body.
+// Tentative contract (docs/DECISIONS.md, 2026-11-17): PATCH /me takes any subset of
+// { display_name, handle, department, bio, skills, socials, show_wallet, avatar_url } and returns Me;
+// 409 with code "handle_taken" when the handle belongs to someone else.
+
+import type { Me, SocialLinks } from "@/lib/api/types";
+import { DEPARTMENTS } from "./departments";
+import { socialUrl, type SocialKey } from "./links";
+
+export const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/;
+export const BIO_MAX = 160;
+export const SKILLS_MAX = 10;
+export const SKILL_MAX_LENGTH = 30;
+export const NAME_MAX = 60;
+
+export const SOCIAL_FIELDS: { key: SocialKey; label: string; placeholder: string }[] = [
+  { key: "x", label: "X", placeholder: "x.com/handle" },
+  { key: "github", label: "GitHub", placeholder: "github.com/handle" },
+  { key: "telegram", label: "Telegram", placeholder: "t.me/handle" },
+  { key: "website", label: "Website", placeholder: "ten-ban.dev" },
+];
+
+export type ProfileForm = {
+  avatar_url: string;
+  display_name: string;
+  handle: string;
+  department: string;
+  bio: string;
+  skills: string[];
+  socials: Record<SocialKey, string>;
+  show_wallet: boolean;
+};
+
+export type ProfileErrors = Partial<Record<"display_name" | "handle" | "department" | "bio" | "skills" | SocialKey, string>>;
+
+export function formFromMe(me: Me | null): ProfileForm {
+  return {
+    avatar_url: me?.avatar_url ?? "",
+    display_name: me?.display_name ?? "",
+    handle: me?.handle ?? "",
+    department: me?.department ?? "",
+    bio: me?.bio ?? "",
+    skills: me?.skills ?? [],
+    socials: {
+      x: me?.socials?.x ?? "",
+      github: me?.socials?.github ?? "",
+      telegram: me?.socials?.telegram ?? "",
+      website: me?.socials?.website ?? "",
+    },
+    show_wallet: me?.show_wallet ?? false,
+  };
+}
+
+/** Lowercases and trims; does not otherwise change what the user typed. */
+export function normalizeHandle(v: string): string {
+  return v.trim().toLowerCase();
+}
+
+export function validateProfile(form: ProfileForm): ProfileErrors {
+  const errors: ProfileErrors = {};
+  const name = form.display_name.trim();
+  if (!name) errors.display_name = "Nhập họ và tên.";
+  else if (name.length > NAME_MAX) errors.display_name = `Tối đa ${NAME_MAX} ký tự.`;
+
+  const handle = normalizeHandle(form.handle);
+  if (!handle) errors.handle = "Nhập handle.";
+  else if (!HANDLE_PATTERN.test(handle)) errors.handle = "3–20 ký tự: chữ thường không dấu, số hoặc dấu gạch dưới.";
+
+  if (form.department && !DEPARTMENTS.some((d) => d.value === form.department)) errors.department = "Chọn một ban trong danh sách.";
+
+  if ([...form.bio].length > BIO_MAX) errors.bio = `Tối đa ${BIO_MAX} ký tự.`;
+
+  if (form.skills.length > SKILLS_MAX) errors.skills = `Tối đa ${SKILLS_MAX} kỹ năng.`;
+
+  for (const { key, label } of SOCIAL_FIELDS) {
+    const v = form.socials[key].trim();
+    if (v && !socialUrl(key, v)) {
+      errors[key] = key === "website" ? "Nhập một địa chỉ web, ví dụ ten-ban.dev." : `Nhập link ${label} hoặc handle.`;
+    }
+  }
+  return errors;
+}
+
+/** Adds a skill typed by the user; returns the list unchanged when it is empty, a duplicate or over the limit. */
+export function addSkill(skills: string[], raw: string): string[] {
+  const skill = raw.trim().replace(/\s+/g, " ").slice(0, SKILL_MAX_LENGTH);
+  if (!skill || skills.length >= SKILLS_MAX) return skills;
+  if (skills.some((s) => s.toLocaleLowerCase("vi") === skill.toLocaleLowerCase("vi"))) return skills;
+  return [...skills, skill];
+}
+
+const clean = (v: string) => v.trim() || null;
+
+function socialsBody(form: ProfileForm): SocialLinks {
+  return {
+    x: clean(form.socials.x),
+    github: clean(form.socials.github),
+    telegram: clean(form.socials.telegram),
+    website: clean(form.socials.website),
+  };
+}
+
+/** The PATCH /me body: every editable field, trimmed, empty strings as null. */
+export function patchBody(form: ProfileForm): Partial<Me> {
+  return {
+    avatar_url: clean(form.avatar_url),
+    display_name: form.display_name.trim(),
+    handle: normalizeHandle(form.handle),
+    department: clean(form.department),
+    bio: clean(form.bio),
+    skills: form.skills,
+    socials: socialsBody(form),
+    show_wallet: form.show_wallet,
+  };
+}
+
+/** True when the form differs from what was loaded. */
+export function isDirty(form: ProfileForm, initial: ProfileForm): boolean {
+  return JSON.stringify(patchBody(form)) !== JSON.stringify(patchBody(initial));
+}

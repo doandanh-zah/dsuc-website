@@ -93,3 +93,21 @@ export const MOCK_LEARNING: LearningItem[] = [
     last_activity_at: "2026-11-02T09:00:00.000Z",
   },
 ];
+
+export const MOCK_BADGES_STORAGE_KEY = "dsuc.mockBadges";
+
+/** GET /me/badges sample: 3 of 12 earned. */
+export const MOCK_BADGES = [
+  { id: "b1", name: "Hoàn thành Rust cơ bản", description: null, icon: "award", icon_url: null, earned_at: "2026-10-12T09:00:00.000Z" },
+  { id: "b2", name: "Hackathon đầu tiên", description: "Road to Colosseum", icon: "sparkle", icon_url: null, earned_at: "2026-09-20T09:00:00.000Z" },
+  { id: "b3", name: "Mentor 1 buổi workshop", description: null, icon: "users", icon_url: null, earned_at: "2026-11-08T09:00:00.000Z" },
+  { id: "b4", name: "Ship dự án đầu tiên", description: null, icon: "code", icon_url: null, earned_at: null },
+  { id: "b5", name: "Viết bài đầu tiên", description: null, icon: "star", icon_url: null, earned_at: null },
+  { id: "b6", name: "Tham gia 5 event", description: null, icon: "users", icon_url: null, earned_at: null },
+  { id: "b7", name: "Top 3 hackathon", description: null, icon: "award", icon_url: null, earned_at: null },
+  { id: "b8", name: "Hoàn thành lộ trình", description: null, icon: "award", icon_url: null, earned_at: null },
+  { id: "b9", name: "Nhận bounty đầu tiên", description: null, icon: "sparkle", icon_url: null, earned_at: null },
+  { id: "b10", name: "Mentor 5 buổi", description: null, icon: "users", icon_url: null, earned_at: null },
+  { id: "b11", name: "Đóng góp mã nguồn CLB", description: null, icon: "code", icon_url: null, earned_at: null },
+  { id: "b12", name: "Thành viên 1 năm", description: null, icon: "star", icon_url: null, earned_at: null },
+];
