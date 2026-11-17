@@ -1,0 +1,240 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { ChapterList } from "@/components/academy/chapter-list";
+import { CourseCover, CourseMeta } from "@/components/academy/course-card";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Tag } from "@/components/ui/chip";
+import { ArrowRightIcon, AwardIcon, CheckCircleIcon, ChevronRightIcon, UserIcon } from "@/components/ui/icons";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { ACADEMY_PATHS, lessonHref, nextLesson, openLessons, parseCourseDetail, type CourseDetail } from "@/lib/academy/catalog";
+import { trackLabel } from "@/lib/academy/format";
+import { ApiError } from "@/lib/api/client";
+import { useApiData } from "@/lib/api/use-api-data";
+
+/** "/academy/<slug>" → slug; null for anything else. */
+export function courseSlugFromPath(pathname: string): string | null {
+  const m = /^\/academy\/([^/]+)\/?$/.exec(pathname);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function Cta({ course }: { course: CourseDetail }) {
+  const next = nextLesson(course);
+  const progress = course.progress ?? 0;
+  const first = openLessons(course)[0];
+  if (progress >= 100) {
+    return (
+      <a href="#chung-chi" className={buttonClass("primary", "m", "w-full md:w-auto")}>
+        Xem chứng chỉ
+        <AwardIcon />
+      </a>
+    );
+  }
+  const target = next ?? first;
+  if (!target) return null;
+  const label = !next ? "Ôn lại khoá" : progress > 0 ? `Học tiếp bài ${next.number}` : "Bắt đầu học";
+  return (
+    <Link href={lessonHref(course.slug, target)} className={buttonClass("primary", "m", "w-full md:w-auto")}>
+      {label}
+      <ArrowRightIcon />
+    </Link>
+  );
+}
+
+function Sidebar({ course }: { course: CourseDetail }) {
+  const earned = course.certificate.earned_at;
+  return (
+    <aside className="flex flex-col gap-6">
+      <section
+        id="chung-chi"
+        aria-labelledby="chung-chi-title"
+        className={`flex scroll-mt-24 flex-col gap-4 rounded-xl border bg-surface p-5 md:p-6 ${earned ? "border-success/50" : "border-line"}`}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={`flex size-9 items-center justify-center rounded-full border ${earned ? "border-success/60 text-success" : "border-[var(--position-border)] text-accent"}`}
+          >
+            <AwardIcon size={18} />
+          </span>
+          <h2 id="chung-chi-title" className="type-h4 text-fg">
+            {earned ? "Đã có chứng chỉ" : "Chứng chỉ khi hoàn thành"}
+          </h2>
+        </div>
+        <p className="type-body-s text-soft">
+          {earned ? `Cấp ngày ${formatDate(earned)}. Chứng chỉ hiện trên hồ sơ của bạn.` : course.certificate.requirement}
+        </p>
+      </section>
+
+      {course.prerequisites.length > 0 && (
+        <section aria-labelledby="yeu-cau-truoc" className="flex flex-col gap-2">
+          <h2 id="yeu-cau-truoc" className="type-micro text-dim">
+            Yêu cầu trước
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {course.prerequisites.map((p) => (
+              <li key={p.slug}>
+                <Link
+                  href={`/academy/${encodeURIComponent(p.slug)}`}
+                  className="type-body-s flex items-center gap-2 rounded-lg border border-line-subtle px-3 py-[10px] text-fg transition-colors hover:border-line hover:bg-surface-hover"
+                >
+                  {p.completed ? (
+                    <CheckCircleIcon size={16} className="text-success" />
+                  ) : (
+                    <span aria-hidden="true" className="size-4 shrink-0 rounded-full border border-line" />
+                  )}
+                  {p.title}
+                  <span className="sr-only">{p.completed ? "(đã hoàn thành)" : "(chưa hoàn thành)"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {course.tags.length > 0 && (
+        <ul aria-label="Chủ đề" className="flex flex-wrap gap-2">
+          {course.tags.map((t) => (
+            <li key={t}>
+              <Tag>{t}</Tag>
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải khoá học" className="flex flex-col gap-10">
+      <div className="flex flex-col gap-6 md:flex-row md:gap-14">
+        <div className="flex flex-1 flex-col gap-4">
+          <div className="h-4 w-48 animate-pulse rounded bg-skeleton" />
+          <div className="h-24 w-full animate-pulse rounded bg-skeleton" />
+          <div className="h-5 w-2/3 animate-pulse rounded bg-skeleton" />
+          <div className="h-12 w-56 animate-pulse rounded bg-skeleton" />
+        </div>
+        <div className="h-[180px] animate-pulse rounded-xl bg-skeleton md:h-[320px] md:w-[520px]" />
+      </div>
+      <div className="h-[260px] animate-pulse rounded-xl bg-skeleton md:w-2/3" />
+    </div>
+  );
+}
+
+function Message({ title, text, retry }: { title: string; text: string; retry?: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
+      <h1 className="type-h4 text-fg">{title}</h1>
+      <p className="type-body-s text-soft">{text}</p>
+      <div className="flex flex-wrap gap-3">
+        {retry && (
+          <Button variant="secondary" size="s" onClick={retry}>
+            Thử lại
+          </Button>
+        )}
+        <Link href="/academy" className={buttonClass("ghost", "s")}>
+          Về Academy
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Figma "Academy · Chi tiết khoá" (57:469 / 57:666). */
+export function CourseDetailView() {
+  const slug = courseSlugFromPath(usePathname());
+  const [attempt, setAttempt] = useState(0);
+  const path = slug ? `${ACADEMY_PATHS.course(slug)}${attempt ? `?r=${attempt}` : ""}` : "";
+  const { data, loading, error } = useApiData(path, parseCourseDetail, Boolean(slug));
+
+  if (!slug || (error instanceof ApiError && error.status === 404) || (!loading && !error && !data)) {
+    return <Message title="Không tìm thấy khoá học" text="Khoá học này không tồn tại hoặc đã bị gỡ." />;
+  }
+  if (loading) return <DetailSkeleton />;
+  if (error || !data) {
+    return <Message title="Không tải được khoá học" text="Kiểm tra kết nối rồi thử lại." retry={() => setAttempt((n) => n + 1)} />;
+  }
+
+  const course = data;
+  const track = trackLabel(course.track);
+  const eyebrow = [track, course.track_position && `Khoá ${course.track_position.index}/${course.track_position.total}`]
+    .filter(Boolean)
+    .join(" · ");
+  const current = nextLesson(course);
+
+  return (
+    <div className="flex flex-col gap-10 md:gap-12">
+      <nav aria-label="Vị trí" className="type-micro flex flex-wrap items-center gap-2 text-dim">
+        <Link href="/academy" className="transition-colors hover:text-fg">
+          Academy
+        </Link>
+        {track && course.track_key && (
+          <>
+            <ChevronRightIcon size={14} />
+            <Link
+              href={`/academy?track=${encodeURIComponent(course.track_key)}`}
+              className="text-soft transition-colors hover:text-fg"
+            >
+              {track}
+            </Link>
+          </>
+        )}
+      </nav>
+
+      <header className="flex flex-col gap-6 md:-mt-4 lg:flex-row lg:items-center lg:gap-14">
+        <div className="relative lg:order-2 lg:w-[520px] lg:shrink-0">
+          <div aria-hidden="true" className="halo halo-soft inset-[-60px] -z-10 max-lg:hidden" />
+          <CourseCover src={course.cover_url} className="aspect-[16/9] w-full rounded-xl shadow-glow-blue-m lg:aspect-[520/320]" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-4 md:gap-5">
+          {eyebrow && <p className="type-micro text-[var(--accent-text)]">{eyebrow}</p>}
+          <h1 className="type-display-m text-fg">{course.title}</h1>
+          {course.description && <p className="type-body-l text-soft">{course.description}</p>}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <CourseMeta course={course} />
+            {course.mentor && (
+              <p className="type-body-s flex items-center gap-1.5 text-dim">
+                <UserIcon size={16} />
+                Mentor:{" "}
+                {course.mentor.handle ? (
+                  <Link href={`/members/${encodeURIComponent(course.mentor.handle)}`} className="hover:text-fg">
+                    {course.mentor.display_name}
+                  </Link>
+                ) : (
+                  course.mentor.display_name
+                )}
+              </p>
+            )}
+          </div>
+          <ProgressBar value={course.progress ?? 0} label="Tiến độ" className="w-full" />
+          <Cta course={course} />
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:gap-10">
+        <section aria-labelledby="noi-dung-khoa" className="flex min-w-0 flex-1 flex-col gap-5 md:gap-6">
+          <h2 id="noi-dung-khoa" className="type-h2 text-fg">
+            Nội dung khoá
+          </h2>
+          <ChapterList courseSlug={course.slug} chapters={course.chapters} currentLessonId={current?.id ?? null} />
+        </section>
+        <div className="lg:sticky lg:top-24 lg:w-[380px] lg:shrink-0">
+          <Sidebar course={course} />
+        </div>
+      </div>
+    </div>
+  );
+}

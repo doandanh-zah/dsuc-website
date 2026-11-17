@@ -1,0 +1,166 @@
+"use client";
+
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+import { CourseCard } from "@/components/academy/course-card";
+import { TrackCard } from "@/components/academy/track-card";
+import { Button } from "@/components/ui/button";
+import { FilterChip } from "@/components/ui/chip";
+import {
+  ACADEMY_PATHS,
+  filterCourses,
+  filtersFromParams,
+  filtersToSearch,
+  parseCourseSummaries,
+  parseTracks,
+  trackStats,
+  type CatalogFilters,
+} from "@/lib/academy/catalog";
+import { useApiData } from "@/lib/api/use-api-data";
+
+const STATUS_CHIPS = [
+  { value: "in_progress", label: "Đang học" },
+  { value: "completed", label: "Hoàn thành" },
+] as const;
+
+function Skeleton({ className }: { className: string }) {
+  return <div className={`animate-pulse rounded-xl bg-skeleton ${className}`} />;
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
+      <h3 className="type-h4 text-fg">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+/** Figma "Academy · Danh sách" (57:2 / 57:309): tracks with the user's progress, then every course with filters. */
+export function AcademyCatalog() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const filters = useMemo(() => filtersFromParams(params), [params]);
+
+  // Bumping the key refetches after an error.
+  const [attempt, setAttempt] = useState(0);
+  const suffix = attempt ? `?r=${attempt}` : "";
+  const tracksData = useApiData(`${ACADEMY_PATHS.tracks}${suffix}`, parseTracks);
+  const coursesData = useApiData(`${ACADEMY_PATHS.courses}${suffix}`, parseCourseSummaries);
+
+  const navigate = useCallback(
+    (next: CatalogFilters) => router.replace(`${pathname}${filtersToSearch(next)}`, { scroll: false }),
+    [router, pathname],
+  );
+
+  const courses = coursesData.data ?? [];
+  const tracks = trackStats(tracksData.data ?? [], courses).filter((t) => t.course_count > 0);
+  const visible = filterCourses(courses, filters);
+  const loading = coursesData.loading || tracksData.loading;
+  const hasFilters = Boolean(filters.status || filters.track);
+
+  const toggleTrack = (key: string) => navigate({ ...filters, track: filters.track === key ? null : key });
+
+  return (
+    <div className="flex flex-col gap-12 md:gap-16">
+      {(loading || tracks.length > 0) && (
+        <section aria-labelledby="academy-tracks" className="flex flex-col gap-4 md:gap-4">
+          <h2 id="academy-tracks" className="type-h2 text-fg">
+            Lộ trình
+          </h2>
+          {loading ? (
+            <div aria-busy="true" aria-label="Đang tải lộ trình" className="grid gap-3 md:grid-cols-3 md:gap-6">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-[160px] md:h-[209px]" />
+              ))}
+            </div>
+          ) : (
+            <ul className="grid gap-3 md:grid-cols-3 md:gap-6">
+              {tracks.map((t, i) => (
+                <li key={t.key} className="flex">
+                  <TrackCard track={t} index={i} selected={filters.track === t.key} onToggle={() => toggleTrack(t.key)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <section aria-labelledby="academy-courses" className="flex flex-col gap-4 md:gap-5">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
+          <h2 id="academy-courses" className="type-h2 text-fg">
+            Tất cả khoá học
+          </h2>
+          <div
+            role="group"
+            aria-label="Lọc khoá học"
+            className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0"
+          >
+            <FilterChip selected={!hasFilters} onClick={() => navigate({ status: null, track: null })}>
+              Tất cả
+            </FilterChip>
+            {STATUS_CHIPS.map((c) => (
+              <FilterChip
+                key={c.value}
+                selected={filters.status === c.value}
+                onClick={() => navigate({ ...filters, status: filters.status === c.value ? null : c.value })}
+              >
+                {c.label}
+              </FilterChip>
+            ))}
+            {tracks.map((t) => (
+              <FilterChip key={t.key} selected={filters.track === t.key} onClick={() => toggleTrack(t.key)}>
+                {t.title}
+              </FilterChip>
+            ))}
+          </div>
+        </div>
+
+        <p className="sr-only" role="status">
+          {loading ? "" : `${visible.length} khoá học`}
+        </p>
+
+        {loading ? (
+          <div aria-busy="true" aria-label="Đang tải khoá học" className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <Skeleton key={i} className="h-[345px] max-md:[&:nth-child(n+3)]:hidden" />
+            ))}
+          </div>
+        ) : coursesData.error ? (
+          <Notice title="Không tải được khoá học">
+            <p className="type-body-s text-soft">Kiểm tra kết nối rồi thử lại.</p>
+            <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
+              Thử lại
+            </Button>
+          </Notice>
+        ) : courses.length === 0 ? (
+          <Notice title="Chưa có khoá học nào">
+            <p className="type-body-s text-soft">Mentor đang soạn bài. Khoá học mới sẽ xuất hiện ở đây.</p>
+          </Notice>
+        ) : visible.length === 0 ? (
+          <Notice title="Không có khoá học khớp bộ lọc">
+            <p className="type-body-s text-soft">
+              {filters.status === "completed"
+                ? "Bạn chưa hoàn thành khoá nào ở mục này."
+                : filters.status === "in_progress"
+                  ? "Bạn chưa học dở khoá nào ở mục này."
+                  : "Thử bỏ bớt bộ lọc."}
+            </p>
+            <Button variant="secondary" size="s" onClick={() => navigate({ status: null, track: null })}>
+              Xem tất cả
+            </Button>
+          </Notice>
+        ) : (
+          <ul className="grid items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {visible.map((c) => (
+              <li key={c.id} className="flex">
+                <CourseCard course={c} progress={c.progress} className="w-full" />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

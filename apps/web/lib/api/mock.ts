@@ -21,14 +21,13 @@ import { ApiError } from "./errors";
 import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
+import { mockAcademyFetch, mockCourseSummaries, mockLearningFromAcademy } from "./mock-academy";
 import {
   MOCK_BADGES,
   MOCK_BADGES_STORAGE_KEY,
-  MOCK_COURSES,
   MOCK_COURSES_STORAGE_KEY,
   MOCK_FEATURED,
   MOCK_FEATURED_STORAGE_KEY,
-  MOCK_LEARNING,
   MOCK_LEARNING_STORAGE_KEY,
 } from "./mock-home";
 import type { Me } from "./types";
@@ -230,17 +229,25 @@ export async function mockFetch(
   if (method === "GET" && pathname === "/public/partners") return readMockList(MOCK_PARTNERS_STORAGE_KEY);
 
   // Signed-in home page (tentative contract in ./home.ts).
-  const homeLists: [string, string, unknown[]][] = [
-    [HOME_PATHS.featuredMembers, MOCK_FEATURED_STORAGE_KEY, MOCK_FEATURED],
-    [HOME_PATHS.myLearning, MOCK_LEARNING_STORAGE_KEY, MOCK_LEARNING],
-    ["/courses", MOCK_COURSES_STORAGE_KEY, MOCK_COURSES],
+  // Learning and the course list follow the Academy progress (./mock-academy.ts) unless overridden.
+  const homeLists: [string, string, () => unknown[]][] = [
+    [HOME_PATHS.featuredMembers, MOCK_FEATURED_STORAGE_KEY, () => MOCK_FEATURED],
+    [HOME_PATHS.myLearning, MOCK_LEARNING_STORAGE_KEY, () => mockLearningFromAcademy()],
+    ["/courses", MOCK_COURSES_STORAGE_KEY, () => mockCourseSummaries()],
   ];
   for (const [listPath, key, fallback] of homeLists) {
     if (method !== "GET" || pathname !== listPath) continue;
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const rows = readMockListOr(key, fallback);
+    const rows = hasMockKey(key) ? readMockList(key) : fallback();
     const limit = Number(new URLSearchParams(path.split("?")[1] ?? "").get("limit"));
     return Number.isInteger(limit) && limit > 0 ? rows.slice(0, limit) : rows;
+  }
+
+  // Academy: catalog and progress (tentative contract in lib/academy/*).
+  if (/^\/(tracks|courses|lessons|tests)(\/|$)/.test(pathname)) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""));
+    if (result !== undefined) return result;
   }
 
   // The user's own projects: CRUD over localStorage, like the admin lists.
