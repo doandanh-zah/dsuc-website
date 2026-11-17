@@ -1,20 +1,434 @@
 @import "tailwindcss";
 
-/* Placeholder tokens only. Real tokens come from Figma via docs/DESIGN.md. */
+/*
+ * Design tokens, taken from the Figma file (Foundations page).
+ * Colour / space / radius names are the code names set on the Figma variables;
+ * glow and gradient names follow the Figma style names (Glow/Blue/M -> --glow-blue-m).
+ */
 :root {
-  --background: #0a0a0b;
-  --foreground: #ededed;
+  /* Colour */
+  --bg: #07090c;
+  --surface: #0e1116;
+  --bg-overlay: rgba(2, 4, 11, 0.86);
+  --text: #ffffff;
+  --soft: #c3cae6;
+  --dim: #8790b8;
+  --ghost: rgba(255, 255, 255, 0.22);
+  --text-disabled: #4a5278;
+  --line: rgba(255, 255, 255, 0.16);
+  --line-subtle: rgba(255, 255, 255, 0.08);
+  --yellow: #f9fe4d;
+  --yellow-hover: #fcff8a;
+  --accent-text: #f9fe4d;
+  --on-accent: #000000;
+  --button-secondary: #222222;
+  --blue: #011de4;
+  --blue-hover: #3d55ff;
+  --violet: #4b3fd1;
+  --warning: #ffb547;
+  --warning-bg: rgba(255, 181, 71, 0.12);
+  --dot-grid: rgba(255, 255, 255, 0.14);
+
+  /* Space */
+  --space-0: 0px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+
+  /* Glow (Figma effect styles; Figma blur radius = 2 x CSS drop-shadow blur) */
+  --glow-yellow: 0 0 24px rgba(249, 254, 77, 0.35);
+  --glow-yellow-hover: 0 0 32px rgba(249, 254, 77, 0.5);
+  --glow-blue-s: 0 0 16px rgba(61, 85, 255, 0.45);
+  --glow-blue-m: 0 8px 48px rgba(1, 29, 228, 0.45), 0 16px 96px rgba(75, 63, 209, 0.25);
+  --glow-text: drop-shadow(0 0 12px rgba(61, 85, 255, 0.6));
+  --blur-sheet: 9px;
+
+  /* Gradient (Figma paint styles) */
+  --gradient-halo: radial-gradient(
+    ellipse closest-side,
+    rgba(1, 29, 228, 0.55) 0%,
+    rgba(75, 63, 209, 0.22) 45%,
+    rgba(75, 63, 209, 0) 100%
+  );
+  --gradient-halo-soft: radial-gradient(ellipse closest-side, rgba(1, 29, 228, 0.28) 0%, rgba(1, 29, 228, 0) 100%);
+  --gradient-horizon: radial-gradient(
+    ellipse closest-side,
+    rgba(61, 85, 255, 0.6) 0%,
+    rgba(1, 29, 228, 0.3) 35%,
+    rgba(1, 29, 228, 0) 100%
+  );
+  --gradient-horizon-line: linear-gradient(
+    90deg,
+    rgba(138, 155, 255, 0) 0%,
+    rgba(194, 203, 255, 0.9) 50%,
+    rgba(138, 155, 255, 0) 100%
+  );
+  --gradient-vignette: radial-gradient(
+    ellipse closest-side,
+    rgba(7, 9, 12, 0) 0%,
+    rgba(7, 9, 12, 0.35) 60%,
+    rgba(7, 9, 12, 1) 100%
+  );
+  --gradient-text-bright: linear-gradient(180deg, #ffffff 0%, #c2cbff 100%);
+  --gradient-wordmark: linear-gradient(
+    180deg,
+    rgb(255, 255, 255) 0%,
+    rgba(194, 203, 255, 0.95) 12%,
+    rgba(61, 85, 255, 0.25) 60%,
+    rgba(61, 85, 255, 0) 100%
+  );
+  --gradient-impact:
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(1, 29, 228, 0) 55%,
+      rgba(1, 29, 228, 0.35) 82%,
+      rgba(75, 63, 209, 0.6) 100%
+    ),
+    linear-gradient(var(--bg), var(--bg));
+
+  /* Fluid scale: 0 at the 390px mobile frame, 1 at the 1440px desktop frame. */
+  --fluid: clamp(0px, (100vw - 390px) / 1050, 1px);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-overlay: var(--bg-overlay);
+  --color-fg: var(--text);
+  --color-soft: var(--soft);
+  --color-dim: var(--dim);
+  --color-ghost: var(--ghost);
+  --color-disabled: var(--text-disabled);
+  --color-line: var(--line);
+  --color-line-subtle: var(--line-subtle);
+  --color-accent: var(--yellow);
+  --color-accent-hover: var(--yellow-hover);
+  --color-on-accent: var(--on-accent);
+  --color-graphite: var(--button-secondary);
+  --color-blue: var(--blue);
+  --color-blue-hover: var(--blue-hover);
+  --color-violet: var(--violet);
+
   --font-sans: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-chakra-petch), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-unbounded), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-chakra-petch), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+
+  --shadow-glow-yellow: var(--glow-yellow);
+  --shadow-glow-yellow-hover: var(--glow-yellow-hover);
+  --shadow-glow-blue-s: var(--glow-blue-s);
+  --shadow-glow-blue-m: var(--glow-blue-m);
+}
+
+/* Text styles (Figma text styles). Sizes that differ between the two frames scale fluidly. */
+@utility type-micro {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@utility type-label {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@utility type-body-s {
+  font-size: 14px;
+  line-height: 1.5;
+}
+@utility type-body-m {
+  font-size: 16px;
+  line-height: 1.55;
+}
+@utility type-body-l {
+  font-size: calc(16px + 2 * var(--fluid));
+  line-height: 1.6;
+}
+@utility type-h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: calc(28px + 20 * var(--fluid));
+  line-height: 1.12;
+  text-transform: uppercase;
+}
+@utility type-display-l {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: calc(30px + 50 * var(--fluid));
+  line-height: 1.04;
+  text-transform: uppercase;
+  @media (max-width: 767px) {
+    line-height: 1.14;
+  }
+}
+@utility type-mission {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: calc(24px + 28 * var(--fluid));
+  line-height: 1.2;
+  @media (max-width: 767px) {
+    line-height: 1.3;
+  }
+}
+@utility type-chapter {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: calc(64px + 96 * var(--fluid));
+  line-height: 1;
+  text-transform: uppercase;
+}
+@utility type-stat {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: calc(40px + 24 * var(--fluid));
+  line-height: 1;
+  text-transform: uppercase;
+}
+@utility type-slogan {
+  font-family: var(--font-brand);
+  font-weight: 600;
+  font-size: calc(18px + 6 * var(--fluid));
+  line-height: 1.25;
+}
+
+html {
+  background: var(--bg);
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+}
+
+/* Lock page scroll while a modal dialog (the menu) is open. */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--blue-hover);
+  color: var(--text);
+}
+
+/* Soft elliptical light behind a block; size and position are set where it is used. */
+.halo {
+  position: absolute;
+  pointer-events: none;
+  background: var(--gradient-halo);
+}
+.halo-soft {
+  background: var(--gradient-halo-soft);
+}
+
+/* Hero: faint dot grid (40px pitch) that fades out away from the headline. */
+.dot-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--dot-grid) 0.9px, transparent 1.3px);
+  background-size: 40px 40px;
+  background-position: center top;
+  -webkit-mask-image: radial-gradient(ellipse 46% 52% at 50% 46%, #000 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 46% 52% at 50% 46%, #000 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
+}
+
+/* Gradient-filled display text. The glow is a filter: a text-shadow would paint over the clipped fill. */
+.text-bright {
+  background-image: var(--gradient-text-bright);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: var(--glow-text);
+}
+
+/* Chapter titles: a dim word with the bright one cross-fading on top when the chapter is centred.
+   The padding gives Vietnamese marks above the caps (Ế, Ố) room inside the box, so the
+   clipped gradient paints them too; the negative margin keeps the layout unchanged. */
+.chapter-title {
+  position: relative;
+  display: inline-block;
+  padding: 0.22em 0.05em 0.12em;
+  margin: -0.22em 0 -0.12em;
+  white-space: nowrap;
+  color: var(--ghost);
+}
+.chapter-title > .text-bright {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  opacity: 1;
+  transition: opacity 0.7s ease;
+}
+.chapter[data-lit="false"] .chapter-title > .text-bright {
+  opacity: 0;
+}
+
+/* Mission: words go from ghost to white with scroll. Colour is set inline by the script. */
+.reveal-word {
+  transition: color 0.35s ease;
+}
+
+/* Activities: a wall of photos on the outside of a slowly turning cylinder. */
+.wall {
+  --tile-w: calc(104px + 46 * var(--fluid));
+  --tile-h: calc(84px + 39 * var(--fluid));
+  --tile-gap: calc(9px + 5 * var(--fluid));
+  --wall-step: 10deg;
+  /* radius so that neighbouring columns meet: (w + gap) / (2 * tan(step / 2)) */
+  --wall-radius: calc((var(--tile-w) + var(--tile-gap)) * 5.715);
+  position: relative;
+  overflow: hidden;
+  height: calc(380px + 220 * var(--fluid));
+  /* Far away, so the wall bends without the columns shrinking much; the vanishing point sits
+     above the wall, which lifts the far columns a little (as drawn in Figma). */
+  perspective: calc(1600px + 2400 * var(--fluid));
+  perspective-origin: 50% -12%;
+}
+.wall-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--wall-radius) * -1)) rotateY(0deg);
+  animation: wall-turn 360s linear infinite;
+}
+.wall[data-paused="true"] .wall-ring {
+  animation-play-state: paused;
+}
+.wall-column {
+  position: absolute;
+  left: calc(var(--tile-w) / -2);
+  top: calc((var(--tile-h) * 4 + var(--tile-gap) * 3) / -2);
+  width: var(--tile-w);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tile-gap);
+  backface-visibility: hidden;
+  transform: rotateY(calc(var(--col) * var(--wall-step))) translateZ(var(--wall-radius));
+}
+.wall-tile {
+  position: relative;
+  height: var(--tile-h);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+@keyframes wall-turn {
+  from {
+    transform: translateZ(calc(var(--wall-radius) * -1)) rotateY(0deg);
+  }
+  to {
+    transform: translateZ(calc(var(--wall-radius) * -1)) rotateY(-360deg);
+  }
+}
+
+/* Footer wordmark: one giant word, bright at the top edge and dissolving downwards. */
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: calc(95.6px + 284.4 * var(--fluid));
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background-image: var(--gradient-wordmark);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Accordion panel: animate height without measuring it. */
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s ease;
+}
+.faq-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.faq-panel > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Menu dialog */
+.site-menu {
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100dvh;
+  padding: 0;
+  border: 0;
+  background: var(--bg-overlay);
+  color: var(--text);
+  -webkit-backdrop-filter: blur(var(--blur-sheet));
+  backdrop-filter: blur(var(--blur-sheet));
+}
+.site-menu::backdrop {
+  background: rgba(2, 4, 11, 0.6);
+}
+@media (min-width: 768px) {
+  .site-menu {
+    margin-left: auto;
+    width: 420px;
+    border-left: 1px solid var(--line-subtle);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal-word {
+    color: var(--text) !important;
+    transition: none;
+  }
+  .chapter[data-lit="false"] .chapter-title > .text-bright {
+    opacity: 1;
+  }
+  .chapter-title > .text-bright,
+  .faq-panel {
+    transition: none;
+  }
+  .wall-ring {
+    animation: none;
+  }
 }
