@@ -70,6 +70,8 @@ Cột "Figma" là tên biến/style trong file Figma (biến màu/space/radius �
 | `--role-community` / `--role-community-bg` | `--role-community` / `--role-community-bg` | `#c3cae6` / `rgba(255,255,255,.1)` | — | Chữ / nền nhãn role community |
 | `--skeleton` | `--skeleton` | `rgba(255,255,255,.08)` | `bg-skeleton` | Khối skeleton khi tải, ô ảnh của thẻ member |
 | `--success-text` | `--success-text` | `#86f0b9` | — | Chữ "100%", "Đã có chứng chỉ" |
+| (code) | `--code-bg`, `--code-keyword`, `--code-string`, `--code-function`, `--code-attr`, `--code-type`, `--code-number`, `--code-comment` | `#0a0d12`, `#8a9bff`, `#86f0b9`, `#86f0b9`, `#f9fe4d`, `#c2cbff`, `#ffb547`, `#8790b8` | — | Panel code Academy (theme Prism) |
+| (code) | `--code-line-highlight` / `--code-line-focus` | `rgba(249,254,77,.08)` / `.16` | — | Dòng được nhắc trong bài / dòng vừa nhảy tới |
 
 #### Màu thẻ thành viên (MemberCard)
 
@@ -212,7 +214,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `Field` | `components/ui/field.tsx` | label, ghi chú, lỗi | focus (viền + ring vàng), `aria-invalid`, ghi chú qua `aria-describedby` |
 | `Toggle` | `components/ui/toggle.tsx` | `checked`, nhãn | `role=switch` + `aria-checked`, `disabled` |
 | `Sheet` | `components/ui/sheet.tsx` | `variant`: `right` (drawer 480px), `left` (menu admin mobile 264px), `confirm` (420px), `responsive` (drawer phải ≥ 768, bottom sheet `.sheet-bottom` < 768; sheet ví cao vừa nội dung nhờ `.wallet-sheet`) | `<dialog>` gốc `showModal()`: giữ focus, Esc đóng, bấm nền đóng, trả focus |
-| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`, `Slides`; `size` (mặc định 18) | `aria-hidden` |
+| Icon | `components/ui/icons.tsx` | `ExternalLink`, `Menu`, `Close`, `ChevronDown/Right`, `Globe`, `XLogo`, `Shield`, `Users`, `FileText`, `BookOpen`, `Sparkle`, `ArrowLeft`, `Plus`, `Check`, `AlertCircle`, `Pencil`, `Trash`, `Grip`, `Wallet`, `CheckCircle`, `Info`, `Refresh`, `Slides`, `Download`, `Maximize`; `size` (mặc định 18) | `aria-hidden` |
 | `Logo` | `components/site/logo.tsx` | mark 26px + chữ "DSUC" | link về `/` |
 | `StickyHeader` | `components/site/sticky-header.tsx` | hiện sau khi cuộn qua một mốc | |
 | `SiteMenu` | `components/site/site-menu.tsx` | full màn hình (mobile) / sheet 420px (≥ 768) | `<dialog>`, khoá cuộn trang |
@@ -237,6 +239,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `ProjectCard`, `ProjectCover` | `components/members/project-card.tsx`, `project-cover.tsx` | ảnh hoặc ảnh giữ chỗ (`--gradient-project-cover`) | link mã nguồn/demo mở tab mới |
 | `TrackCard` | `components/academy/track-card.tsx` | số khoá, tên lộ trình, mô tả, tiến độ, số thứ tự "ma" ở góc | nút bật/tắt lọc theo lộ trình (`aria-pressed`, chọn = viền `--blue-hover` + `Glow/Blue/S`) |
 | `ChapterList` | `components/academy/chapter-list.tsx` | một thẻ mỗi chương; nhãn chương: đã đạt bài test (xanh), đang học (vàng), lý do khoá (mờ) | hàng bài: đã học (check xanh), bài tiếp theo (play vàng + nền `--surface-hover`, `aria-current="step"`), chưa học (icon theo loại), khoá (ổ khoá, không bấm được) |
+| Học bài | `components/academy/lesson/*` | `LessonView` (khung trang, thanh điều hướng, đánh dấu đã học), `CourseOutline`, `VideoLesson`, `SlideLesson`, `ReadingLesson` + `ReadingToc`, `CodePanel`, `LessonQuestions` | loading, 404, 403 "Bài này chưa mở", lỗi + Thử lại; phím ← → và F ở slide (bỏ qua khi đang gõ); panel code: tab file, Copy, số dòng, tô dòng; câu hỏi: đúng (xanh) / sai (đỏ) + giải thích, Làm lại |
 | `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
 | Ví | `components/wallet/*` (`WalletProvider`, `WalletDrawer`, `WalletOverview`, `WithdrawFlow`, `WalletMenuEntry`), dòng gọn `components/profile/wallet-line.tsx` | tổng quan, ví rỗng + Nạp, Rút 4 bước, đang gửi, thành công, thất bại | loading skeleton `aria-busy`, lỗi + Thử lại, lịch sử rỗng; nút chính vàng duy nhất mỗi màn |
 
@@ -273,7 +276,10 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | Ví (drawer/sheet, mở từ Profile và menu người dùng) | `79:3868`, `79:3976`, `79:4086`, `79:4606` → `80:2427`, `80:2467`, `80:2678`, `80:2874`, dòng gọn `78:3273` | Đã code (mock + mainnet) |
 | `/academy` — desktop / mobile | `57:2` / `57:309` | Đã code (API mock) |
 | `/academy/<slug>` — desktop / mobile | `57:469` / `57:666` | Đã code (API mock; trang tĩnh `course-view` qua rewrite) |
-| Bài học, bài test chương | `65:557`…, `83:1076`…, `84:3538`… | Chưa code |
+| `/academy/<slug>/<bài>` video — desktop / mobile | `65:557` / `65:728` | Đã code (API mock) |
+| `/academy/<slug>/<bài>` đọc dài (split view) — desktop / mobile | `83:1328` / `83:1521` | Đã code (API mock; câu hỏi full width dưới vùng split, theo bố cục đã chốt) |
+| `/academy/<slug>/<bài>` slide — desktop / mobile | `83:1076` / `83:1227` | Đã code (API mock) |
+| Bài test chương | `84:3538`… | Chưa code |
 | Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
 | 403 / 404 | — | Chưa thiết kế |
 

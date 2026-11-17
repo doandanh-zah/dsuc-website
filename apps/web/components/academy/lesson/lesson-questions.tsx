@@ -139,7 +139,7 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
           autoComplete="off"
           spellCheck={false}
           aria-invalid={result ? !result.correct : undefined}
-          className={`type-body-m h-[46px] min-w-0 flex-1 rounded-md border bg-raised px-[14px] text-fg outline-none placeholder:text-dim ${border}`}
+          className={`type-body-m h-[46px] w-full min-w-0 rounded-md sm:flex-1 border bg-raised px-[14px] text-fg outline-none placeholder:text-dim ${border}`}
           placeholder="Nhập đáp án"
         />
         {!result ? (

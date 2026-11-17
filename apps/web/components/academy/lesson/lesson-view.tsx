@@ -65,7 +65,7 @@ function CourseBar({ course, lessonId, className = "" }: { course: CourseDetail;
         <BookOpenIcon size={18} className="text-soft" />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="type-micro truncate text-soft">
-            {course.title} · Bài {position || "—"} / {all.length}
+            Bài {position || "—"} / {all.length} · {course.title}
           </span>
           <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-surface-hover">
             <span className="block h-full rounded-full bg-accent" style={{ width: `${course.progress ?? 0}%` }} />
