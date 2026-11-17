@@ -418,3 +418,35 @@ export function MaximizeIcon(props: IconProps) {
     </Icon24>
   );
 }
+
+
+export function FlagIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M4 22V4" />
+      <path d="M4 4h12l-2 4 2 4H4" />
+    </Icon24>
+  );
+}
+
+export function ListIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3 6h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+    </Icon24>
+  );
+}
+
+export function UnlockIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 7.75-1.4" />
+    </Icon24>
+  );
+}
