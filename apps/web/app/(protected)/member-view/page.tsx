@@ -3,6 +3,10 @@ import { Suspense } from "react";
 import { MemberPublic } from "@/components/members/member-public";
 import { AppHeader } from "@/components/site/app-header";
 
+// Public member profile, served at /members/<handle> through a rewrite in next.config.ts.
+// A real [handle] segment cannot prerender a shell here (Cache Components + client-only auth guard),
+// and the profile loads in the browser anyway, so one static page reads the handle from the URL.
+
 // Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
 export const instant = false;
 
