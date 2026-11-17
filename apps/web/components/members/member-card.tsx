@@ -1,0 +1,125 @@
+import Image from "next/image";
+import Link from "next/link";
+import type { ComponentType } from "react";
+import { Avatar } from "@/components/ui/avatar";
+import { PositionBadge, RoleBadge } from "@/components/ui/badge";
+import { GithubIcon, GlobeIcon, SendIcon, XLogoIcon, type IconProps } from "@/components/ui/icons";
+import { memberNumberLabel, type FeaturedMember, type SocialLinks } from "@/lib/api/home";
+import {
+  ROLE_LABELS,
+  departmentLabel,
+  displayName,
+  memberKind,
+  positionLabel,
+  type MemberKind,
+} from "@/lib/members/labels";
+import { EXTERNAL_LINK_PROPS, safeExternalUrl } from "@/lib/links";
+
+// Figma "MemberCard" (10:587): a trading card. Colour by kind: lead = green, member = indigo,
+// mentor = violet, community = graphite. The whole card links to the member's page.
+// The club year ("K22…") is intentionally not shown (docs/DECISIONS.md, 2026-11-17).
+
+const KIND_COLOR: Record<MemberKind, string> = {
+  lead: "var(--card-lead)",
+  member: "var(--card-member)",
+  mentor: "var(--card-mentor)",
+  community: "var(--card-community)",
+};
+
+const SOCIALS: { key: keyof SocialLinks; label: string; Icon: ComponentType<IconProps> }[] = [
+  { key: "x", label: "X", Icon: XLogoIcon },
+  { key: "github", label: "GitHub", Icon: GithubIcon },
+  { key: "telegram", label: "Telegram", Icon: SendIcon },
+  { key: "website", label: "Website", Icon: GlobeIcon },
+];
+
+export type MemberCardData = Pick<
+  FeaturedMember,
+  "handle" | "display_name" | "avatar_url" | "role" | "position" | "department" | "member_number" | "socials"
+>;
+
+/** Subtitle under the name: the lead's title, else the department, else the role. */
+function subtitle(m: MemberCardData, kind: MemberKind): string {
+  if (kind === "lead") return positionLabel(m.position)?.title ?? ROLE_LABELS[m.role];
+  return departmentLabel(m.department) ?? ROLE_LABELS[m.role];
+}
+
+export function MemberCard({
+  member,
+  href = `/members/${encodeURIComponent(member.handle)}`,
+  className = "",
+  tabbable = true,
+}: {
+  member: MemberCardData;
+  /** Null renders the card without a link (e.g. a community user's own card). */
+  href?: string | null;
+  className?: string;
+  /** False for decorative copies (the second half of a marquee). */
+  tabbable?: boolean;
+}) {
+  const kind = memberKind(member);
+  const name = displayName(member, "Thành viên DSUC");
+  const socials = SOCIALS.map((s) => ({ ...s, url: safeExternalUrl(member.socials?.[s.key] ?? undefined, "") })).filter(
+    (s) => s.url,
+  );
+  const tabIndex = tabbable ? undefined : -1;
+
+  return (
+    <article
+      className={`group relative flex w-[260px] shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(2, 4, 11, 0) 0%, rgba(2, 4, 11, 0.85) 100%), linear-gradient(${KIND_COLOR[kind]}, ${KIND_COLOR[kind]})`,
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="type-label flex items-center gap-1.5 text-fg">
+          <Image src="/dsuc-mark.png" alt="" width={18} height={18} className="size-[18px] object-contain" />
+          DSUC
+        </span>
+        <span className="type-micro rounded-sm border border-line bg-skeleton px-2 py-0.5 text-fg">
+          {memberNumberLabel(member.member_number)}
+        </span>
+      </div>
+      <div aria-hidden="true" className="h-px bg-line" />
+      <div className="flex h-[200px] items-center justify-center rounded-lg bg-skeleton">
+        <Avatar name={name} src={member.avatar_url} size={96} />
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <RoleBadge role={member.role} />
+        {member.role === "member" && member.position && <PositionBadge position={member.position} />}
+      </div>
+      <div className="flex flex-col items-center gap-1 text-center">
+        <h3 className="type-h4 w-full truncate text-fg">
+          {href ? (
+            <Link
+              href={href}
+              tabIndex={tabIndex}
+              className="card-link outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']"
+            >
+              {name}
+            </Link>
+          ) : (
+            name
+          )}
+        </h3>
+        <p className="type-micro text-soft">{subtitle(member, kind)}</p>
+      </div>
+      <div aria-hidden="true" className="h-px bg-line" />
+      <ul className="relative z-10 flex min-h-4 items-center justify-center gap-4">
+        {socials.map(({ key, label, Icon, url }) => (
+          <li key={key} className="flex">
+            <a
+              href={url}
+              {...EXTERNAL_LINK_PROPS}
+              tabIndex={tabIndex}
+              aria-label={`${label} của ${name} (mở tab mới)`}
+              className="flex text-fg transition-colors hover:text-accent"
+            >
+              <Icon size={16} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
