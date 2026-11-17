@@ -115,6 +115,11 @@ export function setApiAuth(auth: ApiAuth | null) {
   currentAuth = auth;
 }
 
+/** The signed-in user's access token, for requests that do not go through apiFetch (file upload). */
+export async function currentAccessToken(): Promise<string | null> {
+  return currentAuth ? currentAuth.getAccessToken() : null;
+}
+
 export const apiFetch: ApiFetch = createApiFetch({
   baseUrl: API_URL,
   mock: API_MOCK,
