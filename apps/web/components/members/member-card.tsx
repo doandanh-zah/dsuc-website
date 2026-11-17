@@ -50,6 +50,7 @@ export function MemberCard({
   href = `/members/${encodeURIComponent(member.handle)}`,
   className = "",
   tabbable = true,
+  fluid = false,
 }: {
   member: MemberCardData;
   /** Null renders the card without a link (e.g. a community user's own card). */
@@ -57,6 +58,8 @@ export function MemberCard({
   className?: string;
   /** False for decorative copies (the second half of a marquee). */
   tabbable?: boolean;
+  /** Fill the parent's width (directory grid) instead of the fixed 260px. */
+  fluid?: boolean;
 }) {
   const kind = memberKind(member);
   const name = displayName(member, "Thành viên DSUC");
@@ -68,7 +71,7 @@ export function MemberCard({
 
   return (
     <article
-      className={`group relative flex h-full w-[260px] shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
+      className={`group relative flex h-full ${fluid ? "w-full" : "w-[260px]"} shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
       style={{
         backgroundImage: `linear-gradient(180deg, rgba(2, 4, 11, 0) 0%, rgba(2, 4, 11, 0.85) 100%), linear-gradient(${KIND_COLOR[kind]}, ${KIND_COLOR[kind]})`,
       }}

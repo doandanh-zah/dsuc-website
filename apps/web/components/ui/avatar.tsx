@@ -16,11 +16,16 @@ export function Avatar({
   className?: string;
 }) {
   const large = size >= 64;
+  const medium = !large && size >= 40;
   return (
     <span
       aria-hidden="true"
       className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-[var(--blue-muted)] text-[var(--role-member)] ${
-        large ? "font-display text-[32px] leading-[1.18] font-bold uppercase" : "type-label-s"
+        large
+          ? "font-display text-[32px] leading-[1.18] font-bold uppercase"
+          : medium
+            ? "font-brand text-[18px] leading-[1.3] font-semibold"
+            : "type-label-s"
       } ${className}`}
       style={{ width: size, height: size }}
     >
