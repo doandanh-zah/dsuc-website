@@ -23,18 +23,18 @@ export function WalletDrawer() {
   return (
     <Sheet open={wallet.isOpen} onClose={wallet.close} label="Ví của bạn" variant="responsive">
       <div className="wallet-sheet md:min-h-full">
-      {view === "withdraw" && balances ? (
-        <WithdrawFlow
-          // A fresh flow every time the user starts a withdrawal.
-          key="withdraw"
-          wallet={wallet}
-          balances={balances}
-          onExit={() => setView("overview")}
-          titleId={titleId}
-        />
-      ) : (
-        <WalletOverview wallet={wallet} onWithdraw={() => setView("withdraw")} titleId={titleId} />
-      )}
+        {view === "withdraw" && balances ? (
+          <WithdrawFlow
+            // A fresh flow every time the user starts a withdrawal.
+            key="withdraw"
+            wallet={wallet}
+            balances={balances}
+            onExit={() => setView("overview")}
+            titleId={titleId}
+          />
+        ) : (
+          <WalletOverview wallet={wallet} onWithdraw={() => setView("withdraw")} titleId={titleId} />
+        )}
       </div>
     </Sheet>
   );
