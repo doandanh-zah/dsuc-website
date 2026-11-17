@@ -1,4 +1,4 @@
-import { MOCK_WALLET_ADDRESS, type TokenSymbol } from "./constants";
+import { MOCK_WALLET_ADDRESS, USDC_MINT, type TokenSymbol } from "./constants";
 import { fetchPrices, type Prices } from "./prices";
 import {
   TxError,
@@ -10,7 +10,7 @@ import {
   type Activity,
 } from "./rpc";
 import { buildWithdrawTransaction, type WithdrawRequest } from "./transaction";
-import type { Balances, RecipientInfo } from "./withdraw";
+import { TOKEN_PROGRAMS, type Balances, type RecipientInfo } from "./withdraw";
 
 export type LinkedWallet = { name: string; address: string };
 
@@ -123,9 +123,13 @@ export function mockBackend(): WalletBackend {
       await wait(300);
       return history;
     },
-    recipientInfo: async () => {
+    // Mock: the USDC mint (a token-program account) is rejected like on mainnet; anything else is a wallet.
+    recipientInfo: async (to) => {
       await wait(150);
-      return { exists: true, hasUsdcAccount: true };
+      if (to === USDC_MINT) {
+        return { exists: true, hasUsdcAccount: false, owner: TOKEN_PROGRAMS[0], executable: false, offCurve: true };
+      }
+      return { exists: true, hasUsdcAccount: true, owner: "11111111111111111111111111111111", executable: false, offCurve: false };
     },
     async withdraw(req, onSent) {
       const result = readMockConfig().result ?? "success";
