@@ -133,7 +133,7 @@ Code có dùng `xl:` (1280) và `2xl:` (1536) mặc định của Tailwind ở v
 
 ### 2.5 Typography
 
-Font (`apps/web/app/fonts.ts`, `next/font/google`, tự host, subset `vietnamese` + `latin`, `display: swap`):
+Font (`apps/web/app/fonts.ts`, `next/font/local`, file woff2 tự host ở `apps/web/assets/fonts/`: một file mỗi weight gồm Latin + tiếng Việt, kèm giấy phép OFL; `display: swap`; chỉ preload Unbounded):
 
 | Font | Weight | Biến CSS (next/font) | Tailwind | Dùng cho |
 |---|---|---|---|---|
@@ -254,7 +254,9 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 - **Tương phản WCAG AA**: chữ thường ≥ 4.5:1, chữ lớn ≥ 3:1. `--ghost` và `--text-disabled` không dùng cho chữ cần đọc.
 - **Mobile-first**: viết style cho 390 trước, thêm `md:` / `lg:` sau. Không cuộn ngang trang; bảng admin cuộn ngang trong khung riêng.
 - **Focus ring**: `:focus-visible` toàn cục `outline: 2px solid var(--yellow)`, offset 2px. Input dùng viền vàng + ring kép. Không xoá outline mà không thay bằng ring khác.
-- **`prefers-reduced-motion: reduce`**: tắt smooth scroll và scroll-reveal (sứ mệnh hiện trắng hết, chương sáng sẵn), tắt chuyển động accordion, dừng tường ảnh; cảnh sea dùng ảnh tĩnh và không tải chunk `three`.
+- **Skip link** "Bỏ qua tới nội dung" (`components/site/skip-link.tsx`, class `.skip-link`): điểm dừng Tab đầu tiên của mọi trang, ẩn ngoài màn hình tới khi được focus bằng bàn phím (nền `--yellow`, chữ `--on-accent`, góc trên trái); Enter chuyển focus vào `<main>` đầu tiên. Mỗi trang có đúng một `<main>`.
+- **Landmark**: hai `nav` cùng loại trên một trang phải có `aria-label` khác nhau (nav footer là "Điều hướng cuối trang"). Danh sách tab chỉ chứa phần tử `role="tab"`; tab file đang mở trong Playground là danh sách nút (`aria-current`) vì mỗi tab có nút đóng riêng.
+- **`prefers-reduced-motion: reduce`**: tắt smooth scroll và scroll-reveal (sứ mệnh hiện trắng hết, chương sáng sẵn), tắt chuyển động accordion, dừng tường ảnh và skeleton nhấp nháy (`animate-pulse`); cảnh sea dùng ảnh tĩnh và không tải chunk `three`. Không reduced motion: chunk `three` chỉ tải sau khi trang `load` xong và trình duyệt rảnh.
 - **Không có WebGL2**: cảnh sea giữ ảnh tĩnh (luôn nằm dưới canvas). Canvas dừng render khi ra khỏi màn hình hoặc tab ẩn, giải phóng WebGL khi unmount.
 - **Loading / rỗng / lỗi**: mọi màn đọc dữ liệu có đủ ba trạng thái. Loading dùng skeleton `aria-busy`; rỗng có tiêu đề + hướng dẫn; lỗi có thông báo và cách thử lại.
 - **Link ngoài** (Ứng tuyển, Luma, superteam.fun/earn, mạng xã hội, link đối tác) mở tab mới với `target="_blank" rel="noopener noreferrer"`: dùng `EXTERNAL_LINK_PROPS` trong `lib/links.ts`, URL qua `safeExternalUrl()`.
