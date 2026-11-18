@@ -2579,6 +2579,34 @@ components:
         - "title"
         - "kind"
         - "duration_minutes"
+    HomeLessonRef:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        number:
+          type: "string"
+        title:
+          type: "string"
+        kind:
+          type: "string"
+          enum:
+            - "video"
+            - "text"
+        duration_minutes:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+      required:
+        - "id"
+        - "number"
+        - "title"
+        - "kind"
+        - "duration_minutes"
     LearningItem:
       type: "object"
       additionalProperties: false
@@ -2592,7 +2620,7 @@ components:
         next_lesson:
           anyOf:
             -
-              "$ref": "#/components/schemas/LessonRef"
+              "$ref": "#/components/schemas/HomeLessonRef"
             -
               type: "null"
         last_activity_at:
