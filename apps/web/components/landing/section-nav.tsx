@@ -48,7 +48,7 @@ export function FooterNav({ className = "", navLinks }: { className?: string; na
   ];
   return (
     <div className={`flex gap-8 md:gap-16 ${className}`}>
-      <nav aria-label="Điều hướng" className="w-[140px] md:w-auto">
+      <nav aria-label="Điều hướng cuối trang" className="w-[140px] md:w-auto">
         <p className={footerHeading}>Điều hướng</p>
         <ul className="mt-[10px] flex flex-col items-start gap-[10px]">
           {navLinks

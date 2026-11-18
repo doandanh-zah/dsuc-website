@@ -243,7 +243,7 @@ function DesktopPlayground({
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)_300px] xl:grid-cols-[220px_minmax(0,1fr)_340px]">
+      <main className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)_300px] xl:grid-cols-[220px_minmax(0,1fr)_340px]">
         <aside className="flex min-h-0 flex-col border-r border-line-subtle">
           <FileTree pg={pg} onReset={onReset} />
         </aside>
@@ -312,7 +312,7 @@ function DesktopPlayground({
             <SubmitBlock pg={pg} />
           </div>
         </aside>
-      </div>
+      </main>
       {children}
     </div>
   );
@@ -335,117 +335,119 @@ function MobilePlayground({ pg, onNewWallet, children }: { pg: PlaygroundState; 
         </div>
       </header>
 
-      <p className="type-body-s flex gap-3 border-b border-line-subtle bg-[var(--warning-bg)] px-4 py-3 text-soft">
-        <InfoIcon size={18} className="mt-0.5 text-[var(--warning)]" />
-        Playground dùng tốt nhất trên máy tính. Trên điện thoại chỉ sửa nhanh và chạy test.
-      </p>
+      <main className="flex flex-1 flex-col">
+        <p className="type-body-s flex gap-3 border-b border-line-subtle bg-[var(--warning-bg)] px-4 py-3 text-soft">
+          <InfoIcon size={18} className="mt-0.5 text-[var(--warning)]" />
+          Playground dùng tốt nhất trên máy tính. Trên điện thoại chỉ sửa nhanh và chạy test.
+        </p>
 
-      <div className="flex flex-1 flex-col gap-4 px-4 pt-4 pb-28">
-        <div role="tablist" aria-label="Playground" className="grid grid-cols-3 gap-1 rounded-lg border border-line-subtle bg-surface p-1">
-          {(
-            [
-              ["brief", "Đề bài"],
-              ["code", "Code"],
-              ["result", "Kết quả"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => setTab(key)}
-              className={`type-label-s rounded-md py-2 transition-colors ${tab === key ? "bg-surface-selected text-fg" : "text-dim"}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-1 flex-col gap-4 px-4 pt-4 pb-28">
+          <div role="tablist" aria-label="Playground" className="grid grid-cols-3 gap-1 rounded-lg border border-line-subtle bg-surface p-1">
+            {(
+              [
+                ["brief", "Đề bài"],
+                ["code", "Code"],
+                ["result", "Kết quả"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`type-label-s rounded-md py-2 transition-colors ${tab === key ? "bg-surface-selected text-fg" : "text-dim"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "brief" && (
+            <div role="tabpanel" className="flex flex-col gap-4">
+              <p className="type-micro text-[var(--accent-text)]">Bài tập{ex.chapter ? ` · Chương ${ex.chapter.number}` : ""}</p>
+              <Description text={ex.description} />
+              <TestProgress pg={pg} />
+              <Hints pg={pg} />
+            </div>
+          )}
+
+          {tab === "code" && (
+            <div role="tabpanel" className="flex flex-col gap-4">
+              <label className="relative flex">
+                <span className="sr-only">File</span>
+                <select
+                  value={file.path}
+                  onChange={(e) => pg.setActive(e.target.value)}
+                  className="type-code w-full appearance-none rounded-md border border-line bg-raised px-3 py-2.5 pr-8 text-[14px] text-fg"
+                >
+                  {ex.files.map((f) => (
+                    <option key={f.path} value={f.path}>
+                      {f.path}
+                      {f.readonly ? " (chỉ đọc)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-dim">
+                  ▾
+                </span>
+              </label>
+              {file.readonly && (
+                <p className="type-micro text-dim">Chương trình đã deploy sẵn trên devnet · Chỉ đọc · {fileName(file.path)}</p>
+              )}
+              <div className="h-[46dvh] min-h-[280px] overflow-hidden rounded-lg border border-line-subtle bg-[var(--code-bg)]">
+                <CodeEditor
+                  path={file.path}
+                  value={pg.files[file.path] ?? file.content}
+                  language={file.language}
+                  readOnly={file.readonly}
+                  onChange={pg.editFile}
+                />
+              </div>
+              <p className="type-micro text-dim">Kết quả test lần chạy cuối</p>
+              <TestList rows={pg.testRows} compact />
+            </div>
+          )}
+
+          {tab === "result" && (
+            <div role="tabpanel" className="flex flex-col gap-4">
+              <TestList rows={pg.testRows} />
+              <TestProgress pg={pg} />
+              <div className="h-64 overflow-hidden rounded-lg border border-line-subtle bg-[var(--code-bg)]">
+                <Terminal pg={pg} interactive={false} />
+              </div>
+              <WalletCard pg={pg} onNewWallet={onNewWallet} />
+              <SubmitBlock pg={pg} />
+            </div>
+          )}
+
+          <p className="type-micro text-dim">Terminal, Chạy client và Giao dịch chỉ có trên máy tính.</p>
         </div>
 
-        {tab === "brief" && (
-          <div role="tabpanel" className="flex flex-col gap-4">
-            <p className="type-micro text-[var(--accent-text)]">Bài tập{ex.chapter ? ` · Chương ${ex.chapter.number}` : ""}</p>
-            <Description text={ex.description} />
-            <TestProgress pg={pg} />
-            <Hints pg={pg} />
-          </div>
-        )}
-
-        {tab === "code" && (
-          <div role="tabpanel" className="flex flex-col gap-4">
-            <label className="relative flex">
-              <span className="sr-only">File</span>
-              <select
-                value={file.path}
-                onChange={(e) => pg.setActive(e.target.value)}
-                className="type-code w-full appearance-none rounded-md border border-line bg-raised px-3 py-2.5 pr-8 text-[14px] text-fg"
-              >
-                {ex.files.map((f) => (
-                  <option key={f.path} value={f.path}>
-                    {f.path}
-                    {f.readonly ? " (chỉ đọc)" : ""}
-                  </option>
-                ))}
-              </select>
-              <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-dim">
-                ▾
-              </span>
-            </label>
-            {file.readonly && (
-              <p className="type-micro text-dim">Chương trình đã deploy sẵn trên devnet · Chỉ đọc · {fileName(file.path)}</p>
-            )}
-            <div className="h-[46dvh] min-h-[280px] overflow-hidden rounded-lg border border-line-subtle bg-[var(--code-bg)]">
-              <CodeEditor
-                path={file.path}
-                value={pg.files[file.path] ?? file.content}
-                language={file.language}
-                readOnly={file.readonly}
-                onChange={pg.editFile}
-              />
-            </div>
-            <p className="type-micro text-dim">Kết quả test lần chạy cuối</p>
-            <TestList rows={pg.testRows} compact />
-          </div>
-        )}
-
-        {tab === "result" && (
-          <div role="tabpanel" className="flex flex-col gap-4">
-            <TestList rows={pg.testRows} />
-            <TestProgress pg={pg} />
-            <div className="h-64 overflow-hidden rounded-lg border border-line-subtle bg-[var(--code-bg)]">
-              <Terminal pg={pg} interactive={false} />
-            </div>
-            <WalletCard pg={pg} onNewWallet={onNewWallet} />
-            <SubmitBlock pg={pg} />
-          </div>
-        )}
-
-        <p className="type-micro text-dim">Terminal, Chạy client và Giao dịch chỉ có trên máy tính.</p>
-      </div>
-
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line-subtle bg-overlay px-4 py-3 backdrop-blur-[9px]">
-        <a href={lessonHref(ex)} className={buttonClass("ghost", "s")}>
-          Bài học
-        </a>
-        {pg.running === "test" ? (
-          <Button variant="secondary" onClick={pg.stop}>
-            <Spinner />
-            Dừng
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            onClick={() => {
-              setTab((t) => (t === "brief" ? "result" : t));
-              void pg.runTests();
-            }}
-            disabled={pg.running !== null}
-          >
-            Chạy test
-            <PlayIcon size={16} />
-          </Button>
-        )}
-      </div>
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line-subtle bg-overlay px-4 py-3 backdrop-blur-[9px]">
+          <a href={lessonHref(ex)} className={buttonClass("ghost", "s")}>
+            Bài học
+          </a>
+          {pg.running === "test" ? (
+            <Button variant="secondary" onClick={pg.stop}>
+              <Spinner />
+              Dừng
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setTab((t) => (t === "brief" ? "result" : t));
+                void pg.runTests();
+              }}
+              disabled={pg.running !== null}
+            >
+              Chạy test
+              <PlayIcon size={16} />
+            </Button>
+          )}
+        </div>
+      </main>
       {children}
     </div>
   );
