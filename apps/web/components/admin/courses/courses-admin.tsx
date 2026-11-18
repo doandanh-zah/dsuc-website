@@ -107,11 +107,18 @@ export function CoursesAdmin() {
 
   return (
     <>
-      <AdminPageHeader title="Khoá học" description="Tạo khoá, sắp xếp chương và bài, xuất bản cho học viên." action={actions} />
-      {/* Below 1024px the shell hides the h1 for sighted users; Figma mobile still shows a large title. */}
-      <p aria-hidden="true" className="type-h2 -mt-2 text-fg lg:hidden">
-        Khoá học
-      </p>
+      <AdminPageHeader
+        title="Khoá học"
+        description="Tạo khoá, sắp xếp chương và bài, xuất bản cho học viên."
+        action={<div className="max-lg:hidden">{actions}</div>}
+      />
+      {/* Below 1024px the shell hides the h1 for sighted users; Figma 98:4120 still shows a large title, then the buttons. */}
+      <div className="-mt-2 flex flex-col gap-4 lg:hidden">
+        <p aria-hidden="true" className="type-h2 text-fg">
+          Khoá học
+        </p>
+        {actions}
+      </div>
 
       {actionError && (
         <div role="alert" className="type-body-s flex items-start gap-3 rounded-md border border-danger/50 bg-danger/10 px-4 py-3 text-danger">

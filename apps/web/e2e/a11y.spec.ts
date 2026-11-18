@@ -16,6 +16,8 @@ const PAGES = [
   { name: "playground", url: `${MEMBER_URL}/playground?exercise=counter-full` },
   { name: "admin content", url: `${MEMBER_URL}/admin/content` },
   { name: "admin roles", url: `${MEMBER_URL}/admin/roles` },
+  { name: "admin courses", url: `${MEMBER_URL}/admin/courses` },
+  { name: "admin course editor", url: `${MEMBER_URL}/admin/courses/c-1` },
   { name: "admin users", url: `${MEMBER_URL}/admin/users` },
 ];
 
