@@ -4,6 +4,7 @@ import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { verifyHref } from "@/lib/academy/certificate";
 import { HOME_PATHS, courseHref, parseLearning, type LearningItem } from "@/lib/api/home";
 import { useApiData } from "@/lib/api/use-api-data";
 
@@ -54,7 +55,16 @@ export function LearningSection() {
                   <Link href={courseHref(item.course)} className="text-[15px] leading-[1.3] font-medium text-fg hover:text-accent">
                     {item.course.title}
                   </Link>
-                  <p className={`type-micro ${status.done ? "text-[var(--success-text)]" : "text-dim"}`}>{status.text}</p>
+                  {status.done && item.certificate_code ? (
+                    <Link
+                      href={verifyHref(item.certificate_code)}
+                      className="type-micro self-start text-[var(--success-text)] underline-offset-4 hover:underline"
+                    >
+                      {status.text} · Xem chứng chỉ
+                    </Link>
+                  ) : (
+                    <p className={`type-micro ${status.done ? "text-[var(--success-text)]" : "text-dim"}`}>{status.text}</p>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-4">
                   <ProgressBar value={item.progress} showMeta={false} label={`Tiến độ ${item.course.title}`} className="w-[72px]" />

@@ -108,3 +108,96 @@ export async function renderOgImage() {
     },
   );
 }
+
+export type CertificateOgData = { holder_name: string; course_title: string; issued: string; code: string };
+
+/**
+ * Share card for /verify/<code>: holder and course of a valid certificate, or a generic
+ * "certificate check" card when the code is unknown, revoked or the API is down.
+ */
+export async function renderCertificateOgImage(cert: CertificateOgData | null) {
+  const assets = await loadAssets();
+  const semiBold = toArrayBuffer(assets.semiBold);
+  const bold = toArrayBuffer(assets.bold);
+  const label = { fontSize: 22, fontWeight: 600, color: DIM, letterSpacing: "0.08em" } as const;
+
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          padding: 48,
+          backgroundColor: BG,
+          backgroundImage: `radial-gradient(ellipse 60% 55% at 50% 0%, rgba(1,29,228,0.55) 0%, rgba(75,63,209,0.22) 45%, rgba(7,9,12,0) 100%)`,
+          fontFamily: "Chakra Petch",
+          color: TEXT,
+        }}
+      >
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            padding: "44px 56px",
+            borderRadius: 24,
+            border: `2px solid ${cert ? YELLOW : "rgba(255,255,255,0.16)"}`,
+            backgroundColor: "#0e1116",
+            boxShadow: cert ? "0 0 48px rgba(249,254,77,0.35)" : "none",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders a plain <img> */}
+              <img src={assets.markSrc} width={48} height={48} alt="" />
+              <div style={{ fontSize: 34, fontWeight: 700, letterSpacing: "0.04em" }}>DSUC</div>
+            </div>
+            <div style={{ ...label, color: YELLOW }}>XÁC MINH CHỨNG CHỈ</div>
+          </div>
+
+          {cert ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={label}>CHỨNG NHẬN HOÀN THÀNH</div>
+              <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.1, textTransform: "uppercase" }}>{cert.holder_name}</div>
+              <div style={{ fontSize: 28, fontWeight: 600, color: SOFT }}>đã hoàn thành khoá học</div>
+              <div style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.15, color: YELLOW }}>{cert.course_title}</div>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+              <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.1 }}>Xác minh chứng chỉ DSUC</div>
+              <div style={{ fontSize: 30, fontWeight: 600, color: SOFT }}>
+                Nhập mã trên chứng chỉ để kiểm tra chứng chỉ do DUT Superteam University Club cấp.
+              </div>
+            </div>
+          )}
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingTop: 20,
+              borderTop: "1px solid rgba(255,255,255,0.08)",
+              ...label,
+            }}
+          >
+            <div style={{ display: "flex", gap: 40 }}>
+              {cert ? <span>NGÀY CẤP {cert.issued}</span> : <span>DUT SUPERTEAM UNIVERSITY CLUB</span>}
+              {cert ? <span>MÃ {cert.code}</span> : null}
+            </div>
+            <span>dsuc.website</span>
+          </div>
+        </div>
+      </div>
+    ),
+    {
+      ...OG_SIZE,
+      fonts: [
+        { name: "Chakra Petch", data: semiBold, weight: 600, style: "normal" },
+        { name: "Chakra Petch", data: bold, weight: 700, style: "normal" },
+      ],
+    },
+  );
+}

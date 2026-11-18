@@ -6,6 +6,7 @@
 //   GET /courses         → CourseSummary[]  (published courses + the caller's progress)
 //   GET /courses/:slug   → CourseDetail     (chapters, lessons, lock state, progress); 404 when missing
 
+import { parseCertificateCode } from "@/lib/academy/certificate";
 import { clampProgress, parseCourse, type Course } from "@/lib/api/home";
 
 export const ACADEMY_PATHS = {
@@ -66,7 +67,8 @@ export type CourseDetail = CourseSummary & {
   track_position: { index: number; total: number } | null;
   tags: string[];
   prerequisites: CourseRef[];
-  certificate: { requirement: string; earned_at: string | null };
+  /** `code` is set once earned; the public check is /verify/<code>. */
+  certificate: { requirement: string; earned_at: string | null; code: string | null };
   chapters: Chapter[];
 };
 
@@ -173,7 +175,11 @@ export function parseCourseDetail(v: unknown): CourseDetail | null {
     track_position: index && total && index <= total ? { index, total } : null,
     tags: Array.isArray(v.tags) ? v.tags.map(text).filter((t): t is string => t !== null).slice(0, 8) : [],
     prerequisites: parseList(v.prerequisites, parseCourseRef),
-    certificate: { requirement: text(cert.requirement) ?? "", earned_at: text(cert.earned_at) },
+    certificate: {
+      requirement: text(cert.requirement) ?? "",
+      earned_at: text(cert.earned_at),
+      code: text(cert.earned_at) ? parseCertificateCode(cert.code) : null,
+    },
     chapters: parseList(v.chapters, parseChapter).sort((a, b) => a.number - b.number),
   };
 }
