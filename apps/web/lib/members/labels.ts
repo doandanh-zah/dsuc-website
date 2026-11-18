@@ -12,6 +12,7 @@ export const POSITION_LABELS: Record<string, { badge: string; title: string }> =
   president: { badge: "President", title: "Chủ nhiệm" },
   vice_president: { badge: "Vice president", title: "Phó chủ nhiệm" },
   corelead: { badge: "Core lead", title: "Core lead" },
+  media_lead: { badge: "Media lead", title: "Trưởng ban Media" },
 };
 
 export function positionLabel(position: string | null | undefined): { badge: string; title: string } | null {

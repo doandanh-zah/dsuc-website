@@ -15,6 +15,7 @@ const PAGES = [
   { name: "profile edit", url: `${MEMBER_URL}/profile/edit` },
   { name: "playground", url: `${MEMBER_URL}/playground?exercise=counter-full` },
   { name: "admin content", url: `${MEMBER_URL}/admin/content` },
+  { name: "admin roles", url: `${MEMBER_URL}/admin/roles` },
 ];
 
 /**

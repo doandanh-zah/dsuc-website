@@ -7,7 +7,7 @@ export type AdminNavItem = {
 };
 
 export const ADMIN_NAV: AdminNavItem[] = [
-  { href: "/admin/roles", label: "Duyệt role", icon: "shield", ready: false },
+  { href: "/admin/roles", label: "Duyệt role", icon: "shield", ready: true },
   { href: "/admin/users", label: "Người dùng & ban", icon: "users", ready: false },
   { href: "/admin/data", label: "Dữ liệu (CRUD)", icon: "file", ready: false },
   { href: "/admin/courses", label: "Khoá học", icon: "book", ready: false },
@@ -19,7 +19,13 @@ export const POSITION_LABELS: Record<string, string> = {
   president: "Chủ nhiệm",
   vice_president: "Phó chủ nhiệm",
   corelead: "Core lead",
+  media_lead: "Media lead",
 };
+
+/** The nav item for `pathname` (its own page or a page below it). */
+export function currentAdminItem(pathname: string): AdminNavItem | undefined {
+  return ADMIN_NAV.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+}
 
 /** Two initials for the avatar: first letters of the last and first word ("Trần Minh Khoa" -> "KT"). */
 export function initials(name: string): string {

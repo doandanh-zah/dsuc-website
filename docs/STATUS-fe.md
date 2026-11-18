@@ -17,7 +17,7 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F4 | Profile (xem/sửa, upload ảnh imgbb) + Members (danh bạ, hồ sơ, lọc) + Dự án | `fe/profile`, `fe/members`, `fe/projects` | F1, D0 duyệt | Xong (mock) | Profile PR #19, Members PR #22, Dự án PR #23 merge 2026-11-17. Màu thẻ phương án B + ảnh giữ chỗ dự án: `fe/card-colors-polish` |
 | F9 | Ví nhúng (drawer/sheet): số dư SOL + USDC, ≈ USD, Nạp (địa chỉ + QR), Rút SOL/USDC (user tự ký, mainnet), lịch sử; mở từ dòng Ví ở Profile và menu người dùng | `fe/wallet` | F1, F4 | Xong | PR #25 merge 2026-11-17. Chưa thử giao dịch mainnet thật |
 | F5 | Academy | `fe/academy-catalog`, `fe/academy-lesson`, `fe/academy-test` | F1, D0 duyệt | Đang làm | PR A: danh sách + chi tiết khoá (mock). PR B: trang bài học. PR C: bài test chương |
-| F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
+| F6 | Admin (trừ Khoá học, Huy hiệu) | `fe/admin-roles`, `fe/admin-users`, `fe/admin-data`, `fe/admin-audit` | F1, API admin, D0 duyệt | Đang làm | PR 1 `fe/admin-roles`: Duyệt role (mock). Tiếp: Người dùng & ban, Dữ liệu (CRUD), Audit log |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
 | F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | Tách: F7a (SEO + a11y + hiệu năng), song ngữ làm sau |
 | F7a | SEO/OG (metadata, ảnh OG `next/og`, robots, sitemap, JSON-LD, noindex trang cần đăng nhập); a11y (axe, bàn phím, reduced-motion) và hiệu năng landing (Privy nạp trễ, font tự host) | `fe/seo`, `fe/a11y-perf` | F2–F6 | Đang làm | PR 1 `fe/seo` (#30) merge 2026-11-18. PR 2 `fe/a11y-perf`: LCP landing (Lighthouse mobile, throttle thật) 2,2 s → 1,7 s; PR #31 merge 2026-11-18. Tương phản: `fe/contrast` (placeholder, số dòng code, huy hiệu chưa đạt sang `--dim`) |
@@ -36,6 +36,8 @@ Cập nhật: 2026-11-17 17:40 UTC
 - [ ] Duyệt style Figma (D0)
 
 ## Phối hợp với Backend
+
+- Cần Backend (2026-11-18): Admin · Duyệt role + audit log. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/admin/role-requests.ts`, `lib/admin/audit.ts`: `GET /admin/role-requests?status=&cursor=` (kèm `counts`), `POST /admin/role-requests/:id/approve` {role, department, position, note}, `POST /admin/role-requests/:id/reject` {note}. Server chặn: không phải admin (403), position cho người không phải member (400 `position_requires_member`), yêu cầu đã xử lý (409 `already_decided`), tự xử lý yêu cầu của mình (403 `self_review`); ghi audit cho mỗi thao tác. Thêm `media_lead` vào danh sách position (không phải admin).
 
 - Cần Backend (2026-11-18): Playground. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/playground/exercise.ts`: `GET /exercises/:id` (file mẫu, IDL rút gọn có discriminator, tên test, gợi ý, bài đã nộp), `POST /exercises/:id/submissions`. **Server tự chấm** (chạy bộ test chính thức với file client user nộp trên devnet, hoặc kiểm tra on-chain), không tin `client_results`; nộp đạt thì đánh dấu câu "bài code" trong `answers` của bài học. Cần mentor/Backend deploy chương trình counter mẫu lên devnet và điền Program Id thật (Program Id trong mock là địa chỉ giả).
 

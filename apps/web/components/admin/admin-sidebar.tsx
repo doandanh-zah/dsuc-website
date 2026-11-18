@@ -12,6 +12,7 @@ import {
   UsersIcon,
   type IconProps,
 } from "@/components/ui/icons";
+import { useNavCount } from "@/components/admin/admin-counts";
 import { ADMIN_NAV, initials, POSITION_LABELS, type AdminNavItem } from "@/lib/admin-nav";
 import { useMe } from "@/lib/api/use-me";
 import { useSession } from "@/lib/auth/session";
@@ -45,26 +46,14 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav aria-label="Quản trị" className="flex flex-col gap-1">
-        {ADMIN_NAV.map((item) => {
-          const Icon = ICONS[item.icon];
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onNavigate}
-              aria-current={active ? "page" : undefined}
-              className={`type-label-s flex items-center gap-3 rounded-md px-3 py-[10px] transition-colors ${
-                active
-                  ? "bg-surface-selected text-fg shadow-[inset_0_0_0_1px_var(--line)]"
-                  : "text-soft hover:bg-surface-hover hover:text-fg"
-              }`}
-            >
-              <Icon className={active ? "text-accent" : ""} />
-              <span className="min-w-0 flex-1">{item.label}</span>
-            </Link>
-          );
-        })}
+        {ADMIN_NAV.map((item) => (
+          <NavLink
+            key={item.href}
+            item={item}
+            active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+            onNavigate={onNavigate}
+          />
+        ))}
       </nav>
 
       <div className="min-h-4 flex-1" />
@@ -96,5 +85,29 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function NavLink({ item, active, onNavigate }: { item: AdminNavItem; active: boolean; onNavigate?: () => void }) {
+  const Icon = ICONS[item.icon];
+  const count = useNavCount(item.href);
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={`type-label-s flex items-center gap-3 rounded-md px-3 py-[10px] transition-colors ${
+        active ? "bg-surface-selected text-fg shadow-[inset_0_0_0_1px_var(--line)]" : "text-soft hover:bg-surface-hover hover:text-fg"
+      }`}
+    >
+      <Icon className={active ? "text-accent" : ""} />
+      <span className="min-w-0 flex-1">{item.label}</span>
+      {count !== null && (
+        <span className="type-micro flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-accent px-1.5 tracking-normal text-on-accent">
+          {count}
+          <span className="sr-only"> đang chờ</span>
+        </span>
+      )}
+    </Link>
   );
 }
