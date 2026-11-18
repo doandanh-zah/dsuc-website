@@ -251,7 +251,7 @@ function BadgeCard({ badge: b, menu }: { badge: AdminBadge; menu: RowMenuItem[] 
           <BadgeMedallion icon={b.icon} iconUrl={b.icon_url} tone={b.tone} size={56} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="type-label text-fg normal-case">
+          <h2 className="type-body-m font-medium text-fg">
             {/* The whole card opens the editor; the "…" menu sits above the link. */}
             <Link href={editHref(b)} className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none">
               {b.name}

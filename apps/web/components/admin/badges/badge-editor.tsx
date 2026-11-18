@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { AlertCircleIcon, CheckIcon, ChevronDownIcon, PlusIcon, SparkleIcon, TrashIcon, UploadIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, SparkleIcon, TrashIcon, UploadIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { TextareaField } from "@/components/ui/textarea-field";
 import { Toast } from "@/components/ui/toast";
@@ -119,11 +119,11 @@ function EditorShell({ crumb, title, actions, children }: { crumb: string; title
     <>
       <nav aria-label="Vị trí" className="type-micro hidden items-center gap-2 text-dim lg:flex">
         <span>Admin</span>
-        <span aria-hidden="true">/</span>
+        <ChevronRightIcon size={14} />
         <Link href="/admin/badges" className="transition-colors hover:text-fg">
           Huy hiệu
         </Link>
-        <span aria-hidden="true">/</span>
+        <ChevronRightIcon size={14} />
         <span aria-current="page" className="max-w-[320px] truncate text-soft">
           {crumb}
         </span>
@@ -148,6 +148,13 @@ function BadgeEditor({ badge, initialMode = "manual", createdToast = false }: { 
   const [toast, setToast] = useState<string | null>(createdToast ? "Đã tạo huy hiệu." : null);
   const [courses, setCourses] = useState<CourseSummary[] | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  // Unique per editor: Next keeps the previous route mounted (hidden), so a fixed id could clash.
+  const formId = useId();
+
+  // Drop "&created=1" so a reload does not repeat the toast.
+  useEffect(() => {
+    if (createdToast && badge) window.history.replaceState(window.history.state, "", editHref(badge));
+  }, [createdToast, badge]);
 
   useEffect(() => {
     let alive = true;
@@ -225,7 +232,7 @@ function BadgeEditor({ badge, initialMode = "manual", createdToast = false }: { 
           Xoá
         </Button>
       )}
-      <Button type="submit" form="badge-form" size="s" icon={<CheckIcon size={16} />} disabled={saving} aria-busy={saving || undefined}>
+      <Button type="submit" form={formId} size="s" icon={<CheckIcon size={16} />} disabled={saving} aria-busy={saving || undefined}>
         {saving ? "Đang lưu…" : isNew ? "Tạo huy hiệu" : "Lưu"}
       </Button>
     </>
@@ -235,7 +242,7 @@ function BadgeEditor({ badge, initialMode = "manual", createdToast = false }: { 
     <EditorShell crumb={isNew ? "Mới" : saved.name} title={isNew ? "Tạo huy hiệu" : "Sửa huy hiệu"} actions={actions}>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <form
-          id="badge-form"
+          id={formId}
           ref={formRef}
           noValidate
           className="flex min-w-0 flex-col gap-5 max-lg:pb-24"
@@ -712,7 +719,7 @@ function Preview({ draft, saved }: { draft: BadgeDraft; saved: AdminBadge | null
       <p className="type-h4 text-fg">Xem trước trên hồ sơ</p>
       <div className="flex flex-col items-center gap-3 rounded-lg border border-line-subtle bg-bg px-4 py-5 text-center">
         <BadgeMedallion icon={draft.icon} iconUrl={draft.icon_url} tone={draft.tone} size={72} />
-        <p className="type-label text-fg normal-case">{draft.name.trim() || "Tên huy hiệu"}</p>
+        <p className="type-body-m font-medium text-fg">{draft.name.trim() || "Tên huy hiệu"}</p>
         {draft.description.trim() && <p className="type-body-s text-soft">{draft.description.trim()}</p>}
         <p className="type-micro text-dim">Nhận ngày {today}</p>
       </div>
