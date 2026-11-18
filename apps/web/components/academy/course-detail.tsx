@@ -34,7 +34,7 @@ function Cta({ course }: { course: CourseDetail }) {
   const next = nextLesson(course);
   const progress = course.progress ?? 0;
   const first = openLessons(course)[0];
-  if (progress >= 100) {
+  if (progress >= 100 && course.certificate) {
     return (
       <a href="#chung-chi" className={buttonClass("primary", "m", "w-full md:w-auto")}>
         Xem chứng chỉ
@@ -54,9 +54,10 @@ function Cta({ course }: { course: CourseDetail }) {
 }
 
 function Sidebar({ course }: { course: CourseDetail }) {
-  const earned = course.certificate.earned_at;
+  const earned = course.certificate?.earned_at;
   return (
     <aside className="flex flex-col gap-6">
+      {course.certificate && (
       <section
         id="chung-chi"
         aria-labelledby="chung-chi-title"
@@ -77,6 +78,7 @@ function Sidebar({ course }: { course: CourseDetail }) {
           {earned ? `Cấp ngày ${formatDate(earned)}. Chứng chỉ hiện trên hồ sơ của bạn.` : course.certificate.requirement}
         </p>
       </section>
+      )}
 
       {course.prerequisites.length > 0 && (
         <section aria-labelledby="yeu-cau-truoc" className="flex flex-col gap-2">

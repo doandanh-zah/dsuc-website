@@ -30,4 +30,13 @@ export const AUDIT_ACTIONS = {
   "department.create": "Thêm ban",
   "department.update": "Sửa ban",
   "department.delete": "Xoá ban",
+  "course.create": "Tạo khoá học",
+  "course.save_draft": "Lưu nháp khoá học",
+  "course.publish": "Xuất bản khoá học",
+  "course.unpublish": "Ẩn khoá học",
+  "course.delete": "Xoá khoá học",
+  "track.create": "Thêm track",
+  "track.update": "Sửa track",
+  "track.reorder": "Đổi thứ tự track",
+  "track.delete": "Xoá track",
 } as const satisfies Record<string, string>;
