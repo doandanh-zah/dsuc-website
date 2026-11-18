@@ -14,6 +14,7 @@ import {
 import type { ApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
+import { auditDiff } from "@/lib/admin/audit";
 import { MOCK_ROLE_REQUESTS_STORAGE_KEY, readMockAdminUsers, readMockAudit } from "@/lib/api/mock-admin";
 
 const raw = (over: Record<string, unknown> = {}) => ({
@@ -139,16 +140,15 @@ describe("mock /admin/role-requests", () => {
     expect(readMockAdminUsers().find((u) => u.id === "u-phuc")).toMatchObject({ role: "member", department: "Technical", position: "corelead" });
 
     const [row] = readMockAudit();
-    expect(row).toMatchObject({
-      action: "role_request.approve",
-      actor: { display_name: "Admin Test" },
-      target: { type: "user", id: "u-phuc", label: "Lê Hoàng Phúc" },
-      note: "Đủ điều kiện.",
-    });
-    expect(row.changes).toEqual([
-      { field: "Role", before: "Community", after: "Member" },
-      { field: "Ban", before: null, after: "Technical" },
-      { field: "Position", before: null, after: "Core lead" },
+    // Shape of `AdminAudit` in contracts/openapi.yaml; the note travels inside `after`.
+    expect(Object.keys(row).sort()).toEqual(["action", "actor_user_id", "after", "before", "created_at", "id", "record_id", "table_name"]);
+    expect(row).toMatchObject({ actor_user_id: "mock-user", action: "approve", table_name: "role_requests", record_id: "rr-1" });
+    expect(auditDiff(row.before, row.after)).toEqual([
+      { field: "status", before: "pending", after: "approved" },
+      { field: "role", before: "community", after: "member" },
+      { field: "position", before: null, after: "corelead" },
+      { field: "department", before: null, after: "Technical" },
+      { field: "note", before: null, after: "Đủ điều kiện." },
     ]);
 
     await expect(api.reject("rr-1", { note: null })).rejects.toMatchObject({ status: 409, code: "already_decided" });
@@ -162,7 +162,7 @@ describe("mock /admin/role-requests", () => {
     });
     const done = await api.reject("rr-2", { note: "Chưa đủ thông tin." });
     expect(done.status).toBe("rejected");
-    expect(readMockAudit()[0]).toMatchObject({ action: "role_request.reject", note: "Chưa đủ thông tin.", changes: [] });
+    expect(readMockAudit()[0]).toMatchObject({ action: "reject", table_name: "role_requests", after: { status: "rejected", note: "Chưa đủ thông tin." } });
     expect(readMockAdminUsers().find((u) => u.id === "u-loc")?.role).toBe("community");
   });
 

@@ -21,6 +21,7 @@ import type { ApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
 import { readMockAudit } from "@/lib/api/mock-admin";
+import { auditDiff } from "@/lib/admin/audit";
 import { MOCK_BADGE_AWARDS_STORAGE_KEY, readMockAwards } from "@/lib/api/mock-badges";
 import { parseBadges } from "@/lib/profile/badges";
 import { parseMemberDetail } from "@/lib/members/directory";
@@ -167,24 +168,20 @@ describe("badge mock", () => {
   it("creates, edits and deletes with one audit row each", async () => {
     const created = await api().create(toBadgeInput({ ...emptyDraft("manual"), name: "Speaker 2", default_note: "Trình bày" }));
     expect(created).toMatchObject({ name: "Speaker 2", mode: "manual", holders_count: 0, default_note: "Trình bày" });
-    expect(readMockAudit()[0]).toMatchObject({ action: "badge.create", target: { type: "badge", id: created.id, label: "Speaker 2" } });
+    expect(readMockAudit()[0]).toMatchObject({ action: "create", table_name: "badges", record_id: created.id, before: null, after: { name: "Speaker 2" } });
 
     const edited = await api().update(created.id, { public: false, name: "Diễn giả" });
     expect(edited).toMatchObject({ name: "Diễn giả", public: false });
-    expect(readMockAudit()[0]).toMatchObject({
-      action: "badge.update",
-      changes: [
-        { field: "Tên", before: "Speaker 2", after: "Diễn giả" },
-        { field: "Hiện trên trang công khai", before: "Bật", after: "Tắt" },
-      ],
-    });
+    const row = readMockAudit()[0];
+    expect(row).toMatchObject({ action: "update", table_name: "badges", record_id: created.id });
+    expect(auditDiff(row.before, row.after).map((c) => c.field)).toEqual(["name", "public"]);
     // Saving without a change writes nothing.
     const before = readMockAudit().length;
     await api().update(created.id, { name: "Diễn giả" });
     expect(readMockAudit()).toHaveLength(before);
 
     await api().remove(created.id);
-    expect(readMockAudit()[0]).toMatchObject({ action: "badge.delete", target: { id: created.id } });
+    expect(readMockAudit()[0]).toMatchObject({ action: "delete", table_name: "badges", record_id: created.id, after: null });
     await expect(api().get(created.id)).rejects.toMatchObject({ status: 404 });
   });
 

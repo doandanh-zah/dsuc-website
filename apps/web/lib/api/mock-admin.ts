@@ -6,14 +6,13 @@
 //   localStorage.removeItem("dsuc.mockAuditLog")
 //   localStorage.removeItem("dsuc.mockDepartments")
 
-import type { AuditChange, AuditEntry } from "@/lib/admin/audit";
+import { auditDiff, type AdminAudit } from "@/lib/admin/audit";
 import type { AdminPerson } from "@/lib/admin/parse";
 import { MEDIA_DEPARTMENT_KEY } from "@/lib/admin/departments";
 import { POSITIONS } from "@/lib/admin/positions";
 import { ROLE_REQUEST_STATUSES, type RoleRequestStatus } from "@/lib/admin/role-requests";
 import { isAdmin } from "@/lib/auth/roles";
 import { fold } from "@/lib/members/directory";
-import { ROLE_LABELS } from "@/lib/members/labels";
 import { DEPARTMENTS } from "@/lib/profile/departments";
 import { ApiError } from "./errors";
 import { mockAdminTables } from "./mock-admin-tables";
@@ -136,7 +135,7 @@ function write(key: string, rows: unknown[]): void {
 
 export const readMockAdminUsers = () => read<MockAdminUser>(MOCK_ADMIN_USERS_STORAGE_KEY, seedUsers);
 export const writeMockAdminUsers = (rows: MockAdminUser[]) => write(MOCK_ADMIN_USERS_STORAGE_KEY, rows);
-export const readMockAudit = () => read<AuditEntry>(MOCK_AUDIT_STORAGE_KEY, () => []);
+export const readMockAudit = () => read<AdminAudit>(MOCK_AUDIT_STORAGE_KEY, () => []);
 export const readMockDepartments = () => read<MockDepartment>(MOCK_DEPARTMENTS_STORAGE_KEY, seedDepartments);
 const writeMockDepartments = (rows: MockDepartment[]) => write(MOCK_DEPARTMENTS_STORAGE_KEY, rows);
 
@@ -188,28 +187,20 @@ export function personLabel(p: AdminPerson): string {
   return p.display_name ?? (p.handle ? `@${p.handle}` : null) ?? p.email ?? p.id;
 }
 
-/** Appends one audit row (newest first). */
-export function writeAudit(entry: Omit<AuditEntry, "id" | "at">): AuditEntry {
-  const row: AuditEntry = { ...entry, id: mockId("audit"), at: new Date().toISOString() };
+/** Appends one audit row in the contract's `AdminAudit` shape (newest first). */
+export function writeAudit(entry: Omit<AdminAudit, "id" | "created_at">): AdminAudit {
+  const row: AdminAudit = { ...entry, id: mockId("audit"), created_at: new Date().toISOString() };
   write(MOCK_AUDIT_STORAGE_KEY, [row, ...readMockAudit()]);
   return row;
 }
 
-const roleText = (r: Role | null | undefined) => (r ? ROLE_LABELS[r] : null);
-const deptText = (d: string | null | undefined) => (d ? (DEPARTMENTS.find((x) => x.value === d)?.label ?? d) : null);
-const posText = (p: string | null | undefined) => (p ? (POSITIONS.find((x) => x.value === p)?.label ?? p) : null);
-
-/** Changed fields between two user rows, as audit changes. */
-export function userChanges(before: MockAdminUser, after: MockAdminUser): AuditChange[] {
-  const fields: [string, (u: MockAdminUser) => string | null][] = [
-    ["Role", (u) => roleText(u.role)],
-    ["Ban", (u) => deptText(u.department)],
-    ["Position", (u) => posText(u.position)],
-  ];
-  return fields
-    .map(([field, get]) => ({ field, before: get(before), after: get(after) }))
-    .filter((c) => c.before !== c.after);
+/** The fields of a user an admin can change, as audit snapshots carry them. */
+function userSnapshot(u: MockAdminUser): Record<string, unknown> {
+  return { role: u.role, position: u.position, department: u.department };
 }
+
+/** A note travels inside `after` (the contract has no note column). */
+const withNote = (snap: Record<string, unknown>, note: string | null) => (note ? { ...snap, note } : snap);
 
 function body(init: RequestInit | undefined): Record<string, unknown> {
   try {
@@ -260,7 +251,7 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
   const actor = actorOf(me);
   const note = noteOf(input.note);
   const before = users.find((u) => u.id === request.user_id);
-  const target = { type: "user", id: request.user_id, label: before ? personLabel(before) : request.user_id };
+  const pendingSnap = { status: "pending", user_id: request.user_id, ...(before ? userSnapshot(before) : {}) };
 
   let next: MockRoleRequest;
   if (match[2] === "approve") {
@@ -271,15 +262,25 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
     if (position && newRole !== "member") throw new ApiError(400, "position_requires_member", "Chỉ member mới có position.");
     const department = typeof input.department === "string" && input.department ? input.department : null;
     next = { ...request, status: "approved", decision: { by: actor, at: new Date().toISOString(), role: newRole, department, position, note } };
-    let changes: AuditChange[] = [];
-    if (before) {
-      const [after] = commitUser({ ...before, role: newRole, department, position });
-      changes = userChanges(before, after);
-    }
-    writeAudit({ actor, action: "role_request.approve", target, note, changes });
+    const after = before ? commitUser({ ...before, role: newRole, department, position })[0] : null;
+    writeAudit({
+      actor_user_id: me.id,
+      action: "approve",
+      table_name: "role_requests",
+      record_id: request.id,
+      before: pendingSnap,
+      after: withNote({ status: "approved", user_id: request.user_id, ...(after ? userSnapshot(after) : { role: newRole, department, position }) }, note),
+    });
   } else {
     next = { ...request, status: "rejected", decision: { by: actor, at: new Date().toISOString(), role: null, department: null, position: null, note } };
-    writeAudit({ actor, action: "role_request.reject", target, note, changes: [] });
+    writeAudit({
+      actor_user_id: me.id,
+      action: "reject",
+      table_name: "role_requests",
+      record_id: request.id,
+      before: pendingSnap,
+      after: withNote({ ...pendingSnap, status: "rejected" }, note),
+    });
   }
   write(MOCK_ROLE_REQUESTS_STORAGE_KEY, requests.map((r, i) => (i === index ? next : r)));
   return serialize(next, readMockAdminUsers());
@@ -304,20 +305,21 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
 
   if (pathname === "/admin/users" && method === "GET") {
     const q = fold(params.get("q") ?? "").trim();
-    const filter = params.get("filter") ?? "all";
+    const role = params.get("role");
     const rows = all
       .filter((u) => {
-        if (filter === "admin" && !isAdmin(u)) return false;
-        if (filter === "locked" && u.status !== "locked") return false;
+        if (params.get("admin") === "true" && !isAdmin(u)) return false;
+        if (params.get("status") === "locked" && u.status !== "locked") return false;
+        if (role && u.role !== role) return false;
         if (params.get("department") && u.department !== params.get("department")) return false;
-        if ((filter === "community" || filter === "member" || filter === "mentor") && u.role !== filter) return false;
         if (!q) return true;
         return fold([u.display_name, u.email, u.handle].filter(Boolean).join(" ")).includes(q);
       })
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    const offset = Math.max(0, Number(params.get("offset")) || 0);
+    // Cursor = offset as text, like the other mock lists. Shape as in contracts/openapi.yaml.
+    const offset = Math.max(0, Number(params.get("cursor")) || 0);
     const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
-    return { items: rows.slice(offset, offset + limit), total: rows.length };
+    return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
   }
 
   const lockMatch = /^\/admin\/users\/([^/]+)\/(lock|unlock)$/.exec(pathname);
@@ -354,9 +356,16 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     throw new ApiError(409, "last_admin", "Không thể gỡ quyền của admin cuối cùng.");
   }
 
-  if (userChanges(before, after).length === 0) return before;
+  if (auditDiff(userSnapshot(before), userSnapshot(after)).length === 0) return before;
   const [saved] = commitUser(after);
-  writeAudit({ actor: actorOf(me), action: "user.update", target: { type: "user", id: before.id, label: personLabel(before) }, note: noteOf(input.note), changes: userChanges(before, saved) });
+  writeAudit({
+    actor_user_id: me.id,
+    action: "update",
+    table_name: "users",
+    record_id: before.id,
+    before: userSnapshot(before),
+    after: withNote(userSnapshot(saved), noteOf(input.note)),
+  });
   return saved;
 }
 
@@ -366,19 +375,25 @@ function lockUser(userId: string, action: "lock" | "unlock", init: RequestInit |
   const before = readMockAdminUsers().find((u) => u.id === userId);
   if (!before) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
   const input = body(init);
-  const target = { type: "user", id: before.id, label: personLabel(before) };
   if (action === "lock") {
     const reason = noteOf(input.reason);
     if (!reason) throw new ApiError(400, "reason_required", "Cần lý do khoá.");
     if (before.status === "locked") return before;
     if (isActiveAdmin(before) && all.filter(isActiveAdmin).length <= 1) throw new ApiError(409, "last_admin", "Không thể khoá admin cuối cùng.");
     const [saved] = commitUser({ ...before, status: "locked", lock_reason: reason });
-    writeAudit({ actor: actorOf(me), action: "user.lock", target, note: reason, changes: [{ field: "Trạng thái", before: "Hoạt động", after: "Đã khoá" }] });
+    writeAudit({ actor_user_id: me.id, action: "lock", table_name: "users", record_id: before.id, before: { status: "active" }, after: { status: "locked", lock_reason: reason } });
     return saved;
   }
   if (before.status !== "locked") return before;
   const [saved] = commitUser({ ...before, status: "active", lock_reason: null });
-  writeAudit({ actor: actorOf(me), action: "user.unlock", target, note: noteOf(input.note), changes: [{ field: "Trạng thái", before: "Đã khoá", after: "Hoạt động" }] });
+  writeAudit({
+    actor_user_id: me.id,
+    action: "unlock",
+    table_name: "users",
+    record_id: before.id,
+    before: { status: "locked", lock_reason: before.lock_reason ?? null },
+    after: withNote({ status: "active" }, noteOf(input.note)),
+  });
   return saved;
 }
 
@@ -399,7 +414,6 @@ function adminDepartments(method: string, pathname: string, init: RequestInit | 
     }
     return n;
   };
-  const actor = actorOf(me);
 
   if (pathname === "/admin/departments") {
     if (method === "GET") return departments.map(withCounts);
@@ -409,7 +423,7 @@ function adminDepartments(method: string, pathname: string, init: RequestInit | 
       for (let i = 2; departments.some((d) => d.key === key); i++) key = `${slug(name)}-${i}`;
       const created: MockDepartment = { key, name, lead_user_id: null };
       writeMockDepartments([...departments, created]);
-      writeAudit({ actor, action: "department.create", target: { type: "department", id: key, label: name }, note: null, changes: [{ field: "Tên", before: null, after: name }] });
+      writeAudit({ actor_user_id: me.id, action: "create", table_name: "departments", record_id: key, before: null, after: { ...created } });
       return withCounts(created);
     }
     return undefined;
@@ -419,21 +433,21 @@ function adminDepartments(method: string, pathname: string, init: RequestInit | 
   const index = departments.findIndex((d) => d.key === key);
   if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy ban (mock).");
   const dept = departments[index];
-  const target = { type: "department", id: dept.key, label: dept.name };
 
   if (method === "DELETE") {
     if (users.some((u) => u.department === key)) throw new ApiError(409, "department_not_empty", "Ban còn người, chuyển họ sang ban khác trước.");
     writeMockDepartments(departments.filter((_, i) => i !== index));
-    writeAudit({ actor, action: "department.delete", target, note: null, changes: [{ field: "Tên", before: dept.name, after: null }] });
+    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "departments", record_id: key, before: { ...dept }, after: null });
     return null;
   }
   if (method !== "PATCH") return undefined;
 
   const input = body(init);
-  const changes: AuditChange[] = [];
+  const beforeSnap = { name: dept.name, lead_user_id: dept.lead_user_id };
+  const changes: string[] = [];
   if ("name" in input) {
     const name = nameError(input.name, key);
-    if (name !== dept.name) changes.push({ field: "Tên", before: dept.name, after: name });
+    if (name !== dept.name) changes.push("name");
     dept.name = name;
   }
   if ("lead_user_id" in input) {
@@ -446,9 +460,7 @@ function adminDepartments(method: string, pathname: string, init: RequestInit | 
       throw new ApiError(409, "lead_has_admin_position", "Người giữ position admin không thể là trưởng ban Media (position media_lead).");
     }
     const previous = users.find((u) => u.id === dept.lead_user_id);
-    if ((previous?.id ?? null) !== leadId) {
-      changes.push({ field: "Trưởng ban", before: previous ? personLabel(previous) : null, after: lead ? personLabel(lead) : null });
-    }
+    if ((previous?.id ?? null) !== leadId) changes.push("lead_user_id");
     dept.lead_user_id = leadId;
     writeMockDepartments(departments);
     // Media: the lead holds media_lead, and only them.
@@ -459,7 +471,16 @@ function adminDepartments(method: string, pathname: string, init: RequestInit | 
   }
   const saved = readMockDepartments().map((d) => (d.key === key ? { ...d, name: dept.name } : d));
   writeMockDepartments(saved);
-  if (changes.length > 0) writeAudit({ actor, action: "department.update", target: { ...target, label: dept.name }, note: null, changes });
+  if (changes.length > 0) {
+    writeAudit({
+      actor_user_id: me.id,
+      action: "update",
+      table_name: "departments",
+      record_id: key,
+      before: beforeSnap,
+      after: { name: dept.name, lead_user_id: dept.lead_user_id },
+    });
+  }
   return departmentView(saved.find((d) => d.key === key) ?? dept, readMockAdminUsers());
 }
 
@@ -482,15 +503,13 @@ export function mockAdminFetch(method: string, pathname: string, params: URLSear
   }
   if (pathname === "/admin/schema" || pathname.startsWith("/admin/tables/")) {
     return mockAdminTables(method, pathname, params, init, ({ table, rowId, before, after }) => {
-      const label = String((after ?? before)?.title ?? (after ?? before)?.name ?? (after ?? before)?.value ?? rowId);
-      const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].filter((k) => k !== "id" && k !== "updated_at");
-      const show = (v: unknown) => (v === undefined || v === null || v === "" ? null : typeof v === "string" ? v : JSON.stringify(v));
       writeAudit({
-        actor: actorOf(me),
-        action: `${table}.${before === null ? "create" : after === null ? "delete" : "update"}`,
-        target: { type: table, id: rowId, label },
-        note: null,
-        changes: keys.map((k) => ({ field: k, before: show(before?.[k]), after: show(after?.[k]) })).filter((c) => c.before !== c.after),
+        actor_user_id: me.id,
+        action: before === null ? "create" : after === null ? "delete" : "update",
+        table_name: table,
+        record_id: rowId,
+        before,
+        after,
       });
     });
   }

@@ -10,7 +10,7 @@ import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { departmentsApi, MAX_DEPARTMENT_NAME, MEDIA_DEPARTMENT_KEY, validateDepartmentName, type Department } from "@/lib/admin/departments";
 import { personName } from "@/lib/admin/parse";
-import { adminUsersApi, type AdminUser } from "@/lib/admin/users";
+import { adminUsersApi, matchUsers, type AdminUser } from "@/lib/admin/users";
 import { apiFetch } from "@/lib/api/client";
 import { isAdmin } from "@/lib/auth/roles";
 
@@ -210,8 +210,8 @@ function useDepartmentMembers(key: string | null): AdminUser[] | null {
   useEffect(() => {
     if (!key) return;
     let alive = true;
-    usersApi.list({ q: "", filter: "member", department: key, offset: 0, limit: 100 }).then(
-      (page) => alive && setRows(page.items),
+    usersApi.list({ q: "", filter: "member", department: key, limit: 100 }).then(
+      (page) => alive && setRows(matchUsers(page.items, { q: "", filter: "member", department: key })),
       () => alive && setRows([]),
     );
     return () => {

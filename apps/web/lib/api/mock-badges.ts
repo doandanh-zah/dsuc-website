@@ -12,7 +12,7 @@ import type { AdminPerson } from "@/lib/admin/parse";
 import type { AuditChange } from "@/lib/admin/audit";
 import { describeCondition, parseAdminBadge, parseCondition, type AdminBadge, type BadgeInput } from "@/lib/admin/badges";
 import { ApiError } from "./errors";
-import { actorOf, readMockAdminUsers, writeAudit } from "./mock-admin";
+import { readMockAdminUsers, writeAudit } from "./mock-admin";
 import type { Me } from "./types";
 
 export const MOCK_ADMIN_BADGES_STORAGE_KEY = "dsuc.mockAdminBadges";
@@ -247,7 +247,6 @@ export function mockBadgesAdminFetch(method: string, pathname: string, init: Req
   if (pathname !== "/admin/badges" && !pathname.startsWith("/admin/badges/")) return undefined;
   const badges = readMockBadges();
   const awards = readMockAwards();
-  const actor = actorOf(me);
 
   if (pathname === "/admin/badges") {
     if (method === "GET") {
@@ -261,16 +260,7 @@ export function mockBadgesAdminFetch(method: string, pathname: string, init: Req
       };
       const created = { ...applyInput(blank, body(init)), created_at: now };
       writeMockBadges([created, ...badges]);
-      writeAudit({
-        actor,
-        action: "badge.create",
-        target: { type: "badge", id: created.id, label: created.name },
-        note: null,
-        changes: [
-          { field: "Cách nhận", before: null, after: modeText(created.mode) },
-          ...(created.mode === "auto" ? [{ field: "Điều kiện", before: null, after: conditionsText(created) }] : []),
-        ],
-      });
+      writeAudit({ actor_user_id: me.id, action: "create", table_name: "badges", record_id: created.id, before: null, after: { ...created } });
       return serializeBadge(created, awards);
     }
   }
@@ -280,14 +270,15 @@ export function mockBadgesAdminFetch(method: string, pathname: string, init: Req
   const index = badges.findIndex((b) => b.id === decodeURIComponent(match[1]));
   if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy huy hiệu.");
   const badge = badges[index];
-  const target = { type: "badge", id: badge.id, label: badge.name };
 
   if (method === "GET") return serializeBadge(badge, awards);
   if (method === "PATCH") {
     const next = applyInput(badge, body(init));
     const changes = badgeChanges(badge, next);
     writeMockBadges(badges.map((b, i) => (i === index ? next : b)));
-    if (changes.length > 0) writeAudit({ actor, action: "badge.update", target: { ...target, label: next.name }, note: null, changes });
+    if (changes.length > 0) {
+      writeAudit({ actor_user_id: me.id, action: "update", table_name: "badges", record_id: badge.id, before: { ...badge }, after: { ...next } });
+    }
     return serializeBadge(next, awards);
   }
   if (method === "DELETE") {
@@ -295,7 +286,7 @@ export function mockBadgesAdminFetch(method: string, pathname: string, init: Req
       throw new ApiError(409, "badge_has_holders", "Huy hiệu đã có người nhận: chỉ ẩn được, không xoá được.");
     }
     writeMockBadges(badges.filter((_, i) => i !== index));
-    writeAudit({ actor, action: "badge.delete", target, note: null, changes: [] });
+    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "badges", record_id: badge.id, before: { ...badge }, after: null });
     return undefined;
   }
   throw new ApiError(405, "method_not_allowed", `Mock không hỗ trợ ${method} ở đây.`);

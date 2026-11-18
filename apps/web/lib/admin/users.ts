@@ -1,10 +1,12 @@
 // Admin · "Người dùng & ban": TENTATIVE contract (docs/DECISIONS.md, 2026-11-18). Paths, types,
 // runtime checks and form rules live here.
 //
-//   GET   /admin/users?q=&filter=all|community|member|mentor|admin|locked&department=&offset=&limit=
-//         -> { items: AdminUser[], total: number }   (newest first; `q` matches name, email, handle;
-//            "admin" = role member with position president / vice_president / corelead)
-//   PATCH /admin/users/:id   body: UserPatch  -> AdminUser
+//   GET   /admin/users?cursor=&limit=  -> { items: AdminUser[], next_cursor }   (contracts/openapi.yaml)
+//         Sent too, as optional extras Backend has not adopted yet: q (name, email, handle),
+//         role=community|member|mentor, admin=true (member with president / vice_president /
+//         corelead), status=locked, department=<key>. Until the server applies them the screen
+//         also filters the loaded rows (matchUsers). A `total` in the answer is shown when present.
+//   PATCH /admin/users/:id   body: AdminUserPatch (+ optional note) -> AdminUser
 //   POST  /admin/users/:id/lock     body: { reason }  -> AdminUser (status "locked")
 //   POST  /admin/users/:id/unlock   body: { note }    -> AdminUser (status "active")
 //
@@ -43,16 +45,18 @@ export type UserFilter = (typeof USER_FILTERS)[number]["value"];
 
 export const USERS_PAGE_SIZE = 20;
 
-export type UserQuery = { q: string; filter: UserFilter; offset: number; limit?: number; department?: string | null };
+export type UserQuery = { q: string; filter: UserFilter; cursor?: string | null; limit?: number; department?: string | null };
 
 export const ADMIN_USER_PATHS = {
-  list: ({ q, filter, offset, limit = USERS_PAGE_SIZE, department }: UserQuery) => {
+  list: ({ q, filter, cursor, limit = USERS_PAGE_SIZE, department }: UserQuery) => {
     const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    if (filter !== "all") params.set("filter", filter);
-    if (department) params.set("department", department);
-    if (offset > 0) params.set("offset", String(offset));
+    if (cursor) params.set("cursor", cursor);
     params.set("limit", String(limit));
+    if (q.trim()) params.set("q", q.trim());
+    if (filter === "community" || filter === "member" || filter === "mentor") params.set("role", filter);
+    if (filter === "admin") params.set("admin", "true");
+    if (filter === "locked") params.set("status", "locked");
+    if (department) params.set("department", department);
     return `/admin/users?${params}`;
   },
   user: (userId: string) => `/admin/users/${encodeURIComponent(userId)}`,
@@ -70,7 +74,7 @@ export type AdminUser = AdminPerson & {
   created_at: string;
 };
 
-export type AdminUserPage = { items: AdminUser[]; total: number };
+export type AdminUserPage = { items: AdminUser[]; next_cursor: string | null; total: number | null };
 
 export type UserPatch = {
   role?: Role;
@@ -101,10 +105,10 @@ export function parseAdminUser(v: unknown): AdminUser | null {
 }
 
 export function parseAdminUserPage(v: unknown): AdminUserPage {
-  if (!isRecord(v)) return { items: [], total: 0 };
+  if (!isRecord(v)) return { items: [], next_cursor: null, total: null };
   const items = parseList(v.items, parseAdminUser);
-  const total = typeof v.total === "number" && Number.isFinite(v.total) ? Math.max(items.length, Math.floor(v.total)) : items.length;
-  return { items, total };
+  const total = typeof v.total === "number" && Number.isFinite(v.total) ? Math.max(items.length, Math.floor(v.total)) : null;
+  return { items, next_cursor: text(v.next_cursor), total };
 }
 
 /* ---------- client ---------- */
@@ -140,10 +144,29 @@ export function validateLockReason(reason: string): string | undefined {
 
 const ROLE_RANK: Record<Role, number> = { community: 0, mentor: 1, member: 2 };
 
-/** "1–6 trên 48" (or "0 trên 0"). */
-export function rangeText(offset: number, shown: number, total: number): string {
-  if (total === 0 || shown === 0) return `0 trên ${total}`;
-  return `${offset + 1}–${offset + shown} trên ${total}`;
+/** "1–6 trên 48", or "1–6" when the server sends no total. */
+export function rangeText(offset: number, shown: number, total: number | null): string {
+  if (shown === 0) return total === null ? "0" : `0 trên ${total}`;
+  return `${offset + 1}–${offset + shown}${total === null ? "" : ` trên ${total}`}`;
+}
+
+function plain(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}
+
+/** The same filters, on rows already loaded (the server may not apply them yet). */
+export function matchUsers(rows: readonly AdminUser[], query: Pick<UserQuery, "q" | "filter" | "department">): AdminUser[] {
+  const needle = plain(query.q.trim());
+  return rows.filter((u) => {
+    if (query.filter === "community" || query.filter === "member" || query.filter === "mentor") {
+      if (u.role !== query.filter) return false;
+    }
+    if (query.filter === "admin" && !isAdmin(u)) return false;
+    if (query.filter === "locked" && u.status !== "locked") return false;
+    if (query.department && u.department !== query.department) return false;
+    if (!needle) return true;
+    return [u.display_name, u.handle, u.email].some((v) => v && plain(v).includes(needle));
+  });
 }
 
 export const MEDIA_LEAD_RULE = "Media lead là trưởng ban Media: người này cần thuộc ban Media.";
