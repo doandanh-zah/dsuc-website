@@ -15,9 +15,10 @@ function supportsWebGL2(): boolean {
 }
 
 /**
- * Decides whether the live sea runs. It mounts when the section is near the viewport,
- * and never with `prefers-reduced-motion` or without WebGL2: then the still image
- * rendered underneath by <SeaSection> is all there is.
+ * Decides whether the live sea runs. It mounts when the section is near the viewport and the
+ * page has finished loading (then waits for the browser to be idle, so three.js never competes
+ * with the first paint), and never with `prefers-reduced-motion` or without WebGL2: then the
+ * still image rendered underneath by <SeaSection> is all there is.
  */
 export function SeaStage() {
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -28,10 +29,11 @@ export function SeaStage() {
     if (!anchor) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let near = false;
+    let settled = false;
     let supported: boolean | null = null;
 
     const update = () => {
-      if (!near || reduced.matches) return setLive(false);
+      if (!near || !settled || reduced.matches) return setLive(false);
       supported ??= supportsWebGL2();
       setLive(supported);
     };
@@ -45,9 +47,26 @@ export function SeaStage() {
     );
     observer.observe(anchor);
     reduced.addEventListener("change", update);
+
+    let idle: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      settled = true;
+      update();
+    };
+    const afterLoad = () => {
+      if (typeof window.requestIdleCallback === "function") idle = window.requestIdleCallback(settle, { timeout: 3000 });
+      else timer = setTimeout(settle, 1000);
+    };
+    if (document.readyState === "complete") afterLoad();
+    else window.addEventListener("load", afterLoad, { once: true });
+
     return () => {
       observer.disconnect();
       reduced.removeEventListener("change", update);
+      window.removeEventListener("load", afterLoad);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, []);
 

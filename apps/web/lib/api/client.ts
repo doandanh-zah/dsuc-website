@@ -1,6 +1,6 @@
 import { API_MOCK, API_URL } from "@/lib/env";
 import { ApiError } from "./errors";
-import { mockFetch, type MockIdentity } from "./mock";
+import type { MockIdentity } from "./mock";
 
 export { ApiError };
 
@@ -39,7 +39,10 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
     const auth = options.getAuth();
 
     if (options.mock) {
-      return mockFetch(path, init, auth?.identity?.() ?? null) as Promise<T>;
+      const identity = auth?.identity?.() ?? null;
+      // Imported on demand: the mock data (and the libraries it uses) stays out of the page bundle.
+      const { mockFetch } = await import("./mock");
+      return mockFetch(path, init, identity) as Promise<T>;
     }
 
     let res = await send(path, init, auth ? await auth.getAccessToken() : null);
