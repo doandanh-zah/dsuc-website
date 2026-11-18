@@ -21,6 +21,7 @@ import { ApiError } from "./errors";
 import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
+import { mockAdminFetch } from "./mock-admin";
 import { mockAcademyFetch, mockCourseSummaries, mockLearningFromAcademy } from "./mock-academy";
 import { mockPlaygroundFetch } from "./mock-playground";
 import {
@@ -297,6 +298,15 @@ export async function mockFetch(
     const items = matches.slice(offset, offset + limit);
     const next = offset + limit < matches.length ? String(offset + limit) : null;
     return { items, next_cursor: next, total: matches.length };
+  }
+
+  // Admin screens (role requests, users, audit log): tentative contracts in lib/admin/*.
+  if (pathname.startsWith("/admin/")) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const me = mockMe(identity);
+    if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
+    const result = mockAdminFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init, me);
+    if (result !== undefined) return result;
   }
 
   // Admin homepage content: same access rule the backend applies to /admin/*.

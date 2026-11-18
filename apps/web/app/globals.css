@@ -17,6 +17,7 @@
   --text-disabled: #4a5278;
   --line: rgba(255, 255, 255, 0.16);
   --line-subtle: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.32);
   --yellow: #f9fe4d;
   --yellow-hover: #fcff8a;
   --accent-text: #f9fe4d;
@@ -156,6 +157,7 @@
   --color-disabled: var(--text-disabled);
   --color-line: var(--line);
   --color-line-subtle: var(--line-subtle);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--yellow);
   --color-accent-hover: var(--yellow-hover);
   --color-on-accent: var(--on-accent);

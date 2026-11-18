@@ -47,6 +47,7 @@ Cột "Figma" là tên biến/style trong file Figma (biến màu/space/radius �
 | `--text-disabled` | `--text-disabled` | `#4a5278` | `text-disabled` | Nút/control bị vô hiệu, icon ổ khoá của mục đang khoá (2,5:1, chỉ cho phần tử disabled). Placeholder, số dòng code, nhãn "Chưa đạt" dùng `--dim` (chưa đối chiếu) |
 | `--line` | `--line` | `rgba(255,255,255,.16)` | `border-line` | Viền |
 | `--line-subtle` | `--line-subtle` | `rgba(255,255,255,.08)` | `border-line-subtle` | Viền nhạt, kẻ phân cách |
+| `--line-strong` | `--line-strong` | `rgba(255,255,255,.32)` | `border-line-strong` | Viền thẻ khi rê chuột (thẻ yêu cầu Duyệt role) (chưa đối chiếu) |
 | `--yellow` | `--yellow` | `#f9fe4d` | `bg-accent`, `text-accent` | Màu nhấn DSUC, nút chính, focus ring |
 | `--yellow-hover` | `--yellow-hover` | `#fcff8a` | `bg-accent-hover` | Hover nút chính (chưa đối chiếu) |
 | `--accent-text` | `--accent-text` | `#f9fe4d` | — | Chữ màu nhấn (chưa đối chiếu) |
@@ -222,7 +223,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `ApplyButton` | `components/site/apply-button.tsx` | nút Ứng tuyển → `hire.dsuc.fun` | link ngoài |
 | `LoginControl`, `LoginIntent` | `components/site/login-*.tsx` | đăng nhập / tài khoản | chưa đăng nhập, đang tải, đã đăng nhập |
 | Landing | `components/landing/*` | `Hero`, `HeroNav`/`FooterNav`, `SeaSection`/`SeaStage`/`SeaCanvas` (+ `sea-scene.ts`), `Mission`, `Chapters`, `Activities`/`PhotoWall`, `StatsSection`, `PartnersSection`, `Faq`/`FaqList`, `DaNangClock`, `HomeContentProvider` | mục có điều kiện, reduced motion, fallback WebGL2 |
-| Admin | `components/admin/*` | `AdminShell`, `AdminSidebar`, `AdminPageHeader`, `AdminComingSoon` | sidebar ≥ 1024, nút Menu dưới 1024 |
+| Admin | `components/admin/*` | `AdminShell`, `AdminSidebar`, `AdminPageHeader`, `AdminComingSoon`, `AdminCountsProvider` (số chờ duyệt trên sidebar) | sidebar ≥ 1024; dưới 1024 top bar + hàng "Chọn mục" |
+| Admin · Duyệt role | `components/admin/roles/*` | `RoleRequestsAdmin`, `RequestCard`, `ApproveDrawer` | tab Chờ duyệt / Đã duyệt / Đã từ chối; đang tải, rỗng, lỗi, tải thêm; từ chối có hộp xác nhận + lý do; cấp position admin phải bấm xác nhận lần hai |
 | Admin · Nội dung | `components/admin/content/*` | `HomeContentAdmin`, `ContentPanel`, `StatDrawer`, `PartnerDrawer`, `DrawerFrame` | loading (skeleton `aria-busy`), rỗng, lỗi, lỗi lưu; kéo thả + bàn phím đổi thứ tự |
 | Guard | `components/auth/auth-guard.tsx`, `admin-guard.tsx` | | chờ phiên, chuyển hướng / 403 |
 | `MemberCard` | `components/members/member-card.tsx` | loại thẻ theo role/position (bảng màu ở 2.1); `fluid` (rộng theo lưới); `tabbable` | cả thẻ là link; không hiện "khoá"; các thẻ trong một hàng cùng chiều cao |
@@ -288,7 +290,12 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | Bài test xác nhận nộp — desktop / mobile | `84:4008` / `84:4162` | Đã code (API mock) |
 | Bài test kết quả đạt / chưa đạt — desktop / mobile | `84:4258` / `84:4446`, `84:4350` / `84:4524` | Đã code (API mock) |
 | `/playground?exercise=<id>` — desktop / mobile | `94:1618` / `94:1846` | Đã code (API mock + devnet giả lập). Figma còn Build/Deploy: code theo quyết định mới (client TS + test, chương trình deploy sẵn, ví playground riêng), Figma cần cập nhật |
-| Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
+| `/admin/roles` — desktop danh sách / drawer Duyệt yêu cầu / mobile | `74:1032` / `73:665` / `73:896` | Đã code (API mock). Tab Đã duyệt / Đã từ chối và hộp xác nhận Từ chối chưa có frame: dùng lại thẻ yêu cầu (không nút, thêm dòng "Đã duyệt bởi …") và `.confirm` |
+| `/admin/users` — desktop (menu thao tác) / mobile | `73:1016` / `73:1323` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
+| `/admin/data` — desktop / drawer Sửa dòng / mobile | `74:1169` / `74:1493` / `74:1900` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
+| `/admin/audit` — desktop / mobile | `74:2001` / `74:2200` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
+| `/admin/courses` | `98:3862`… | Đang thiết kế (giữ chỗ "Sắp có") |
+| Khung admin mobile (< 1024): "Admin top bar" + hàng "Chọn mục" | `73:897`, `73:909` | Đã code: logo + tag Admin + nút menu (icon); hàng "Chọn mục" ghi tên màn (kèm số chờ duyệt) và mở cùng menu. Dưới 1024 ẩn breadcrumb, tiêu đề (chỉ còn cho trình đọc màn hình) và mô tả của `AdminPageHeader` |
 | 403 / 404 | — | Chưa thiết kế |
 
 Khi thêm màn mới: thêm frame vào page tương ứng, chủ dự án duyệt, rồi cập nhật bảng này với node ID.
