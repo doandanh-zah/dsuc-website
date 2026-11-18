@@ -49,7 +49,7 @@ function BadgeTile({ badge }: { badge: Badge }) {
         )}
       </span>
       <p className={`type-label-s ${earned ? "text-fg" : "text-dim"}`}>{badge.name}</p>
-      <p className={`type-micro ${earned ? "text-soft" : "text-disabled"}`}>
+      <p className={`type-micro ${earned ? "text-soft" : "text-dim"}`}>
         {earned ? (badge.description ?? formatBadgeDate(badge.earned_at!)) : "Chưa đạt"}
         <span className="sr-only">{earned ? " · đã đạt" : ""}</span>
       </p>

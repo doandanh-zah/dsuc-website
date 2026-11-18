@@ -250,7 +250,7 @@ export function Terminal({ pg, interactive = true }: { pg: PlaygroundState; inte
             autoCapitalize="off"
             autoComplete="off"
             placeholder={pg.running ? "đang chạy…" : "npm test · npm start · solana airdrop 1 · help"}
-            className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-disabled"
+            className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
           />
         </label>
       )}

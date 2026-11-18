@@ -18,18 +18,13 @@ const PAGES = [
 ];
 
 /**
- * Text whose colour comes straight from a design token that does not reach WCAG AA, reported to
- * the Frontend lead instead of changed here (tokens follow Figma). Only colour-contrast results
- * on these elements are ignored; every other rule still applies to them.
- * - `.chapter-title`: the visible word is an aria-hidden gradient copy axe cannot measure; the
- *   text underneath is `--ghost` on purpose (decoration until the chapter lights up).
- * - Code line numbers and a locked badge's label: `--text-disabled` (#4a5278), 2.5:1.
+ * The only colour-contrast result ignored (every other rule still applies to it): the landing
+ * chapter words (`.chapter-title`). What is seen is an aria-hidden gradient copy that axe cannot
+ * measure; the text underneath is `--ghost` only as the scroll effect's "not lit yet" state, and
+ * every word is lit with reduced motion (tested below). Not a disabled control and not a token
+ * used for readable text.
  */
-const KNOWN_TOKEN_CONTRAST = [
-  ".chapter-title",
-  "[data-line] > span[aria-hidden='true']",
-  "section[aria-labelledby='badges-title'] .text-disabled",
-];
+const KNOWN_TOKEN_CONTRAST = [".chapter-title"];
 
 /**
  * axe does not count a contenteditable element as focusable, so it flags CodeMirror's scroller.

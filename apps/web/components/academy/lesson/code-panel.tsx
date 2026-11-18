@@ -137,7 +137,7 @@ export function CodePanel({ files, focus, className = "" }: { files: CodeFile[];
                           : "border-transparent"
                     }`}
                   >
-                    <span aria-hidden="true" className={`w-10 shrink-0 pr-4 text-right select-none md:w-12 ${marked || focused ? "text-[var(--accent-text)]" : "text-disabled"}`}>
+                    <span aria-hidden="true" className={`w-10 shrink-0 pr-4 text-right select-none md:w-12 ${marked || focused ? "text-[var(--accent-text)]" : "text-dim"}`}>
                       {n}
                     </span>
                     <span>
