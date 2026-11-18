@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { startTransition, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { MockWalletProvider } from "@/components/wallet/wallet-backends";
 import { WalletProvider } from "@/components/wallet/wallet-provider";
 import { MeProvider } from "@/lib/api/use-me";
@@ -54,15 +54,16 @@ function hasStoredLogin(): boolean {
  * everyone else is "not ready yet", exactly as while the SDK starts up.
  */
 function DeferredPrivyProviders({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  // null while hydrating (the server cannot know), then read once from localStorage.
+  // Both null while hydrating (the server cannot know): the pathname comes from <PathnameReporter>,
+  // the stored login is read once from localStorage.
+  const [pathname, setPathname] = useState<string | null>(null);
   const [storedLogin, setStoredLogin] = useState<boolean | null>(null);
   const [idle, setIdle] = useState(false);
   const [loginRequested, setLoginRequested] = useState(false);
   const [reported, setReported] = useState<Session | null>(null);
   const [wallet, setWallet] = useState<WalletBackend | null>(null);
 
-  const { guestOnLanding, eager } = privyLoadPlan(pathname, storedLogin);
+  const { guestOnLanding, eager } = privyLoadPlan(pathname ?? "", pathname === null ? null : storedLogin);
   const wantedNow = loginRequested || idle || eager;
   // Once mounted, the SDK stays mounted (navigating back to the landing must not drop the session).
   const [mounted, setMounted] = useState(false);
@@ -98,10 +99,14 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
   const requestLogin = useCallback(() => setLoginRequested(true), []);
   const onLoginHandled = useCallback(() => setLoginRequested(false), []);
   const onSession = useCallback((value: Session) => startTransition(() => setReported(value)), []);
+  const onPathname = useCallback((value: string) => startTransition(() => setPathname(value)), []);
   const pending = useMemo(() => pendingSession(guestOnLanding, requestLogin), [guestOnLanding, requestLogin]);
 
   return (
     <SessionProvider value={reported ?? pending}>
+      <Suspense fallback={null}>
+        <PathnameReporter onChange={onPathname} />
+      </Suspense>
       <MeProvider>
         <WalletProvider backend={wallet}>{children}</WalletProvider>
       </MeProvider>
@@ -110,6 +115,17 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
       )}
     </SessionProvider>
   );
+}
+
+/**
+ * Reports the pathname after hydration and on every navigation. Kept in its own Suspense boundary:
+ * on a route with URL params (/verify/[code]) the pathname is request data, and reading it in the
+ * provider itself would block prerendering of the whole page.
+ */
+function PathnameReporter({ onChange }: { onChange: (pathname: string) => void }) {
+  const pathname = usePathname();
+  useEffect(() => onChange(pathname), [pathname, onChange]);
+  return null;
 }
 
 /** Session before the SDK reports: `guest` = signed out but usable (login loads the SDK first). */
