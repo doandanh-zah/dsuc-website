@@ -19,7 +19,8 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F5 | Academy | `fe/academy-catalog`, `fe/academy-lesson`, `fe/academy-test` | F1, D0 duyệt | Đang làm | PR A: danh sách + chi tiết khoá (mock). PR B: trang bài học. PR C: bài test chương |
 | F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
-| F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | |
+| F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | Tách: F7a (SEO + a11y + hiệu năng), song ngữ làm sau |
+| F7a | SEO/OG (metadata, ảnh OG `next/og`, robots, sitemap, JSON-LD, noindex trang cần đăng nhập); a11y (axe, bàn phím, reduced-motion) và hiệu năng landing | `fe/seo`, `fe/a11y-perf` | F2–F6 | Đang làm | PR 1 `fe/seo` mở 2026-11-18. PR 2 `fe/a11y-perf` chưa bắt đầu |
 | F8a | Playground Academy (`/playground?exercise=<id>`): editor CodeMirror nhiều tab, chạy client + test TypeScript trong iframe sandbox, terminal, ví playground riêng (devnet), airdrop, gợi ý, nộp bài | `fe/playground` | F5 | Xong (mock) | PR mở 2026-11-18. Devnet thật chưa thử (chưa có chương trình counter deploy) |
 | F8 | Deploy production Vercel, domain `dsuc.website` | — | tất cả | Chưa bắt đầu | Làm cùng chủ dự án |
 

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Activities } from "@/components/landing/activities";
 import { Chapters } from "@/components/landing/chapters";
@@ -12,35 +13,44 @@ import { LoginIntent } from "@/components/site/login-intent";
 import { SiteFooter } from "@/components/site/site-footer";
 import { StickyHeader } from "@/components/site/sticky-header";
 import { SECTION_IDS } from "@/lib/landing/nav";
+import { jsonLdScript, organizationJsonLd } from "@/lib/seo/organization";
 
 const HERO_ID = "hero";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true },
+};
 
 /** "/": the guest landing, or the member home once a signed-in session is ready (same URL). */
 export default function Home() {
   return (
-    <HomeGate
-      guest={
-        <div id={GUEST_LANDING_ID} data-guest-only className="contents" suppressHydrationWarning>
-          <script dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
-          <HomeContentProvider>
-            <Suspense fallback={null}>
-              <LoginIntent />
-            </Suspense>
-            <StickyHeader afterId={HERO_ID} />
-            <main className="flex-1">
-              <Hero id={HERO_ID} />
-              <SeaSection id={SECTION_IDS.about} />
-              <Mission id={SECTION_IDS.mission} />
-              <Chapters />
-              <HomeStats id={SECTION_IDS.impact} />
-              <Activities id={SECTION_IDS.activities} />
-              <HomePartners id={SECTION_IDS.partners} />
-              <Faq id={SECTION_IDS.faq} />
-            </main>
-            <SiteFooter />
-          </HomeContentProvider>
-        </div>
-      }
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(organizationJsonLd()) }} />
+      <HomeGate
+        guest={
+          <div id={GUEST_LANDING_ID} data-guest-only className="contents" suppressHydrationWarning>
+            <script dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
+            <HomeContentProvider>
+              <Suspense fallback={null}>
+                <LoginIntent />
+              </Suspense>
+              <StickyHeader afterId={HERO_ID} />
+              <main className="flex-1">
+                <Hero id={HERO_ID} />
+                <SeaSection id={SECTION_IDS.about} />
+                <Mission id={SECTION_IDS.mission} />
+                <Chapters />
+                <HomeStats id={SECTION_IDS.impact} />
+                <Activities id={SECTION_IDS.activities} />
+                <HomePartners id={SECTION_IDS.partners} />
+                <Faq id={SECTION_IDS.faq} />
+              </main>
+              <SiteFooter />
+            </HomeContentProvider>
+          </div>
+        }
+      />
+    </>
   );
 }
