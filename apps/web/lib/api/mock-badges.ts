@@ -161,7 +161,6 @@ export function mockMyBadges(userId: string = SELF_ID): unknown[] {
         description: award?.note ?? b.description,
         icon: b.icon,
         icon_url: b.icon_url,
-        tone: b.tone,
         earned_at: award?.awarded_at ?? null,
       };
     });
@@ -179,7 +178,7 @@ export function mockMemberBadges(handle: string, me: Me | null): unknown[] | und
     .filter((w) => w.user_id === user.id)
     .flatMap((w) => {
       const b = badges.get(w.badge_id);
-      return b && b.public ? [{ id: b.id, name: b.name, description: b.description, icon: b.icon, icon_url: b.icon_url, tone: b.tone, earned_at: w.awarded_at }] : [];
+      return b && b.public ? [{ id: b.id, name: b.name, description: b.description, icon: b.icon, icon_url: b.icon_url, earned_at: w.awarded_at }] : [];
     });
 }
 
