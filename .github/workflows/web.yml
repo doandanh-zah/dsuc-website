@@ -40,3 +40,6 @@ jobs:
 
       - name: Build
         run: pnpm build:web
+        env:
+          # Public Privy App ID (not a secret), as on Vercel: builds the provider branch production uses.
+          NEXT_PUBLIC_PRIVY_APP_ID: cmu6mjv3n02cn0djsqaw1tgw6

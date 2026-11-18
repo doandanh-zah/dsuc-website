@@ -4,6 +4,7 @@ import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { MY_CERTIFICATES_PATH, certificateFor, parseMyCertificates, verifyHref } from "@/lib/academy/certificate";
 import { HOME_PATHS, courseHref, parseLearning, type LearningItem } from "@/lib/api/home";
 import { useApiData } from "@/lib/api/use-api-data";
 
@@ -18,6 +19,8 @@ function statusText(item: LearningItem): { text: string; done: boolean } {
 export function LearningSection() {
   const { data, loading, error } = useApiData(HOME_PATHS.myLearning, parseLearning);
   const items = data ?? [];
+  // Certificate codes come from GET /me/certificates (contract `Certificate.id`), matched by course slug.
+  const { data: certs } = useApiData(MY_CERTIFICATES_PATH, parseMyCertificates, items.some((i) => i.progress >= 100));
 
   return (
     <section aria-labelledby="learning-title" className="flex flex-col gap-5">
@@ -45,6 +48,7 @@ export function LearningSection() {
         <ul className="overflow-hidden rounded-lg border border-line-subtle">
           {items.map((item) => {
             const status = statusText(item);
+            const cert = certificateFor(certs, item.course.slug);
             return (
               <li
                 key={item.course.id}
@@ -54,7 +58,16 @@ export function LearningSection() {
                   <Link href={courseHref(item.course)} className="text-[15px] leading-[1.3] font-medium text-fg hover:text-accent">
                     {item.course.title}
                   </Link>
-                  <p className={`type-micro ${status.done ? "text-[var(--success-text)]" : "text-dim"}`}>{status.text}</p>
+                  {status.done && cert ? (
+                    <Link
+                      href={verifyHref(cert.code)}
+                      className="type-micro self-start text-[var(--success-text)] underline-offset-4 hover:underline"
+                    >
+                      {status.text} · Xem chứng chỉ
+                    </Link>
+                  ) : (
+                    <p className={`type-micro ${status.done ? "text-[var(--success-text)]" : "text-dim"}`}>{status.text}</p>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-4">
                   <ProgressBar value={item.progress} showMeta={false} label={`Tiến độ ${item.course.title}`} className="w-[72px]" />

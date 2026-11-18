@@ -5,6 +5,9 @@ import { GUEST_URL, MEMBER_URL } from "../playwright.config";
 // Pages scanned with axe. Signed-in pages use the dev login with an admin role (mock data).
 const PAGES = [
   { name: "landing", url: `${GUEST_URL}/` },
+  { name: "verify (valid, guest)", url: `${GUEST_URL}/verify/DSUC-RA-7K2Q9F` },
+  { name: "verify (revoked, guest)", url: `${GUEST_URL}/verify/DSUC-S0-4MX81B` },
+  { name: "verify (not found, guest)", url: `${GUEST_URL}/verify/DSUC-RA-0000XX` },
   { name: "home (signed in)", url: `${MEMBER_URL}/` },
   { name: "academy", url: `${MEMBER_URL}/academy` },
   { name: "course", url: `${MEMBER_URL}/academy/rust-anchor-co-ban` },
@@ -128,5 +131,30 @@ test.describe("reduced motion", () => {
     await expect(page.locator("[data-sea]")).toHaveAttribute("data-sea", "still");
     const opacity = await page.locator(".chapter-title > .text-bright").first().evaluate((el) => getComputedStyle(el).opacity);
     expect(opacity).toBe("1");
+  });
+});
+
+test.describe("certificate check", () => {
+  test("is public, noindex, and shares the holder and course", async ({ page }) => {
+    await page.goto(`${GUEST_URL}/verify/dsuc-ra-7k2q9f`, { waitUntil: "networkidle" });
+    // Lower case in the link is normalized to the canonical address.
+    await expect(page).toHaveURL(/\/verify\/DSUC-RA-7K2Q9F$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nguyễn Ánh Dương");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Rust & Anchor cho người mới/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/verify\/.+\/opengraph-image/);
+  });
+
+  test("checks the code format before looking it up", async ({ page }) => {
+    await page.goto(`${GUEST_URL}/verify/DSUC-RA-0000XX`, { waitUntil: "networkidle" });
+    await expect(page.getByText("Không tìm thấy chứng chỉ")).toBeVisible();
+    const input = page.getByLabel("Mã chứng chỉ");
+    await input.fill("abc");
+    await page.getByRole("button", { name: "Kiểm tra" }).click();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await input.fill(" dsuc-ra-7k2q9f ");
+    await page.getByRole("button", { name: "Kiểm tra" }).click();
+    await expect(page).toHaveURL(/\/verify\/DSUC-RA-7K2Q9F$/);
+    await expect(page.getByText("Chứng chỉ hợp lệ")).toBeVisible();
   });
 });

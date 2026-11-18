@@ -10,6 +10,8 @@
 import type { Chapter, CourseDetail, CourseSummary } from "@/lib/academy/catalog";
 import { normalizeAnswer, type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
 import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
+import { CERTIFICATE_ISSUER, verifyHref } from "@/lib/academy/certificate";
+import { SITE_URL } from "@/lib/env";
 import { mockLessonBody, mockTest, type MockTest } from "./mock-academy-content";
 import type { LearningItem } from "./home";
 import { ApiError } from "./errors";
@@ -203,16 +205,64 @@ export function mockCourseDetail(slug: string, state = readAcademyState()): Cour
       const pre = all.find((c) => c.slug === s);
       return pre ? [{ slug: pre.slug, title: pre.title, completed: progressOf(pre, state) === 100 }] : [];
     }),
-    // The contract has no "no certificate" state yet (asked of Backend): say it in the requirement.
-    certificate:
-      seed.certificate === false
-        ? { requirement: "Khoá này không cấp chứng chỉ.", earned_at: null }
-        : {
-            requirement: "Đạt mọi bài test chương từ 80% trở lên. Chứng chỉ hiện trên hồ sơ và có link xác minh.",
-            earned_at: summary.progress === 100 ? (lastDone ?? null) : null,
-          },
+    certificate: certificateOf(seed.certificate !== false, summary.progress === 100 ? (lastDone ?? null) : null),
     chapters: chaptersOf(seed, state),
   };
+}
+
+const CERT_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Stable code for the mock user's certificate of a course: DSUC-<course letters>-<6 chars>. */
+export function mockCertificateCode(slug: string, earnedAt: string): string {
+  const prefix = slug
+    .split("-")
+    .filter((w) => /^[a-z0-9]/.test(w))
+    .map((w) => w[0].toUpperCase())
+    .join("")
+    .padEnd(2, "X")
+    .slice(0, 2);
+  // FNV-1a over slug + date, then base-32 digits.
+  let h = 0x811c9dc5;
+  for (const ch of `${slug}|${earnedAt}`) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  let tail = "";
+  for (let i = 0; i < 6; i++) {
+    tail += CERT_ALPHABET[h % CERT_ALPHABET.length];
+    h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
+  }
+  return `DSUC-${prefix}-${tail}`;
+}
+
+/** The contract has no "no certificate" state (asked of Backend), so a course without one says so. */
+function certificateOf(enabled: boolean, earnedAt: string | null): CourseDetail["certificate"] {
+  if (!enabled) return { requirement: "Khoá này không cấp chứng chỉ.", earned_at: null };
+  return {
+    requirement: "Đạt mọi bài test chương từ 80% trở lên. Chứng chỉ hiện trên hồ sơ và có link xác minh.",
+    earned_at: earnedAt,
+  };
+}
+
+/** The mock user's certificates (a course at 100%), in the GET /me/certificates shape. */
+export function mockMyCertificates(state = readAcademyState()) {
+  return courses().flatMap((seed) => {
+    const earned = mockCourseDetail(seed.slug, state)?.certificate.earned_at;
+    if (!earned) return [];
+    const id = mockCertificateCode(seed.slug, earned);
+    return [{ id, course_slug: seed.slug, course_title: seed.title, issued_at: earned, certificate_url: `${SITE_URL}${verifyHref(id)}` }];
+  });
+}
+
+/** The same certificates in the public GET /certificates/:code shape. */
+export function mockEarnedCertificates(holderName: string, state = readAcademyState()) {
+  return mockMyCertificates(state).map((c) => ({
+    ...c,
+    holder_name: holderName,
+    issuer: CERTIFICATE_ISSUER,
+    status: "valid" as const,
+    revoked_at: null,
+  }));
 }
 
 /** GET /me/learning from the same progress, so HOME and Profile follow what the user does in the Academy. */
@@ -610,3 +660,4 @@ function academyRoute(method: string, pathname: string, search: URLSearchParams,
   }
   return undefined;
 }
+export { MOCK_ACADEMY_COURSES, MOCK_TRACKS, type CourseSeed } from "./mock-academy-seed";

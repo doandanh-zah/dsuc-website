@@ -23,7 +23,15 @@ import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
 import { mockAdminFetch } from "./mock-admin";
 import { mockAdminCoursesFetch } from "./mock-admin-courses";
-import { mockAcademyFetch, mockCourseSummaries, mockLearningFromAcademy, withViewer } from "./mock-academy";
+import {
+  mockAcademyFetch,
+  mockCourseSummaries,
+  mockEarnedCertificates,
+  mockLearningFromAcademy,
+  mockMyCertificates,
+  withViewer,
+} from "./mock-academy";
+import { mockSampleCertificate } from "./mock-certificates";
 import { mockPlaygroundFetch } from "./mock-playground";
 import {
   MOCK_BADGES,
@@ -230,6 +238,23 @@ export async function mockFetch(
   // Public homepage content: no identity needed.
   if (method === "GET" && pathname === "/public/stats") return readMockList(MOCK_STATS_STORAGE_KEY);
   if (method === "GET" && pathname === "/public/partners") return readMockList(MOCK_PARTNERS_STORAGE_KEY);
+
+  if (method === "GET" && pathname === "/me/certificates") {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    return withViewer(mockMe(identity).role, () => mockMyCertificates());
+  }
+
+  // Public certificate check (tentative contract in lib/academy/certificate.ts): no identity needed.
+  // Samples from ./mock-certificates.ts, plus the certificates earned in this browser's Academy progress.
+  const certMatch = /^\/certificates\/([^/]+)$/.exec(pathname);
+  if (method === "GET" && certMatch) {
+    const code = decodeURIComponent(certMatch[1]);
+    const me = mockMe(identity);
+    const holder = me.display_name ?? me.handle ?? "Thành viên DSUC";
+    const cert = mockSampleCertificate(code) ?? mockEarnedCertificates(holder).find((c) => c.id === code);
+    if (!cert) throw new ApiError(404, "not_found", "Không có chứng chỉ với mã này (mock).");
+    return cert;
+  }
 
   // Signed-in home page (tentative contract in ./home.ts).
   // Learning and the course list follow the Academy progress (./mock-academy.ts) unless overridden.

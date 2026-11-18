@@ -12,7 +12,7 @@ Chuẩn thiết kế cho mọi task giao diện của `apps/web`. Frontend sở 
 | `0:1` Cover | Bìa |
 | `1:2` Foundations | So sánh font display (chọn Unbounded) |
 | `1:3` Components | Component dùng chung |
-| `1:4` Screens · Public | Landing khách (desktop + mobile), Số liệu, Đối tác |
+| `1:4` Screens · Public | Landing khách (desktop + mobile), Số liệu, Đối tác, Xác minh chứng chỉ |
 | `1:5` Screens · Member | HOME đã đăng nhập, Profile, Members (chưa thiết kế) |
 | `1:6` Screens · Academy | Academy: danh sách, chi tiết khoá, học bài (video, đọc, slide), bài test, Playground |
 | `1:7` Screens · Admin | Admin · Nội dung trang chủ |
@@ -65,6 +65,8 @@ Cột "Figma" là tên biến/style trong file Figma (biến màu/space/radius �
 | `--warning` | `--warning` | `#ffb547` | — | Cảnh báo |
 | `--warning-bg` | `--warning-bg` | `rgba(255,181,71,.12)` | — | Nền khối cảnh báo |
 | `--danger` | `--danger` | `#ff9b9b` | `text-danger`, `border-danger/50` | Lỗi, nút xoá (chưa đối chiếu) |
+| `--success-bg` | `--success-bg` | `rgba(62,224,143,.12)` | — | Nền nhãn "Chứng chỉ hợp lệ" (chữ + viền `--success-text`) |
+| `--danger-bg` | `--danger-bg` | `rgba(255,107,107,.12)` | — | Nền nhãn "Không tìm thấy / đã thu hồi", vòng icon lỗi |
 | `--dot-grid` | `--dot-grid` | `rgba(255,255,255,.14)` | — (`.dot-grid`) | Lưới chấm hero (chưa đối chiếu) |
 | `--role-member-bg` | `--role-member-bg` | `rgba(66,79,201,.5)` | — | Nền nhãn role member |
 | `--role-mentor` / `--role-mentor-bg` | `--role-mentor` / `--role-mentor-bg` | `#cdb4ff` / `rgba(167,123,255,.32)` | — | Chữ / nền nhãn role mentor |
@@ -248,6 +250,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | Bài test | `components/academy/test/*` | `TestView` (bắt đầu → đang làm → kết quả), `TestIntro`, `TestRunner` (toàn màn hình, lưới câu: xanh = đã làm, vàng = đang xem, cam = đánh dấu), `TestResultView` | đồng hồ (đỏ khi còn dưới 5 phút), tự lưu, xác nhận nộp, hết giờ tự nộp, hết lượt, chờ lượt tiếp |
 | `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
 | Ví | `components/wallet/*` (`WalletProvider`, `WalletDrawer`, `WalletOverview`, `WithdrawFlow`, `WalletMenuEntry`), dòng gọn `components/profile/wallet-line.tsx` | tổng quan, ví rỗng + Nạp, Rút 4 bước, đang gửi, thành công, thất bại | loading skeleton `aria-busy`, lỗi + Thử lại, lịch sử rỗng; nút chính vàng duy nhất mỗi màn |
+| Xác minh chứng chỉ | `components/verify/verify-view.tsx` (`VerifyView`) | hợp lệ (thẻ chứng chỉ viền vàng + `Glow/Yellow`, Sao chép liên kết, Xem khoá học), không hợp lệ (sai mã / không tìm thấy / bị thu hồi: ô nhập lại mã, kiểm định dạng trước khi gọi), đang tải, lỗi + Thử lại | header rút gọn chỉ logo giữa hai vạch; halo `Gradient/Halo` (hợp lệ) / `Halo Soft` (không hợp lệ) |
 | Playground | `components/academy/playground/*`: `PlaygroundView` (tải bài, loading/404/403/lỗi), `CodeEditor` (CodeMirror 6, màu `--code-*`, một state mỗi file), `playground-parts.tsx` (`FileTree`, `EditorTabs`, `ReadonlyBanner`, `Terminal`, `TestList`, `TestPanel`, `TxPanel`, `TestProgress`, `Hints`, `WalletCard`, `SubmitBlock`, `DevnetChip`, `ConfirmDialog`), state ở `use-playground.ts` | Desktop ≥ 1024: thanh trên (Chạy, Test, chip DEVNET, ví playground + Airdrop), cột file 200/220px · editor nhiều tab + panel dưới (Terminal / Test / Giao dịch) · panel bài tập 300/340px. Dưới 1024: banner "dùng tốt nhất trên máy tính", tab Đề bài / Code / Kết quả, thanh dưới "Chạy test" | Test: xanh = đạt, đỏ = chưa đạt + lỗi, chấm = chưa chạy, spinner = đang chạy; nút Test là nút vàng, chuyển sang "Nộp bài" khi đủ test; "Nộp bài" tắt khi chưa đủ test hoặc code đổi sau lần test cuối; file sửa có chấm vàng; `lib.rs` có ổ khoá + banner "Chương trình đã deploy sẵn trên devnet · Program Id"; Khôi phục file mẫu và Tạo ví mới có hỏi lại |
 
 Component mới dùng chung đặt ở `components/ui/`; component của một khu đặt theo khu (`site/`, `landing/`, `admin/`…). Tạo component trong Figma (`1:3`) trước khi code.
@@ -293,6 +296,7 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | Bài test xác nhận nộp — desktop / mobile | `84:4008` / `84:4162` | Đã code (API mock) |
 | Bài test kết quả đạt / chưa đạt — desktop / mobile | `84:4258` / `84:4446`, `84:4350` / `84:4524` | Đã code (API mock) |
 | `/playground?exercise=<id>` — desktop / mobile | `94:1618` / `94:1846` | Đã code (API mock + devnet giả lập). Figma còn Build/Deploy: code theo quyết định mới (client TS + test, chương trình deploy sẵn, ví playground riêng), Figma cần cập nhật |
+| `/verify/<mã>` hợp lệ — desktop / mobile; không hợp lệ (sai mã, bị thu hồi) — desktop / mobile | `95:124` / `95:864`; `95:1100` / `95:1828` | Đã code (API mock). Chứng chỉ bị thu hồi dùng frame không hợp lệ, nhãn "Chứng chỉ đã bị thu hồi" + ngày thu hồi |
 | `/admin/roles` — desktop danh sách / drawer Duyệt yêu cầu / mobile | `74:1032` / `73:665` / `73:896` | Đã code (API mock). Tab Đã duyệt / Đã từ chối và hộp xác nhận Từ chối chưa có frame: dùng lại thẻ yêu cầu (không nút, thêm dòng "Đã duyệt bởi …") và `.confirm` |
 | `/admin/users` — desktop (menu thao tác) / mobile | `73:1016` / `73:1323` | Đã code (API mock). Thêm chip lọc "Đã khoá" (ô tìm 220px để 6 chip vừa một hàng ở 1440). Chưa có frame: drawer Đổi role / position, Chuyển ban, Sửa / Thêm ban, hộp xác nhận khoá (dùng lại drawer + `.confirm`). Dưới 1280 panel "Ban" xuống dưới bảng (lưới 2 cột từ 640) |
 | `/admin/data` — desktop / drawer Sửa dòng / mobile | `74:1169` / `74:1493` / `74:1900` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |

@@ -10,6 +10,7 @@ import { Tag } from "@/components/ui/chip";
 import { ArrowRightIcon, AwardIcon, CheckCircleIcon, ChevronRightIcon, UserIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { ACADEMY_PATHS, lessonHref, nextLesson, openLessons, parseCourseDetail, type CourseDetail } from "@/lib/academy/catalog";
+import { MY_CERTIFICATES_PATH, certificateFor, parseMyCertificates, verifyHref } from "@/lib/academy/certificate";
 import { trackLabel } from "@/lib/academy/format";
 import { ApiError } from "@/lib/api/client";
 import { useApiData } from "@/lib/api/use-api-data";
@@ -30,13 +31,20 @@ function formatDate(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-function Cta({ course }: { course: CourseDetail }) {
+function Cta({ course, certCode }: { course: CourseDetail; certCode: string | null }) {
   const next = nextLesson(course);
   const progress = course.progress ?? 0;
   const first = openLessons(course)[0];
   if (progress >= 100) {
-    return (
-      <a href="#chung-chi" className={buttonClass("primary", "m", "w-full md:w-auto")}>
+    const code = certCode;
+    const cls = buttonClass("primary", "m", "w-full md:w-auto");
+    return code ? (
+      <Link href={verifyHref(code)} className={cls}>
+        Xem chứng chỉ
+        <AwardIcon />
+      </Link>
+    ) : (
+      <a href="#chung-chi" className={cls}>
         Xem chứng chỉ
         <AwardIcon />
       </a>
@@ -53,7 +61,7 @@ function Cta({ course }: { course: CourseDetail }) {
   );
 }
 
-function Sidebar({ course }: { course: CourseDetail }) {
+function Sidebar({ course, certCode }: { course: CourseDetail; certCode: string | null }) {
   const earned = course.certificate.earned_at;
   return (
     <aside className="flex flex-col gap-6">
@@ -76,6 +84,12 @@ function Sidebar({ course }: { course: CourseDetail }) {
         <p className="type-body-s text-soft">
           {earned ? `Cấp ngày ${formatDate(earned)}. Chứng chỉ hiện trên hồ sơ của bạn.` : course.certificate.requirement}
         </p>
+        {earned && certCode && (
+          <Link href={verifyHref(certCode)} className={buttonClass("secondary", "s", "self-start")}>
+            Xem chứng chỉ
+            <ArrowRightIcon size={14} />
+          </Link>
+        )}
       </section>
 
       {course.prerequisites.length > 0 && (
@@ -159,6 +173,10 @@ export function CourseDetailView() {
   const [attempt, setAttempt] = useState(0);
   const path = slug ? `${ACADEMY_PATHS.course(slug)}${attempt ? `?r=${attempt}` : ""}` : "";
   const { data, loading, error } = useApiData(path, parseCourseDetail, Boolean(slug));
+  // The public code of an earned certificate comes from GET /me/certificates (contract `Certificate.id`).
+  const earned = Boolean(data?.certificate.earned_at);
+  const { data: certs } = useApiData(MY_CERTIFICATES_PATH, parseMyCertificates, earned);
+  const certCode = slug ? (certificateFor(certs, slug)?.code ?? null) : null;
 
   if (!slug || (error instanceof ApiError && error.status === 404) || (!loading && !error && !data)) {
     return <Message title="Không tìm thấy khoá học" text="Khoá học này không tồn tại hoặc đã bị gỡ." />;
@@ -220,7 +238,7 @@ export function CourseDetailView() {
             )}
           </div>
           <ProgressBar value={course.progress ?? 0} label="Tiến độ" className="w-full" />
-          <Cta course={course} />
+          <Cta course={course} certCode={certCode} />
         </div>
       </header>
 
@@ -232,7 +250,7 @@ export function CourseDetailView() {
           <ChapterList courseSlug={course.slug} chapters={course.chapters} currentLessonId={current?.id ?? null} />
         </section>
         <div className="lg:sticky lg:top-24 lg:w-[380px] lg:shrink-0">
-          <Sidebar course={course} />
+          <Sidebar course={course} certCode={certCode} />
         </div>
       </div>
     </div>

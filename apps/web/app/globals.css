@@ -28,6 +28,8 @@
   --violet: #4b3fd1;
   --warning: #ffb547;
   --warning-bg: rgba(255, 181, 71, 0.12);
+  --success-bg: rgba(62, 224, 143, 0.12);
+  --danger-bg: rgba(255, 107, 107, 0.12);
   --dot-grid: rgba(255, 255, 255, 0.14);
   --bg-raised: #0e1116;
   --surface-hover: #14171d;
