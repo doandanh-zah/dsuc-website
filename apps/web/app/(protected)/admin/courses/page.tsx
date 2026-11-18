@@ -1,8 +1,13 @@
-import { AdminComingSoon } from "@/components/admin/admin-page-header";
+import { Suspense } from "react";
+import { CoursesAdmin } from "@/components/admin/courses/courses-admin";
 
 // Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
 export const instant = false;
 
 export default function Page() {
-  return <AdminComingSoon title="Khoá học" />;
+  return (
+    <Suspense fallback={null}>
+      <CoursesAdmin />
+    </Suspense>
+  );
 }

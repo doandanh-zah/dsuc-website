@@ -7,7 +7,7 @@
 // Contract: lib/academy/catalog.ts. In a course that is learned in order (the default), chapter n is
 // locked until the test of chapter n-1 is passed.
 
-import type { Chapter, CourseDetail, CourseSummary, Track } from "@/lib/academy/catalog";
+import type { Chapter, CourseDetail, CourseSummary } from "@/lib/academy/catalog";
 import { normalizeAnswer, type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
 import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
 import { mockLessonBody, mockTest, type MockTest } from "./mock-academy-content";
