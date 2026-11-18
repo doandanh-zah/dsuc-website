@@ -575,7 +575,7 @@ function AmountInput({
           onChange={(e) => onChange(e.target.value)}
           // The card around the input draws the focus ring (Figma Focus/Ring).
           style={{ outline: "none" }}
-          className="type-h1 min-w-0 flex-1 bg-transparent text-[40px] text-fg outline-none placeholder:text-disabled focus-visible:outline-none md:text-[48px]"
+          className="type-h1 min-w-0 flex-1 bg-transparent text-[40px] text-fg outline-none placeholder:text-dim focus-visible:outline-none md:text-[48px]"
         />
         <span className="type-label text-soft">{token}</span>
         <button

@@ -20,7 +20,7 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
 | F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | Tách: F7a (SEO + a11y + hiệu năng), song ngữ làm sau |
-| F7a | SEO/OG (metadata, ảnh OG `next/og`, robots, sitemap, JSON-LD, noindex trang cần đăng nhập); a11y (axe, bàn phím, reduced-motion) và hiệu năng landing (Privy nạp trễ, font tự host) | `fe/seo`, `fe/a11y-perf` | F2–F6 | Đang làm | PR 1 `fe/seo` (#30) merge 2026-11-18. PR 2 `fe/a11y-perf`: LCP landing (Lighthouse mobile, throttle thật) 2,2 s → 1,7 s; tương phản `--ghost` / `--text-disabled` chờ quyết định |
+| F7a | SEO/OG (metadata, ảnh OG `next/og`, robots, sitemap, JSON-LD, noindex trang cần đăng nhập); a11y (axe, bàn phím, reduced-motion) và hiệu năng landing (Privy nạp trễ, font tự host) | `fe/seo`, `fe/a11y-perf` | F2–F6 | Đang làm | PR 1 `fe/seo` (#30) merge 2026-11-18. PR 2 `fe/a11y-perf`: LCP landing (Lighthouse mobile, throttle thật) 2,2 s → 1,7 s; PR #31 merge 2026-11-18. Tương phản: `fe/contrast` (placeholder, số dòng code, huy hiệu chưa đạt sang `--dim`) |
 | F8a | Playground Academy (`/playground?exercise=<id>`): editor CodeMirror nhiều tab, chạy client + test TypeScript trong iframe sandbox, terminal, ví playground riêng (devnet), airdrop, gợi ý, nộp bài | `fe/playground` | F5 | Xong (mock) | PR mở 2026-11-18. Devnet thật chưa thử (chưa có chương trình counter deploy) |
 | F8 | Deploy production Vercel, domain `dsuc.website` | — | tất cả | Chưa bắt đầu | Làm cùng chủ dự án |
 

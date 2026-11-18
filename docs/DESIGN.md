@@ -44,7 +44,7 @@ Cột "Figma" là tên biến/style trong file Figma (biến màu/space/radius �
 | `--soft` | `--soft` | `#c3cae6` | `text-soft` | Chữ phụ |
 | `--dim` | `--dim` | `#8790b8` | `text-dim` | Chữ mờ, nhãn |
 | `--ghost` | `--ghost` | `rgba(255,255,255,.22)` | `text-ghost` | Chữ "ma" (chương chưa sáng, từ sứ mệnh chưa đọc). Chỉ trang trí, không dùng cho chữ cần đọc |
-| `--text-disabled` | `--text-disabled` | `#4a5278` | `text-disabled` | Chữ bị vô hiệu, placeholder (chưa đối chiếu) |
+| `--text-disabled` | `--text-disabled` | `#4a5278` | `text-disabled` | Nút/control bị vô hiệu, icon ổ khoá của mục đang khoá (2,5:1, chỉ cho phần tử disabled). Placeholder, số dòng code, nhãn "Chưa đạt" dùng `--dim` (chưa đối chiếu) |
 | `--line` | `--line` | `rgba(255,255,255,.16)` | `border-line` | Viền |
 | `--line-subtle` | `--line-subtle` | `rgba(255,255,255,.08)` | `border-line-subtle` | Viền nhạt, kẻ phân cách |
 | `--yellow` | `--yellow` | `#f9fe4d` | `bg-accent`, `text-accent` | Màu nhấn DSUC, nút chính, focus ring |
@@ -251,7 +251,7 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 
 - **Dark only.** Nền `--bg`, không có theme sáng.
 - **Glow chỉ để trang trí.** Không đặt halo/glow ngay sau chữ nhỏ (Body, Label, Micro); chỉ sau chữ display hoặc khối lớn. Lớp trang trí có `pointer-events: none` và `aria-hidden`.
-- **Tương phản WCAG AA**: chữ thường ≥ 4.5:1, chữ lớn ≥ 3:1. `--ghost` và `--text-disabled` không dùng cho chữ cần đọc.
+- **Tương phản WCAG AA**: chữ thường ≥ 4.5:1, chữ lớn ≥ 3:1. Chữ mờ cần đọc (placeholder, số dòng code, nhãn phụ) dùng `--dim` (6,0–6,4:1 trên `--bg`, `--surface`, `--code-bg`). `--text-disabled` chỉ cho control bị vô hiệu (miễn theo WCAG 1.4.3). `--ghost` chỉ cho trang trí/viền và trạng thái "chưa sáng" của hiệu ứng cuộn (chữ chương, chữ sứ mệnh), không cho chữ cần đọc.
 - **Mobile-first**: viết style cho 390 trước, thêm `md:` / `lg:` sau. Không cuộn ngang trang; bảng admin cuộn ngang trong khung riêng.
 - **Focus ring**: `:focus-visible` toàn cục `outline: 2px solid var(--yellow)`, offset 2px. Input dùng viền vàng + ring kép. Không xoá outline mà không thay bằng ring khác.
 - **Skip link** "Bỏ qua tới nội dung" (`components/site/skip-link.tsx`, class `.skip-link`): điểm dừng Tab đầu tiên của mọi trang, ẩn ngoài màn hình tới khi được focus bằng bàn phím (nền `--yellow`, chữ `--on-accent`, góc trên trái); Enter chuyển focus vào `<main>` đầu tiên. Mỗi trang có đúng một `<main>`.
