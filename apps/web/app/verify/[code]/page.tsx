@@ -52,7 +52,7 @@ export default function Page({ params }: PageProps<"/verify/[code]">) {
         <Logo />
         <span aria-hidden="true" className="h-px flex-1 bg-line" />
       </header>
-      <main className="relative isolate flex-1 overflow-x-clip px-4 pt-8 pb-12 md:px-6 md:pt-[72px] md:pb-[120px]">
+      <main className="relative isolate flex-1 overflow-clip px-4 pt-8 pb-12 md:px-6 md:pt-[72px] md:pb-[120px]">
         <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-4 md:gap-5">
           <Suspense fallback={<div aria-busy="true" aria-label="Đang kiểm tra chứng chỉ" className="h-[420px] w-full md:h-[360px]" />}>
             <Body params={params} />
