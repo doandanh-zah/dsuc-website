@@ -23,6 +23,9 @@ const PAGES = [
   { name: "admin course editor", url: `${MEMBER_URL}/admin/courses/c-1` },
   { name: "admin users", url: `${MEMBER_URL}/admin/users` },
   { name: "admin data", url: `${MEMBER_URL}/admin/data` },
+  { name: "admin badges", url: `${MEMBER_URL}/admin/badges` },
+  { name: "admin badge edit", url: `${MEMBER_URL}/admin/badges/edit?id=b-anchor` },
+  { name: "admin badge new", url: `${MEMBER_URL}/admin/badges/new` },
 ];
 
 /**

@@ -69,6 +69,9 @@
   --card-lead-end: #3a2808;
   --card-community: #222222;
   --card-community-end: #0e1116;
+  /* Badge medallion "teal" (the other badge tones reuse the card gradients above). */
+  --badge-teal: #1f9e7f;
+  --badge-teal-end: #0b3a30;
   /* Placeholder cover for a project without an image: DSUC blue to pale yellow. */
   --gradient-project-cover: linear-gradient(135deg, #011de4 0%, #4b3fd1 45%, #f9fe4d 140%);
 

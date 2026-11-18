@@ -89,6 +89,8 @@ Phương án B, chủ dự án chốt ngày 2026-11-17. Nền thẻ là gradient
 
 Viền thẻ vẫn là `--line`; glow quanh thẻ (Profile, hồ sơ công khai) là `Glow/Blue/S`, không dẫn xuất từ màu thẻ.
 
+Tông icon huy hiệu (`BadgeMedallion`, Admin · Huy hiệu): blue / purple / gold dùng lại gradient `--card-member`, `--card-mentor`, `--card-lead`; teal là `--badge-teal` → `--badge-teal-end` (`#1f9e7f` → `#0b3a30`); graphite là `#3a3d44` → `--card-community-end`.
+
 ### 2.2 Spacing
 
 Bước 4px. Code dùng thang mặc định của Tailwind (`p-4` = 16px…) và giá trị lấy thẳng từ Figma; biến `--space-*` có sẵn cho CSS.
@@ -230,6 +232,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | Admin · Người dùng & ban | `components/admin/users/*` | `UsersAdmin`, `RowMenu` (menu "…" cố định theo viewport, không bị khung cuộn của bảng cắt), `RoleDrawer`, `DepartmentDrawer`, `LockConfirm`, `DepartmentsPanel` | tìm (debounce 300 ms), lọc, phân trang; đang tải, rỗng, lỗi; hạ role / cấp hoặc gỡ quyền admin có bước xác nhận; không tự gỡ quyền hay tự khoá |
 | Admin · Dữ liệu | `components/admin/data/*` | `DataAdmin`, `RowDrawer` (form sinh từ schema), `Cell`, `EnumTag` | chọn bảng (danh sách ≥ 1024, select dưới); tìm, lọc, chọn nhiều, phân trang cursor; đang tải, rỗng, lỗi schema, lỗi bảng; nút Thêm dòng dính đáy trên mobile |
 | `LeadBadge`, `LockedBadge` | `components/ui/badge.tsx` | "Trưởng ban" (Badge/Position biến thể lead, viền xám, không khiên); "Đã khoá" (đỏ) | luôn có chữ |
+| Admin · Huy hiệu | `components/admin/badges/*` | `BadgesAdmin` (lọc + tìm + thẻ, menu "…" dùng `RowMenu`), `BadgeEditPage` / `BadgeCreatePage` (`BadgeEditor`: icon, tên, mô tả, Cách nhận Tự động/Thủ công, điều kiện AND, công tắc, xem trước), `BadgeMedallion` (icon tròn theo tông: blue/purple/gold dùng `--card-*`, teal `--badge-teal(-end)`, graphite), `BadgeModeTag` | đang tải, rỗng, rỗng do lọc, lỗi, lỗi lưu; xoá có hộp xác nhận, khoá khi đã có người nhận (chỉ ẩn); mobile: thanh Xoá/Lưu cố định đáy |
 | Admin · Duyệt role | `components/admin/roles/*` | `RoleRequestsAdmin`, `RequestCard`, `ApproveDrawer` | tab Chờ duyệt / Đã duyệt / Đã từ chối; đang tải, rỗng, lỗi, tải thêm; từ chối có hộp xác nhận + lý do; cấp position admin phải bấm xác nhận lần hai |
 | Admin · Nội dung | `components/admin/content/*` | `HomeContentAdmin`, `ContentPanel`, `StatDrawer`, `PartnerDrawer`, `DrawerFrame` | loading (skeleton `aria-busy`), rỗng, lỗi, lỗi lưu; kéo thả + bàn phím đổi thứ tự |
 | Guard | `components/auth/auth-guard.tsx`, `admin-guard.tsx` | | chờ phiên, chuyển hướng / 403 |
@@ -301,6 +304,10 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | `/admin/roles` — desktop danh sách / drawer Duyệt yêu cầu / mobile | `74:1032` / `73:665` / `73:896` | Đã code (API mock). Tab Đã duyệt / Đã từ chối và hộp xác nhận Từ chối chưa có frame: dùng lại thẻ yêu cầu (không nút, thêm dòng "Đã duyệt bởi …") và `.confirm` |
 | `/admin/users` — desktop (menu thao tác) / mobile | `73:1016` / `73:1323` | Đã code (API mock). Thêm chip lọc "Đã khoá" (ô tìm 220px để 6 chip vừa một hàng ở 1440). Chưa có frame: drawer Đổi role / position, Chuyển ban, Sửa / Thêm ban, hộp xác nhận khoá (dùng lại drawer + `.confirm`). Dưới 1280 panel "Ban" xuống dưới bảng (lưới 2 cột từ 640) |
 | `/admin/data` — desktop / drawer Sửa dòng / mobile | `74:1169` / `74:1493` / `74:1900` | Đã code (API mock theo `contracts/openapi.yaml`). Chưa có frame: khung lọc (chọn cột + giá trị, mở dưới thanh công cụ), nút "Xoá N dòng" khi chọn nhiều, hộp xác nhận xoá, drawer Thêm dòng (dùng lại drawer Sửa dòng) |
+| `/admin/badges` — desktop / mobile | `116:3688` / `116:3928` | Đã code (API mock). Nút "Lịch sử trao" và "Trao / thu hồi" làm ở PR sau (`fe/admin-badge-awards`). Mobile không có menu "…": ẩn/xoá trong trang sửa |
+| `/admin/badges/edit?id=` — Sửa · Tự động, desktop / mobile | `116:4023` / `116:4350` | Đã code (API mock). Nhãn upload đổi "SVG hoặc PNG" → "PNG/WebP vuông ≥ 256px" (`/api/upload` chỉ nhận JPG/PNG/WebP theo magic byte; SVG có thể chứa script). Thêm hàng chọn icon có sẵn (khi chưa tải ảnh) và chọn khoá cho điều kiện "đạt test cuối khoá ≥ x%". Xem trước chỉ hiện từ 1280 |
+| `/admin/badges/new` — Tạo · Thủ công | `116:4210` | Đã code (API mock); mặc định Thủ công, đổi được sang Tự động |
+| `/admin/data` — desktop / drawer Sửa dòng / mobile | `74:1169` / `74:1493` / `74:1900` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
 | `/admin/audit` — desktop / mobile | `74:2001` / `74:2200` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
 | `/admin/courses` — danh sách khoá + track desktop / mobile | `98:3862` / `98:4120` | Đã code (API mock). Thêm dòng "N thay đổi chưa xuất bản" dưới tên khoá, menu "…" (Sửa / Ẩn khoá / Xoá) dùng `RowMenu`. "Quản lý track" cuộn tới khối Track (kéo ô track, phím mũi tên; bút chì mở drawer Sửa / Xoá track; "Thêm track"). Chưa có frame: drawer Tạo khoá học, drawer track, hộp xác nhận (dùng lại drawer + `.confirm`) |
 | `/admin/courses/:id` — sửa khoá desktop / mobile | `98:4196` / `98:4575` | Đã code (API mock), route qua rewrite → `/admin/course-edit`. Kéo ⋮⋮ (hoặc phím mũi tên trên nút kéo) đổi thứ tự chương, bài trong và giữa các chương; vạch vàng chỉ chỗ thả. Đổi tên chương/bài tại chỗ (menu "…"). Mobile: tab Nội dung / Thông tin / Cài đặt, thanh dưới Lưu nháp + Xuất bản; công tắc hiện bài chỉ có trên desktop, mobile dùng menu "…". "Xem như học viên" / "Xem trước" làm ở PR Playground (F11 PR 4) |

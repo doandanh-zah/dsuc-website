@@ -39,4 +39,7 @@ export const AUDIT_ACTIONS = {
   "track.update": "Sửa track",
   "track.reorder": "Đổi thứ tự track",
   "track.delete": "Xoá track",
+  "badge.create": "Tạo huy hiệu",
+  "badge.update": "Sửa huy hiệu",
+  "badge.delete": "Xoá huy hiệu",
 } as const satisfies Record<string, string>;
