@@ -9,6 +9,10 @@ import { loadCertificate } from "@/lib/academy/certificate-server";
 // Metadata (title, description, share image) is built on the server so a shared link shows the
 // holder and the course; the page body checks the code again in the browser.
 
+// The code comes from the URL, and the root providers read the pathname (Privy loading), so the
+// route cannot have a static shell: render it per request instead of streaming into one.
+export const instant = false;
+
 const GENERIC_DESCRIPTION = "Kiểm tra chứng chỉ khoá học do DUT Superteam University Club (DSUC) cấp.";
 
 export async function generateMetadata({ params }: PageProps<"/verify/[code]">): Promise<Metadata> {
