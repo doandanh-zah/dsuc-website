@@ -9,6 +9,8 @@ import type { AuditChange, AuditEntry } from "@/lib/admin/audit";
 import type { AdminPerson } from "@/lib/admin/parse";
 import { POSITIONS } from "@/lib/admin/positions";
 import { ROLE_REQUEST_STATUSES, type RoleRequestStatus } from "@/lib/admin/role-requests";
+import { isAdmin } from "@/lib/auth/roles";
+import { fold } from "@/lib/members/directory";
 import { ROLE_LABELS } from "@/lib/members/labels";
 import { DEPARTMENTS } from "@/lib/profile/departments";
 import { ApiError } from "./errors";
@@ -72,6 +74,15 @@ function seedUsers(): MockAdminUser[] {
     u("u-mai", "Bùi Ngọc Mai", null, "mai.bui@gmail.com", "community", null, null, 5),
     u("u-tri", "Lương Minh Trí", "minhtri", "tri.luong@gmail.com", "member", "Business", null, 10),
     u("u-vy", "Trịnh Tường Vy", null, "vy.trinh@gmail.com", "community", null, null, 9),
+    u("u-bao", "Võ Gia Bảo", "giabao", "bao.vo@gmail.com", "member", "Business", null, 260),
+    u("u-qanh", "Đặng Quỳnh Anh", "quynhanh", "anh.dang@gmail.com", "member", "Media", null, 255),
+    u("u-nam", "Trương Văn Nam", null, "nam.truong@gmail.com", "community", null, null, 1),
+    ...[
+      "Hồ Minh Tâm", "Lý Thanh Hương", "Phan Đức Huy", "Mai Phương Thảo", "Cao Bá Long", "Đỗ Ngọc Hân",
+      "Tạ Quốc Việt", "Kiều Bảo Ngọc", "Lâm Gia Huy", "Vũ Hải Yến", "Dương Minh Nhật", "Châu Kim Ngân",
+    ].map((name, i) =>
+      u(`u-extra-${i + 1}`, name, null, `user${i + 1}@example.com`, i % 4 === 0 ? "member" : "community", i % 4 === 0 ? "Technical" : null, null, 20 + i * 7),
+    ),
   ];
 }
 
@@ -226,6 +237,77 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
   return serialize(next, readMockAdminUsers());
 }
 
+/** The signed-in admin as a user row (not stored: their role comes from dsuc.mockMe). */
+function selfRow(me: Me): MockAdminUser {
+  return {
+    ...actorOf(me),
+    display_name: me.display_name ?? "Bạn (tài khoản mock)",
+    role: me.role,
+    department: me.department ?? null,
+    position: me.position ?? null,
+    created_at: me.created_at,
+  };
+}
+
+/** /admin/users…; `undefined` when the path is not one of these. */
+function adminUsers(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
+  const stored = readMockAdminUsers();
+  const all = [selfRow(me), ...stored.filter((u) => u.id !== me.id)];
+
+  if (pathname === "/admin/users" && method === "GET") {
+    const q = fold(params.get("q") ?? "").trim();
+    const filter = params.get("filter") ?? "all";
+    const rows = all
+      .filter((u) => {
+        if (filter === "admin" && !isAdmin(u)) return false;
+        if ((filter === "community" || filter === "member" || filter === "mentor") && u.role !== filter) return false;
+        if (!q) return true;
+        return fold([u.display_name, u.email, u.handle].filter(Boolean).join(" ")).includes(q);
+      })
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const offset = Math.max(0, Number(params.get("offset")) || 0);
+    const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
+    return { items: rows.slice(offset, offset + limit), total: rows.length };
+  }
+
+  const match = /^\/admin\/users\/([^/]+)$/.exec(pathname);
+  if (!match || method !== "PATCH") return undefined;
+  const userId = decodeURIComponent(match[1]);
+  if (userId === me.id) throw new ApiError(403, "self_change", "Không thể tự đổi role hoặc quyền của chính mình.");
+  const index = stored.findIndex((u) => u.id === userId);
+  if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
+  const before = stored[index];
+  const input = body(init);
+  const after: MockAdminUser = { ...before };
+
+  if ("role" in input) {
+    if (input.role !== "community" && input.role !== "member" && input.role !== "mentor") throw new ApiError(400, "invalid_role", "Role không hợp lệ.");
+    after.role = input.role;
+    if (after.role !== "member") after.position = null;
+  }
+  if ("position" in input) {
+    const position = typeof input.position === "string" && input.position ? input.position : null;
+    if (position && !POSITIONS.some((p) => p.value === position)) throw new ApiError(400, "invalid_position", "Position không hợp lệ.");
+    if (position && after.role !== "member") throw new ApiError(400, "position_requires_member", "Chỉ member mới có position.");
+    after.position = position;
+  }
+  if ("department" in input) {
+    const department = typeof input.department === "string" && input.department ? input.department : null;
+    if (department && !DEPARTMENTS.some((d) => d.value === department)) throw new ApiError(400, "invalid_department", "Ban không hợp lệ.");
+    after.department = department;
+  }
+  if (isAdmin(before) && !isAdmin(after) && all.filter((u) => isAdmin(u)).length <= 1) {
+    throw new ApiError(409, "last_admin", "Không thể gỡ quyền của admin cuối cùng.");
+  }
+
+  const changes = userChanges(before, after);
+  if (changes.length > 0) {
+    writeMockAdminUsers(stored.map((u, i) => (i === index ? after : u)));
+    writeAudit({ actor: actorOf(me), action: "user.update", target: { type: "user", id: before.id, label: personLabel(before) }, note: noteOf(input.note), changes });
+  }
+  return after;
+}
+
 /**
  * Admin endpoints of this file. The caller has already checked that `me` is an admin.
  * Returns `undefined` for paths it does not handle.
@@ -233,6 +315,9 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
 export function mockAdminFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
   if (pathname === "/admin/role-requests" || pathname.startsWith("/admin/role-requests/")) {
     return roleRequests(method, pathname, params, init, me);
+  }
+  if (pathname === "/admin/users" || pathname.startsWith("/admin/users/")) {
+    return adminUsers(method, pathname, params, init, me);
   }
   return undefined;
 }
