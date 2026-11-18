@@ -1,0 +1,256 @@
+{
+  "tracks": [
+    {
+      "key": "developer",
+      "title": "Solana Developer",
+      "description": "Introduction to development."
+    }
+  ],
+  "courses": [
+    {
+      "id": "course-example",
+      "slug": "intro-to-solana",
+      "title": "Intro to Solana",
+      "track": "Solana Developer",
+      "cover_url": null,
+      "lesson_count": 2,
+      "duration_minutes": 45,
+      "level": "beginner",
+      "track_key": "developer",
+      "description": "Example learning content.",
+      "progress": 20
+    }
+  ],
+  "course_detail": {
+    "id": "course-example",
+    "slug": "intro-to-solana",
+    "title": "Intro to Solana",
+    "track": "Solana Developer",
+    "cover_url": null,
+    "lesson_count": 2,
+    "duration_minutes": 45,
+    "level": "beginner",
+    "track_key": "developer",
+    "description": "Example learning content.",
+    "progress": 20,
+    "mentor": {
+      "handle": "member_demo",
+      "display_name": "Demo Member"
+    },
+    "track_position": {
+      "index": 1,
+      "total": 3
+    },
+    "tags": [
+      "solana"
+    ],
+    "prerequisites": [],
+    "certificate": {
+      "requirement": "Pass the final course test",
+      "earned_at": null
+    },
+    "chapters": [
+      {
+        "id": "chapter-example",
+        "number": 1,
+        "title": "Getting started",
+        "status": "in_progress",
+        "lock_reason": null,
+        "test_result": null,
+        "lessons": [
+          {
+            "id": "lesson-example",
+            "number": "1.1",
+            "title": "What is Solana?",
+            "kind": "reading",
+            "duration_minutes": 15,
+            "question_count": 1,
+            "completed": false
+          }
+        ]
+      }
+    ]
+  },
+  "my_learning": [
+    {
+      "course": {
+        "id": "course-example",
+        "slug": "intro-to-solana",
+        "title": "Intro to Solana",
+        "track": "Solana Developer",
+        "cover_url": null,
+        "lesson_count": 2,
+        "duration_minutes": 45,
+        "level": "beginner"
+      },
+      "progress": 20,
+      "next_lesson": {
+        "id": "lesson-example",
+        "number": "1.1",
+        "title": "What is Solana?",
+        "kind": "reading",
+        "duration_minutes": 15
+      },
+      "last_activity_at": "2026-11-18T08:00:00Z"
+    }
+  ],
+  "lesson_detail": {
+    "id": "lesson-example",
+    "course_slug": "intro-to-solana",
+    "course_title": "Intro to Solana",
+    "number": "1.1",
+    "title": "What is Solana?",
+    "kind": "reading",
+    "duration_minutes": 15,
+    "chapter": {
+      "number": 1,
+      "title": "Getting started"
+    },
+    "completed": false,
+    "prev": null,
+    "next": null,
+    "content": {
+      "type": "reading",
+      "markdown": "# Intro\n\nLearn the basics.",
+      "files": [
+        {
+          "name": "demo.ts",
+          "path": "src/demo.ts",
+          "language": "typescript",
+          "code": "console.log('hello')",
+          "highlight": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    "questions": [
+      {
+        "id": "question-example",
+        "type": "choice",
+        "prompt": "Which network is used for development?",
+        "options": [
+          {
+            "id": "devnet",
+            "text": "Devnet"
+          },
+          {
+            "id": "mainnet",
+            "text": "Mainnet"
+          }
+        ]
+      }
+    ],
+    "answers": []
+  },
+  "lesson_answer": {
+    "question_id": "question-example",
+    "answer": "devnet",
+    "correct": true,
+    "correct_answer": "devnet",
+    "explanation": "For development."
+  },
+  "lesson_completion": {
+    "completed": true,
+    "course_progress": 30
+  },
+  "test_info": {
+    "id": "test-example",
+    "course_slug": "intro-to-solana",
+    "course_title": "Intro to Solana",
+    "chapter": {
+      "number": 1,
+      "title": "Getting started"
+    },
+    "title": "Chapter test",
+    "description": null,
+    "question_count": 1,
+    "time_limit_minutes": 15,
+    "pass_percent": 70,
+    "max_attempts": 3,
+    "attempts_used": 0,
+    "cooldown_minutes": 30,
+    "next_attempt_at": null,
+    "passed": false,
+    "is_final": false,
+    "open_attempt_id": null,
+    "last_result": null
+  },
+  "test_attempt": {
+    "id": "attempt-example",
+    "test_id": "test-example",
+    "attempt_number": 1,
+    "started_at": "2026-11-18T08:00:00Z",
+    "expires_at": "2026-11-18T08:15:00Z",
+    "questions": [
+      {
+        "id": "test-question-example",
+        "type": "choice",
+        "prompt": "Which environment is for test transactions?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Devnet"
+          },
+          {
+            "id": "b",
+            "text": "Mainnet"
+          }
+        ]
+      }
+    ],
+    "answers": {},
+    "flagged": [],
+    "saved_at": null
+  },
+  "test_result": {
+    "attempt_id": "attempt-example",
+    "score": 1,
+    "total": 1,
+    "percent": 100,
+    "passed": true,
+    "pass_percent": 70,
+    "duration_seconds": 240,
+    "attempt_number": 1,
+    "max_attempts": 3,
+    "attempts_left": 2,
+    "next_attempt_at": null,
+    "submitted_at": "2026-11-18T08:04:00Z",
+    "auto_submitted": false,
+    "review": [
+      {
+        "question_id": "test-question-example",
+        "number": 1,
+        "prompt": "Which environment is for test transactions?",
+        "correct": true,
+        "your_answer": "Devnet",
+        "correct_answer": "Devnet",
+        "explanation": "The test network is devnet.",
+        "lesson": {
+          "id": "lesson-example",
+          "number": "1.1",
+          "title": "What is Solana?"
+        }
+      }
+    ],
+    "unlocked": null
+  },
+  "certificates": [
+    {
+      "id": "certificate-example",
+      "course_slug": "intro-to-solana",
+      "course_title": "Intro to Solana",
+      "issued_at": "2026-11-18T08:04:00Z",
+      "certificate_url": null
+    }
+  ],
+  "lesson_locked": {
+    "error": {
+      "code": "lesson_locked",
+      "message": "Pass the previous chapter test first."
+    }
+  }
+}
