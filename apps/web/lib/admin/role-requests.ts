@@ -162,24 +162,28 @@ export function roleRequestsApi(fetcher: ApiFetch) {
 
 /* ---------- form ---------- */
 
+const DEFAULT_KEYS = DEPARTMENTS.map((d) => ({ key: d.value as string }));
+
 export const MAX_NOTE_LENGTH = 500;
 
 export type ApproveForm = { role: RequestedRole; department: string; position: string; note: string };
 
 /** The drawer's starting values: what the user asked for, no position. */
-export function initialApproveForm(request: RoleRequest): ApproveForm {
-  const dept = DEPARTMENTS.some((d) => d.value === request.department) ? (request.department ?? "") : "";
+export function initialApproveForm(request: RoleRequest, departments: readonly { key: string }[] = DEFAULT_KEYS): ApproveForm {
+  const dept = departments.some((d) => d.key === request.department) ? (request.department ?? "") : "";
   return { role: request.requested_role, department: dept, position: "", note: "" };
 }
 
 export type ApproveErrors = Partial<Record<keyof ApproveForm, string>>;
 
-export function validateApprove(form: ApproveForm): ApproveErrors {
+export function validateApprove(form: ApproveForm, departments: readonly { key: string }[] = DEFAULT_KEYS): ApproveErrors {
   const errors: ApproveErrors = {};
   if (form.role !== "member" && form.role !== "mentor") errors.role = "Chọn Member hoặc Mentor.";
-  if (form.department && !DEPARTMENTS.some((d) => d.value === form.department)) errors.department = "Chọn một ban trong danh sách.";
+  if (form.department && !departments.some((d) => d.key === form.department)) errors.department = "Chọn một ban trong danh sách.";
   if (form.position && !isPosition(form.position)) errors.position = "Chọn một position trong danh sách.";
-  if (form.position && form.role !== "member") errors.position = "Chỉ member mới có position.";
+  else if (form.position && form.role !== "member") errors.position = "Chỉ member mới có position.";
+  else if (form.position === "media_lead" && form.department !== "Media")
+    errors.position = "Media lead là trưởng ban Media: chọn ban Media.";
   if ([...form.note.trim()].length > MAX_NOTE_LENGTH) errors.note = `Ghi chú tối đa ${MAX_NOTE_LENGTH} ký tự.`;
   return errors;
 }
@@ -202,6 +206,6 @@ export function approveLabel(r: RequestedRole): string {
   return `Duyệt lên ${r === "member" ? "Member" : "Mentor"}`;
 }
 
-export function departmentText(d: string | null): string {
-  return `Ban: ${DEPARTMENTS.find((x) => x.value === d)?.label ?? d ?? "—"}`;
+export function departmentText(d: string | null, departments: readonly { key: string; name: string }[] = []): string {
+  return `Ban: ${departments.find((x) => x.key === d)?.name ?? DEPARTMENTS.find((x) => x.value === d)?.label ?? d ?? "—"}`;
 }

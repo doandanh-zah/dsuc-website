@@ -1,10 +1,12 @@
 // Admin · "Người dùng & ban": TENTATIVE contract (docs/DECISIONS.md, 2026-11-18). Paths, types,
 // runtime checks and form rules live here.
 //
-//   GET   /admin/users?q=&filter=all|community|member|mentor|admin&offset=&limit=
+//   GET   /admin/users?q=&filter=all|community|member|mentor|admin|locked&department=&offset=&limit=
 //         -> { items: AdminUser[], total: number }   (newest first; `q` matches name, email, handle;
 //            "admin" = role member with position president / vice_president / corelead)
 //   PATCH /admin/users/:id   body: UserPatch  -> AdminUser
+//   POST  /admin/users/:id/lock     body: { reason }  -> AdminUser (status "locked")
+//   POST  /admin/users/:id/unlock   body: { note }    -> AdminUser (status "active")
 //
 // Server rules (the frontend only mirrors them as UX):
 // - 401 / 403 as every /admin/* endpoint;
@@ -12,12 +14,18 @@
 //   role clears the position;
 // - an admin cannot change their own role or position (403 `self_change`), so nobody locks
 //   themselves out; the last admin cannot lose admin rights (409 `last_admin`);
-// - every PATCH writes one audit row `user.update` with the changed fields and the note.
+// - position `media_lead` only for a member of the Media department; it makes them the Media lead
+//   (see lib/admin/departments.ts for the two-way sync); `department` must be an existing key;
+// - lock: refused for yourself (403 `self_lock`) and for the last admin (409 `last_admin`); a reason
+//   is required. A locked user cannot sign in or call the API (every endpoint answers 403
+//   `account_locked`) until unlocked. Locking does not change role, position or department;
+// - every write adds one audit row (`user.update` with the changed fields, `user.lock`,
+//   `user.unlock`) with the note or reason.
 
 import type { ApiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { isAdmin } from "@/lib/auth/roles";
-import { DEPARTMENTS } from "@/lib/profile/departments";
+import { MEDIA_DEPARTMENT_KEY, type Department } from "./departments";
 import { isRecord, parseList, parsePerson, role, text, timestamp, type AdminPerson } from "./parse";
 import { isPosition, type Position } from "./positions";
 import { MAX_NOTE_LENGTH } from "./role-requests";
@@ -28,19 +36,21 @@ export const USER_FILTERS = [
   { value: "member", label: "Member" },
   { value: "mentor", label: "Mentor" },
   { value: "admin", label: "Admin" },
+  { value: "locked", label: "Đã khoá" },
 ] as const;
 
 export type UserFilter = (typeof USER_FILTERS)[number]["value"];
 
 export const USERS_PAGE_SIZE = 20;
 
-export type UserQuery = { q: string; filter: UserFilter; offset: number; limit?: number };
+export type UserQuery = { q: string; filter: UserFilter; offset: number; limit?: number; department?: string | null };
 
 export const ADMIN_USER_PATHS = {
-  list: ({ q, filter, offset, limit = USERS_PAGE_SIZE }: UserQuery) => {
+  list: ({ q, filter, offset, limit = USERS_PAGE_SIZE, department }: UserQuery) => {
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (filter !== "all") params.set("filter", filter);
+    if (department) params.set("department", department);
     if (offset > 0) params.set("offset", String(offset));
     params.set("limit", String(limit));
     return `/admin/users?${params}`;
@@ -48,8 +58,13 @@ export const ADMIN_USER_PATHS = {
   user: (userId: string) => `/admin/users/${encodeURIComponent(userId)}`,
 } as const;
 
+export type UserStatus = "active" | "locked";
+
 export type AdminUser = AdminPerson & {
   role: Role;
+  status: UserStatus;
+  /** Why the account was locked (status "locked" only). */
+  lock_reason: string | null;
   position: Position | null;
   department: string | null;
   created_at: string;
@@ -73,9 +88,12 @@ export function parseAdminUser(v: unknown): AdminUser | null {
   const r = role(v.role);
   const created = timestamp(v.created_at);
   if (!r || !created) return null;
+  const locked = v.status === "locked";
   return {
     ...person,
     role: r,
+    status: locked ? "locked" : "active",
+    lock_reason: locked ? text(v.lock_reason) : null,
     position: r === "member" && isPosition(v.position) ? v.position : null,
     department: text(v.department),
     created_at: created,
@@ -99,7 +117,23 @@ export function adminUsersApi(fetcher: ApiFetch) {
       if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
       return row;
     },
+    lock: async (userId: string, reason: string) => {
+      const row = parseAdminUser(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/lock`, { method: "POST", body: JSON.stringify({ reason }) }));
+      if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
+      return row;
+    },
+    unlock: async (userId: string, note: string | null) => {
+      const row = parseAdminUser(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/unlock`, { method: "POST", body: JSON.stringify({ note }) }));
+      if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
+      return row;
+    },
   };
+}
+
+export function validateLockReason(reason: string): string | undefined {
+  const r = reason.trim();
+  if (!r) return "Nhập lý do khoá (lưu vào audit log).";
+  return [...r].length > MAX_NOTE_LENGTH ? `Lý do tối đa ${MAX_NOTE_LENGTH} ký tự.` : undefined;
 }
 
 /* ---------- helpers ---------- */
@@ -111,6 +145,8 @@ export function rangeText(offset: number, shown: number, total: number): string 
   if (total === 0 || shown === 0) return `0 trên ${total}`;
   return `${offset + 1}–${offset + shown} trên ${total}`;
 }
+
+export const MEDIA_LEAD_RULE = "Media lead là trưởng ban Media: người này cần thuộc ban Media.";
 
 export function joinedText(iso: string): string {
   const d = new Date(iso);
@@ -129,10 +165,12 @@ export function initialRoleForm(user: AdminUser): RoleForm {
 
 export type RoleFormErrors = Partial<Record<keyof RoleForm, string>>;
 
-export function validateRoleForm(form: RoleForm): RoleFormErrors {
+/** `department` is the user's department: `media_lead` belongs to the Media lead only. */
+export function validateRoleForm(form: RoleForm, department: string | null = null): RoleFormErrors {
   const errors: RoleFormErrors = {};
   if (form.position && !isPosition(form.position)) errors.position = "Chọn một position trong danh sách.";
-  if (form.position && form.role !== "member") errors.position = "Chỉ member mới có position.";
+  else if (form.position && form.role !== "member") errors.position = "Chỉ member mới có position.";
+  else if (form.position === "media_lead" && department !== MEDIA_DEPARTMENT_KEY) errors.position = MEDIA_LEAD_RULE;
   if ([...form.note.trim()].length > MAX_NOTE_LENGTH) errors.note = `Ghi chú tối đa ${MAX_NOTE_LENGTH} ký tự.`;
   return errors;
 }
@@ -172,9 +210,9 @@ export function removesOwnAdmin(user: AdminUser, meId: string | null | undefined
 
 export type DepartmentForm = { department: string; note: string };
 
-export function validateDepartmentForm(form: DepartmentForm): Partial<Record<keyof DepartmentForm, string>> {
+export function validateDepartmentForm(form: DepartmentForm, departments: readonly Department[]): Partial<Record<keyof DepartmentForm, string>> {
   const errors: Partial<Record<keyof DepartmentForm, string>> = {};
-  if (form.department && !DEPARTMENTS.some((d) => d.value === form.department)) errors.department = "Chọn một ban trong danh sách.";
+  if (form.department && !departments.some((d) => d.key === form.department)) errors.department = "Chọn một ban trong danh sách.";
   if ([...form.note.trim()].length > MAX_NOTE_LENGTH) errors.note = `Ghi chú tối đa ${MAX_NOTE_LENGTH} ký tự.`;
   return errors;
 }
