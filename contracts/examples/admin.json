@@ -1,0 +1,117 @@
+{
+  "public_stats": [
+    {
+      "id": "stat-example",
+      "value": "42",
+      "label_vi": "Bản demo",
+      "label_en": "Demo entries",
+      "sort_order": 1,
+      "visible": true
+    }
+  ],
+  "public_partners": [],
+  "admin_site_stats": [
+    {
+      "id": "stat-example",
+      "value": "42",
+      "label_vi": "Bản demo",
+      "label_en": "Demo entries",
+      "sort_order": 1,
+      "visible": true
+    }
+  ],
+  "admin_partners": [
+    {
+      "id": "partner-example",
+      "name": "Example Partner",
+      "logo_url": "https://example.invalid/logo.png",
+      "url": "https://example.invalid",
+      "sort_order": 1,
+      "visible": false
+    }
+  ],
+  "stat_create": {
+    "value": "42",
+    "label_vi": "Bản demo",
+    "label_en": "Demo entries",
+    "sort_order": 1,
+    "visible": true
+  },
+  "partner_create": {
+    "name": "Example Partner",
+    "logo_url": "https://example.invalid/logo.png",
+    "url": "https://example.invalid",
+    "sort_order": 1,
+    "visible": false
+  },
+  "admin_schema": {
+    "tables": [
+      {
+        "name": "badges",
+        "fields": [
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "editable": true
+          },
+          {
+            "name": "icon",
+            "type": "enum",
+            "required": true,
+            "editable": true
+          }
+        ]
+      },
+      {
+        "name": "site_stats",
+        "fields": [
+          {
+            "name": "value",
+            "type": "string",
+            "required": true,
+            "editable": true
+          }
+        ]
+      }
+    ]
+  },
+  "admin_audit": {
+    "items": [
+      {
+        "id": "audit-example",
+        "actor_user_id": "user-example-1",
+        "action": "create",
+        "table_name": "site_stats",
+        "record_id": "stat-example",
+        "before": null,
+        "after": {
+          "id": "stat-example",
+          "value": "42",
+          "label_vi": "Bản demo",
+          "label_en": "Demo entries",
+          "sort_order": 1,
+          "visible": true
+        },
+        "created_at": "2026-11-18T08:00:00Z"
+      }
+    ],
+    "next_cursor": null
+  },
+  "admin_user_patch": {
+    "role": "member",
+    "position": "corelead"
+  },
+  "max_visible_error": {
+    "error": {
+      "code": "max_visible_stats",
+      "message": "At most six statistics may be visible."
+    }
+  },
+  "no_permission": {
+    "error": {
+      "code": "forbidden",
+      "message": "Admin access required."
+    }
+  }
+}

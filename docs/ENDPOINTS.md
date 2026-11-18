@@ -1,0 +1,112 @@
+# DSUC API endpoints — contract v0.1
+
+Canonical machine-readable source: [`contracts/openapi.yaml`](../contracts/openapi.yaml).
+Target API: `https://api.dsuc.website`; local `http://localhost:4000`.
+**Documentation only**: these endpoints are not yet implemented or deployed. The first implementation is B1 (#20); authenticated service behavior is B2 (#21).
+
+## Rules shared by every endpoint
+
+- Request and response bodies are JSON. All authenticated requests use `Authorization: Bearer <Privy access token>`; the server verifies the token, expiry and matching Privy application. Never accept a DID, email, role, `isAdmin`, position or wallet address supplied by the client as authentication.
+- Public routes: `GET /health`, `GET /public/stats`, `GET /public/partners`. All others require a valid token. An anonymous request to a protected route returns 401.
+- **Admin** requires **both** `role='member'` and `position` one of `president`, `vice_president`, `corelead`, looked up server-side. Mentors, community accounts and ordinary members receive 403. All `/admin/*` handlers reuse the same middleware. Privilege changes must be audited.
+- User-owned resources (projects, learning, attempts and certificates) must always be constrained by the token's authenticated user ID. Membership is manually approved; first login creates a `community` account. A login refresh never overwrites existing role/position.
+- Standard errors: `{"error":{"code":"forbidden","message":"Access denied"}}`; status 400 invalid syntax, 401 invalid/missing token, 403 insufficient permissions or locked lesson, 404 missing resource, 409 conflict, 422 invalid fields, 429 cooldown/rate limit, 500 unexpected server error. Do not leak secrets or answers. The `/tests/*` 429 responses include `Retry-After` when relevant.
+- The response is **unwrapped** for individual records and arrays, matching current Frontend code. The only paginated shapes are documented separately. 204 has no body. IDs are strings; timestamps are ISO 8601 UTC. Client may sort displayed data, but Backend determines access and canonical order.
+- All example values are synthetic and must never be used as real membership statistics, production wallet addresses or deployed program identifiers.
+
+## Auth and Profile
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| POST | `/auth/session` | Signed in | Bearer token, no user-supplied identity | 200 `{user: Me, isAdmin: boolean}`; idempotent upsert |
+| GET | `/me` | Signed in | — | 200 `Me` |
+| PATCH | `/me` | Signed in | `MePatch` whitelist | 200 `Me`; 409 `handle_taken` |
+| GET | `/me/badges` | Signed in | — | 200 `Badge[]`: all badges, `earned_at=null` means not earned |
+| GET | `/me/learning` | Signed in | — | 200 `LearningItem[]`: course, progress, next lesson |
+| GET | `/me/certificates` | Signed in | — | 200 `Certificate[]`, issued once per qualifying course |
+
+`MePatch` permits only `display_name`, `handle`, `avatar_url`, `department`, `title`, `bio`, `skills`, `socials`, `show_wallet`. Canonical handle must be 3–20 lowercase letters/numbers/underscores and unique; name ≤60 chars, bio ≤160, skills ≤10 entries of ≤30 chars. Reject unknown fields (including `role`, `position`, `member_number`, `privy_did`, `solana_address`, `isAdmin`). `show_wallet=false` conceals the address in public member details; `GET /me` may return it for the owner.
+
+Privy linked accounts and embedded Solana wallet address must be verified/synchronized by the Backend. An external Solana login wallet is **not automatically** the embedded wallet address. The Frontend currently creates embedded wallets for users without a wallet; ensure people signing in with an external wallet also receive the product-required embedded wallet. Never send wallet signing material to the API. SOL/USDC withdrawal is **client signed**, not a server transaction.
+
+## Members and Projects
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| GET | `/members?q=&role=&dept=&cursor=&limit=` | Signed in | Search/role/department, opaque cursor, 1–100 limit | 200 `MembersPage {items, next_cursor, total}` |
+| GET | `/members/featured` | Signed in | — | 200 `FeaturedMember[]` |
+| GET | `/members/{handle}` | Signed in | Handle | 200 `MemberDetail`; 404 for community |
+| GET | `/me/projects` | Owner | — | 200 `Project[]` |
+| POST | `/me/projects` | Owner | `ProjectInput` | 201 `Project` |
+| PATCH | `/me/projects/{id}` | Owner | `ProjectPatch` (partial fields including `sort_order`) | 200 `Project` |
+| DELETE | `/me/projects/{id}` | Owner | — | 204 |
+
+The directory contains only approved `member`/`mentor` profiles. Featured members are selected by the board, not ranked automatically. In a public member detail, `projects` and earned `badges` are arrays and `solana_address` is null unless the owner has explicitly enabled `show_wallet`. Project title ≤80 characters, result ≤40, description ≤160, at most 6 tags ≤24 characters; repo and demo links must be HTTPS. Owner isolation applies to every project mutation.
+
+## Academy and Tests
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| GET | `/tracks` | Signed in | — | 200 `Track[]` |
+| GET | `/courses?limit=&status=&track=` | Signed in | Optional limit/status/track | 200 `CourseSummary[]` (superset of HOME `Course`) |
+| GET | `/courses/{slug}` | Signed in | Slug | 200 `CourseDetail`: chapters, lessons, lock state, prerequisites, certificate |
+| GET | `/lessons/{id}` | Signed in, unlocked | Lesson ID | 200 `LessonDetail`; 403 `lesson_locked` |
+| POST | `/lessons/{id}/answers` | Signed in, unlocked | `{question_id, answer}` | 200 `AnswerResult` (server-graded) |
+| POST | `/lessons/{id}/complete` | Signed in, unlocked | No body | 200 `{completed, course_progress}`; idempotent |
+| GET | `/tests/{id}` | Signed in, unlocked | Test ID | 200 `TestInfo`; no answers |
+| POST | `/tests/{id}/attempts` | Signed in, unlocked | No body | 200 `Attempt` (new or resumed); 409 `no_attempts_left`; 429 `cooldown` |
+| GET | `/tests/attempts/{id}` | Attempt owner | Attempt ID | 200 `Attempt` |
+| PATCH | `/tests/attempts/{id}` | Attempt owner | `{answers?, flagged?}` | 200 `{saved_at}`; 409 if submitted/expired |
+| POST | `/tests/attempts/{id}/submit` | Attempt owner | No body | 200 `TestResult`; idempotent, including unlock/review |
+| GET | `/exercises/{id}` | Signed in, unlocked | Exercise ID | 200 `Exercise`, devnet-only |
+| POST | `/exercises/{id}/submissions` | Signed in, unlocked | `{files, client_results?}` | 201 `ExerciseSubmission`: accepted/passed/total/time/message |
+
+Courses support video, reading (Markdown plus code files), slide (page images plus optional PDF), quiz and chapter tests. Server calculates locks and progress, never exposes an answer key inside the pre-answer question payload. `GET /lessons/{id}` can include **already graded** past answers owned by the caller. Text answer comparison uses NFC + trim, whitespace collapse and case-folding.
+
+A new test attempt may return an existing open attempt; the server controls `expires_at`, max attempts, cooldown and auto-submission using saved answers. The server grades independently of Frontend; on pass, the next chapter unlocks and the final certificate is issued **idempotently** (unique user/course). An exam response may reveal correct answers only **after final submission**. Chapter locks always apply server-side.
+
+Playground sample code is executed in the isolated client devnet environment for learning. `client_results` are advisory and must **never** determine official pass/fail. The Backend grades submissions using its own trusted tests and a bounded sandbox/on-chain verification; the backend must not execute arbitrary user code in the main API process. The program ID in mock data is not a verified deployed counter program.
+
+## Landing content (public)
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| GET | `/health` | Public | — | 200 `{status:"ok", service:"dsuc-api"}` |
+| GET | `/public/stats` | Public | — | 200 `SiteStat[]`: only visible, sorted, max 6 |
+| GET | `/public/partners` | Public | — | 200 `Partner[]`: only visible, sorted |
+
+Empty arrays are valid; Frontend hides empty landing sections. Never insert guessed club statistics or partners.
+
+## Administration
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| GET | `/admin/users` | Admin | `cursor, limit` | 200 `{items:Me[],next_cursor}` |
+| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch` | 200 `Me` + audit |
+| GET | `/admin/schema` | Admin | — | 200 `AdminSchema`, allowlisted tables and fields |
+| GET | `/admin/tables/{table}` | Admin | `cursor, limit` | 200 `{items,next_cursor}` |
+| POST | `/admin/tables/{table}` | Admin | `AdminRecord` | 201 `AdminRecord` + audit |
+| PATCH | `/admin/tables/{table}/{id}` | Admin | Table-validated partial record | 200 `AdminRecord` + audit |
+| DELETE | `/admin/tables/{table}/{id}` | Admin | — | 204 + audit |
+| GET | `/admin/audit-log` | Admin | `cursor, limit` | 200 `AdminAuditPage` |
+| GET / POST | `/admin/site_stats` | Admin | List / `SiteStatInput` | 200 `SiteStat[]` / 201 `SiteStat` |
+| PATCH / DELETE | `/admin/site_stats/{id}` | Admin | `SiteStatPatch` / — | 200 `SiteStat` / 204 |
+| GET / POST | `/admin/partners` | Admin | List / `PartnerInput` | 200 `Partner[]` / 201 `Partner` |
+| PATCH / DELETE | `/admin/partners/{id}` | Admin | `PartnerPatch` / — | 200 `Partner` / 204 |
+
+Admin generic table access is allowlisted to `badges`, `user_badges`, `site_stats`, `partners`, `tracks`, `courses`, `chapters`, `lessons`, `questions`, `tests`, `exercises`; **not** arbitrary SQL or user privilege tables. Backend enforces field-level validation per table. Every admin write and badge award/revocation produces an immutable audit event with actor, action, before, after, target and timestamp in the same DB transaction. Bootstrap of the first administrator must use a controlled, documented operator action; self-registration cannot create an admin. Protect against deletion/demotion of the last administrator.
+
+Landing admin lists include hidden rows. At most six statistics may have `visible=true` at a time: enforce inside a transaction, including concurrent requests. Each stat value is 1–12 characters and Vietnamese label is mandatory. Partner URLs/logo URLs require http(s). Sort order is integer ≥1; the existing Frontend issues individual `PATCH {sort_order}` requests after drag/drop. Define a deterministic tie-breaker (e.g. creation timestamp and ID) and either serialize reorders transactionally or report 409 for conflicting concurrent changes. Do not let the generic CRUD route bypass these invariants.
+
+## Open questions before implementation
+
+1. **Admin bootstrap:** who grants `president` to the first account? Needs a one-time authenticated operator process, not a public endpoint.
+2. **Solana embedded wallet:** confirm that external-wallet login also provisions an embedded wallet (current Frontend setting may skip it).
+3. **Playground grading:** choose a safe external isolated worker/on-chain verifier; never run arbitrary code in Render API process. A real devnet program ID and approved official tests are still missing.
+4. **DB ownership:** B1 selects ORM (Drizzle/Prisma) and migration strategy; Backend is not deployed yet.
+
+For sample payloads, see `contracts/examples/`. The contract is intended to be reviewed before B1 begins.
+
+## Contract validation
+
+The repository's `api-contract` GitHub Actions workflow independently checks `contracts/openapi.yaml` with `openapi-spec-validator` 0.9.0 and parses all JSON examples. Contract changes must pass this job before merge. API implementation is tracked separately in B1; successful contract validation does not mean an API server has been built or deployed.
