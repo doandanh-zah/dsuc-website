@@ -735,6 +735,12 @@ function Preview({ draft, saved }: { draft: BadgeDraft; saved: AdminBadge | null
         <p className="type-micro text-dim">Chưa ai có huy hiệu này.</p>
       )}
       {!draft.public && <p className="type-body-s text-soft">Không hiện trên trang công khai; chỉ chủ hồ sơ thấy.</p>}
+      {saved && (
+        <Link href={`/admin/badges/history?badge=${encodeURIComponent(saved.id)}&range=all`} className={buttonClass("ghost", "s", "self-start")}>
+          Xem lịch sử trao
+          <UsersIcon size={16} />
+        </Link>
+      )}
     </aside>
   );
 }
