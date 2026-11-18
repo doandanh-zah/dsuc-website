@@ -11,6 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-rust": "6.0.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@lezer/highlight": "1.2.5",
     "@privy-io/react-auth": "3.51.0",
     "@solana-program/memo": "0.16.0",
     "@solana-program/system": "0.16.0",
@@ -21,6 +28,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-markdown": "10.1.0",
+    "sucrase": "3.35.1",
     "three": "0.186.1"
   },
   "devDependencies": {
