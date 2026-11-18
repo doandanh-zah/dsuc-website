@@ -1,0 +1,139 @@
+{
+  "auth_session": {
+    "user": {
+      "id": "user-example-1",
+      "privy_did": "did:privy:example-user-1",
+      "email": "demo@example.invalid",
+      "handle": "builder_demo",
+      "display_name": "Demo Member",
+      "avatar_url": null,
+      "socials": {
+        "x": null,
+        "github": null,
+        "telegram": null,
+        "website": null
+      },
+      "solana_address": null,
+      "role": "community",
+      "position": null,
+      "department": null,
+      "title": null,
+      "bio": "Learning Solana.",
+      "skills": [
+        "TypeScript"
+      ],
+      "show_wallet": false,
+      "member_number": null,
+      "created_at": "2026-11-18T00:00:00Z"
+    },
+    "isAdmin": false
+  },
+  "me_patch": {
+    "display_name": "Demo Member",
+    "handle": "builder_demo",
+    "bio": "Learning Solana.",
+    "skills": [
+      "TypeScript"
+    ],
+    "show_wallet": false
+  },
+  "my_badges": [
+    {
+      "id": "badge-example",
+      "name": "Builder",
+      "description": "Example only",
+      "icon_url": null,
+      "icon": "code",
+      "earned_at": null
+    }
+  ],
+  "members_page": {
+    "items": [
+      {
+        "id": "member-example-1",
+        "handle": "member_demo",
+        "display_name": "Demo Member",
+        "avatar_url": null,
+        "role": "member",
+        "position": null,
+        "department": "dev",
+        "member_number": 7,
+        "socials": {
+          "x": "https://x.com/example",
+          "github": null,
+          "telegram": null,
+          "website": null
+        },
+        "skills": [
+          "TypeScript"
+        ]
+      }
+    ],
+    "next_cursor": null,
+    "total": 1
+  },
+  "member_detail": {
+    "id": "member-example-1",
+    "handle": "member_demo",
+    "display_name": "Demo Member",
+    "avatar_url": null,
+    "role": "member",
+    "position": null,
+    "department": "dev",
+    "member_number": 7,
+    "socials": {
+      "x": "https://x.com/example",
+      "github": null,
+      "telegram": null,
+      "website": null
+    },
+    "skills": [
+      "TypeScript"
+    ],
+    "title": "Developer",
+    "bio": "Builds useful software.",
+    "show_wallet": false,
+    "solana_address": null,
+    "projects": [],
+    "badges": []
+  },
+  "my_projects": [
+    {
+      "id": "project-example",
+      "title": "Portfolio Demo",
+      "result": null,
+      "description": "Example project",
+      "image_url": null,
+      "tags": [
+        "TypeScript"
+      ],
+      "repo_url": null,
+      "demo_url": null,
+      "sort_order": 1
+    }
+  ],
+  "my_project_create": {
+    "title": "Portfolio Demo",
+    "result": null,
+    "description": "Example project",
+    "image_url": null,
+    "tags": [
+      "TypeScript"
+    ],
+    "repo_url": null,
+    "demo_url": null,
+    "sort_order": 1
+  },
+  "forbidden": {
+    "error": {
+      "code": "forbidden",
+      "message": "Access denied"
+    }
+  },
+  "handle_taken": {
+    "error": {
+      "code": "handle_taken",
+      "message": "That handle is already taken."
+    }
+  }
+}
