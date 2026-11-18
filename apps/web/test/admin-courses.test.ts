@@ -236,7 +236,7 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
     await api.publish("c-1");
     store.set("dsuc.mockAcademy", JSON.stringify({ v: 1, completed: {}, tests: {} }));
     const detail = parseCourseDetail(await fetcher("/courses/rust-anchor-co-ban"))!;
-    expect(detail.certificate).toBeNull();
+    expect(detail.certificate).toEqual({ requirement: "Khoá này không cấp chứng chỉ.", earned_at: null });
     expect(detail.chapters.some((c) => c.status === "locked")).toBe(false);
   });
 

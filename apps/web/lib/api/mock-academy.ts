@@ -203,9 +203,10 @@ export function mockCourseDetail(slug: string, state = readAcademyState()): Cour
       const pre = all.find((c) => c.slug === s);
       return pre ? [{ slug: pre.slug, title: pre.title, completed: progressOf(pre, state) === 100 }] : [];
     }),
+    // The contract has no "no certificate" state yet (asked of Backend): say it in the requirement.
     certificate:
       seed.certificate === false
-        ? null
+        ? { requirement: "Khoá này không cấp chứng chỉ.", earned_at: null }
         : {
             requirement: "Đạt mọi bài test chương từ 80% trở lên. Chứng chỉ hiện trên hồ sơ và có link xác minh.",
             earned_at: summary.progress === 100 ? (lastDone ?? null) : null,

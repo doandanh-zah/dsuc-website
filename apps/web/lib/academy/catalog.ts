@@ -66,8 +66,7 @@ export type CourseDetail = CourseSummary & {
   track_position: { index: number; total: number } | null;
   tags: string[];
   prerequisites: CourseRef[];
-  /** null when the course gives no certificate (set in Admin · Khoá học). */
-  certificate: { requirement: string; earned_at: string | null } | null;
+  certificate: { requirement: string; earned_at: string | null };
   chapters: Chapter[];
 };
 
@@ -167,14 +166,14 @@ export function parseCourseDetail(v: unknown): CourseDetail | null {
   const pos = isRecord(v.track_position) ? v.track_position : null;
   const index = positive(pos?.index);
   const total = positive(pos?.total);
-  const cert = v.certificate === null ? null : isRecord(v.certificate) ? v.certificate : {};
+  const cert = isRecord(v.certificate) ? v.certificate : {};
   return {
     ...summary,
     mentor: mentorName && isRecord(v.mentor) ? { handle: text(v.mentor.handle), display_name: mentorName } : null,
     track_position: index && total && index <= total ? { index, total } : null,
     tags: Array.isArray(v.tags) ? v.tags.map(text).filter((t): t is string => t !== null).slice(0, 8) : [],
     prerequisites: parseList(v.prerequisites, parseCourseRef),
-    certificate: cert && { requirement: text(cert.requirement) ?? "", earned_at: text(cert.earned_at) },
+    certificate: { requirement: text(cert.requirement) ?? "", earned_at: text(cert.earned_at) },
     chapters: parseList(v.chapters, parseChapter).sort((a, b) => a.number - b.number),
   };
 }
