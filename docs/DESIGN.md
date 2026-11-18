@@ -282,7 +282,7 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 |---|---|---|
 | `/` (khách) — desktop / mobile | `20:2` / `23:108` | Đã code |
 | Section Số liệu / Đối tác trên `/` | `24:436` / `24:439` | Đã code (ẩn khi không có dữ liệu) |
-| `/admin/content` | `27:746`, `27:69`, `27:928`, `27:365`, `27:630` | Đã code (API mock) |
+| `/admin/content` | `27:746`, `27:69`, `27:928`, `27:365`, `27:630`; ô tải logo `122:4649` trong drawer `27:578` | Đã code (API mock) |
 | `/` HOME đã đăng nhập — desktop / mobile | `45:2` / `45:1395` | Đã code (API mock) |
 | `/profile` — desktop / mobile | `49:914` / `49:1158` | Đã code (API mock; dòng Ví gọn mở drawer ví) |
 | `/profile/edit` — desktop / mobile; drawer Dự án / sheet mobile; Dự án rỗng | `51:1119` / `51:1280`; `80:2912` / `80:2986`; `80:3055` / `80:3071` | Đã code (API mock) |

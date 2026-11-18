@@ -3,6 +3,7 @@ import {
   adminContentApi,
   canShowStat,
   isHttpUrl,
+  isSvgUrl,
   MAX_VISIBLE_STATS,
   moveRow,
   nextSortOrder,
@@ -29,7 +30,7 @@ const stat = (over: Partial<SiteStatInput> = {}): SiteStatInput => ({
 
 const partner = (over: Partial<PartnerInput> = {}): PartnerInput => ({
   name: "Superteam Vietnam",
-  logo_url: "https://cdn.example.com/st.svg",
+  logo_url: "https://cdn.example.com/st.png",
   url: "https://vn.superteam.fun",
   sort_order: 1,
   visible: true,
@@ -67,6 +68,16 @@ describe("validatePartner", () => {
     expect(validatePartner(partner({ logo_url: "" })).logo_url).toBeTruthy();
     expect(validatePartner(partner({ logo_url: "/logo.svg" })).logo_url).toBeTruthy();
     expect(validatePartner(partner({ logo_url: "data:image/png;base64,AAAA" })).logo_url).toBeTruthy();
+  });
+
+  it("refuses SVG logos, whatever the case, query or hash", () => {
+    for (const url of ["https://cdn.example.com/logo.svg", "https://x.io/a/LOGO.SVG?v=2", "https://x.io/l.svg#top"]) {
+      expect(isSvgUrl(url)).toBe(true);
+      expect(validatePartner(partner({ logo_url: url })).logo_url).toBe("Không nhận logo SVG. Dùng PNG, JPG hoặc WebP.");
+    }
+    expect(isSvgUrl("https://x.io/svg/logo.png")).toBe(false);
+    expect(isSvgUrl("https://i.ibb.co/abc/logo.webp")).toBe(false);
+    expect(validatePartner(partner({ logo_url: "https://x.io/svg/logo.png" })).logo_url).toBeUndefined();
     expect(validatePartner(partner({ url: "javascript:alert(1)" })).url).toBeTruthy();
     expect(validatePartner(partner({ url: "superteam.fun" })).url).toBeTruthy();
   });
