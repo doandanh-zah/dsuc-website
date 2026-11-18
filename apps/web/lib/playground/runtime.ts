@@ -1,4 +1,4 @@
-// Code that runs inside the sandboxed iframe (sandbox="allow-scripts", no allow-same-origin, so it
+// Code that runs inside the sandbox: a Worker started by the sandboxed iframe (sandbox="allow-scripts", no allow-same-origin, so it
 // has an opaque origin: no cookies, no localStorage, no access to the page or Privy). A CSP in the
 // iframe document blocks every network request; the only way out is postMessage to the page,
 // which answers a short list of operations (lib/playground/bridge.ts).
@@ -9,16 +9,19 @@
 // Kept as plain JavaScript in a string so it can be injected into the iframe as is; it is tested
 // by evaluating the same string in a Node vm (test/playground-sandbox.test.ts).
 
-export const SANDBOX_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'";
+export const SANDBOX_CSP =
+  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'";
 
 export const RUNTIME_SOURCE = String.raw`
 (function () {
   "use strict";
-  var host = window.parent;
+  // Runs in a dedicated Worker created by the iframe (see SANDBOX_RELAY): its own thread, so an
+  // infinite loop here cannot freeze the page, and removing the iframe ends the worker.
+  var g = self;
   var pending = new Map();
   var nextId = 1;
   var started = false;
-  function send(msg) { host.postMessage(msg, "*"); }
+  function send(msg) { g.postMessage(msg); }
 
   // ---- formatting for logs and assertion messages ----
   function fmt(v, depth) {
@@ -60,7 +63,7 @@ export const RUNTIME_SOURCE = String.raw`
     return { log: out("info"), info: out("info"), debug: out("info"), warn: out("warn"), error: out("error") };
   }
   var sandboxConsole = makeConsole();
-  try { window.console = sandboxConsole; } catch (e) { /* read-only console */ }
+  try { g.console = sandboxConsole; } catch (e) { /* read-only console */ }
 
   function call(op, args) {
     return new Promise(function (resolve, reject) {
@@ -318,9 +321,9 @@ export const RUNTIME_SOURCE = String.raw`
   }
 
   async function runTests(loader, files, perTestMs) {
-    window.test = test; window.it = test; window.describe = describe; window.expect = expect;
-    window.beforeEach = function (fn) { registry.beforeEach.push(fn); };
-    window.afterEach = function (fn) { registry.afterEach.push(fn); };
+    g.test = test; g.it = test; g.describe = describe; g.expect = expect;
+    g.beforeEach = function (fn) { registry.beforeEach.push(fn); };
+    g.afterEach = function (fn) { registry.afterEach.push(fn); };
     files.forEach(function (f) { loader.load(f); });
     var passed = 0, failed = 0;
     for (var i = 0; i < registry.tests.length; i++) {
@@ -351,12 +354,11 @@ export const RUNTIME_SOURCE = String.raw`
     return null;
   }
 
-  window.addEventListener("unhandledrejection", function (e) {
+  g.addEventListener("unhandledrejection", function (e) {
     send({ type: "log", level: "error", text: "Promise bị lỗi mà không có catch: " + describeError(e.reason) });
   });
 
-  window.addEventListener("message", function (e) {
-    if (e.source !== host) return;
+  g.addEventListener("message", function (e) {
     var m = e.data;
     if (!m || typeof m !== "object") return;
     if (m.type === "reply") {
@@ -379,8 +381,27 @@ export const RUNTIME_SOURCE = String.raw`
 })();
 `;
 
-/** The iframe document: CSP first (no network at all), then the runtime. */
+/**
+ * Script of the iframe itself: starts the runtime in a Worker (from a blob: URL, which inherits the
+ * iframe's CSP and opaque origin) and relays messages between the page and the worker.
+ */
+export const SANDBOX_RELAY = String.raw`
+(function () {
+  var src = document.getElementById("runtime").textContent;
+  var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+  var worker = new Worker(url);
+  worker.onmessage = function (e) { window.parent.postMessage(e.data, "*"); };
+  worker.onerror = function (e) {
+    window.parent.postMessage({ type: "done", ok: false, error: "Lỗi sandbox: " + (e.message || "không chạy được") }, "*");
+  };
+  window.addEventListener("message", function (e) {
+    if (e.source === window.parent) worker.postMessage(e.data);
+  });
+})();
+`;
+
+/** The iframe document: CSP first (no network at all), the runtime as inert text, then the relay. */
 export function sandboxDocument(): string {
-  // "</script" cannot appear inside the inline script; the runtime has none.
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}"></head><body><script>${RUNTIME_SOURCE}</script></body></html>`;
+  // "</script" cannot appear inside the inline scripts; neither has one.
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}"></head><body><script type="text/plain" id="runtime">${RUNTIME_SOURCE}</script><script>${SANDBOX_RELAY}</script></body></html>`;
 }

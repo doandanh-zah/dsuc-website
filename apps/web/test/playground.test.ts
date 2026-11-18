@@ -30,8 +30,10 @@ function mockExercise(): Exercise {
   return ex;
 }
 
-/** Runs the iframe runtime in a Node vm, wired to the page side through fake postMessage. */
-function vmSandboxEnv(opts: { hang?: boolean } = {}): SandboxEnv & { destroyed: number } {
+/** Runs the sandbox runtime (worker scope) in a Node vm, wired to the page side through fake postMessage (the iframe relay is skipped). */
+type Handler = (e: { source: unknown; data: unknown }) => void;
+
+function vmSandboxEnv(opts: { hang?: boolean } = {}): SandboxEnv & { destroyed: number; hostHandlers: Set<Handler> } {
   const env = {
     destroyed: 0,
     hostHandlers: new Set<(e: { source: unknown; data: unknown }) => void>(),
@@ -55,8 +57,9 @@ function vmSandboxEnv(opts: { hang?: boolean } = {}): SandboxEnv & { destroyed: 
           Uint8Array,
           TextEncoder,
         });
-        context.window = context;
-        context.parent = parent;
+        // Worker scope: `self`, a global postMessage to the iframe relay, message events without source.
+        context.self = context;
+        context.postMessage = (data: unknown) => parent.postMessage(data);
         context.addEventListener = (type: string, fn: (e: { source: unknown; data: unknown }) => void) => {
           if (type === "message") frameListeners.push(fn);
         };
@@ -257,6 +260,7 @@ describe("sandbox", () => {
     const doc = sandboxDocument();
     expect(doc).toContain("default-src 'none'");
     expect(doc).not.toMatch(/connect-src/);
+    expect(doc).toContain('type="text/plain" id="runtime"');
     expect(RUNTIME_SOURCE).not.toMatch(/<\/script/i);
   });
 

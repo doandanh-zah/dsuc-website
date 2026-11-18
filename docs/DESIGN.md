@@ -243,6 +243,7 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | Bài test | `components/academy/test/*` | `TestView` (bắt đầu → đang làm → kết quả), `TestIntro`, `TestRunner` (toàn màn hình, lưới câu: xanh = đã làm, vàng = đang xem, cam = đánh dấu), `TestResultView` | đồng hồ (đỏ khi còn dưới 5 phút), tự lưu, xác nhận nộp, hết giờ tự nộp, hết lượt, chờ lượt tiếp |
 | `ProjectsEditor`, `ProjectDrawer` | `components/profile/projects-editor.tsx`, `project-drawer.tsx` | drawer phải ≥ 768, bottom sheet < 768 (`Sheet variant="responsive"`, `.sheet-bottom`) | kéo thả + bàn phím đổi thứ tự; chân drawer dính đáy, form cuộn bên trong; xoá có hỏi lại |
 | Ví | `components/wallet/*` (`WalletProvider`, `WalletDrawer`, `WalletOverview`, `WithdrawFlow`, `WalletMenuEntry`), dòng gọn `components/profile/wallet-line.tsx` | tổng quan, ví rỗng + Nạp, Rút 4 bước, đang gửi, thành công, thất bại | loading skeleton `aria-busy`, lỗi + Thử lại, lịch sử rỗng; nút chính vàng duy nhất mỗi màn |
+| Playground | `components/academy/playground/*`: `PlaygroundView` (tải bài, loading/404/403/lỗi), `CodeEditor` (CodeMirror 6, màu `--code-*`, một state mỗi file), `playground-parts.tsx` (`FileTree`, `EditorTabs`, `ReadonlyBanner`, `Terminal`, `TestList`, `TestPanel`, `TxPanel`, `TestProgress`, `Hints`, `WalletCard`, `SubmitBlock`, `DevnetChip`, `ConfirmDialog`), state ở `use-playground.ts` | Desktop ≥ 1024: thanh trên (Chạy, Test, chip DEVNET, ví playground + Airdrop), cột file 200/220px · editor nhiều tab + panel dưới (Terminal / Test / Giao dịch) · panel bài tập 300/340px. Dưới 1024: banner "dùng tốt nhất trên máy tính", tab Đề bài / Code / Kết quả, thanh dưới "Chạy test" | Test: xanh = đạt, đỏ = chưa đạt + lỗi, chấm = chưa chạy, spinner = đang chạy; nút Test là nút vàng, chuyển sang "Nộp bài" khi đủ test; "Nộp bài" tắt khi chưa đủ test hoặc code đổi sau lần test cuối; file sửa có chấm vàng; `lib.rs` có ổ khoá + banner "Chương trình đã deploy sẵn trên devnet · Program Id"; Khôi phục file mẫu và Tạo ví mới có hỏi lại |
 
 Component mới dùng chung đặt ở `components/ui/`; component của một khu đặt theo khu (`site/`, `landing/`, `admin/`…). Tạo component trong Figma (`1:3`) trước khi code.
 
@@ -284,6 +285,7 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | Bài test đang làm — desktop / mobile / sheet danh sách câu | `84:3672` / `84:3798` / `84:3866` | Đã code (API mock) |
 | Bài test xác nhận nộp — desktop / mobile | `84:4008` / `84:4162` | Đã code (API mock) |
 | Bài test kết quả đạt / chưa đạt — desktop / mobile | `84:4258` / `84:4446`, `84:4350` / `84:4524` | Đã code (API mock) |
+| `/playground?exercise=<id>` — desktop / mobile | `94:1618` / `94:1846` | Đã code (API mock + devnet giả lập). Figma còn Build/Deploy: code theo quyết định mới (client TS + test, chương trình deploy sẵn, ví playground riêng), Figma cần cập nhật |
 | Các màn `/admin` còn lại (Duyệt role, Người dùng & ban, Dữ liệu CRUD, Khoá học, Audit log) | — | Chưa thiết kế (đang là trang giữ chỗ "Sắp có") |
 | 403 / 404 | — | Chưa thiết kế |
 

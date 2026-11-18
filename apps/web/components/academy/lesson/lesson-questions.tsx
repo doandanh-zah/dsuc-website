@@ -166,7 +166,7 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
   );
 }
 
-function CodeItem({ index, q, lessonId }: { index: number; q: CodeQuestion; lessonId: string }) {
+function CodeItem({ index, q, lessonId, result }: { index: number; q: CodeQuestion; lessonId: string; result: AnswerResult | null }) {
   const href = q.playground_url ?? `/playground?lesson=${encodeURIComponent(lessonId)}&q=${encodeURIComponent(q.id)}`;
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line-subtle bg-bg p-3 sm:flex-row sm:items-center md:p-4">
@@ -175,9 +175,16 @@ function CodeItem({ index, q, lessonId }: { index: number; q: CodeQuestion; less
         <p className="type-label-s text-fg">
           {index + 1} · {TYPE_LABELS.code} · {q.prompt}
         </p>
-        <p className="type-micro text-dim">
-          Mở trong Playground{q.test_count ? ` · ${q.test_count} test case` : ""}
-        </p>
+        {result?.correct ? (
+          <p className="type-micro flex items-center gap-1.5 text-[var(--success-text)]">
+            <CheckCircleIcon size={14} />
+            Đã nộp{result.answer ? ` · ${result.answer}` : ""}
+          </p>
+        ) : (
+          <p className="type-micro text-dim">
+            Mở trong Playground{q.test_count ? ` · ${q.test_count} test case` : ""}
+          </p>
+        )}
       </div>
       <a
         href={href}
@@ -261,7 +268,7 @@ export function LessonQuestions({
         ) : q.type === "text" ? (
           <TextItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} />
         ) : (
-          <CodeItem key={q.id} index={i} q={q} lessonId={lessonId} />
+          <CodeItem key={q.id} index={i} q={q} lessonId={lessonId} result={answers[q.id] ?? null} />
         ),
       )}
       {error && (
