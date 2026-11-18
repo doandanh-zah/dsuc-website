@@ -1,45 +1,68 @@
-// Audit log rows written by every admin write (tentative contract, docs/DECISIONS.md 2026-11-18).
-// The read endpoint and the screen come with "Audit log"; the shape is fixed here so the mock can
-// write rows from every admin action already.
+// Audit rows, as the Backend contract defines them (contracts/openapi.yaml `AdminAudit`):
+//   { id, actor_user_id, action, table_name, record_id, before, after, created_at }
+// `before` / `after` are snapshots of the changed record (null on create / delete); the screen
+// diffs them in the browser. Every admin write adds one row in the same transaction.
+//
+// Actions used by the screens (the server may add others): create, update, delete, approve,
+// reject, lock, unlock, publish, unpublish. Tables: the allowlisted ones plus users,
+// role_requests, departments, tracks (record "order" for a reorder). Write rows with this shape
+// only (mock: `writeAudit` in lib/api/mock-admin.ts); read them with parseAudit + auditDiff.
+// A note or reason typed by the admin travels inside `after` (`note`, `lock_reason`).
 
-import type { AdminPerson } from "./parse";
+import { isRecord, text, timestamp } from "./parse";
 
-export type AuditTarget = { type: string; id: string; label: string };
-
-/** One changed field: values as shown to people ("Member", "Technical"), null = empty. */
-export type AuditChange = { field: string; before: string | null; after: string | null };
-
-export type AuditEntry = {
+export type AdminAudit = {
   id: string;
-  at: string;
-  actor: AdminPerson;
-  /** Dotted action key, e.g. "role_request.approve". */
+  actor_user_id: string;
   action: string;
-  target: AuditTarget;
-  note: string | null;
-  changes: AuditChange[];
+  table_name: string;
+  record_id: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  created_at: string;
 };
 
-/** Actions written so far, with the label the Audit log screen shows. */
-export const AUDIT_ACTIONS = {
-  "role_request.approve": "Duyệt role",
-  "role_request.reject": "Từ chối role",
-  "user.update": "Sửa người dùng",
-  "user.lock": "Khoá tài khoản",
-  "user.unlock": "Mở khoá tài khoản",
-  "department.create": "Thêm ban",
-  "department.update": "Sửa ban",
-  "department.delete": "Xoá ban",
-  "course.create": "Tạo khoá học",
-  "course.save_draft": "Lưu nháp khoá học",
-  "course.publish": "Xuất bản khoá học",
-  "course.unpublish": "Ẩn khoá học",
-  "course.delete": "Xoá khoá học",
-  "track.create": "Thêm track",
-  "track.update": "Sửa track",
-  "track.reorder": "Đổi thứ tự track",
-  "track.delete": "Xoá track",
-  "badge.create": "Tạo huy hiệu",
-  "badge.update": "Sửa huy hiệu",
-  "badge.delete": "Xoá huy hiệu",
-} as const satisfies Record<string, string>;
+/** One changed field, values as text (null = empty). */
+export type AuditChange = { field: string; before: string | null; after: string | null };
+
+export const AUDIT_ACTIONS: Record<string, string> = {
+  create: "Thêm",
+  update: "Sửa",
+  delete: "Xoá",
+  approve: "Duyệt",
+  reject: "Từ chối",
+  lock: "Khoá",
+  unlock: "Mở khoá",
+  publish: "Xuất bản",
+  unpublish: "Ẩn",
+};
+
+function snapshot(v: unknown): Record<string, unknown> | null {
+  return isRecord(v) ? v : null;
+}
+
+export function parseAudit(v: unknown): AdminAudit | null {
+  if (!isRecord(v)) return null;
+  const id = text(v.id);
+  const actor = text(v.actor_user_id);
+  const action = text(v.action);
+  const table = text(v.table_name);
+  const record = typeof v.record_id === "number" ? String(v.record_id) : text(v.record_id);
+  const at = timestamp(v.created_at);
+  if (!id || !actor || !action || !table || !record || !at) return null;
+  return { id, actor_user_id: actor, action, table_name: table, record_id: record, before: snapshot(v.before), after: snapshot(v.after), created_at: at };
+}
+
+function show(v: unknown): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+/** Keys that never count as a change (bookkeeping columns). */
+const IGNORED = new Set(["id", "updated_at", "created_at"]);
+
+/** Fields whose value differs between the two snapshots, in first-seen order. */
+export function auditDiff(before: Record<string, unknown> | null, after: Record<string, unknown> | null): AuditChange[] {
+  const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].filter((k) => !IGNORED.has(k));
+  return keys.map((field) => ({ field, before: show(before?.[field]), after: show(after?.[field]) })).filter((c) => c.before !== c.after);
+}

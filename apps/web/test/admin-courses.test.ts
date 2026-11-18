@@ -18,6 +18,7 @@ import {
 import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
 import { readMockAudit } from "@/lib/api/mock-admin";
+import { auditDiff } from "@/lib/admin/audit";
 
 const draft = (over: Partial<CourseDraft> = {}): CourseDraft => ({
   slug: "khoa-a",
@@ -170,9 +171,9 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
     expect(detail.chapters[0].lessons[0].title).toBe("Account và chương trình (mới)");
     expect(detail.chapters[2].lessons.some((l) => l.id === "l-3-4")).toBe(false);
 
-    const actions = readMockAudit().map((a) => a.action);
-    expect(actions).toEqual(["course.publish", "course.save_draft"]);
-    expect(readMockAudit()[1].changes.map((c) => c.field)).toEqual(["Tên khoá", "Chương và bài"]);
+    const rows = readMockAudit();
+    expect(rows.map((a) => `${a.table_name}.${a.action}`)).toEqual(["courses.publish", "courses.update"]);
+    expect(auditDiff(rows[1].before, rows[1].after).map((c) => c.field)).toEqual(["title", "chapters"]);
   });
 
   it("renumbers learner lessons by order after a move", async () => {
@@ -204,13 +205,8 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
 
     await api.remove(created.id);
     expect((await api.list()).some((r) => r.id === created.id)).toBe(false);
-    expect(readMockAudit().map((a) => a.action)).toEqual([
-      "course.delete",
-      "course.unpublish",
-      "course.publish",
-      "course.save_draft",
-      "course.create",
-    ]);
+    expect(readMockAudit().map((a) => a.action)).toEqual(["delete", "unpublish", "publish", "update", "create"]);
+    expect(readMockAudit().every((a) => a.table_name === "courses" && a.record_id === created.id)).toBe(true);
   });
 
   it("refuses lesson ids owned by another course", async () => {
@@ -250,6 +246,11 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
     await expect(api.deleteTrack("media")).rejects.toMatchObject({ status: 409 });
     await api.deleteTrack("design");
     expect((await api.tracks()).map((t) => t.key)).toEqual(["media", "developer", "product"]);
-    expect(readMockAudit().map((a) => a.action)).toEqual(["track.delete", "track.update", "track.reorder", "track.create"]);
+    expect(readMockAudit().map((a) => `${a.table_name}.${a.action}.${a.record_id}`)).toEqual([
+      "tracks.delete.design",
+      "tracks.update.design",
+      "tracks.update.order",
+      "tracks.create.design",
+    ]);
   });
 });

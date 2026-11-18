@@ -5,7 +5,6 @@
 import { LESSON_KINDS } from "@/lib/academy/catalog";
 import type { AuditChange } from "@/lib/admin/audit";
 import {
-  COURSE_STATUS_LABELS,
   countChanges,
   parseCourseDraft,
   publishProblems,
@@ -19,7 +18,7 @@ import {
   type DraftChapter,
 } from "@/lib/admin/courses";
 import { ApiError } from "./errors";
-import { actorOf, writeAudit } from "./mock-admin";
+import { writeAudit } from "./mock-admin";
 import { courseStatus, readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
 import type { Me } from "./types";
 
@@ -79,6 +78,12 @@ function trackTitle(catalog: MockCatalog, key: string | null): string | null {
 const onOff = (b: boolean) => (b ? "Bật" : "Tắt");
 
 /** Audit changes for the info fields; structure changes are summed up in one line. */
+/** A course draft as an audit snapshot: settings plus chapter and lesson titles. */
+function draftSnapshot(d: CourseDraft): Record<string, unknown> {
+  const { chapters, ...settings } = d;
+  return { ...settings, chapters: chapters.map((c) => ({ id: c.id, title: c.title, lessons: c.lessons.map((l) => l.title) })) };
+}
+
 function draftChanges(catalog: MockCatalog, before: CourseDraft, after: CourseDraft): AuditChange[] {
   const fields: [string, (d: CourseDraft) => string | null][] = [
     ["Tên khoá", (d) => d.title || null],
@@ -133,7 +138,6 @@ function slugTaken(catalog: MockCatalog, slug: string, except: string | null): b
 
 function tracks(method: string, pathname: string, init: RequestInit | undefined, me: Me): unknown {
   const catalog = readCatalog();
-  const actor = actorOf(me);
   if (pathname === "/admin/tracks" && method === "GET") return trackRows(catalog);
   if (pathname === "/admin/tracks" && method === "POST") {
     const input = body(init);
@@ -145,7 +149,7 @@ function tracks(method: string, pathname: string, init: RequestInit | undefined,
     const track = { key, title, description: str(input.description) || null };
     catalog.tracks.push(track);
     writeCatalog(catalog);
-    writeAudit({ actor, action: "track.create", target: { type: "track", id: key, label: title }, note: null, changes: [] });
+    writeAudit({ actor_user_id: me.id, action: "create", table_name: "tracks", record_id: key, before: null, after: { ...track } });
     return trackRows(catalog).find((t) => t.key === key);
   }
   if (pathname === "/admin/tracks/order" && method === "PUT") {
@@ -154,15 +158,16 @@ function tracks(method: string, pathname: string, init: RequestInit | undefined,
     if (!Array.isArray(keys) || keys.length !== current.length || !current.every((k) => keys.includes(k))) {
       throw new ApiError(400, "invalid_order", "Thứ tự track không hợp lệ.");
     }
-    const before = catalog.tracks.map((t) => t.title).join(", ");
+    const before = catalog.tracks.map((t) => t.key);
     catalog.tracks = keys.map((k) => catalog.tracks.find((t) => t.key === k)!);
     writeCatalog(catalog);
     writeAudit({
-      actor,
-      action: "track.reorder",
-      target: { type: "track", id: "order", label: "Thứ tự track" },
-      note: null,
-      changes: [{ field: "Thứ tự", before, after: catalog.tracks.map((t) => t.title).join(", ") }],
+      actor_user_id: me.id,
+      action: "update",
+      table_name: "tracks",
+      record_id: "order",
+      before: { order: before },
+      after: { order: catalog.tracks.map((t) => t.key) },
     });
     return trackRows(catalog);
   }
@@ -180,11 +185,7 @@ function tracks(method: string, pathname: string, init: RequestInit | undefined,
     const after = { ...before, title, description: "description" in input ? str(input.description) || null : before.description };
     catalog.tracks[index] = after;
     writeCatalog(catalog);
-    const changes = [
-      { field: "Tên", before: before.title, after: after.title },
-      { field: "Mô tả", before: before.description, after: after.description },
-    ].filter((c) => c.before !== c.after);
-    writeAudit({ actor, action: "track.update", target: { type: "track", id: key, label: title }, note: null, changes });
+    writeAudit({ actor_user_id: me.id, action: "update", table_name: "tracks", record_id: key, before: { ...before }, after: { ...after } });
     return trackRows(catalog)[index];
   }
   if (method === "DELETE") {
@@ -193,7 +194,7 @@ function tracks(method: string, pathname: string, init: RequestInit | undefined,
     }
     catalog.tracks.splice(index, 1);
     writeCatalog(catalog);
-    writeAudit({ actor, action: "track.delete", target: { type: "track", id: key, label: before.title }, note: null, changes: [] });
+    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "tracks", record_id: key, before: { ...before }, after: null });
     return null;
   }
   return undefined;
@@ -201,7 +202,6 @@ function tracks(method: string, pathname: string, init: RequestInit | undefined,
 
 function courses(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
   const catalog = readCatalog();
-  const actor = actorOf(me);
   const now = new Date().toISOString();
 
   if (pathname === "/admin/courses" && method === "GET") {
@@ -233,7 +233,7 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
     };
     catalog.courses.push(course);
     writeCatalog(catalog);
-    writeAudit({ actor, action: "course.create", target: { type: "course", id: course.id, label: title }, note: null, changes: [] });
+    writeAudit({ actor_user_id: me.id, action: "create", table_name: "courses", record_id: course.id, before: null, after: { status: "draft", ...draftSnapshot(course.draft) } });
     return full(course);
   }
 
@@ -242,7 +242,6 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
   const index = catalog.courses.findIndex((c) => c.id === decodeURIComponent(m[1]));
   if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy khoá học (mock).");
   const course = catalog.courses[index];
-  const target = { type: "course", id: course.id, label: course.draft.title || course.draft.slug };
 
   if (!m[2] && method === "GET") return full(course);
 
@@ -275,21 +274,26 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
     const saved: StoredCourse = { ...course, draft: next, updated_at: now };
     catalog.courses[index] = saved;
     writeCatalog(catalog);
-    if (changes.length) writeAudit({ actor, action: "course.save_draft", target: { ...target, label: next.title || next.slug }, note: null, changes });
+    if (changes.length) {
+      writeAudit({ actor_user_id: me.id, action: "update", table_name: "courses", record_id: course.id, before: draftSnapshot(course.draft), after: draftSnapshot(next) });
+    }
     return full(saved);
   }
 
   if (m[2] === "/publish" && method === "POST") {
     const problems = publishProblems(course.draft);
     if (problems.length) throw new ApiError(422, "invalid_course", problems.join(" "));
-    const changes: AuditChange[] = [
-      { field: "Trạng thái", before: COURSE_STATUS_LABELS[courseStatus(course)], after: COURSE_STATUS_LABELS.published },
-      ...(course.published ? draftChanges(catalog, course.published, course.draft) : []),
-    ];
     const published: StoredCourse = { ...course, published: structuredClone(course.draft), hidden: false, published_at: now, updated_at: now };
     catalog.courses[index] = published;
     writeCatalog(catalog);
-    writeAudit({ actor, action: "course.publish", target, note: null, changes });
+    writeAudit({
+      actor_user_id: me.id,
+      action: "publish",
+      table_name: "courses",
+      record_id: course.id,
+      before: { status: courseStatus(course), ...(course.published ? draftSnapshot(course.published) : {}) },
+      after: { status: "published", ...draftSnapshot(course.draft) },
+    });
     return full(published);
   }
 
@@ -299,11 +303,12 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
     catalog.courses[index] = hidden;
     writeCatalog(catalog);
     writeAudit({
-      actor,
-      action: "course.unpublish",
-      target,
-      note: null,
-      changes: [{ field: "Trạng thái", before: COURSE_STATUS_LABELS[courseStatus(course)], after: COURSE_STATUS_LABELS.hidden }],
+      actor_user_id: me.id,
+      action: "unpublish",
+      table_name: "courses",
+      record_id: course.id,
+      before: { status: courseStatus(course) },
+      after: { status: "hidden" },
     });
     return full(hidden);
   }
@@ -311,7 +316,7 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
   if (!m[2] && method === "DELETE") {
     catalog.courses.splice(index, 1);
     writeCatalog(catalog);
-    writeAudit({ actor, action: "course.delete", target, note: null, changes: [] });
+    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "courses", record_id: course.id, before: { status: courseStatus(course), ...draftSnapshot(course.draft) }, after: null });
     return null;
   }
   return undefined;

@@ -16,6 +16,7 @@ import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
 import { departmentsApi, validateDepartmentName, DEFAULT_DEPARTMENTS } from "@/lib/admin/departments";
 import { readMockAdminUsers, readMockAudit, readMockDepartments } from "@/lib/api/mock-admin";
+import { auditDiff } from "@/lib/admin/audit";
 
 const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   id: "u-1",
@@ -34,10 +35,12 @@ const user = (over: Partial<AdminUser> = {}): AdminUser => ({
 
 describe("admin users contract", () => {
   it("builds the list path with only the filters that are set", () => {
-    expect(ADMIN_USER_PATHS.list({ q: "", filter: "all", offset: 0 })).toBe("/admin/users?limit=20");
-    expect(ADMIN_USER_PATHS.list({ q: " bảo ", filter: "admin", offset: 40 })).toBe(
-      `/admin/users?q=${encodeURIComponent("bảo").replace(/%20/g, "+")}&filter=admin&offset=40&limit=20`,
+    expect(ADMIN_USER_PATHS.list({ q: "", filter: "all" })).toBe("/admin/users?limit=20");
+    expect(ADMIN_USER_PATHS.list({ q: " bảo ", filter: "admin", cursor: "40" })).toBe(
+      `/admin/users?cursor=40&limit=20&q=${encodeURIComponent("bảo")}&admin=true`,
     );
+    expect(ADMIN_USER_PATHS.list({ q: "", filter: "mentor", department: "Media" })).toBe("/admin/users?limit=20&role=mentor&department=Media");
+    expect(ADMIN_USER_PATHS.list({ q: "", filter: "locked" })).toBe("/admin/users?limit=20&status=locked");
     expect(ADMIN_USER_PATHS.user("a/b")).toBe("/admin/users/a%2Fb");
   });
 
@@ -45,16 +48,19 @@ describe("admin users contract", () => {
     expect(parseAdminUser({ id: "x", role: "mentor", position: "president", created_at: "2026-01-01T00:00:00Z" })?.position).toBeNull();
     expect(parseAdminUser({ id: "x", role: "king", created_at: "2026-01-01T00:00:00Z" })).toBeNull();
     expect(parseAdminUser({ id: "x", role: "member" })).toBeNull();
-    const page = parseAdminUserPage({ items: [{ id: "a", role: "member", created_at: "2026-01-01T00:00:00Z" }, 3], total: 48 });
-    expect(page).toMatchObject({ total: 48 });
+    // contracts/openapi.yaml: { items, next_cursor }; a total is optional.
+    const page = parseAdminUserPage({ items: [{ id: "a", role: "member", created_at: "2026-01-01T00:00:00Z" }, 3], next_cursor: "c2" });
+    expect(page).toMatchObject({ next_cursor: "c2", total: null });
     expect(page.items).toHaveLength(1);
-    expect(parseAdminUserPage(null)).toEqual({ items: [], total: 0 });
+    expect(parseAdminUserPage({ items: [], next_cursor: null, total: 48 }).total).toBe(48);
+    expect(parseAdminUserPage(null)).toEqual({ items: [], next_cursor: null, total: null });
   });
 
   it("formats the range like the design", () => {
     expect(rangeText(0, 6, 48)).toBe("1–6 trên 48");
     expect(rangeText(20, 7, 27)).toBe("21–27 trên 27");
     expect(rangeText(0, 0, 0)).toBe("0 trên 0");
+    expect(rangeText(20, 5, null)).toBe("21–25");
   });
 });
 
@@ -105,30 +111,34 @@ describe("mock /admin/users", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("searches without accents, filters admins, pages with offset", async () => {
-    expect((await api().list({ q: "bao", filter: "all", offset: 0 })).items.map((u) => u.display_name)).toContain("Võ Gia Bảo");
-    const admins = await api().list({ q: "", filter: "admin", offset: 0 });
+    expect((await api().list({ q: "bao", filter: "all" })).items.map((u) => u.display_name)).toContain("Võ Gia Bảo");
+    const admins = await api().list({ q: "", filter: "admin" });
     expect(admins.items.every((u) => u.role === "member" && ["president", "vice_president", "corelead"].includes(u.position ?? ""))).toBe(true);
     expect(admins.items.some((u) => u.position === "media_lead")).toBe(false);
-    const first = await api().list({ q: "", filter: "all", offset: 0 });
-    const second = await api().list({ q: "", filter: "all", offset: 20 });
+    const first = await api().list({ q: "", filter: "all" });
     expect(first.items).toHaveLength(20);
-    expect(second.items.length).toBe(first.total - 20);
+    expect(first.next_cursor).toBe("20");
+    const second = await api().list({ q: "", filter: "all", cursor: first.next_cursor });
+    expect(second.next_cursor).toBeNull();
+    expect(new Set([...first.items, ...second.items].map((u) => u.id)).size).toBe(first.items.length + second.items.length);
   });
 
   it("updates a user and writes one audit row with the changes", async () => {
     const updated = await api().update("u-linh", { position: "corelead", note: "Lên core." });
     expect(updated).toMatchObject({ role: "member", position: "corelead" });
     expect(readMockAudit()[0]).toMatchObject({
-      action: "user.update",
-      target: { id: "u-linh" },
-      note: "Lên core.",
-      changes: [{ field: "Position", before: null, after: "Core lead" }],
+      actor_user_id: "mock-user",
+      action: "update",
+      table_name: "users",
+      record_id: "u-linh",
+      before: { role: "member", position: null, department: "Technical" },
+      after: { role: "member", position: "corelead", department: "Technical", note: "Lên core." },
     });
     const demoted = await api().update("u-linh", { role: "mentor" });
     expect(demoted.position).toBeNull();
-    expect(readMockAudit()[0].changes).toEqual([
-      { field: "Role", before: "Member", after: "Mentor" },
-      { field: "Position", before: "Core lead", after: null },
+    expect(auditDiff(readMockAudit()[0].before, readMockAudit()[0].after)).toEqual([
+      { field: "role", before: "member", after: "mentor" },
+      { field: "position", before: "corelead", after: null },
     ]);
   });
 
@@ -183,7 +193,7 @@ describe("mock departments, Media lead sync and locking", () => {
     await expect(depts.remove("Business")).rejects.toMatchObject({ status: 409, code: "department_not_empty" });
     await depts.remove("design");
     expect(readMockDepartments().some((d) => d.key === "design")).toBe(false);
-    expect(readMockAudit().map((a) => a.action)).toEqual(["department.delete", "department.update", "department.create"]);
+    expect(readMockAudit().map((a) => `${a.table_name}.${a.action}`)).toEqual(["departments.delete", "departments.update", "departments.create"]);
   });
 
   it("Media lead ⇔ media_lead, both ways", async () => {
@@ -217,10 +227,10 @@ describe("mock departments, Media lead sync and locking", () => {
     await expect(users.lock("mock-user", "x")).rejects.toMatchObject({ status: 403, code: "self_lock" });
     const locked = await users.lock("u-tri", "Spam.");
     expect(locked).toMatchObject({ status: "locked", lock_reason: "Spam.", role: "member" });
-    expect((await users.list({ q: "", filter: "locked", offset: 0 })).items.map((u) => u.id)).toEqual(["u-tri"]);
-    expect(readMockAudit()[0]).toMatchObject({ action: "user.lock", note: "Spam." });
+    expect((await users.list({ q: "", filter: "locked" })).items.map((u) => u.id)).toEqual(["u-tri"]);
+    expect(readMockAudit()[0]).toMatchObject({ action: "lock", table_name: "users", after: { status: "locked", lock_reason: "Spam." } });
     const unlocked = await users.unlock("u-tri", null);
     expect(unlocked).toMatchObject({ status: "active", lock_reason: null });
-    expect(readMockAudit()[0].action).toBe("user.unlock");
+    expect(readMockAudit()[0]).toMatchObject({ action: "unlock", before: { lock_reason: "Spam." }, after: { status: "active" } });
   });
 });

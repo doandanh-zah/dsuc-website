@@ -17,6 +17,7 @@ import { personName } from "@/lib/admin/parse";
 import {
   adminUsersApi,
   joinedText,
+  matchUsers,
   rangeText,
   USER_FILTERS,
   USERS_PAGE_SIZE,
@@ -59,7 +60,10 @@ export function UsersAdmin() {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<UserFilter>("all");
-  const [offset, setOffset] = useState(0);
+  // Cursor pagination: the cursor of each page seen so far, so "Trước" can go back.
+  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const cursor = cursors[cursors.length - 1];
+  const offset = (cursors.length - 1) * USERS_PAGE_SIZE;
   const [page, setPage] = useState<AdminUserPage | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -70,14 +74,14 @@ export function UsersAdmin() {
   useEffect(() => {
     const t = setTimeout(() => {
       setQ(query);
-      setOffset(0);
+      setCursors([null]);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [query]);
 
   useEffect(() => {
     let alive = true;
-    api.list({ q, filter, offset }).then(
+    api.list({ q, filter, cursor }).then(
       (loaded) => {
         if (!alive) return;
         setPage(loaded);
@@ -92,7 +96,7 @@ export function UsersAdmin() {
     return () => {
       alive = false;
     };
-  }, [q, filter, offset, nonce]);
+  }, [q, filter, cursor, nonce]);
 
   const reload = () => {
     setPage(null);
@@ -102,7 +106,7 @@ export function UsersAdmin() {
 
   const pickFilter = (next: UserFilter) => {
     setFilter(next);
-    setOffset(0);
+    setCursors([null]);
     setPage(null);
   };
 
@@ -149,8 +153,9 @@ export function UsersAdmin() {
     ];
   };
 
-  const items = page?.items ?? [];
-  const total = page?.total ?? 0;
+  // The server may not apply q / role / status yet: filter the loaded rows too.
+  const items = page ? matchUsers(page.items, { q, filter }) : [];
+  const total = page?.total ?? null;
   const hasFilters = q.trim() !== "" || filter !== "all";
 
   return (
@@ -182,7 +187,7 @@ export function UsersAdmin() {
           </div>
 
           <div aria-live="polite" className="sr-only">
-            {page ? `${total} người dùng` : ""}
+            {page ? `${items.length} người dùng${total !== null ? ` trên ${total}` : ""}` : ""}
           </div>
 
           {loadError ? (
@@ -301,10 +306,15 @@ export function UsersAdmin() {
               <div className="flex items-center justify-between gap-3">
                 <p className="type-micro text-dim">{rangeText(offset, items.length, total)}</p>
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="s" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - USERS_PAGE_SIZE))}>
+                  <Button variant="secondary" size="s" disabled={cursors.length === 1} onClick={() => setCursors((c) => c.slice(0, -1))}>
                     Trước
                   </Button>
-                  <Button variant="secondary" size="s" disabled={offset + items.length >= total} onClick={() => setOffset(offset + USERS_PAGE_SIZE)}>
+                  <Button
+                    variant="secondary"
+                    size="s"
+                    disabled={!page?.next_cursor}
+                    onClick={() => page?.next_cursor && setCursors((c) => [...c, page.next_cursor])}
+                  >
                     Sau
                   </Button>
                 </div>

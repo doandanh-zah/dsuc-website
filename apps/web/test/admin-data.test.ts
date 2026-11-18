@@ -17,6 +17,7 @@ import {
 import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
 import { readMockAudit } from "@/lib/api/mock-admin";
+import { auditDiff } from "@/lib/admin/audit";
 
 const field = (name: string, type: string, over: Partial<AdminField> = {}): AdminField => ({
   name,
@@ -155,14 +156,16 @@ describe("mock /admin/schema and /admin/tables", () => {
 
     const created = await api.create("courses", { title: "Mới", slug: "moi", track: "design", level: "co_ban" });
     expect(created).toMatchObject({ title: "Mới", track: "design" });
-    expect(readMockAudit()[0]).toMatchObject({ action: "courses.create", target: { type: "courses", label: "Mới" } });
+    expect(readMockAudit()[0]).toMatchObject({ action: "create", table_name: "courses", record_id: created.id, before: null, after: { title: "Mới" } });
 
     const updated = await api.update("courses", created.id, { published: true });
     expect(updated.published).toBe(true);
-    expect(readMockAudit()[0].changes).toEqual([{ field: "published", before: null, after: "true" }]);
+    const row = readMockAudit()[0];
+    expect(row).toMatchObject({ action: "update", table_name: "courses" });
+    expect(auditDiff(row.before, row.after)).toEqual([{ field: "published", before: null, after: "true" }]);
 
     await api.remove("courses", created.id);
-    expect(readMockAudit()[0].action).toBe("courses.delete");
+    expect(readMockAudit()[0]).toMatchObject({ action: "delete", table_name: "courses", after: null });
   });
 
   it("validates per table like the backend: required, enum, unique, read-only, six visible stats", async () => {
