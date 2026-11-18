@@ -88,7 +88,7 @@
         "id": "lesson-example",
         "number": "1.1",
         "title": "What is Solana?",
-        "kind": "reading",
+        "kind": "text",
         "duration_minutes": 15
       },
       "last_activity_at": "2026-11-18T08:00:00Z"
