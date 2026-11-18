@@ -1,20 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DrawerProps } from "@/components/admin/content/content-panel";
 import { DrawerFrame, saveErrorMessage } from "@/components/admin/content/drawer-frame";
 import { Field } from "@/components/ui/field";
-import { AlertCircleIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, UploadIcon } from "@/components/ui/icons";
 import { Toggle } from "@/components/ui/toggle";
 import {
   cleanPartner,
   hasErrors,
   isHttpUrl,
+  isSvgUrl,
+  LOGO_RULE,
   nextSortOrder,
   validatePartner,
   type PartnerInput,
 } from "@/lib/api/admin-content";
 import type { Partner } from "@/lib/api/types";
+import { uploadImage } from "@/lib/api/upload";
+import { ACCEPTED_TYPES } from "@/lib/upload/rules";
 
 const LOGO_LOAD_ERROR = "Không tải được ảnh";
 
@@ -29,6 +33,25 @@ export function PartnerDrawer({ row, rows, onClose, onSave }: DrawerProps<Partne
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Same route as avatars and project covers: checks type (no SVG) and size, stores on the image host.
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const uploaded = await uploadImage(file);
+      setLogoUrl(uploaded.url);
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "Tải ảnh lên không thành công.");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
 
   const input: PartnerInput = {
     name,
@@ -40,13 +63,15 @@ export function PartnerDrawer({ row, rows, onClose, onSave }: DrawerProps<Partne
   const errors = validatePartner(input);
   const show = submitted ? errors : {};
 
-  const previewUrl = isHttpUrl(logoUrl) ? logoUrl.trim() : null;
+  // An SVG link is refused at once (no preview attempt); other errors wait for "Lưu".
+  const svg = isHttpUrl(logoUrl) && isSvgUrl(logoUrl);
+  const previewUrl = isHttpUrl(logoUrl) && !svg ? logoUrl.trim() : null;
   const logoFailed = previewUrl !== null && logo?.url === previewUrl && !logo.ok;
-  const logoError = logoFailed ? `${LOGO_LOAD_ERROR} từ URL này. Kiểm tra lại đường dẫn.` : show.logo_url;
+  const logoError = svg ? errors.logo_url : logoFailed ? `${LOGO_LOAD_ERROR} từ URL này. Kiểm tra lại đường dẫn.` : show.logo_url;
 
   const submit = async () => {
     setSubmitted(true);
-    if (hasErrors(errors) || logoFailed) return;
+    if (hasErrors(errors) || logoFailed || uploading) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -85,14 +110,52 @@ export function PartnerDrawer({ row, rows, onClose, onSave }: DrawerProps<Partne
       </div>
 
       <Field label="Tên" value={name} onChange={(e) => setName(e.target.value)} error={show.name} data-autofocus required />
+      {/* Figma "Ô tải logo" (122:4649): upload, or paste a URL below. */}
+      <div className="flex flex-col gap-2">
+        <p id="logo-upload-label" className="type-label-s text-soft">
+          Logo
+        </p>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={ACCEPTED_TYPES}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => void pick(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          disabled={uploading}
+          aria-labelledby="logo-upload-label logo-upload-text"
+          aria-describedby="logo-upload-note"
+          onClick={() => fileRef.current?.click()}
+          className={`flex w-full flex-col items-center gap-[6px] rounded-md border border-dashed border-line p-4 text-fg transition-colors hover:border-accent hover:text-accent disabled:cursor-wait ${
+            uploading ? "animate-pulse" : ""
+          }`}
+        >
+          <UploadIcon size={18} />
+          <span id="logo-upload-text" className="type-label-s">
+            {uploading ? "Đang tải lên…" : "Tải ảnh lên"}
+          </span>
+          <span id="logo-upload-note" className="type-micro text-dim">
+            PNG/JPG/WebP ≤ 2MB · không nhận SVG
+          </span>
+        </button>
+        {uploadError && (
+          <p role="alert" className="type-body-s text-danger">
+            {uploadError}
+          </p>
+        )}
+      </div>
       <Field
-        label="URL logo"
+        label="Hoặc dán URL logo"
         type="url"
         inputMode="url"
-        placeholder="https://…/logo.svg"
+        placeholder="https://…/logo.png"
         value={logoUrl}
         onChange={(e) => setLogoUrl(e.target.value)}
-        helper="SVG hoặc PNG nền trong suốt, tối thiểu 240px chiều ngang."
+        helper={LOGO_RULE}
         error={logoError}
         required
       />

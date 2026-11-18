@@ -130,6 +130,17 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
+/** True for a link to an SVG file (`.svg` path, any case, query or hash ignored). Logos must be raster. */
+export function isSvgUrl(value: string): boolean {
+  try {
+    return new URL(value.trim()).pathname.toLowerCase().endsWith(".svg");
+  } catch {
+    return /\.svg(\?|#|$)/i.test(value.trim());
+  }
+}
+
+export const LOGO_RULE = "PNG/JPG/WebP, nền trong suốt, rộng ≥ 240px. Không nhận SVG.";
+
 function sortOrderError(value: number): string | undefined {
   return Number.isInteger(value) && value >= 1 ? undefined : "Thứ tự là số nguyên từ 1 trở lên.";
 }
@@ -148,8 +159,9 @@ export function validateStat(input: SiteStatInput): FieldErrors<keyof SiteStatIn
 export function validatePartner(input: PartnerInput): FieldErrors<keyof PartnerInput> {
   const errors: FieldErrors<keyof PartnerInput> = {};
   if (!input.name.trim()) errors.name = "Nhập tên đối tác.";
-  if (!input.logo_url.trim()) errors.logo_url = "Nhập URL logo.";
+  if (!input.logo_url.trim()) errors.logo_url = "Tải logo lên hoặc dán URL logo.";
   else if (!isHttpUrl(input.logo_url)) errors.logo_url = "URL logo phải bắt đầu bằng http:// hoặc https://.";
+  else if (isSvgUrl(input.logo_url)) errors.logo_url = "Không nhận logo SVG. Dùng PNG, JPG hoặc WebP.";
   if (!input.url.trim()) errors.url = "Nhập link.";
   else if (!isHttpUrl(input.url)) errors.url = "Link phải bắt đầu bằng http:// hoặc https://.";
   const order = sortOrderError(input.sort_order);
