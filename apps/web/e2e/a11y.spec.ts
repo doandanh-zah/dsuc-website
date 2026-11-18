@@ -22,6 +22,7 @@ const PAGES = [
   { name: "admin courses", url: `${MEMBER_URL}/admin/courses` },
   { name: "admin course editor", url: `${MEMBER_URL}/admin/courses/c-1` },
   { name: "admin users", url: `${MEMBER_URL}/admin/users` },
+  { name: "admin data", url: `${MEMBER_URL}/admin/data` },
 ];
 
 /**

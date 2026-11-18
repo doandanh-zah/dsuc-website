@@ -9,7 +9,7 @@ export type AdminNavItem = {
 export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/roles", label: "Duyệt role", icon: "shield", ready: true },
   { href: "/admin/users", label: "Người dùng & ban", icon: "users", ready: true },
-  { href: "/admin/data", label: "Dữ liệu (CRUD)", icon: "file", ready: false },
+  { href: "/admin/data", label: "Dữ liệu (CRUD)", icon: "file", ready: true },
   { href: "/admin/courses", label: "Khoá học", icon: "book", ready: true },
   { href: "/admin/content", label: "Nội dung trang chủ", icon: "sparkle", ready: true },
   { href: "/admin/audit", label: "Audit log", icon: "file", ready: false },
