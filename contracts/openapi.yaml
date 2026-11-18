@@ -2985,6 +2985,10 @@ components:
           "$ref": "#/components/schemas/CodeQuestion"
       discriminator:
         propertyName: "type"
+        mapping:
+          choice: "#/components/schemas/ChoiceQuestion"
+          text: "#/components/schemas/TextQuestion"
+          code: "#/components/schemas/CodeQuestion"
     VideoContent:
       type: "object"
       additionalProperties: false
@@ -3143,6 +3147,11 @@ components:
           "$ref": "#/components/schemas/QuizContent"
       discriminator:
         propertyName: "type"
+        mapping:
+          video: "#/components/schemas/VideoContent"
+          reading: "#/components/schemas/ReadingContent"
+          slide: "#/components/schemas/SlideContent"
+          quiz: "#/components/schemas/QuizContent"
     AnswerResult:
       type: "object"
       additionalProperties: false
@@ -3282,6 +3291,9 @@ components:
           "$ref": "#/components/schemas/TextQuestion"
       discriminator:
         propertyName: "type"
+        mapping:
+          choice: "#/components/schemas/ChoiceQuestion"
+          text: "#/components/schemas/TextQuestion"
     ReviewItem:
       type: "object"
       additionalProperties: false
