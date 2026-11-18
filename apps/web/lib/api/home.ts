@@ -6,7 +6,6 @@
 //   GET /me/learning       → LearningItem[]     (courses the user started, any order)
 //   GET /courses?limit=3   → Course[]           (published courses, newest first)
 
-import { parseCertificateCode } from "@/lib/academy/certificate";
 import type { Role, SocialLinks } from "./types";
 
 export type { SocialLinks };
@@ -60,8 +59,6 @@ export type LearningItem = {
   /** The lesson to resume; null when the course is complete. */
   next_lesson: LessonRef | null;
   last_activity_at: string;
-  /** Set when the course is complete and the certificate issued; links to /verify/<code>. */
-  certificate_code: string | null;
 };
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -146,7 +143,6 @@ export function parseLearningItem(v: unknown): LearningItem | null {
     progress,
     next_lesson: progress >= 100 ? null : parseLesson(v.next_lesson),
     last_activity_at: text(v.last_activity_at) ?? "",
-    certificate_code: progress >= 100 ? parseCertificateCode(v.certificate_code) : null,
   };
 }
 

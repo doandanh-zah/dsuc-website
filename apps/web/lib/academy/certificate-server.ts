@@ -14,7 +14,7 @@ export async function loadCertificate(rawCode: string): Promise<Certificate | nu
   cacheLife("minutes");
   const code = normalizeCertificateCode(rawCode);
   if (!isCertificateCode(code)) return null;
-  if (API_MOCK) return mockSampleCertificate(code);
+  if (API_MOCK) return parseCertificate(mockSampleCertificate(code));
   if (!API_URL) return null;
   try {
     const res = await fetch(`${API_URL}${certificatePath(code)}`, {
