@@ -1,0 +1,62 @@
+name: api
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".nvmrc"
+      - ".github/workflows/api.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dsuc_test
+          POSTGRES_PASSWORD: dsuc_test
+          POSTGRES_DB: dsuc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dsuc_test -d dsuc_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://dsuc_test:dsuc_test@localhost:5432/dsuc_test
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Explain absent API workspace
+        if: ${{ hashFiles('apps/api/package.json') == '' }}
+        run: echo "API workspace has not been created yet."
+      - name: Lint API
+        if: ${{ hashFiles('apps/api/package.json') != '' }}
+        run: pnpm --filter api lint
+      - name: Typecheck API
+        if: ${{ hashFiles('apps/api/package.json') != '' }}
+        run: pnpm --filter api typecheck
+      - name: Migrate PostgreSQL test database
+        if: ${{ hashFiles('apps/api/package.json') != '' }}
+        run: pnpm --filter api db:migrate
+      - name: Test API
+        if: ${{ hashFiles('apps/api/package.json') != '' }}
+        run: pnpm --filter api test
+      - name: Build API
+        if: ${{ hashFiles('apps/api/package.json') != '' }}
+        run: pnpm --filter api build
