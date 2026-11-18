@@ -4,9 +4,11 @@
 //   localStorage.removeItem("dsuc.mockRoleRequests")   // back to the seeded requests
 //   localStorage.removeItem("dsuc.mockAdminUsers")
 //   localStorage.removeItem("dsuc.mockAuditLog")
+//   localStorage.removeItem("dsuc.mockDepartments")
 
 import type { AuditChange, AuditEntry } from "@/lib/admin/audit";
 import type { AdminPerson } from "@/lib/admin/parse";
+import { MEDIA_DEPARTMENT_KEY } from "@/lib/admin/departments";
 import { POSITIONS } from "@/lib/admin/positions";
 import { ROLE_REQUEST_STATUSES, type RoleRequestStatus } from "@/lib/admin/role-requests";
 import { isAdmin } from "@/lib/auth/roles";
@@ -19,6 +21,7 @@ import type { Me, Role } from "./types";
 export const MOCK_ROLE_REQUESTS_STORAGE_KEY = "dsuc.mockRoleRequests";
 export const MOCK_ADMIN_USERS_STORAGE_KEY = "dsuc.mockAdminUsers";
 export const MOCK_AUDIT_STORAGE_KEY = "dsuc.mockAuditLog";
+export const MOCK_DEPARTMENTS_STORAGE_KEY = "dsuc.mockDepartments";
 
 /** A user row as the admin mock stores it. */
 export type MockAdminUser = AdminPerson & {
@@ -26,7 +29,11 @@ export type MockAdminUser = AdminPerson & {
   department: string | null;
   position: string | null;
   created_at: string;
+  status?: "active" | "locked";
+  lock_reason?: string | null;
 };
+
+type MockDepartment = { key: string; name: string; lead_user_id: string | null };
 
 type MockRoleRequest = {
   id: string;
@@ -66,7 +73,7 @@ function seedUsers(): MockAdminUser[] {
     u("u-khoa", "Trần Minh Khoa", "minhkhoa", "khoa.tran@dut.udn.vn", "member", "Technical", "president", 400),
     u("u-ha", "Nguyễn Thu Hà", "thuha", "ha.nguyen@dut.udn.vn", "member", "Business", "vice_president", 380),
     u("u-duong", "Nguyễn Ánh Dương", "anhduong", "duong.nguyen@gmail.com", "member", "Technical", "corelead", 300),
-    u("u-quan", "Phạm Minh Quân", "minhquan", "quan.pham@gmail.com", "member", "Media", "media_lead", 250),
+    u("u-quan", "Phạm Minh Quân", "minhquan", "quan.pham@gmail.com", "member", "Media", null, 250),
     u("u-linh", "Võ Khánh Linh", "khanhlinh", "linh.vo@dut.udn.vn", "member", "Technical", null, 120),
     u("u-son", "Đặng Hoài Sơn", "hoaison", "son.dang@gmail.com", "mentor", null, null, 200),
     u("u-phuc", "Lê Hoàng Phúc", null, "phuc.le@dut.udn.vn", "community", null, null, 2),
@@ -75,7 +82,7 @@ function seedUsers(): MockAdminUser[] {
     u("u-tri", "Lương Minh Trí", "minhtri", "tri.luong@gmail.com", "member", "Business", null, 10),
     u("u-vy", "Trịnh Tường Vy", null, "vy.trinh@gmail.com", "community", null, null, 9),
     u("u-bao", "Võ Gia Bảo", "giabao", "bao.vo@gmail.com", "member", "Business", null, 260),
-    u("u-qanh", "Đặng Quỳnh Anh", "quynhanh", "anh.dang@gmail.com", "member", "Media", null, 255),
+    u("u-qanh", "Đặng Quỳnh Anh", "quynhanh", "anh.dang@gmail.com", "member", "Media", "media_lead", 255),
     u("u-nam", "Trương Văn Nam", null, "nam.truong@gmail.com", "community", null, null, 1),
     ...[
       "Hồ Minh Tâm", "Lý Thanh Hương", "Phan Đức Huy", "Mai Phương Thảo", "Cao Bá Long", "Đỗ Ngọc Hân",
@@ -84,6 +91,11 @@ function seedUsers(): MockAdminUser[] {
       u(`u-extra-${i + 1}`, name, null, `user${i + 1}@example.com`, i % 4 === 0 ? "member" : "community", i % 4 === 0 ? "Technical" : null, null, 20 + i * 7),
     ),
   ];
+}
+
+function seedDepartments(): MockDepartment[] {
+  const leads: Record<string, string> = { Technical: "u-duong", Business: "u-bao", [MEDIA_DEPARTMENT_KEY]: "u-qanh" };
+  return DEPARTMENTS.map((d) => ({ key: d.value, name: d.label, lead_user_id: leads[d.value] ?? null }));
 }
 
 function seedRequests(): MockRoleRequest[] {
@@ -124,6 +136,43 @@ function write(key: string, rows: unknown[]): void {
 export const readMockAdminUsers = () => read<MockAdminUser>(MOCK_ADMIN_USERS_STORAGE_KEY, seedUsers);
 export const writeMockAdminUsers = (rows: MockAdminUser[]) => write(MOCK_ADMIN_USERS_STORAGE_KEY, rows);
 export const readMockAudit = () => read<AuditEntry>(MOCK_AUDIT_STORAGE_KEY, () => []);
+export const readMockDepartments = () => read<MockDepartment>(MOCK_DEPARTMENTS_STORAGE_KEY, seedDepartments);
+const writeMockDepartments = (rows: MockDepartment[]) => write(MOCK_DEPARTMENTS_STORAGE_KEY, rows);
+
+const isActiveAdmin = (u: MockAdminUser) => isAdmin(u) && u.status !== "locked";
+
+/**
+ * Saves `after` for one user and keeps department leads in step (lib/admin/departments.ts):
+ * a lead must be a member of their department, and the Media lead ⇔ position media_lead.
+ * Returns the stored rows of every user that changed (the target first).
+ */
+function commitUser(after: MockAdminUser): MockAdminUser[] {
+  const users = readMockAdminUsers();
+  const departments = readMockDepartments();
+  const changed = new Map<string, MockAdminUser>([[after.id, after]]);
+  const target = after;
+
+  if (target.position === "media_lead") {
+    if (target.role !== "member" || target.department !== MEDIA_DEPARTMENT_KEY) {
+      throw new ApiError(400, "media_lead_requires_media", "Media lead là trưởng ban Media: người này cần thuộc ban Media.");
+    }
+  }
+  for (const d of departments) {
+    const stillLeads = target.role === "member" && target.department === d.key;
+    if (d.lead_user_id === target.id && (!stillLeads || (d.key === MEDIA_DEPARTMENT_KEY && target.position !== "media_lead"))) {
+      d.lead_user_id = null;
+      if (d.key === MEDIA_DEPARTMENT_KEY && target.position === "media_lead") target.position = null;
+    }
+    if (d.key === MEDIA_DEPARTMENT_KEY && target.position === "media_lead" && d.lead_user_id !== target.id) {
+      const previous = users.find((u) => u.id === d.lead_user_id);
+      if (previous && previous.position === "media_lead") changed.set(previous.id, { ...previous, position: null });
+      d.lead_user_id = target.id;
+    }
+  }
+  writeMockAdminUsers(users.map((u) => changed.get(u.id) ?? u));
+  writeMockDepartments(departments);
+  return [...changed.values()];
+}
 
 function mockId(prefix: string): string {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`}`;
@@ -209,8 +258,7 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
   const input = body(init);
   const actor = actorOf(me);
   const note = noteOf(input.note);
-  const userIndex = users.findIndex((u) => u.id === request.user_id);
-  const before = users[userIndex];
+  const before = users.find((u) => u.id === request.user_id);
   const target = { type: "user", id: request.user_id, label: before ? personLabel(before) : request.user_id };
 
   let next: MockRoleRequest;
@@ -224,9 +272,8 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
     next = { ...request, status: "approved", decision: { by: actor, at: new Date().toISOString(), role: newRole, department, position, note } };
     let changes: AuditChange[] = [];
     if (before) {
-      const after: MockAdminUser = { ...before, role: newRole, department, position };
+      const [after] = commitUser({ ...before, role: newRole, department, position });
       changes = userChanges(before, after);
-      writeMockAdminUsers(users.map((u, i) => (i === userIndex ? after : u)));
     }
     writeAudit({ actor, action: "role_request.approve", target, note, changes });
   } else {
@@ -260,6 +307,8 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     const rows = all
       .filter((u) => {
         if (filter === "admin" && !isAdmin(u)) return false;
+        if (filter === "locked" && u.status !== "locked") return false;
+        if (params.get("department") && u.department !== params.get("department")) return false;
         if ((filter === "community" || filter === "member" || filter === "mentor") && u.role !== filter) return false;
         if (!q) return true;
         return fold([u.display_name, u.email, u.handle].filter(Boolean).join(" ")).includes(q);
@@ -270,13 +319,15 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     return { items: rows.slice(offset, offset + limit), total: rows.length };
   }
 
+  const lockMatch = /^\/admin\/users\/([^/]+)\/(lock|unlock)$/.exec(pathname);
+  if (lockMatch && method === "POST") return lockUser(decodeURIComponent(lockMatch[1]), lockMatch[2] as "lock" | "unlock", init, me);
+
   const match = /^\/admin\/users\/([^/]+)$/.exec(pathname);
   if (!match || method !== "PATCH") return undefined;
   const userId = decodeURIComponent(match[1]);
   if (userId === me.id) throw new ApiError(403, "self_change", "Không thể tự đổi role hoặc quyền của chính mình.");
-  const index = stored.findIndex((u) => u.id === userId);
-  if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
-  const before = stored[index];
+  const before = stored.find((u) => u.id === userId);
+  if (!before) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
   const input = body(init);
   const after: MockAdminUser = { ...before };
 
@@ -293,19 +344,131 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   }
   if ("department" in input) {
     const department = typeof input.department === "string" && input.department ? input.department : null;
-    if (department && !DEPARTMENTS.some((d) => d.value === department)) throw new ApiError(400, "invalid_department", "Ban không hợp lệ.");
+    if (department && !readMockDepartments().some((d) => d.key === department)) throw new ApiError(400, "invalid_department", "Ban không hợp lệ.");
     after.department = department;
+    // Leaving Media ends being its lead, and with it position media_lead.
+    if (department !== MEDIA_DEPARTMENT_KEY && after.position === "media_lead" && !("position" in input)) after.position = null;
   }
-  if (isAdmin(before) && !isAdmin(after) && all.filter((u) => isAdmin(u)).length <= 1) {
+  if (isAdmin(before) && !isAdmin(after) && all.filter(isActiveAdmin).length <= 1) {
     throw new ApiError(409, "last_admin", "Không thể gỡ quyền của admin cuối cùng.");
   }
 
-  const changes = userChanges(before, after);
-  if (changes.length > 0) {
-    writeMockAdminUsers(stored.map((u, i) => (i === index ? after : u)));
-    writeAudit({ actor: actorOf(me), action: "user.update", target: { type: "user", id: before.id, label: personLabel(before) }, note: noteOf(input.note), changes });
+  if (userChanges(before, after).length === 0) return before;
+  const [saved] = commitUser(after);
+  writeAudit({ actor: actorOf(me), action: "user.update", target: { type: "user", id: before.id, label: personLabel(before) }, note: noteOf(input.note), changes: userChanges(before, saved) });
+  return saved;
+}
+
+function lockUser(userId: string, action: "lock" | "unlock", init: RequestInit | undefined, me: Me): MockAdminUser {
+  const all = [selfRow(me), ...readMockAdminUsers().filter((u) => u.id !== me.id)];
+  if (userId === me.id) throw new ApiError(403, "self_lock", "Không thể tự khoá tài khoản của chính mình.");
+  const before = readMockAdminUsers().find((u) => u.id === userId);
+  if (!before) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
+  const input = body(init);
+  const target = { type: "user", id: before.id, label: personLabel(before) };
+  if (action === "lock") {
+    const reason = noteOf(input.reason);
+    if (!reason) throw new ApiError(400, "reason_required", "Cần lý do khoá.");
+    if (before.status === "locked") return before;
+    if (isActiveAdmin(before) && all.filter(isActiveAdmin).length <= 1) throw new ApiError(409, "last_admin", "Không thể khoá admin cuối cùng.");
+    const [saved] = commitUser({ ...before, status: "locked", lock_reason: reason });
+    writeAudit({ actor: actorOf(me), action: "user.lock", target, note: reason, changes: [{ field: "Trạng thái", before: "Hoạt động", after: "Đã khoá" }] });
+    return saved;
   }
-  return after;
+  if (before.status !== "locked") return before;
+  const [saved] = commitUser({ ...before, status: "active", lock_reason: null });
+  writeAudit({ actor: actorOf(me), action: "user.unlock", target, note: noteOf(input.note), changes: [{ field: "Trạng thái", before: "Đã khoá", after: "Hoạt động" }] });
+  return saved;
+}
+
+function slug(name: string): string {
+  return fold(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ban";
+}
+
+/** /admin/departments…; `undefined` when the path is not one of these. */
+function adminDepartments(method: string, pathname: string, init: RequestInit | undefined, me: Me): unknown {
+  const departments = readMockDepartments();
+  const users = readMockAdminUsers();
+  const withCounts = (d: MockDepartment) => departmentView(d, users);
+  const nameError = (name: unknown, exceptKey: string | null): string => {
+    const n = typeof name === "string" ? name.trim() : "";
+    if (!n || [...n].length > 40) throw new ApiError(400, "invalid_name", "Tên ban 1–40 ký tự.");
+    if (departments.some((d) => d.key !== exceptKey && d.name.toLocaleLowerCase("vi") === n.toLocaleLowerCase("vi"))) {
+      throw new ApiError(409, "department_exists", "Đã có ban tên này.");
+    }
+    return n;
+  };
+  const actor = actorOf(me);
+
+  if (pathname === "/admin/departments") {
+    if (method === "GET") return departments.map(withCounts);
+    if (method === "POST") {
+      const name = nameError(body(init).name, null);
+      let key = slug(name);
+      for (let i = 2; departments.some((d) => d.key === key); i++) key = `${slug(name)}-${i}`;
+      const created: MockDepartment = { key, name, lead_user_id: null };
+      writeMockDepartments([...departments, created]);
+      writeAudit({ actor, action: "department.create", target: { type: "department", id: key, label: name }, note: null, changes: [{ field: "Tên", before: null, after: name }] });
+      return withCounts(created);
+    }
+    return undefined;
+  }
+
+  const key = decodeURIComponent(pathname.slice("/admin/departments/".length));
+  const index = departments.findIndex((d) => d.key === key);
+  if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy ban (mock).");
+  const dept = departments[index];
+  const target = { type: "department", id: dept.key, label: dept.name };
+
+  if (method === "DELETE") {
+    if (users.some((u) => u.department === key)) throw new ApiError(409, "department_not_empty", "Ban còn người, chuyển họ sang ban khác trước.");
+    writeMockDepartments(departments.filter((_, i) => i !== index));
+    writeAudit({ actor, action: "department.delete", target, note: null, changes: [{ field: "Tên", before: dept.name, after: null }] });
+    return null;
+  }
+  if (method !== "PATCH") return undefined;
+
+  const input = body(init);
+  const changes: AuditChange[] = [];
+  if ("name" in input) {
+    const name = nameError(input.name, key);
+    if (name !== dept.name) changes.push({ field: "Tên", before: dept.name, after: name });
+    dept.name = name;
+  }
+  if ("lead_user_id" in input) {
+    const leadId = typeof input.lead_user_id === "string" && input.lead_user_id ? input.lead_user_id : null;
+    const lead = leadId ? users.find((u) => u.id === leadId) : null;
+    if (leadId && (!lead || lead.role !== "member" || lead.department !== key)) {
+      throw new ApiError(400, "lead_not_in_department", "Trưởng ban phải là member của ban này.");
+    }
+    if (lead && key === MEDIA_DEPARTMENT_KEY && isAdmin(lead)) {
+      throw new ApiError(409, "lead_has_admin_position", "Người giữ position admin không thể là trưởng ban Media (position media_lead).");
+    }
+    const previous = users.find((u) => u.id === dept.lead_user_id);
+    if ((previous?.id ?? null) !== leadId) {
+      changes.push({ field: "Trưởng ban", before: previous ? personLabel(previous) : null, after: lead ? personLabel(lead) : null });
+    }
+    dept.lead_user_id = leadId;
+    writeMockDepartments(departments);
+    // Media: the lead holds media_lead, and only them.
+    if (key === MEDIA_DEPARTMENT_KEY) {
+      if (previous && previous.id !== leadId && previous.position === "media_lead") commitUser({ ...previous, position: null });
+      if (lead && lead.position !== "media_lead") commitUser({ ...lead, position: "media_lead" });
+    }
+  }
+  const saved = readMockDepartments().map((d) => (d.key === key ? { ...d, name: dept.name } : d));
+  writeMockDepartments(saved);
+  if (changes.length > 0) writeAudit({ actor, action: "department.update", target: { ...target, label: dept.name }, note: null, changes });
+  return departmentView(saved.find((d) => d.key === key) ?? dept, readMockAdminUsers());
+}
+
+function departmentView(d: MockDepartment, users: MockAdminUser[]) {
+  const lead = users.find((u) => u.id === d.lead_user_id);
+  return {
+    ...d,
+    lead: lead ? { id: lead.id, display_name: lead.display_name, handle: lead.handle, email: lead.email, avatar_url: lead.avatar_url } : null,
+    member_count: users.filter((u) => u.department === d.key).length,
+  };
 }
 
 /**
@@ -315,6 +478,9 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
 export function mockAdminFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
   if (pathname === "/admin/role-requests" || pathname.startsWith("/admin/role-requests/")) {
     return roleRequests(method, pathname, params, init, me);
+  }
+  if (pathname === "/admin/departments" || pathname.startsWith("/admin/departments/")) {
+    return adminDepartments(method, pathname, init, me);
   }
   if (pathname === "/admin/users" || pathname.startsWith("/admin/users/")) {
     return adminUsers(method, pathname, params, init, me);

@@ -1,3 +1,6 @@
+"use client";
+
+import { useDepartments } from "@/components/admin/admin-counts";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { PositionBadge, RoleBadge } from "@/components/ui/badge";
@@ -20,6 +23,7 @@ export function RequestCard({
   onReject: () => void;
 }) {
   const { user, decision } = request;
+  const { departments } = useDepartments();
   const name = personName(user);
   const contact = personContact(user);
   const pending = request.status === "pending";
@@ -47,7 +51,7 @@ export function RequestCard({
             <ArrowRightIcon size={14} className="text-dim" aria-label="lên" />
             <RoleBadge role={shownRole} />
             {request.status === "approved" && decision?.position && <PositionBadge position={decision.position} />}
-            <span className="type-body-s text-soft">{departmentText(shownDept)}</span>
+            <span className="type-body-s text-soft">{departmentText(shownDept, departments)}</span>
           </div>
           {request.message && <p className="type-body-s text-dim">{request.message}</p>}
           {decision && (

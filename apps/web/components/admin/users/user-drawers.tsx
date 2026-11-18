@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useDepartments } from "@/components/admin/admin-counts";
 import { DrawerFrame, saveErrorMessage } from "@/components/admin/content/drawer-frame";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -16,21 +17,20 @@ import {
   riskyChanges,
   roleFormPatch,
   validateDepartmentForm,
+  validateLockReason,
   validateRoleForm,
   type AdminUser,
   type RoleForm,
   type UserPatch,
 } from "@/lib/admin/users";
 import type { Role } from "@/lib/api/types";
-import { DEPARTMENTS } from "@/lib/profile/departments";
+import { departmentOptions, MEDIA_DEPARTMENT_KEY } from "@/lib/admin/departments";
 
 const ROLE_OPTIONS = [
   { value: "community", label: "Community" },
   { value: "member", label: "Member" },
   { value: "mentor", label: "Mentor" },
 ] as const;
-
-const DEPT_OPTIONS = DEPARTMENTS.map((d) => ({ value: d.value, label: d.label }));
 
 type DrawerProps = {
   user: AdminUser;
@@ -76,7 +76,7 @@ export function RoleDrawer({ user, meId, onClose, onSave }: DrawerProps) {
   const [submitted, setSubmitted] = useState(false);
   const [confirming, setConfirming] = useState<string[] | null>(null);
   const { saving, error, setError, run } = useSave(onSave);
-  const errors = validateRoleForm(form);
+  const errors = validateRoleForm(form, user.department);
   const shown = submitted ? errors : {};
   const self = meId === user.id;
   const patch = roleFormPatch(user, form);
@@ -153,7 +153,9 @@ export function RoleDrawer({ user, meId, onClose, onSave }: DrawerProps) {
           onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))}
         />
         <p id="user-position-helper" className="type-body-s text-link">
-          {form.role === "member" ? POSITION_HELPER : "Chỉ member mới có position."}
+          {form.role !== "member"
+            ? "Chỉ member mới có position."
+            : `${POSITION_HELPER} Media lead = trưởng ban Media${user.department === MEDIA_DEPARTMENT_KEY ? "" : " (chỉ cho người thuộc ban Media)"}.`}
         </p>
       </div>
       <TextareaField
@@ -169,10 +171,12 @@ export function RoleDrawer({ user, meId, onClose, onSave }: DrawerProps) {
 
 /** "Chuyển ban". */
 export function DepartmentDrawer({ user, onClose, onSave }: DrawerProps) {
+  const { departments } = useDepartments();
   const [form, setForm] = useState({ department: user.department ?? "", note: "" });
   const [submitted, setSubmitted] = useState(false);
   const { saving, error, run } = useSave(onSave);
-  const errors = validateDepartmentForm(form);
+  const errors = validateDepartmentForm(form, departments);
+  const leads = departments.find((d) => d.lead_user_id === user.id);
   const shown = submitted ? errors : {};
 
   const submit = () => {
@@ -188,13 +192,19 @@ export function DepartmentDrawer({ user, onClose, onSave }: DrawerProps) {
       <UserHeader user={user} />
       <SelectField
         label="Ban"
-        options={DEPT_OPTIONS}
+        options={departmentOptions(departments)}
         placeholder="Chưa có ban"
         value={form.department}
         error={shown.department}
         data-autofocus
         onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
       />
+      {leads && form.department !== leads.key && (
+        <p role="note" className="type-body-s rounded-lg border border-(--warning) bg-(--warning-bg) p-4 text-fg">
+          {personName(user)} đang là trưởng ban {leads.name}. Chuyển ban sẽ bỏ vai trò này
+          {leads.key === MEDIA_DEPARTMENT_KEY ? " và position Media lead" : ""}.
+        </p>
+      )}
       <TextareaField
         label="Ghi chú (lưu vào audit log)"
         value={form.note}
@@ -202,5 +212,73 @@ export function DepartmentDrawer({ user, onClose, onSave }: DrawerProps) {
         onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
       />
     </DrawerFrame>
+  );
+}
+
+/** Confirm box for "Khoá tài khoản" (reason required) and "Mở khoá" (note optional). */
+export function LockConfirm({
+  user,
+  onCancel,
+  onConfirm,
+}: {
+  user: AdminUser;
+  onCancel: () => void;
+  /** Rejects with the server error; the box shows it. */
+  onConfirm: (text: string) => Promise<void>;
+}) {
+  const locking = user.status !== "locked";
+  const [text, setText] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fieldError = locking ? validateLockReason(text) : undefined;
+
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-3 p-6"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSubmitted(true);
+        if (fieldError) return;
+        setSaving(true);
+        setError(null);
+        try {
+          await onConfirm(text.trim());
+        } catch (err) {
+          setError(saveErrorMessage(err));
+          setSaving(false);
+        }
+      }}
+    >
+      <h2 className="type-h3 text-fg">{locking ? "Khoá tài khoản?" : "Mở khoá tài khoản?"}</h2>
+      <p className="type-body-s text-soft">
+        {locking
+          ? `${personName(user)} sẽ không đăng nhập và dùng được trang cho tới khi được mở khoá. Role, position và ban giữ nguyên.`
+          : `${personName(user)} sẽ đăng nhập lại được với role và quyền như trước khi khoá.`}
+      </p>
+      {!locking && user.lock_reason && <p className="type-body-s text-dim">Lý do khoá: “{user.lock_reason}”</p>}
+      <TextareaField
+        label={locking ? "Lý do (bắt buộc, lưu vào audit log)" : "Ghi chú (lưu vào audit log)"}
+        value={text}
+        error={submitted ? fieldError : undefined}
+        onChange={(e) => setText(e.target.value)}
+        required={locking}
+        data-autofocus
+      />
+      {error && (
+        <p role="alert" className="type-body-s text-danger">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex justify-end gap-3">
+        <Button variant="ghost" onClick={onCancel}>
+          Huỷ
+        </Button>
+        <Button type="submit" variant={locking ? "danger" : "secondary"} disabled={saving}>
+          {saving ? "Đang lưu" : locking ? "Khoá tài khoản" : "Mở khoá"}
+        </Button>
+      </div>
+    </form>
   );
 }

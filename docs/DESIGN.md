@@ -224,6 +224,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 | `LoginControl`, `LoginIntent` | `components/site/login-*.tsx` | đăng nhập / tài khoản | chưa đăng nhập, đang tải, đã đăng nhập |
 | Landing | `components/landing/*` | `Hero`, `HeroNav`/`FooterNav`, `SeaSection`/`SeaStage`/`SeaCanvas` (+ `sea-scene.ts`), `Mission`, `Chapters`, `Activities`/`PhotoWall`, `StatsSection`, `PartnersSection`, `Faq`/`FaqList`, `DaNangClock`, `HomeContentProvider` | mục có điều kiện, reduced motion, fallback WebGL2 |
 | Admin | `components/admin/*` | `AdminShell`, `AdminSidebar`, `AdminPageHeader`, `AdminComingSoon`, `AdminCountsProvider` (số chờ duyệt trên sidebar) | sidebar ≥ 1024; dưới 1024 top bar + hàng "Chọn mục" |
+| Admin · Người dùng & ban | `components/admin/users/*` | `UsersAdmin`, `RowMenu` (menu "…" cố định theo viewport, không bị khung cuộn của bảng cắt), `RoleDrawer`, `DepartmentDrawer`, `LockConfirm`, `DepartmentsPanel` | tìm (debounce 300 ms), lọc, phân trang; đang tải, rỗng, lỗi; hạ role / cấp hoặc gỡ quyền admin có bước xác nhận; không tự gỡ quyền hay tự khoá |
+| `LeadBadge`, `LockedBadge` | `components/ui/badge.tsx` | "Trưởng ban" (Badge/Position biến thể lead, viền xám, không khiên); "Đã khoá" (đỏ) | luôn có chữ |
 | Admin · Duyệt role | `components/admin/roles/*` | `RoleRequestsAdmin`, `RequestCard`, `ApproveDrawer` | tab Chờ duyệt / Đã duyệt / Đã từ chối; đang tải, rỗng, lỗi, tải thêm; từ chối có hộp xác nhận + lý do; cấp position admin phải bấm xác nhận lần hai |
 | Admin · Nội dung | `components/admin/content/*` | `HomeContentAdmin`, `ContentPanel`, `StatDrawer`, `PartnerDrawer`, `DrawerFrame` | loading (skeleton `aria-busy`), rỗng, lỗi, lỗi lưu; kéo thả + bàn phím đổi thứ tự |
 | Guard | `components/auth/auth-guard.tsx`, `admin-guard.tsx` | | chờ phiên, chuyển hướng / 403 |
@@ -291,7 +293,7 @@ Component mới dùng chung đặt ở `components/ui/`; component của một k
 | Bài test kết quả đạt / chưa đạt — desktop / mobile | `84:4258` / `84:4446`, `84:4350` / `84:4524` | Đã code (API mock) |
 | `/playground?exercise=<id>` — desktop / mobile | `94:1618` / `94:1846` | Đã code (API mock + devnet giả lập). Figma còn Build/Deploy: code theo quyết định mới (client TS + test, chương trình deploy sẵn, ví playground riêng), Figma cần cập nhật |
 | `/admin/roles` — desktop danh sách / drawer Duyệt yêu cầu / mobile | `74:1032` / `73:665` / `73:896` | Đã code (API mock). Tab Đã duyệt / Đã từ chối và hộp xác nhận Từ chối chưa có frame: dùng lại thẻ yêu cầu (không nút, thêm dòng "Đã duyệt bởi …") và `.confirm` |
-| `/admin/users` — desktop (menu thao tác) / mobile | `73:1016` / `73:1323` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
+| `/admin/users` — desktop (menu thao tác) / mobile | `73:1016` / `73:1323` | Đã code (API mock). Thêm chip lọc "Đã khoá" (ô tìm 220px để 6 chip vừa một hàng ở 1440). Chưa có frame: drawer Đổi role / position, Chuyển ban, Sửa / Thêm ban, hộp xác nhận khoá (dùng lại drawer + `.confirm`). Dưới 1280 panel "Ban" xuống dưới bảng (lưới 2 cột từ 640) |
 | `/admin/data` — desktop / drawer Sửa dòng / mobile | `74:1169` / `74:1493` / `74:1900` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
 | `/admin/audit` — desktop / mobile | `74:2001` / `74:2200` | Đã thiết kế, chưa code (giữ chỗ "Sắp có") |
 | `/admin/courses` | `98:3862`… | Đang thiết kế (giữ chỗ "Sắp có") |

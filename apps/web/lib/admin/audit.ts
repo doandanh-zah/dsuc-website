@@ -25,4 +25,9 @@ export const AUDIT_ACTIONS = {
   "role_request.approve": "Duyệt role",
   "role_request.reject": "Từ chối role",
   "user.update": "Sửa người dùng",
+  "user.lock": "Khoá tài khoản",
+  "user.unlock": "Mở khoá tài khoản",
+  "department.create": "Thêm ban",
+  "department.update": "Sửa ban",
+  "department.delete": "Xoá ban",
 } as const satisfies Record<string, string>;

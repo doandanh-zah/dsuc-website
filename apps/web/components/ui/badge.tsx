@@ -33,3 +33,21 @@ export function PositionBadge({ position, className = "" }: { position: string; 
     </span>
   );
 }
+
+// Figma "Badge/Position" variant "lead" (5:272): department lead, grey border, no shield (not an admin right).
+export function LeadBadge({ className = "" }: { className?: string }) {
+  return (
+    <span className={`type-micro inline-flex shrink-0 items-center rounded-sm border border-line px-2 py-1 whitespace-nowrap text-soft ${className}`}>
+      Trưởng ban
+    </span>
+  );
+}
+
+/** A locked account (Admin · Người dùng & ban). */
+export function LockedBadge({ className = "" }: { className?: string }) {
+  return (
+    <span className={`type-micro inline-flex shrink-0 items-center rounded-sm border border-danger/50 bg-danger/10 px-2 py-0.5 whitespace-nowrap text-danger ${className}`}>
+      Đã khoá
+    </span>
+  );
+}

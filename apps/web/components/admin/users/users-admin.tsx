@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { useDepartments } from "@/components/admin/admin-counts";
+import { DepartmentsPanel } from "@/components/admin/users/departments-panel";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
-import { DepartmentDrawer, RoleDrawer } from "@/components/admin/users/user-drawers";
+import { DepartmentDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
 import { Avatar } from "@/components/ui/avatar";
-import { PositionBadge, RoleBadge } from "@/components/ui/badge";
+import { LeadBadge, LockedBadge, PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, SearchIcon, ShieldIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, LockIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { personName } from "@/lib/admin/parse";
@@ -26,12 +28,12 @@ import {
 import { relativeTime } from "@/lib/admin/format";
 import { apiFetch } from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
-import { DEPARTMENTS } from "@/lib/profile/departments";
+import { isAdmin } from "@/lib/auth/roles";
+import { departmentName, ledDepartment, type Department } from "@/lib/admin/departments";
 
 const api = adminUsersApi(apiFetch);
 const SEARCH_DEBOUNCE_MS = 300;
 
-const deptLabel = (d: string | null) => (d ? (DEPARTMENTS.find((x) => x.value === d)?.label ?? d) : "—");
 
 /** "Hôm qua" for the last week, then 12.09.2025 (Figma "Tham gia"). */
 function joined(iso: string): string {
@@ -39,11 +41,21 @@ function joined(iso: string): string {
   return recent ? relativeTime(iso) : joinedText(iso);
 }
 
-type Editing = { user: AdminUser; kind: "role" | "department" };
+type Editing = { user: AdminUser; kind: "role" | "department" | "lock" };
+
+/** Admin positions keep their shield badge; otherwise a department lead shows "Trưởng ban". */
+function PositionCell({ user, departments }: { user: AdminUser; departments: Department[] }) {
+  if (user.position && isAdmin(user)) return <PositionBadge position={user.position} />;
+  if (ledDepartment(departments, user.id)) return <LeadBadge />;
+  if (user.position) return <PositionBadge position={user.position} />;
+  return null;
+}
 
 /** Admin · Người dùng & ban (Figma 73:1016 desktop, 73:1323 mobile). */
 export function UsersAdmin() {
   const { me } = useMe();
+  const { departments, reload: reloadDepartments } = useDepartments();
+  const deptLabel = (d: string | null) => departmentName(departments, d) ?? "—";
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<UserFilter>("all");
@@ -94,11 +106,27 @@ export function UsersAdmin() {
     setPage(null);
   };
 
+  /** After a change: other rows and the departments can change too (leads, media_lead), so refetch quietly. */
+  const changed = (message: string) => {
+    setEditing(null);
+    setToast(message);
+    setNonce((n) => n + 1);
+    reloadDepartments();
+  };
+
   const save = async (user: AdminUser, patch: UserPatch) => {
     const updated = await api.update(user.id, patch);
-    setEditing(null);
-    setPage((cur) => cur && { ...cur, items: cur.items.map((u) => (u.id === updated.id ? updated : u)) });
-    setToast(`Đã cập nhật ${personName(updated)}.`);
+    changed(`Đã cập nhật ${personName(updated)}.`);
+  };
+
+  const lockOrUnlock = async (user: AdminUser, text: string) => {
+    if (user.status === "locked") {
+      await api.unlock(user.id, text || null);
+      changed(`Đã mở khoá ${personName(user)}.`);
+    } else {
+      await api.lock(user.id, text);
+      changed(`Đã khoá ${personName(user)}.`);
+    }
   };
 
   const menuItems = (user: AdminUser): RowMenuItem[] => {
@@ -109,6 +137,15 @@ export function UsersAdmin() {
       profile
         ? { label: "Xem hồ sơ", icon: <UserIcon size={16} />, href: profile }
         : { label: "Xem hồ sơ", icon: <UserIcon size={16} />, onSelect: () => {}, disabled: "Chỉ member và mentor có hồ sơ công khai." },
+      user.status === "locked"
+        ? { label: "Mở khoá tài khoản", icon: <UnlockIcon size={16} />, onSelect: () => setEditing({ user, kind: "lock" }) }
+        : {
+            label: "Khoá tài khoản",
+            icon: <LockIcon size={16} />,
+            danger: true,
+            onSelect: () => setEditing({ user, kind: "lock" }),
+            disabled: user.id === me?.id ? "Bạn không thể tự khoá tài khoản của mình." : undefined,
+          },
     ];
   };
 
@@ -120,153 +157,170 @@ export function UsersAdmin() {
     <>
       <AdminPageHeader title="Người dùng & ban" description="Đổi role, position và ban. Mọi thay đổi ghi vào audit log." />
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-[10px]">
-          <label className="flex h-[46px] items-center gap-[10px] rounded-md border border-line bg-raised px-[14px] focus-within:border-accent focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] md:h-10 md:w-[260px] md:shrink-0">
-            <SearchIcon size={16} className="text-soft" />
-            <span className="sr-only">Tìm người dùng</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên, email, handle…"
-              maxLength={80}
-              className="type-body-s min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
-            />
-          </label>
-          <div role="group" aria-label="Lọc theo role" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
-            {USER_FILTERS.map((f) => (
-              <FilterChip key={f.value} selected={filter === f.value} onClick={() => pickFilter(f.value)}>
-                {f.label}
-              </FilterChip>
-            ))}
-          </div>
-        </div>
-
-        <div aria-live="polite" className="sr-only">
-          {page ? `${total} người dùng` : ""}
-        </div>
-
-        {loadError ? (
-          <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/50 bg-danger/10 p-5">
-            <p className="type-body-s flex items-center gap-2 text-fg">
-              <AlertCircleIcon className="text-danger" />
-              Không tải được danh sách: {loadError}
-            </p>
-            <Button variant="secondary" size="s" onClick={reload}>
-              Thử lại
-            </Button>
-          </div>
-        ) : page === null ? (
-          <div aria-busy="true" aria-label="Đang tải" className="overflow-hidden rounded-lg border border-line-subtle">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="flex h-[60px] items-center gap-3 border-t border-line-subtle px-4 first:border-t-0">
-                <span className="size-8 animate-pulse rounded-full bg-skeleton" />
-                <span className="h-3 w-1/3 animate-pulse rounded-full bg-skeleton" />
-              </div>
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-line-subtle bg-raised px-6 py-14 text-center">
-            <SearchIcon size={22} className="text-soft" />
-            <p className="type-h4 text-fg">{hasFilters ? "Không có ai khớp bộ lọc" : "Chưa có người dùng"}</p>
-            {hasFilters && (
-              <Button
-                variant="secondary"
-                size="s"
-                onClick={() => {
-                  setQuery("");
-                  pickFilter("all");
-                }}
-              >
-                Xoá bộ lọc
-              </Button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Mobile: one card per user (Figma 73:1323). */}
-            <ul className="flex flex-col gap-3 md:hidden">
-              {items.map((u) => (
-                <li key={u.id} className="flex items-center gap-3 rounded-lg border border-line-subtle bg-surface p-4">
-                  <Avatar name={personName(u)} src={u.avatar_url} size={48} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{personName(u)}</p>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <RoleBadge role={u.role} />
-                      {u.position && <PositionBadge position={u.position} />}
-                    </div>
-                    <p className="type-micro truncate text-dim">
-                      Ban {deptLabel(u.department)}
-                      {` · ${u.handle ? `@${u.handle}` : (u.email ?? "")}`}
-                    </p>
-                  </div>
-                  <RowMenu label={`Thao tác cho ${personName(u)}`} items={menuItems(u)} />
-                </li>
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-[10px]">
+            <label className="flex h-[46px] items-center gap-[10px] rounded-md border border-line bg-raised px-[14px] focus-within:border-accent focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] md:h-10 md:w-[220px] md:shrink-0">
+              <SearchIcon size={16} className="text-soft" />
+              <span className="sr-only">Tìm người dùng</span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tìm tên, email, handle…"
+                maxLength={80}
+                className="type-body-s min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
+              />
+            </label>
+            <div role="group" aria-label="Lọc theo role" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
+              {USER_FILTERS.map((f) => (
+                <FilterChip key={f.value} selected={filter === f.value} onClick={() => pickFilter(f.value)}>
+                  {f.label}
+                </FilterChip>
               ))}
-            </ul>
+            </div>
+          </div>
 
-            {/* Desktop table, scrolling sideways inside its own frame when narrow. */}
-            <div className="hidden overflow-x-auto rounded-lg border border-line-subtle md:block" tabIndex={0} aria-label="Bảng người dùng">
-              <table className="w-full min-w-[720px] border-collapse text-left">
-                <thead className="bg-raised">
-                  <tr className="type-micro h-11 text-dim">
-                    <th scope="col" className="px-4 font-medium">Người dùng</th>
-                    <th scope="col" className="w-[126px] pr-4 font-medium">Role</th>
-                    <th scope="col" className="w-[156px] pr-4 font-medium">Position</th>
-                    <th scope="col" className="w-[106px] pr-4 font-medium">Ban</th>
-                    <th scope="col" className="w-[106px] pr-4 font-medium">Tham gia</th>
-                    <th scope="col" className="w-[56px] pr-4 font-medium">
-                      <span className="sr-only">Thao tác</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((u) => (
-                    <tr key={u.id} className="h-[60px] border-t border-line-subtle bg-bg transition-colors hover:bg-surface">
-                      <td className="px-4">
-                        <div className="flex min-w-0 items-center gap-[10px]">
-                          <Avatar name={personName(u)} src={u.avatar_url} size={32} />
-                          <div className="flex min-w-0 flex-col gap-[2px]">
-                            <span className="type-label-s truncate text-fg">{personName(u)}</span>
-                            <span className="type-code truncate text-dim">{u.handle ? `@${u.handle}` : u.email}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="pr-4">
+          <div aria-live="polite" className="sr-only">
+            {page ? `${total} người dùng` : ""}
+          </div>
+
+          {loadError ? (
+            <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/50 bg-danger/10 p-5">
+              <p className="type-body-s flex items-center gap-2 text-fg">
+                <AlertCircleIcon className="text-danger" />
+                Không tải được danh sách: {loadError}
+              </p>
+              <Button variant="secondary" size="s" onClick={reload}>
+                Thử lại
+              </Button>
+            </div>
+          ) : page === null ? (
+            <div aria-busy="true" aria-label="Đang tải" className="overflow-hidden rounded-lg border border-line-subtle">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex h-[60px] items-center gap-3 border-t border-line-subtle px-4 first:border-t-0">
+                  <span className="size-8 animate-pulse rounded-full bg-skeleton" />
+                  <span className="h-3 w-1/3 animate-pulse rounded-full bg-skeleton" />
+                </div>
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-line-subtle bg-raised px-6 py-14 text-center">
+              <SearchIcon size={22} className="text-soft" />
+              <p className="type-h4 text-fg">{hasFilters ? "Không có ai khớp bộ lọc" : "Chưa có người dùng"}</p>
+              {hasFilters && (
+                <Button
+                  variant="secondary"
+                  size="s"
+                  onClick={() => {
+                    setQuery("");
+                    pickFilter("all");
+                  }}
+                >
+                  Xoá bộ lọc
+                </Button>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Mobile: one card per user (Figma 73:1323). */}
+              <ul className="flex flex-col gap-3 md:hidden">
+                {items.map((u) => (
+                  <li key={u.id} className="flex items-center gap-3 rounded-lg border border-line-subtle bg-surface p-4">
+                    <Avatar name={personName(u)} src={u.avatar_url} size={48} />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{personName(u)}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <RoleBadge role={u.role} />
-                      </td>
-                      <td className="pr-4">{u.position ? <PositionBadge position={u.position} /> : <span className="type-body-s text-dim">—</span>}</td>
-                      <td className="type-body-s pr-4 text-soft">{deptLabel(u.department)}</td>
-                      <td className="type-body-s pr-4 whitespace-nowrap text-soft">
-                        <time dateTime={u.created_at}>{joined(u.created_at)}</time>
-                      </td>
-                      <td className="pr-4">
-                        <RowMenu label={`Thao tác cho ${personName(u)}`} items={menuItems(u)} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <PositionCell user={u} departments={departments} />
+                        {u.status === "locked" && <LockedBadge />}
+                      </div>
+                      <p className="type-micro truncate text-dim">
+                        Ban {deptLabel(u.department)}
+                        {` · ${u.handle ? `@${u.handle}` : (u.email ?? "")}`}
+                      </p>
+                    </div>
+                    <RowMenu label={`Thao tác cho ${personName(u)}`} items={menuItems(u)} />
+                  </li>
+                ))}
+              </ul>
 
-            <div className="flex items-center justify-between gap-3">
-              <p className="type-micro text-dim">{rangeText(offset, items.length, total)}</p>
-              <div className="flex gap-2">
-                <Button variant="secondary" size="s" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - USERS_PAGE_SIZE))}>
-                  Trước
-                </Button>
-                <Button variant="secondary" size="s" disabled={offset + items.length >= total} onClick={() => setOffset(offset + USERS_PAGE_SIZE)}>
-                  Sau
-                </Button>
+              {/* Desktop table, scrolling sideways inside its own frame when narrow. */}
+              <div className="hidden overflow-x-auto rounded-lg border border-line-subtle md:block" tabIndex={0} aria-label="Bảng người dùng">
+                <table className="w-full min-w-[720px] border-collapse text-left">
+                  <thead className="bg-raised">
+                    <tr className="type-micro h-11 text-dim">
+                      <th scope="col" className="px-4 font-medium">Người dùng</th>
+                      <th scope="col" className="w-[126px] pr-4 font-medium">Role</th>
+                      <th scope="col" className="w-[156px] pr-4 font-medium">Position</th>
+                      <th scope="col" className="w-[106px] pr-4 font-medium">Ban</th>
+                      <th scope="col" className="w-[106px] pr-4 font-medium">Tham gia</th>
+                      <th scope="col" className="w-[56px] pr-4 font-medium">
+                        <span className="sr-only">Thao tác</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((u) => (
+                      <tr key={u.id} className="h-[60px] border-t border-line-subtle bg-bg transition-colors hover:bg-surface">
+                        <td className="px-4">
+                          <div className="flex min-w-0 items-center gap-[10px]">
+                            <Avatar name={personName(u)} src={u.avatar_url} size={32} />
+                            <div className="flex min-w-0 flex-col gap-[2px]">
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span className="type-label-s truncate text-fg">{personName(u)}</span>
+                                {u.status === "locked" && <LockedBadge />}
+                              </span>
+                              <span className="type-code truncate text-dim">{u.handle ? `@${u.handle}` : u.email}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="pr-4">
+                          <RoleBadge role={u.role} />
+                        </td>
+                        <td className="pr-4">
+                          {u.position || ledDepartment(departments, u.id) ? (
+                            <PositionCell user={u} departments={departments} />
+                          ) : (
+                            <span className="type-body-s text-dim">—</span>
+                          )}
+                        </td>
+                        <td className="type-body-s pr-4 text-soft">{deptLabel(u.department)}</td>
+                        <td className="type-body-s pr-4 whitespace-nowrap text-soft">
+                          <time dateTime={u.created_at}>{joined(u.created_at)}</time>
+                        </td>
+                        <td className="pr-4">
+                          <RowMenu label={`Thao tác cho ${personName(u)}`} items={menuItems(u)} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          </>
-        )}
+
+              <div className="flex items-center justify-between gap-3">
+                <p className="type-micro text-dim">{rangeText(offset, items.length, total)}</p>
+                <div className="flex gap-2">
+                  <Button variant="secondary" size="s" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - USERS_PAGE_SIZE))}>
+                    Trước
+                  </Button>
+                  <Button variant="secondary" size="s" disabled={offset + items.length >= total} onClick={() => setOffset(offset + USERS_PAGE_SIZE)}>
+                    Sau
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+        <DepartmentsPanel onChanged={() => setNonce((n) => n + 1)} />
       </div>
 
+      <Sheet open={editing?.kind === "lock"} onClose={() => setEditing(null)} label="Khoá tài khoản" variant="confirm">
+        {editing?.kind === "lock" && <LockConfirm user={editing.user} onCancel={() => setEditing(null)} onConfirm={(text) => lockOrUnlock(editing.user, text)} />}
+      </Sheet>
+
       <Sheet
-        open={editing !== null}
+        open={editing !== null && editing.kind !== "lock"}
         onClose={() => setEditing(null)}
         label={editing?.kind === "department" ? "Chuyển ban" : "Đổi role / position"}
         variant="responsive"

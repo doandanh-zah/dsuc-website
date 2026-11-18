@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useDepartments } from "@/components/admin/admin-counts";
 import { saveErrorMessage } from "@/components/admin/content/drawer-frame";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -20,14 +21,12 @@ import {
   type RoleRequest,
 } from "@/lib/admin/role-requests";
 import { ADMIN_POSITIONS } from "@/lib/auth/roles";
-import { DEPARTMENTS } from "@/lib/profile/departments";
+import { departmentOptions } from "@/lib/admin/departments";
 
 const ROLE_OPTIONS = [
   { value: "member", label: "Member" },
   { value: "mentor", label: "Mentor" },
 ] as const;
-
-const DEPT_OPTIONS = DEPARTMENTS.map((d) => ({ value: d.value, label: d.label }));
 
 /** Figma "Drawer · Duyệt yêu cầu" (73:843): role, department, position and a note for the audit log. */
 export function ApproveDrawer({
@@ -40,13 +39,14 @@ export function ApproveDrawer({
   /** Rejects with the server error; the drawer shows it. */
   onApprove: (input: ApproveInput) => Promise<void>;
 }) {
-  const [form, setForm] = useState<ApproveForm>(() => initialApproveForm(request));
+  const { departments } = useDepartments();
+  const [form, setForm] = useState<ApproveForm>(() => initialApproveForm(request, departments));
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmAdmin, setConfirmAdmin] = useState(false);
 
-  const errors = validateApprove(form);
+  const errors = validateApprove(form, departments);
   const shown = submitted ? errors : {};
   const set = <K extends keyof ApproveForm>(key: K, value: ApproveForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -116,7 +116,7 @@ export function ApproveDrawer({
       />
       <SelectField
         label="Ban"
-        options={DEPT_OPTIONS}
+        options={departmentOptions(departments)}
         placeholder="Chưa có ban"
         value={form.department}
         error={shown.department}

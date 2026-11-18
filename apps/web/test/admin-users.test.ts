@@ -14,7 +14,8 @@ import {
 } from "@/lib/admin/users";
 import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
-import { readMockAudit } from "@/lib/api/mock-admin";
+import { departmentsApi, validateDepartmentName, DEFAULT_DEPARTMENTS } from "@/lib/admin/departments";
+import { readMockAdminUsers, readMockAudit, readMockDepartments } from "@/lib/api/mock-admin";
 
 const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   id: "u-1",
@@ -23,6 +24,8 @@ const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   email: null,
   avatar_url: null,
   role: "member",
+  status: "active",
+  lock_reason: null,
   position: null,
   department: "Business",
   created_at: "2026-03-03T00:00:00Z",
@@ -62,6 +65,8 @@ describe("role / position form", () => {
     expect(roleFormPatch(lead, { role: "mentor", position: "corelead", note: " ok " })).toEqual({ role: "mentor", position: null, note: "ok" });
     expect(roleFormPatch(user(), { role: "member", position: "media_lead", note: "" })).toEqual({ position: "media_lead", note: null });
     expect(validateRoleForm({ role: "community", position: "president", note: "" }).position).toBeTruthy();
+    expect(validateRoleForm({ role: "member", position: "media_lead", note: "" }, "Business").position).toBeTruthy();
+    expect(validateRoleForm({ role: "member", position: "media_lead", note: "" }, "Media")).toEqual({});
   });
 
   it("flags lowering a role and admin rights (given or taken); media_lead is not admin", () => {
@@ -131,5 +136,91 @@ describe("mock /admin/users", () => {
     await expect(api().update("mock-user", { position: null })).rejects.toMatchObject({ status: 403, code: "self_change" });
     await expect(api().update("u-son", { position: "president" })).rejects.toMatchObject({ code: "position_requires_member" });
     await expect(api().update("u-son", { department: "Marketing" })).rejects.toMatchObject({ code: "invalid_department" });
+  });
+});
+
+describe("departments", () => {
+  it("validates names: required, ≤ 40, unique ignoring case", () => {
+    expect(validateDepartmentName(" ", DEFAULT_DEPARTMENTS, null)).toBeTruthy();
+    expect(validateDepartmentName("x".repeat(41), DEFAULT_DEPARTMENTS, null)).toBeTruthy();
+    expect(validateDepartmentName("media", DEFAULT_DEPARTMENTS, null)).toBeTruthy();
+    expect(validateDepartmentName("Media", DEFAULT_DEPARTMENTS, "Media")).toBeUndefined();
+    expect(validateDepartmentName("Design", DEFAULT_DEPARTMENTS, null)).toBeUndefined();
+  });
+});
+
+describe("mock departments, Media lead sync and locking", () => {
+  const admin: MockIdentity = { did: "did:privy:admin" };
+  let store: Map<string, string>;
+  const fetcher = ((path, init) => mockFetch(path, init, admin)) as ApiFetch;
+  const users = adminUsersApi(fetcher);
+  const depts = departmentsApi(fetcher);
+  const find = (id: string) => readMockAdminUsers().find((u) => u.id === id);
+  const mediaLead = () => readMockDepartments().find((d) => d.key === "Media")?.lead_user_id;
+
+  beforeEach(() => {
+    store = new Map([[MOCK_ME_STORAGE_KEY, JSON.stringify({ role: "member", position: "president" })]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists departments with head counts and leads", async () => {
+    const list = await depts.list();
+    expect(list.map((d) => d.key)).toEqual(["Technical", "Business", "Media", "Other"]);
+    const media = list.find((d) => d.key === "Media");
+    expect(media).toMatchObject({ lead_user_id: "u-qanh", lead: { display_name: "Đặng Quỳnh Anh" } });
+    expect(media?.member_count).toBe(2);
+  });
+
+  it("creates, renames, refuses to delete a department with people, deletes an empty one", async () => {
+    const design = await depts.create("Design");
+    expect(design).toMatchObject({ key: "design", name: "Design", member_count: 0 });
+    await expect(depts.create("design")).rejects.toMatchObject({ code: "department_exists" });
+    expect((await depts.update("design", { name: "Thiết kế" })).name).toBe("Thiết kế");
+    await expect(depts.remove("Business")).rejects.toMatchObject({ status: 409, code: "department_not_empty" });
+    await depts.remove("design");
+    expect(readMockDepartments().some((d) => d.key === "design")).toBe(false);
+    expect(readMockAudit().map((a) => a.action)).toEqual(["department.delete", "department.update", "department.create"]);
+  });
+
+  it("Media lead ⇔ media_lead, both ways", async () => {
+    // Setting the lead moves the position.
+    await depts.update("Media", { lead_user_id: "u-quan" });
+    expect(find("u-quan")?.position).toBe("media_lead");
+    expect(find("u-qanh")?.position).toBeNull();
+    // Giving the position moves the lead.
+    await users.update("u-qanh", { position: "media_lead" });
+    expect(mediaLead()).toBe("u-qanh");
+    expect(find("u-quan")?.position).toBeNull();
+    // Taking the position away, or leaving the department, clears the lead.
+    await users.update("u-qanh", { department: "Business" });
+    expect(mediaLead()).toBeNull();
+    expect(find("u-qanh")?.position).toBeNull();
+  });
+
+  it("a lead must be a member of the department; an admin cannot be the Media lead", async () => {
+    await expect(depts.update("Media", { lead_user_id: "u-linh" })).rejects.toMatchObject({ code: "lead_not_in_department" });
+    await users.update("u-ha", { department: "Media" });
+    await expect(depts.update("Media", { lead_user_id: "u-ha" })).rejects.toMatchObject({ code: "lead_has_admin_position" });
+    await expect(users.update("u-linh", { position: "media_lead" })).rejects.toMatchObject({ code: "media_lead_requires_media" });
+    // Other departments only need membership.
+    await depts.update("Technical", { lead_user_id: "u-linh" });
+    await users.update("u-linh", { role: "mentor" });
+    expect(readMockDepartments().find((d) => d.key === "Technical")?.lead_user_id).toBeNull();
+  });
+
+  it("locks with a reason and unlocks; refuses self and missing reason; filter shows locked", async () => {
+    await expect(users.lock("u-tri", "")).rejects.toMatchObject({ code: "reason_required" });
+    await expect(users.lock("mock-user", "x")).rejects.toMatchObject({ status: 403, code: "self_lock" });
+    const locked = await users.lock("u-tri", "Spam.");
+    expect(locked).toMatchObject({ status: "locked", lock_reason: "Spam.", role: "member" });
+    expect((await users.list({ q: "", filter: "locked", offset: 0 })).items.map((u) => u.id)).toEqual(["u-tri"]);
+    expect(readMockAudit()[0]).toMatchObject({ action: "user.lock", note: "Spam." });
+    const unlocked = await users.unlock("u-tri", null);
+    expect(unlocked).toMatchObject({ status: "active", lock_reason: null });
+    expect(readMockAudit()[0].action).toBe("user.unlock");
   });
 });
