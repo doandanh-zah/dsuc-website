@@ -106,3 +106,7 @@ Landing admin lists include hidden rows. At most six statistics may have `visibl
 4. **DB ownership:** B1 selects ORM (Drizzle/Prisma) and migration strategy; Backend is not deployed yet.
 
 For sample payloads, see `contracts/examples/`. The contract is intended to be reviewed before B1 begins.
+
+## Contract validation
+
+The repository's `api-contract` GitHub Actions workflow independently checks `contracts/openapi.yaml` with `openapi-spec-validator` 0.9.0 and parses all JSON examples. Contract changes must pass this job before merge. API implementation is tracked separately in B1; successful contract validation does not mean an API server has been built or deployed.
