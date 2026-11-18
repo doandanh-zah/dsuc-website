@@ -107,8 +107,8 @@ const MINT_QUESTIONS: MockQuestion[] = [
   {
     id: "q3",
     type: "code",
-    prompt: "Giới hạn mint tối đa 1.000 token",
-    playground_url: null,
+    prompt: "Gọi increment trên counter đã deploy, xử lý lỗi CounterFull",
+    playground_url: "/playground?exercise=counter-full",
     test_count: 3,
   },
 ];

@@ -22,6 +22,7 @@ import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
 import { mockAcademyFetch, mockCourseSummaries, mockLearningFromAcademy } from "./mock-academy";
+import { mockPlaygroundFetch } from "./mock-playground";
 import {
   MOCK_BADGES,
   MOCK_BADGES_STORAGE_KEY,
@@ -247,6 +248,13 @@ export async function mockFetch(
   if (/^\/(tracks|courses|lessons|tests)(\/|$)/.test(pathname)) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init);
+    if (result !== undefined) return result;
+  }
+
+  // Playground exercises (tentative contract in lib/playground/exercise.ts).
+  if (pathname.startsWith("/exercises/")) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const result = mockPlaygroundFetch(method, pathname, init);
     if (result !== undefined) return result;
   }
 
