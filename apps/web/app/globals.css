@@ -332,6 +332,27 @@ body {
   outline-offset: 2px;
 }
 
+/* "Bỏ qua tới nội dung" (components/site/skip-link.tsx): off-screen until it gets keyboard focus. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--yellow);
+  color: var(--on-accent);
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+  outline-color: var(--text);
+}
+/* The skip link focuses <main> with tabindex="-1"; a ring around the whole page is noise. */
+main:focus {
+  outline: none;
+}
+
 ::selection {
   background: var(--blue-hover);
   color: var(--text);
@@ -596,6 +617,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
+  }
   .marquee {
     overflow-x: auto;
     mask-image: none;

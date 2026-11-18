@@ -72,7 +72,8 @@ function createState(doc: string, language: ExerciseLanguage, readOnly: boolean,
       theme,
       EditorState.tabSize.of(2),
       EditorState.readOnly.of(readOnly),
-      EditorView.editable.of(!readOnly),
+      // Read-only files stay focusable (caret, selection, scrolling by keyboard); readOnly blocks edits.
+      EditorView.editable.of(true),
       EditorView.contentAttributes.of({ "aria-label": label }),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((u) => {

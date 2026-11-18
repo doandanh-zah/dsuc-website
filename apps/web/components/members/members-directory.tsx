@@ -188,6 +188,8 @@ export function MembersDirectory() {
         </div>
       ) : (
         <>
+          {/* Cards use <h3>; this keeps the heading outline h1 > h2 > h3. */}
+          <h2 className="sr-only">Danh sách</h2>
           <ul className="hidden grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6 md:grid">
             {current.items.map((m) => (
               <li key={m.id} className="flex">

@@ -136,19 +136,19 @@ export function FileTree({ pg, onReset }: { pg: PlaygroundState; onReset: () => 
 
 export function EditorTabs({ pg }: { pg: PlaygroundState }) {
   return (
-    <div role="tablist" aria-label="File đang mở" className="flex min-w-0 overflow-x-auto border-b border-line-subtle bg-bg">
+    // A list of buttons, not a tablist: each open file also has its own close button.
+    <ul aria-label="File đang mở" className="flex min-w-0 overflow-x-auto border-b border-line-subtle bg-bg">
       {pg.openTabs.map((path) => {
         const current = pg.active === path;
         const readonly = pg.exercise.files.find((f) => f.path === path)?.readonly;
         return (
-          <div
+          <li
             key={path}
             className={`flex shrink-0 items-center border-r border-line-subtle ${current ? "bg-[var(--code-bg)] shadow-[inset_0_-2px_0_var(--yellow)]" : ""}`}
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={current}
+              aria-current={current ? "true" : undefined}
               onClick={() => pg.setActive(path)}
               title={path}
               className={`type-code flex items-center gap-2 py-2.5 pr-1 pl-4 text-[13px] ${current ? "text-fg" : "text-dim hover:text-soft"}`}
@@ -166,10 +166,10 @@ export function EditorTabs({ pg }: { pg: PlaygroundState }) {
             >
               <CloseIcon size={12} />
             </button>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 

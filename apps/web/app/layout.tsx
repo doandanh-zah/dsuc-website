@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { SITE_URL } from "@/lib/env";
 import { beVietnamPro, chakraPetch, jetBrainsMono, unbounded } from "./fonts";
+import { SkipLink } from "@/components/site/skip-link";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${beVietnamPro.variable} ${unbounded.variable} ${jetBrainsMono.variable} ${chakraPetch.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <SkipLink />
         <Providers>{children}</Providers>
       </body>
     </html>

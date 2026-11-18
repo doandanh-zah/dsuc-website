@@ -25,3 +25,7 @@ CLAUDE.md
 .codex/
 .cursor/
 .aider*
+
+# Playwright (apps/web test:a11y)
+test-results/
+playwright-report/

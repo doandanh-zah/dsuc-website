@@ -1,0 +1,133 @@
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { GUEST_URL, MEMBER_URL } from "../playwright.config";
+
+// Pages scanned with axe. Signed-in pages use the dev login with an admin role (mock data).
+const PAGES = [
+  { name: "landing", url: `${GUEST_URL}/` },
+  { name: "home (signed in)", url: `${MEMBER_URL}/` },
+  { name: "academy", url: `${MEMBER_URL}/academy` },
+  { name: "course", url: `${MEMBER_URL}/academy/rust-anchor-co-ban` },
+  { name: "lesson", url: `${MEMBER_URL}/academy/rust-anchor-co-ban/l-2-2` },
+  { name: "chapter test", url: `${MEMBER_URL}/academy/rust-anchor-co-ban/test/l-1-t` },
+  { name: "members", url: `${MEMBER_URL}/members` },
+  { name: "profile", url: `${MEMBER_URL}/profile` },
+  { name: "profile edit", url: `${MEMBER_URL}/profile/edit` },
+  { name: "playground", url: `${MEMBER_URL}/playground?exercise=counter-full` },
+  { name: "admin content", url: `${MEMBER_URL}/admin/content` },
+];
+
+/**
+ * Text whose colour comes straight from a design token that does not reach WCAG AA, reported to
+ * the Frontend lead instead of changed here (tokens follow Figma). Only colour-contrast results
+ * on these elements are ignored; every other rule still applies to them.
+ * - `.chapter-title`: the visible word is an aria-hidden gradient copy axe cannot measure; the
+ *   text underneath is `--ghost` on purpose (decoration until the chapter lights up).
+ * - Code line numbers and a locked badge's label: `--text-disabled` (#4a5278), 2.5:1.
+ */
+const KNOWN_TOKEN_CONTRAST = [
+  ".chapter-title",
+  "[data-line] > span[aria-hidden='true']",
+  "section[aria-labelledby='badges-title'] .text-disabled",
+];
+
+/**
+ * axe does not count a contenteditable element as focusable, so it flags CodeMirror's scroller.
+ * The editor content inside it is focusable and scrolls with the caret (checked in the
+ * playground test below), so this result is ignored.
+ */
+const CONTENTEDITABLE_SCROLLER = ".cm-scroller";
+
+async function signInAsAdmin(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("dsuc.mockMe", JSON.stringify({ role: "member", position: "president" }));
+  });
+}
+
+async function seriousViolations(page: Page) {
+  await page.evaluate((selectors) => {
+    for (const el of document.querySelectorAll(selectors.join(","))) el.setAttribute("data-axe-known", "token-contrast");
+  }, KNOWN_TOKEN_CONTRAST);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]).analyze();
+  return results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => ({
+      ...v,
+      nodes:
+        v.id === "color-contrast"
+          ? v.nodes.filter((n) => !n.html.includes('data-axe-known="token-contrast"'))
+          : v.id === "scrollable-region-focusable"
+            ? v.nodes.filter((n) => !n.target.join(" ").endsWith(CONTENTEDITABLE_SCROLLER))
+            : v.nodes,
+    }))
+    .filter((v) => v.nodes.length > 0)
+    .map((v) => `${v.impact} ${v.id}: ${v.help}\n  ${v.nodes.map((n) => n.target.join(" ")).join("\n  ")}`);
+}
+
+test.describe("axe: no serious or critical violations", () => {
+  for (const { name, url } of PAGES) {
+    test(name, async ({ page }) => {
+      await signInAsAdmin(page);
+      await page.goto(url, { waitUntil: "networkidle" });
+      await expect(page.locator("main").first()).toBeVisible();
+      await page.waitForTimeout(500);
+      if (name === "playground") {
+        // Read-only files too: the editor stays focusable so keyboard users can scroll and select.
+        await expect(page.locator(".cm-content").first()).toHaveAttribute("contenteditable", "true");
+      }
+      expect(await seriousViolations(page)).toEqual([]);
+    });
+  }
+});
+
+test.describe("keyboard", () => {
+  test("skip link is the first stop and moves focus to the content", async ({ page, isMobile }) => {
+    test.skip(isMobile, "keyboard flow checked on desktop");
+    await page.goto(`${GUEST_URL}/`, { waitUntil: "networkidle" });
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Bỏ qua tới nội dung" });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("main")).toBeFocused();
+  });
+
+  test("focus ring is visible on keyboard focus", async ({ page, isMobile }) => {
+    test.skip(isMobile, "keyboard flow checked on desktop");
+    await page.goto(`${GUEST_URL}/`, { waitUntil: "networkidle" });
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const outline = await page.evaluate(() => {
+      const style = getComputedStyle(document.activeElement as Element);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    });
+    expect(outline.style).toBe("solid");
+    expect(outline.width).toBe("2px");
+  });
+
+  test("menu dialog closes with Escape and gives focus back", async ({ page }) => {
+    await page.goto(`${GUEST_URL}/`, { waitUntil: "networkidle" });
+    await page.mouse.wheel(0, 1600);
+    const menuButton = page.getByRole("button", { name: "Menu" });
+    await expect(menuButton).toBeVisible();
+    await menuButton.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("dialog#site-menu")).toHaveAttribute("open", "");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog#site-menu")).not.toHaveAttribute("open", "");
+    await expect(menuButton).toBeFocused();
+  });
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("landing keeps the sea still and the chapters lit", async ({ page }) => {
+    await page.goto(`${GUEST_URL}/`, { waitUntil: "load" });
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(1500);
+    await expect(page.locator("[data-sea]")).toHaveAttribute("data-sea", "still");
+    const opacity = await page.locator(".chapter-title > .text-bright").first().evaluate((el) => getComputedStyle(el).opacity);
+    expect(opacity).toBe("1");
+  });
+});
