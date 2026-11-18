@@ -85,14 +85,12 @@ export const MOCK_LEARNING: LearningItem[] = [
     progress: 30,
     next_lesson: { id: "l-2-3", number: "2.3", title: "Tạo token SPL đầu tiên", kind: "video", duration_minutes: 12 },
     last_activity_at: "2026-11-16T14:20:00.000Z",
-    certificate_code: null,
   },
   {
     course: MEDIA,
     progress: 100,
     next_lesson: null,
     last_activity_at: "2026-11-02T09:00:00.000Z",
-    certificate_code: null,
   },
 ];
 

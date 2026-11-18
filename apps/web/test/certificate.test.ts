@@ -7,8 +7,7 @@ import {
   parseCertificateCode,
   verifyHref,
 } from "@/lib/academy/certificate";
-import { parseCourseDetail } from "@/lib/academy/catalog";
-import { parseLearningItem } from "@/lib/api/home";
+import { certificateFor, parseMyCertificates } from "@/lib/academy/certificate";
 import { mockFetch } from "@/lib/api/mock";
 import { MOCK_ACADEMY_COURSES, MOCK_ACADEMY_STORAGE_KEY, mockCertificateCode } from "@/lib/api/mock-academy";
 
@@ -24,12 +23,23 @@ function memoryStorage(initial: Record<string, string> = {}) {
 afterEach(() => vi.unstubAllGlobals());
 
 const valid = {
+  id: "DSUC-RA-7K2Q9F",
+  course_slug: "rust-anchor-co-ban",
+  course_title: "Rust & Anchor cho người mới",
+  issued_at: "2026-11-12T03:00:00.000Z",
+  certificate_url: "https://dsuc.website/verify/DSUC-RA-7K2Q9F",
+  holder_name: "Nguyễn Ánh Dương",
+  issuer: "DUT Superteam University Club",
+  status: "valid",
+};
+const parsedValid = {
   code: "DSUC-RA-7K2Q9F",
   holder_name: "Nguyễn Ánh Dương",
   course: { slug: "rust-anchor-co-ban", title: "Rust & Anchor cho người mới" },
   issued_at: "2026-11-12T03:00:00.000Z",
   issuer: "DUT Superteam University Club",
   status: "valid",
+  revoked_at: null,
 };
 
 describe("certificate code", () => {
@@ -56,7 +66,7 @@ describe("certificate code", () => {
 describe("parseCertificate", () => {
   it("keeps only the public fields", () => {
     const cert = parseCertificate({ ...valid, email: "a@b.c", wallet: "xyz" });
-    expect(cert).toEqual({ ...valid, revoked_at: null });
+    expect(cert).toEqual(parsedValid);
     expect(cert && "email" in cert).toBe(false);
   });
 
@@ -69,7 +79,8 @@ describe("parseCertificate", () => {
   it("rejects incomplete rows", () => {
     expect(parseCertificate(null)).toBeNull();
     expect(parseCertificate({ ...valid, holder_name: " " })).toBeNull();
-    expect(parseCertificate({ ...valid, course: { slug: "x" } })).toBeNull();
+    expect(parseCertificate({ ...valid, course_title: null })).toBeNull();
+    expect(parseCertificate({ ...valid, id: "not-a-code" })).toBeNull();
     expect(parseCertificate({ ...valid, issued_at: "not a date" })).toBeNull();
   });
 
@@ -78,22 +89,22 @@ describe("parseCertificate", () => {
   });
 });
 
-describe("certificate links in the Academy contract", () => {
-  it("reads the code only once the certificate is earned", () => {
-    const detail = {
-      id: "c1",
-      slug: "rust",
-      title: "Rust",
-      lesson_count: 3,
-      duration_minutes: 30,
-      level: "beginner",
-      certificate: { requirement: "r", earned_at: "2026-11-12T03:00:00.000Z", code: "dsuc-ra-7k2q9f" },
-    };
-    expect(parseCourseDetail(detail)?.certificate.code).toBe("DSUC-RA-7K2Q9F");
-    expect(parseCourseDetail({ ...detail, certificate: { requirement: "r", earned_at: null, code: "DSUC-RA-7K2Q9F" } })?.certificate.code).toBeNull();
-    const item = { course: { id: "c1", slug: "rust", title: "Rust", lesson_count: 3, duration_minutes: 30, level: "beginner" } };
-    expect(parseLearningItem({ ...item, progress: 100, certificate_code: "DSUC-RA-7K2Q9F" })?.certificate_code).toBe("DSUC-RA-7K2Q9F");
-    expect(parseLearningItem({ ...item, progress: 50, certificate_code: "DSUC-RA-7K2Q9F" })?.certificate_code).toBeNull();
+describe("GET /me/certificates (contract Certificate)", () => {
+  const row = { id: "DSUC-RA-7K2Q9F", course_slug: "rust", course_title: "Rust", issued_at: "2026-11-12T03:00:00.000Z", certificate_url: null };
+
+  it("uses `id` as the public code, else the code in certificate_url", () => {
+    expect(parseMyCertificates([row])[0].code).toBe("DSUC-RA-7K2Q9F");
+    const fromUrl = parseMyCertificates([{ ...row, id: "uuid-1", certificate_url: "https://dsuc.website/verify/dsuc-ra-7k2q9f" }]);
+    expect(fromUrl[0].code).toBe("DSUC-RA-7K2Q9F");
+    expect(parseMyCertificates([{ ...row, id: "uuid-1" }])).toEqual([]);
+    expect(parseMyCertificates(null)).toEqual([]);
+  });
+
+  it("finds the certificate of a course", () => {
+    const certs = parseMyCertificates([row]);
+    expect(certificateFor(certs, "rust")?.code).toBe("DSUC-RA-7K2Q9F");
+    expect(certificateFor(certs, "other")).toBeNull();
+    expect(certificateFor(null, "rust")).toBeNull();
   });
 });
 
@@ -126,8 +137,8 @@ describe("mock GET /certificates/:code", () => {
     const code = mockCertificateCode(seed.slug, at);
     expect(isCertificateCode(code)).toBe(true);
 
-    const detail = parseCourseDetail(await mockFetch(`/courses/${seed.slug}`, undefined, { did: "did:privy:test" }));
-    expect(detail?.certificate.code).toBe(code);
+    const mine = parseMyCertificates(await mockFetch("/me/certificates", undefined, { did: "did:privy:test" }));
+    expect(certificateFor(mine, seed.slug)?.code).toBe(code);
 
     const cert = parseCertificate(await mockFetch(`/certificates/${code}`, undefined, null));
     expect(cert).toMatchObject({ code, holder_name: "Lê Văn A", status: "valid", course: { slug: seed.slug } });
