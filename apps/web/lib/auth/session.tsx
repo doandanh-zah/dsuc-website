@@ -1,10 +1,8 @@
 "use client";
 
-import { usePrivy } from "@privy-io/react-auth";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { setApiAuth } from "@/lib/api/client";
 import { MOCK_WALLET_ADDRESS } from "@/lib/wallet/constants";
-import { embeddedSolanaAddress } from "./wallet";
 
 /**
  * App-facing auth state. Components use this instead of Privy directly so the
@@ -75,36 +73,7 @@ export function DevSessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext.Provider value={devSession}>{children}</SessionContext.Provider>;
 }
 
-/** Must be rendered inside <PrivyProvider>. */
-export function PrivySessionProvider({ children }: { children: ReactNode }) {
-  const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
-
-  const privyDid = user?.id ?? null;
-  const email = user?.email?.address ?? null;
-  const solanaAddress = embeddedSolanaAddress(user);
-
-  useEffect(() => {
-    setApiAuth({
-      getAccessToken,
-      onSessionExpired: logout,
-      identity: () => (privyDid ? { did: privyDid, email, solanaAddress } : null),
-    });
-    return () => setApiAuth(null);
-  }, [getAccessToken, logout, privyDid, email, solanaAddress]);
-
-  const value = useMemo<Session>(
-    () => ({
-      configured: true,
-      ready,
-      authenticated,
-      privyDid,
-      email,
-      solanaAddress,
-      login: () => login(),
-      logout,
-    }),
-    [ready, authenticated, privyDid, email, solanaAddress, login, logout],
-  );
-
+/** Provides a session computed elsewhere (the deferred login service in app/providers.tsx). */
+export function SessionProvider({ value, children }: { value: Session; children: ReactNode }) {
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

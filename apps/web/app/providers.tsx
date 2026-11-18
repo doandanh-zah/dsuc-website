@@ -1,26 +1,19 @@
 "use client";
 
-import { PrivyProvider } from "@privy-io/react-auth";
-import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
-import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
-import type { ReactNode } from "react";
-import { MockWalletProvider, PrivyWalletProvider } from "@/components/wallet/wallet-backends";
+import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
+import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { MockWalletProvider } from "@/components/wallet/wallet-backends";
+import { WalletProvider } from "@/components/wallet/wallet-provider";
 import { MeProvider } from "@/lib/api/use-me";
-import { DevSessionProvider, PrivySessionProvider, UnconfiguredSessionProvider } from "@/lib/auth/session";
+import { DevSessionProvider, SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
+import { privyLoadPlan } from "@/lib/auth/privy-loading";
 import { DEV_LOGIN, PRIVY_APP_ID } from "@/lib/env";
-import { SOLANA_CHAIN, SOLANA_RPC_URL, rpcSubscriptionsUrl } from "@/lib/wallet/constants";
+import type { WalletBackend } from "@/lib/wallet/backend";
 
-// Phantom, Solflare, Backpack… are found through the Solana wallet standard.
-const solanaConnectors = toSolanaWalletConnectors();
-
-// The user's embedded wallet signs and sends on mainnet through this RPC (NEXT_PUBLIC_SOLANA_RPC_URL).
-const solanaRpcs = {
-  [SOLANA_CHAIN]: {
-    rpc: createSolanaRpc(SOLANA_RPC_URL),
-    rpcSubscriptions: createSolanaRpcSubscriptions(rpcSubscriptionsUrl(SOLANA_RPC_URL)),
-    blockExplorerUrl: "https://solscan.io",
-  },
-};
+// The login SDK (and the Solana libraries it brings) is about two thirds of the JavaScript of
+// the landing page, so it is loaded on demand. See docs/DECISIONS.md (2026-11-18, hiệu năng).
+const PrivyBridge = dynamic(() => import("@/components/auth/privy-bridge"), { ssr: false });
 
 export function Providers({ children }: { children: ReactNode }) {
   if (DEV_LOGIN) {
@@ -41,31 +34,94 @@ export function Providers({ children }: { children: ReactNode }) {
     );
   }
 
+  return <DeferredPrivyProviders>{children}</DeferredPrivyProviders>;
+}
+
+/** True when the login service has a stored session in this browser (same keys as AUTH_HINT_SCRIPT). */
+function hasStoredLogin(): boolean {
+  try {
+    return !!(localStorage.getItem("privy:token") || localStorage.getItem("privy:refresh_token"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads the login SDK right away on every page except the landing, and on the landing when a
+ * stored session means the visitor is probably signed in. A guest on the landing gets it once
+ * the page has loaded and the browser is idle, or as soon as they press "Đăng nhập".
+ * Until it reports, a guest on the landing is "ready, signed out" so the button stays usable;
+ * everyone else is "not ready yet", exactly as while the SDK starts up.
+ */
+function DeferredPrivyProviders({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  // null while hydrating (the server cannot know), then read once from localStorage.
+  const [storedLogin, setStoredLogin] = useState<boolean | null>(null);
+  const [idle, setIdle] = useState(false);
+  const [loginRequested, setLoginRequested] = useState(false);
+  const [reported, setReported] = useState<Session | null>(null);
+  const [wallet, setWallet] = useState<WalletBackend | null>(null);
+
+  const { guestOnLanding, eager } = privyLoadPlan(pathname, storedLogin);
+  const wantedNow = loginRequested || idle || eager;
+  // Once mounted, the SDK stays mounted (navigating back to the landing must not drop the session).
+  const [mounted, setMounted] = useState(false);
+  if (wantedNow && !mounted) setMounted(true);
+
+  // Every change to the session before the SDK reports goes through a transition: an urgent
+  // context update that reaches a part of the page still hydrating makes React drop its server
+  // HTML and render it again (seen on slow phones as the landing being re-created).
+  useEffect(() => {
+    startTransition(() => setStoredLogin(hasStoredLogin()));
+  }, []);
+
+  useEffect(() => {
+    if (!guestOnLanding || mounted) return;
+    let handle: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        handle = window.requestIdleCallback(() => startTransition(() => setIdle(true)), { timeout: 4000 });
+      } else {
+        timer = setTimeout(() => startTransition(() => setIdle(true)), 1500);
+      }
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    return () => {
+      window.removeEventListener("load", schedule);
+      if (handle !== undefined) window.cancelIdleCallback(handle);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [guestOnLanding, mounted]);
+
+  const requestLogin = useCallback(() => setLoginRequested(true), []);
+  const onLoginHandled = useCallback(() => setLoginRequested(false), []);
+  const onSession = useCallback((value: Session) => startTransition(() => setReported(value)), []);
+  const pending = useMemo(() => pendingSession(guestOnLanding, requestLogin), [guestOnLanding, requestLogin]);
+
   return (
-    <PrivyProvider
-      appId={PRIVY_APP_ID}
-      config={{
-        loginMethods: ["google", "twitter", "github", "wallet"],
-        appearance: {
-          theme: "dark",
-          walletChainType: "solana-only",
-          walletList: ["detected_solana_wallets", "phantom", "solflare", "backpack"],
-        },
-        externalWallets: {
-          solana: { connectors: solanaConnectors },
-        },
-        embeddedWallets: {
-          ethereum: { createOnLogin: "off" },
-          solana: { createOnLogin: "users-without-wallets" },
-        },
-        solana: { rpcs: solanaRpcs },
-      }}
-    >
-      <PrivySessionProvider>
-        <MeProvider>
-          <PrivyWalletProvider>{children}</PrivyWalletProvider>
-        </MeProvider>
-      </PrivySessionProvider>
-    </PrivyProvider>
+    <SessionProvider value={reported ?? pending}>
+      <MeProvider>
+        <WalletProvider backend={wallet}>{children}</WalletProvider>
+      </MeProvider>
+      {mounted && (
+        <PrivyBridge onSession={onSession} onWallet={setWallet} loginRequested={loginRequested} onLoginHandled={onLoginHandled} />
+      )}
+    </SessionProvider>
   );
+}
+
+/** Session before the SDK reports: `guest` = signed out but usable (login loads the SDK first). */
+function pendingSession(guest: boolean, login: () => void): Session {
+  return {
+    configured: true,
+    ready: guest,
+    authenticated: false,
+    privyDid: null,
+    email: null,
+    solanaAddress: null,
+    login,
+    logout: async () => {},
+  };
 }
