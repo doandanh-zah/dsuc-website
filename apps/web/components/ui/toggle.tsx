@@ -7,10 +7,13 @@ export function Toggle({
   label,
   disabled = false,
   className = "",
+  ariaLabel,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: ReactNode;
+  /** Accessible name when the visible label alone is not enough (e.g. "true" in a table cell). */
+  ariaLabel?: string;
   disabled?: boolean;
   className?: string;
 }) {
@@ -19,6 +22,7 @@ export function Toggle({
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`type-body-s group inline-flex items-center gap-[10px] rounded-full text-left text-fg disabled:cursor-not-allowed disabled:opacity-60 ${className}`}

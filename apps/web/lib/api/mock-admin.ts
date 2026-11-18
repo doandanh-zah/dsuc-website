@@ -16,6 +16,7 @@ import { fold } from "@/lib/members/directory";
 import { ROLE_LABELS } from "@/lib/members/labels";
 import { DEPARTMENTS } from "@/lib/profile/departments";
 import { ApiError } from "./errors";
+import { mockAdminTables } from "./mock-admin-tables";
 import type { Me, Role } from "./types";
 
 export const MOCK_ROLE_REQUESTS_STORAGE_KEY = "dsuc.mockRoleRequests";
@@ -478,6 +479,20 @@ function departmentView(d: MockDepartment, users: MockAdminUser[]) {
 export function mockAdminFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
   if (pathname === "/admin/role-requests" || pathname.startsWith("/admin/role-requests/")) {
     return roleRequests(method, pathname, params, init, me);
+  }
+  if (pathname === "/admin/schema" || pathname.startsWith("/admin/tables/")) {
+    return mockAdminTables(method, pathname, params, init, ({ table, rowId, before, after }) => {
+      const label = String((after ?? before)?.title ?? (after ?? before)?.name ?? (after ?? before)?.value ?? rowId);
+      const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].filter((k) => k !== "id" && k !== "updated_at");
+      const show = (v: unknown) => (v === undefined || v === null || v === "" ? null : typeof v === "string" ? v : JSON.stringify(v));
+      writeAudit({
+        actor: actorOf(me),
+        action: `${table}.${before === null ? "create" : after === null ? "delete" : "update"}`,
+        target: { type: table, id: rowId, label },
+        note: null,
+        changes: keys.map((k) => ({ field: k, before: show(before?.[k]), after: show(after?.[k]) })).filter((c) => c.before !== c.after),
+      });
+    });
   }
   if (pathname === "/admin/departments" || pathname.startsWith("/admin/departments/")) {
     return adminDepartments(method, pathname, init, me);
