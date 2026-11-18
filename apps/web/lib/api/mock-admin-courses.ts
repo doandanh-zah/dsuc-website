@@ -1,0 +1,325 @@
+// Admin · Khoá học in mock mode: /admin/tracks and /admin/courses over the shared catalog store
+// (./mock-academy-store.ts), so a publish here shows up in /academy. Contract: lib/admin/courses.ts.
+// Every write adds an audit row.
+
+import { LESSON_KINDS } from "@/lib/academy/catalog";
+import type { AuditChange } from "@/lib/admin/audit";
+import {
+  COURSE_STATUS_LABELS,
+  countChanges,
+  parseCourseDraft,
+  publishProblems,
+  slugError,
+  slugFromTitle,
+  titleError,
+  type AdminCourse,
+  type AdminCourseRow,
+  type AdminTrack,
+  type CourseDraft,
+  type DraftChapter,
+} from "@/lib/admin/courses";
+import { ApiError } from "./errors";
+import { actorOf, writeAudit } from "./mock-admin";
+import { courseStatus, readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
+import type { Me } from "./types";
+
+function body(init: RequestInit | undefined): Record<string, unknown> {
+  try {
+    const parsed: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  } catch {
+    // fall through
+  }
+  throw new ApiError(400, "bad_request", "Body không hợp lệ (mock).");
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const lessonTotal = (d: CourseDraft) => d.chapters.reduce((n, c) => n + c.lessons.length, 0);
+
+function trackRows(catalog: MockCatalog): AdminTrack[] {
+  return catalog.tracks.map((t) => ({
+    ...t,
+    course_count: catalog.courses.filter((c) => c.draft.track_key === t.key).length,
+  }));
+}
+
+function row(c: StoredCourse): AdminCourseRow {
+  return {
+    id: c.id,
+    slug: c.draft.slug,
+    title: c.draft.title,
+    track_key: c.draft.track_key,
+    status: courseStatus(c),
+    chapter_count: c.draft.chapters.length,
+    lesson_count: lessonTotal(c.draft),
+    learner_count: c.learner_count,
+    pending_changes: c.published ? countChanges(c.published, c.draft) : 0,
+    updated_at: c.updated_at,
+  };
+}
+
+function full(c: StoredCourse): AdminCourse {
+  return {
+    id: c.id,
+    status: courseStatus(c),
+    created_at: c.created_at,
+    updated_at: c.updated_at,
+    published_at: c.published_at,
+    learner_count: c.learner_count,
+    pending_changes: c.published ? countChanges(c.published, c.draft) : 0,
+    draft: c.draft,
+    published: c.published,
+  };
+}
+
+function trackTitle(catalog: MockCatalog, key: string | null): string | null {
+  return key ? (catalog.tracks.find((t) => t.key === key)?.title ?? key) : null;
+}
+
+const onOff = (b: boolean) => (b ? "Bật" : "Tắt");
+
+/** Audit changes for the info fields; structure changes are summed up in one line. */
+function draftChanges(catalog: MockCatalog, before: CourseDraft, after: CourseDraft): AuditChange[] {
+  const fields: [string, (d: CourseDraft) => string | null][] = [
+    ["Tên khoá", (d) => d.title || null],
+    ["Đường dẫn", (d) => d.slug],
+    ["Track", (d) => trackTitle(catalog, d.track_key)],
+    ["Mô tả", (d) => d.description || null],
+    ["Ảnh bìa", (d) => d.cover_url],
+    ["Chứng chỉ", (d) => onOff(d.certificate)],
+    ["Học theo thứ tự", (d) => onOff(d.sequential)],
+    ["Chỉ member xem", (d) => onOff(d.members_only)],
+  ];
+  const out = fields.map(([field, get]) => ({ field, before: get(before), after: get(after) })).filter((c) => c.before !== c.after);
+  if (JSON.stringify(before.chapters) !== JSON.stringify(after.chapters)) {
+    out.push({
+      field: "Chương và bài",
+      before: `${before.chapters.length} chương · ${lessonTotal(before)} bài`,
+      after: `${after.chapters.length} chương · ${lessonTotal(after)} bài`,
+    });
+  }
+  return out;
+}
+
+/** Checks a chapter list sent by the editor: ids unique and not owned by another course. */
+function checkChapters(v: unknown, catalog: MockCatalog, courseId: string): DraftChapter[] {
+  const parsed = parseCourseDraft({ slug: "x", chapters: v });
+  if (!Array.isArray(v) || !parsed || parsed.chapters.length !== v.length) {
+    throw new ApiError(400, "invalid_chapters", "Danh sách chương không hợp lệ.");
+  }
+  const owned = new Set<string>();
+  for (const c of catalog.courses) {
+    if (c.id === courseId) continue;
+    for (const d of [c.draft, c.published]) d?.chapters.forEach((ch) => (owned.add(ch.id), ch.lessons.forEach((l) => owned.add(l.id))));
+  }
+  const seen = new Set<string>();
+  for (const ch of parsed.chapters) {
+    for (const itemId of [ch.id, ...ch.lessons.map((l) => l.id)]) {
+      if (seen.has(itemId) || owned.has(itemId)) throw new ApiError(409, "id_conflict", `Mã ${itemId} đã được dùng.`);
+      seen.add(itemId);
+    }
+    for (const l of ch.lessons) {
+      if (!LESSON_KINDS.includes(l.kind)) throw new ApiError(400, "invalid_kind", "Loại bài không hợp lệ.");
+      l.title = l.title.slice(0, 120);
+    }
+    ch.title = ch.title.slice(0, 120);
+  }
+  return parsed.chapters;
+}
+
+function slugTaken(catalog: MockCatalog, slug: string, except: string | null): boolean {
+  return catalog.courses.some((c) => c.id !== except && (c.draft.slug === slug || c.published?.slug === slug));
+}
+
+function tracks(method: string, pathname: string, init: RequestInit | undefined, me: Me): unknown {
+  const catalog = readCatalog();
+  const actor = actorOf(me);
+  if (pathname === "/admin/tracks" && method === "GET") return trackRows(catalog);
+  if (pathname === "/admin/tracks" && method === "POST") {
+    const input = body(init);
+    const title = str(input.title);
+    const err = titleError(title);
+    if (err) throw new ApiError(400, "invalid_title", err);
+    let key = slugFromTitle(title) || "track";
+    while (catalog.tracks.some((t) => t.key === key)) key = `${key}-2`;
+    const track = { key, title, description: str(input.description) || null };
+    catalog.tracks.push(track);
+    writeCatalog(catalog);
+    writeAudit({ actor, action: "track.create", target: { type: "track", id: key, label: title }, note: null, changes: [] });
+    return trackRows(catalog).find((t) => t.key === key);
+  }
+  if (pathname === "/admin/tracks/order" && method === "PUT") {
+    const keys = body(init).keys;
+    const current = catalog.tracks.map((t) => t.key);
+    if (!Array.isArray(keys) || keys.length !== current.length || !current.every((k) => keys.includes(k))) {
+      throw new ApiError(400, "invalid_order", "Thứ tự track không hợp lệ.");
+    }
+    const before = catalog.tracks.map((t) => t.title).join(", ");
+    catalog.tracks = keys.map((k) => catalog.tracks.find((t) => t.key === k)!);
+    writeCatalog(catalog);
+    writeAudit({
+      actor,
+      action: "track.reorder",
+      target: { type: "track", id: "order", label: "Thứ tự track" },
+      note: null,
+      changes: [{ field: "Thứ tự", before, after: catalog.tracks.map((t) => t.title).join(", ") }],
+    });
+    return trackRows(catalog);
+  }
+  const m = /^\/admin\/tracks\/([^/]+)$/.exec(pathname);
+  if (!m) return undefined;
+  const key = decodeURIComponent(m[1]);
+  const index = catalog.tracks.findIndex((t) => t.key === key);
+  if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy track (mock).");
+  const before = catalog.tracks[index];
+  if (method === "PATCH") {
+    const input = body(init);
+    const title = "title" in input ? str(input.title) : before.title;
+    const err = titleError(title);
+    if (err) throw new ApiError(400, "invalid_title", err);
+    const after = { ...before, title, description: "description" in input ? str(input.description) || null : before.description };
+    catalog.tracks[index] = after;
+    writeCatalog(catalog);
+    const changes = [
+      { field: "Tên", before: before.title, after: after.title },
+      { field: "Mô tả", before: before.description, after: after.description },
+    ].filter((c) => c.before !== c.after);
+    writeAudit({ actor, action: "track.update", target: { type: "track", id: key, label: title }, note: null, changes });
+    return trackRows(catalog)[index];
+  }
+  if (method === "DELETE") {
+    if (catalog.courses.some((c) => c.draft.track_key === key || c.published?.track_key === key)) {
+      throw new ApiError(409, "track_not_empty", "Track còn khoá học. Chuyển các khoá sang track khác trước khi xoá.");
+    }
+    catalog.tracks.splice(index, 1);
+    writeCatalog(catalog);
+    writeAudit({ actor, action: "track.delete", target: { type: "track", id: key, label: before.title }, note: null, changes: [] });
+    return null;
+  }
+  return undefined;
+}
+
+function courses(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
+  const catalog = readCatalog();
+  const actor = actorOf(me);
+  const now = new Date().toISOString();
+
+  if (pathname === "/admin/courses" && method === "GET") {
+    const track = params.get("track");
+    return catalog.courses.filter((c) => !track || c.draft.track_key === track).map(row);
+  }
+  if (pathname === "/admin/courses" && method === "POST") {
+    const input = body(init);
+    const title = str(input.title);
+    const slug = str(input.slug) || slugFromTitle(title);
+    const trackKey = str(input.track_key);
+    const err = titleError(title) ?? slugError(slug);
+    if (err) throw new ApiError(400, "invalid_course", err);
+    if (!catalog.tracks.some((t) => t.key === trackKey)) throw new ApiError(400, "invalid_track", "Chọn track.");
+    if (slugTaken(catalog, slug, null)) throw new ApiError(409, "slug_taken", "Đường dẫn này đã có khoá khác dùng.");
+    const course: StoredCourse = {
+      id: `c-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)}`,
+      created_at: now,
+      updated_at: now,
+      published_at: null,
+      hidden: false,
+      learner_count: 0,
+      level: "beginner",
+      mentor: null,
+      tags: [],
+      prerequisites: [],
+      published: null,
+      draft: { slug, title, track_key: trackKey, description: "", cover_url: null, certificate: true, sequential: true, members_only: false, chapters: [] },
+    };
+    catalog.courses.push(course);
+    writeCatalog(catalog);
+    writeAudit({ actor, action: "course.create", target: { type: "course", id: course.id, label: title }, note: null, changes: [] });
+    return full(course);
+  }
+
+  const m = /^\/admin\/courses\/([^/]+)(\/publish|\/unpublish)?$/.exec(pathname);
+  if (!m) return undefined;
+  const index = catalog.courses.findIndex((c) => c.id === decodeURIComponent(m[1]));
+  if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy khoá học (mock).");
+  const course = catalog.courses[index];
+  const target = { type: "course", id: course.id, label: course.draft.title || course.draft.slug };
+
+  if (!m[2] && method === "GET") return full(course);
+
+  if (!m[2] && method === "PATCH") {
+    const input = body(init);
+    if (input.base_updated_at !== course.updated_at) {
+      throw new ApiError(409, "stale_draft", "Bản nháp vừa được người khác sửa. Tải lại để xem bản mới nhất.");
+    }
+    const next: CourseDraft = { ...course.draft };
+    if ("title" in input) next.title = str(input.title).slice(0, 120);
+    if ("slug" in input) {
+      const slug = str(input.slug);
+      const err = slugError(slug);
+      if (err) throw new ApiError(400, "invalid_slug", err);
+      if (slugTaken(catalog, slug, course.id)) throw new ApiError(409, "slug_taken", "Đường dẫn này đã có khoá khác dùng.");
+      next.slug = slug;
+    }
+    if ("track_key" in input) {
+      const key = str(input.track_key);
+      if (!catalog.tracks.some((t) => t.key === key)) throw new ApiError(400, "invalid_track", "Track không tồn tại.");
+      next.track_key = key;
+    }
+    if ("description" in input) next.description = str(input.description).slice(0, 300);
+    if ("cover_url" in input) next.cover_url = str(input.cover_url) || null;
+    for (const flag of ["certificate", "sequential", "members_only"] as const) {
+      if (typeof input[flag] === "boolean") next[flag] = input[flag];
+    }
+    if ("chapters" in input) next.chapters = checkChapters(input.chapters, catalog, course.id);
+    const changes = draftChanges(catalog, course.draft, next);
+    const saved: StoredCourse = { ...course, draft: next, updated_at: now };
+    catalog.courses[index] = saved;
+    writeCatalog(catalog);
+    if (changes.length) writeAudit({ actor, action: "course.save_draft", target: { ...target, label: next.title || next.slug }, note: null, changes });
+    return full(saved);
+  }
+
+  if (m[2] === "/publish" && method === "POST") {
+    const problems = publishProblems(course.draft);
+    if (problems.length) throw new ApiError(422, "invalid_course", problems.join(" "));
+    const changes: AuditChange[] = [
+      { field: "Trạng thái", before: COURSE_STATUS_LABELS[courseStatus(course)], after: COURSE_STATUS_LABELS.published },
+      ...(course.published ? draftChanges(catalog, course.published, course.draft) : []),
+    ];
+    const published: StoredCourse = { ...course, published: structuredClone(course.draft), hidden: false, published_at: now, updated_at: now };
+    catalog.courses[index] = published;
+    writeCatalog(catalog);
+    writeAudit({ actor, action: "course.publish", target, note: null, changes });
+    return full(published);
+  }
+
+  if (m[2] === "/unpublish" && method === "POST") {
+    if (!course.published) throw new ApiError(409, "not_published", "Khoá chưa xuất bản.");
+    const hidden: StoredCourse = { ...course, hidden: true, updated_at: now };
+    catalog.courses[index] = hidden;
+    writeCatalog(catalog);
+    writeAudit({
+      actor,
+      action: "course.unpublish",
+      target,
+      note: null,
+      changes: [{ field: "Trạng thái", before: COURSE_STATUS_LABELS[courseStatus(course)], after: COURSE_STATUS_LABELS.hidden }],
+    });
+    return full(hidden);
+  }
+
+  if (!m[2] && method === "DELETE") {
+    catalog.courses.splice(index, 1);
+    writeCatalog(catalog);
+    writeAudit({ actor, action: "course.delete", target, note: null, changes: [] });
+    return null;
+  }
+  return undefined;
+}
+
+/** /admin/tracks… and /admin/courses…; `undefined` for other paths. The caller has checked admin. */
+export function mockAdminCoursesFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
+  if (pathname === "/admin/tracks" || pathname.startsWith("/admin/tracks/")) return tracks(method, pathname, init, me);
+  if (pathname === "/admin/courses" || pathname.startsWith("/admin/courses/")) return courses(method, pathname, params, init, me);
+  return undefined;
+}

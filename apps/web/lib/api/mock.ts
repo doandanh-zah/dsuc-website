@@ -22,7 +22,15 @@ import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
 import { mockAdminFetch } from "./mock-admin";
-import { mockAcademyFetch, mockCourseSummaries, mockEarnedCertificates, mockLearningFromAcademy, mockMyCertificates } from "./mock-academy";
+import { mockAdminCoursesFetch } from "./mock-admin-courses";
+import {
+  mockAcademyFetch,
+  mockCourseSummaries,
+  mockEarnedCertificates,
+  mockLearningFromAcademy,
+  mockMyCertificates,
+  withViewer,
+} from "./mock-academy";
 import { mockSampleCertificate } from "./mock-certificates";
 import { mockBadgesAdminFetch, mockMemberBadges, mockMyBadges } from "./mock-badges";
 import { mockPlaygroundFetch } from "./mock-playground";
@@ -235,7 +243,7 @@ export async function mockFetch(
 
   if (method === "GET" && pathname === "/me/certificates") {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    return mockMyCertificates();
+    return withViewer(mockMe(identity).role, () => mockMyCertificates());
   }
 
   // Public certificate check (tentative contract in lib/academy/certificate.ts): no identity needed.
@@ -260,7 +268,7 @@ export async function mockFetch(
   for (const [listPath, key, fallback] of homeLists) {
     if (method !== "GET" || pathname !== listPath) continue;
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const rows = hasMockKey(key) ? readMockList(key) : fallback();
+    const rows = hasMockKey(key) ? readMockList(key) : withViewer(mockMe(identity).role, fallback);
     const limit = Number(new URLSearchParams(path.split("?")[1] ?? "").get("limit"));
     return Number.isInteger(limit) && limit > 0 ? rows.slice(0, limit) : rows;
   }
@@ -268,7 +276,7 @@ export async function mockFetch(
   // Academy: catalog and progress (tentative contract in lib/academy/*).
   if (/^\/(tracks|courses|lessons|tests)(\/|$)/.test(pathname)) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init);
+    const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init, mockMe(identity).role);
     if (result !== undefined) return result;
   }
 
@@ -323,14 +331,16 @@ export async function mockFetch(
     return { items, next_cursor: next, total: matches.length };
   }
 
-  // Admin screens (role requests, users, audit log): tentative contracts in lib/admin/*.
+  // Admin screens (role requests, users, audit log, courses): tentative contracts in lib/admin/*.
   if (pathname.startsWith("/admin/")) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     const me = mockMe(identity);
     if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
     const badges = mockBadgesAdminFetch(method, pathname, init, me);
     if (badges !== undefined || pathname.startsWith("/admin/badges")) return badges;
-    const result = mockAdminFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init, me);
+    const params = new URLSearchParams(path.split("?")[1] ?? "");
+    let result = mockAdminFetch(method, pathname, params, init, me);
+    if (result === undefined) result = mockAdminCoursesFetch(method, pathname, params, init, me);
     if (result !== undefined) return result;
   }
 

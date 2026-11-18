@@ -1,198 +1,52 @@
-// Academy in mock mode (NEXT_PUBLIC_API_MOCK=1): a fixed catalog plus the user's progress,
-// which lives in localStorage under "dsuc.mockAcademy" so a reload keeps it.
+// Academy in mock mode (NEXT_PUBLIC_API_MOCK=1): the published catalog of ./mock-academy-store.ts
+// (edited in Admin · Khoá học) plus the user's progress, which lives in localStorage under
+// "dsuc.mockAcademy" so a reload keeps it.
 //   localStorage.removeItem("dsuc.mockAcademy")                                   // back to the sample progress
 //   localStorage.setItem("dsuc.mockAcademy", JSON.stringify({ v: 1, completed: {}, tests: {} }))  // nothing learned yet
 //
-// Contract: lib/academy/catalog.ts. Chapter n is locked until the test of chapter n-1 is passed.
+// Contract: lib/academy/catalog.ts. In a course that is learned in order (the default), chapter n is
+// locked until the test of chapter n-1 is passed.
 
-import type { Chapter, CourseDetail, CourseSummary, LessonKind, Track } from "@/lib/academy/catalog";
+import type { Chapter, CourseDetail, CourseSummary } from "@/lib/academy/catalog";
 import { normalizeAnswer, type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
 import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
 import { CERTIFICATE_ISSUER, verifyHref } from "@/lib/academy/certificate";
 import { SITE_URL } from "@/lib/env";
 import { mockLessonBody, mockTest, type MockTest } from "./mock-academy-content";
-import type { CourseLevel, LearningItem } from "./home";
+import type { LearningItem } from "./home";
 import { ApiError } from "./errors";
+import { MOCK_ACADEMY_COURSES, type CourseSeed } from "./mock-academy-seed";
+import { liveCourses, liveTracks } from "./mock-academy-store";
+import type { Role } from "./types";
 
 export const MOCK_ACADEMY_STORAGE_KEY = "dsuc.mockAcademy";
 
-// ---- Catalog ----
+/**
+ * Role of the account calling the mock (members-only courses are hidden from community accounts).
+ * Set for the duration of one synchronous mock call by mockAcademyFetch / withViewer.
+ */
+let viewer: Role = "member";
 
-type LessonSeed = {
-  id: string;
-  title: string;
-  kind: LessonKind;
-  minutes?: number;
-  questions?: number;
-};
-
-type ChapterSeed = { title: string; lessons: LessonSeed[] };
-
-export type CourseSeed = {
-  id: string;
-  slug: string;
-  title: string;
-  track_key: string;
-  description: string;
-  cover_url: string;
-  level: CourseLevel;
-  mentor: { handle: string | null; display_name: string } | null;
-  tags: string[];
-  prerequisites: string[];
-  chapters: ChapterSeed[];
-};
-
-export const MOCK_TRACKS: Track[] = [
-  { key: "developer", title: "Developer", description: "Rust, Anchor, dApp trên Solana." },
-  { key: "product", title: "Product", description: "Từ ý tưởng tới sản phẩm người dùng cần." },
-  { key: "media", title: "Media", description: "Kể chuyện, thiết kế, quay dựng." },
-];
-
-const L = (id: string, title: string, kind: LessonKind, n: number): LessonSeed =>
-  kind === "test" || kind === "quiz" ? { id, title, kind, questions: n } : { id, title, kind, minutes: n };
-
-/** A short course: each chapter has a few lessons and ends with a chapter test. */
-function shortCourse(prefix: string, chapters: [string, [string, LessonKind, number][]][]): ChapterSeed[] {
-  return chapters.map(([title, lessons], ci) => ({
-    title,
-    lessons: [
-      ...lessons.map(([t, kind, n], li) => L(`${prefix}-${ci + 1}-${li + 1}`, t, kind, n)),
-      L(`${prefix}-${ci + 1}-t`, `Bài test chương ${ci + 1}`, "test", 4),
-    ],
-  }));
+export function withViewer<T>(role: Role, run: () => T): T {
+  const before = viewer;
+  viewer = role;
+  try {
+    return run();
+  } finally {
+    viewer = before;
+  }
 }
 
-export const MOCK_ACADEMY_COURSES: CourseSeed[] = [
-  {
-    id: "c-4",
-    slug: "solana-tu-con-so-0",
-    title: "Solana từ con số 0",
-    track_key: "developer",
-    description: "Ví, giao dịch, account và phí trên Solana, giải thích cho người chưa từng viết smart contract.",
-    cover_url: "/images/act-01.jpg",
-    level: "beginner",
-    mentor: { handle: "quanghuy", display_name: "Trương Quang Huy" },
-    tags: ["Solana", "Web3"],
-    prerequisites: [],
-    chapters: shortCourse("s0", [
-      ["Blockchain là gì", [["Sổ cái chung", "video", 9], ["Ví và khoá", "reading", 8]]],
-      ["Account và giao dịch", [["Mọi thứ là account", "video", 12], ["Đọc một giao dịch trên Explorer", "reading", 10]]],
-    ]),
-  },
-  {
-    id: "c-1",
-    slug: "rust-anchor-co-ban",
-    title: "Rust & Anchor cho người mới",
-    track_key: "developer",
-    description: "Viết chương trình Solana đầu tiên bằng Anchor: account, PDA, token SPL. Mỗi chương kết thúc bằng một bài test.",
-    cover_url: "/images/mock/course-1.jpg",
-    level: "beginner",
-    mentor: { handle: "thuha", display_name: "Phạm Thu Hà" },
-    tags: ["Rust", "Anchor", "SPL"],
-    prerequisites: ["solana-tu-con-so-0"],
-    chapters: [
-      {
-        title: "Nền tảng Solana",
-        lessons: [
-          L("l-1-1", "Account và chương trình", "video", 10),
-          L("l-1-2", "Cài môi trường Anchor", "reading", 8),
-          L("l-1-t", "Bài test chương 1", "test", 10),
-        ],
-      },
-      {
-        title: "Token SPL",
-        lessons: [
-          L("l-2-1", "Mint và token account", "video", 14),
-          L("l-2-2", "Mint token bằng CPI", "reading", 15),
-          L("l-2-3", "Tạo token SPL đầu tiên", "video", 12),
-          L("l-2-4", "Tóm tắt token SPL", "slide", 6),
-          L("l-2-t", "Bài test chương 2", "test", 8),
-        ],
-      },
-      {
-        title: "PDA và CPI",
-        lessons: [
-          L("l-3-1", "PDA là gì", "video", 11),
-          L("l-3-2", "Gọi chương trình khác (CPI)", "reading", 25),
-          L("l-3-3", "Ôn tập PDA", "quiz", 5),
-          L("l-3-t", "Bài test chương 3", "test", 6),
-        ],
-      },
-    ],
-  },
-  {
-    id: "c-5",
-    slug: "viet-dapp-voi-nextjs",
-    title: "Viết dApp với Next.js",
-    track_key: "developer",
-    description: "Kết nối ví, đọc account và gửi giao dịch từ một ứng dụng Next.js.",
-    cover_url: "/images/mock/course-3.jpg",
-    level: "intermediate",
-    mentor: { handle: "tanloc", display_name: "Huỳnh Tấn Lộc" },
-    tags: ["Next.js", "TypeScript", "Wallet"],
-    prerequisites: ["rust-anchor-co-ban"],
-    chapters: shortCourse("nx", [
-      ["Khung dự án", [["Tạo dự án và kết nối ví", "video", 15], ["Cấu trúc thư mục", "reading", 10]]],
-      ["Đọc dữ liệu on-chain", [["Đọc account bằng @solana/kit", "reading", 18], ["Hiển thị số dư", "video", 12]]],
-      ["Gửi giao dịch", [["Ký và gửi", "video", 16], ["Xử lý lỗi giao dịch", "slide", 8]]],
-    ]),
-  },
-  {
-    id: "c-2",
-    slug: "thiet-ke-san-pham-web3",
-    title: "Thiết kế sản phẩm Web3",
-    track_key: "product",
-    description: "Tìm vấn đề đáng giải, viết đặc tả và đo xem sản phẩm có ai dùng không.",
-    cover_url: "/images/mock/course-2.jpg",
-    level: "beginner",
-    mentor: { handle: "tanloc", display_name: "Huỳnh Tấn Lộc" },
-    tags: ["Product", "UX"],
-    prerequisites: [],
-    chapters: shortCourse("pd", [
-      ["Vấn đề trước, giải pháp sau", [["Phỏng vấn 5 người dùng", "video", 12], ["Viết bản đặc tả một trang", "reading", 10]]],
-      ["Ra mắt nhỏ", [["Chọn chỉ số", "slide", 8], ["Đọc số liệu tuần đầu", "reading", 9]]],
-    ]),
-  },
-  {
-    id: "c-6",
-    slug: "nghien-cuu-nguoi-dung",
-    title: "Nghiên cứu người dùng",
-    track_key: "product",
-    description: "Lên kế hoạch phỏng vấn, ghi chép và rút ra điều người dùng thật sự cần.",
-    cover_url: "/images/act-02.jpg",
-    level: "beginner",
-    mentor: null,
-    tags: ["Research"],
-    prerequisites: [],
-    chapters: shortCourse("ur", [
-      ["Chuẩn bị phỏng vấn", [["Câu hỏi mở", "video", 10], ["Kịch bản phỏng vấn", "reading", 8]]],
-    ]),
-  },
-  {
-    id: "c-3",
-    slug: "viet-noi-dung-cong-dong",
-    title: "Viết nội dung cho cộng đồng",
-    track_key: "media",
-    description: "Viết bài, thread và recap sự kiện sao cho người ngoài ngành vẫn đọc hết.",
-    cover_url: "/images/act-05.jpg",
-    level: "beginner",
-    mentor: { handle: "ngocmai", display_name: "Bùi Ngọc Mai" },
-    tags: ["Content", "X"],
-    prerequisites: [],
-    chapters: shortCourse("ct", [
-      ["Viết cho người đọc", [["Một ý một bài", "video", 8], ["Viết thread", "reading", 10]]],
-      ["Recap sự kiện", [["Chọn ảnh và trích dẫn", "slide", 6], ["Đăng đúng lúc", "reading", 6]]],
-    ]),
-  },
-];
+/** Published courses the current viewer can open. */
+const courses = (): CourseSeed[] => liveCourses(viewer);
 
 /** Seed progress: Solana basics and the content course done, Rust & Anchor halfway through chapter 2. */
 const SEED_STATE: MockAcademyState = {
   v: 1,
   completed: Object.fromEntries(
     [
-      ...lessonIds("solana-tu-con-so-0"),
-      ...lessonIds("viet-noi-dung-cong-dong"),
+      ...seedLessonIds("solana-tu-con-so-0"),
+      ...seedLessonIds("viet-noi-dung-cong-dong"),
       "l-1-1",
       "l-1-2",
       "l-1-t",
@@ -203,15 +57,20 @@ const SEED_STATE: MockAcademyState = {
   tests: {
     "l-1-t": [{ score: 9, total: 10, passed: true, at: "2026-11-15T10:00:00.000Z" }],
     ...Object.fromEntries(
-      [...lessonIds("solana-tu-con-so-0"), ...lessonIds("viet-noi-dung-cong-dong")]
+      [...seedLessonIds("solana-tu-con-so-0"), ...seedLessonIds("viet-noi-dung-cong-dong")]
         .filter((lessonId) => lessonId.endsWith("-t"))
         .map((lessonId) => [lessonId, [{ score: 4, total: 4, passed: true, at: "2026-11-02T09:00:00.000Z" }]]),
     ),
   },
 };
 
-function lessonIds(slug: string): string[] {
+/** Lesson ids of a seeded course (only used to build the sample progress). */
+function seedLessonIds(slug: string): string[] {
   return (MOCK_ACADEMY_COURSES.find((c) => c.slug === slug)?.chapters ?? []).flatMap((ch) => ch.lessons.map((l) => l.id));
+}
+
+function lessonIds(slug: string): string[] {
+  return (courses().find((c) => c.slug === slug)?.chapters ?? []).flatMap((ch) => ch.lessons.map((l) => l.id));
 }
 
 // ---- Progress state ----
@@ -267,7 +126,7 @@ const minutesOf = (c: CourseSeed) =>
 const lessonCount = (c: CourseSeed) => c.chapters.reduce((sum, ch) => sum + ch.lessons.length, 0);
 
 function trackTitle(key: string): string {
-  return MOCK_TRACKS.find((t) => t.key === key)?.title ?? key;
+  return liveTracks().find((t) => t.key === key)?.title ?? key;
 }
 
 function chaptersOf(seed: CourseSeed, state: MockAcademyState): Chapter[] {
@@ -285,11 +144,11 @@ function chaptersOf(seed: CourseSeed, state: MockAcademyState): Chapter[] {
     const test = ch.lessons.find((l) => l.kind === "test");
     const attempts = test ? (state.tests[test.id] ?? []) : [];
     const best = attempts.reduce<MockTestResult | null>((b, a) => (!b || a.score > b.score ? a : b), null);
-    const locked = !previousTestPassed;
+    const locked = seed.sequential !== false && !previousTestPassed;
     previousTestPassed = previousTestPassed && (test ? attempts.some((a) => a.passed) : true);
     const done = lessons.filter((l) => l.completed).length;
     return {
-      id: `${seed.id}-ch${i + 1}`,
+      id: ch.id ?? `${seed.id}-ch${i + 1}`,
       number: i + 1,
       title: ch.title,
       status: locked ? "locked" : done === lessons.length ? "completed" : done > 0 ? "in_progress" : "not_started",
@@ -323,13 +182,14 @@ function summaryOf(seed: CourseSeed, state: MockAcademyState): CourseSummary {
 }
 
 export function mockCourseSummaries(state = readAcademyState()): CourseSummary[] {
-  return MOCK_ACADEMY_COURSES.map((c) => summaryOf(c, state));
+  return courses().map((c) => summaryOf(c, state));
 }
 
 export function mockCourseDetail(slug: string, state = readAcademyState()): CourseDetail | null {
-  const seed = MOCK_ACADEMY_COURSES.find((c) => c.slug === slug);
+  const all = courses();
+  const seed = all.find((c) => c.slug === slug);
   if (!seed) return null;
-  const inTrack = MOCK_ACADEMY_COURSES.filter((c) => c.track_key === seed.track_key);
+  const inTrack = all.filter((c) => c.track_key === seed.track_key);
   const summary = summaryOf(seed, state);
   const lastDone = Object.entries(state.completed)
     .filter(([lessonId]) => lessonIds(slug).includes(lessonId))
@@ -342,10 +202,10 @@ export function mockCourseDetail(slug: string, state = readAcademyState()): Cour
     track_position: { index: inTrack.indexOf(seed) + 1, total: inTrack.length },
     tags: seed.tags,
     prerequisites: seed.prerequisites.flatMap((s) => {
-      const pre = MOCK_ACADEMY_COURSES.find((c) => c.slug === s);
+      const pre = all.find((c) => c.slug === s);
       return pre ? [{ slug: pre.slug, title: pre.title, completed: progressOf(pre, state) === 100 }] : [];
     }),
-    certificate: certificateOf(summary.progress === 100 ? (lastDone ?? null) : null),
+    certificate: certificateOf(seed.certificate !== false, summary.progress === 100 ? (lastDone ?? null) : null),
     chapters: chaptersOf(seed, state),
   };
 }
@@ -375,7 +235,9 @@ export function mockCertificateCode(slug: string, earnedAt: string): string {
   return `DSUC-${prefix}-${tail}`;
 }
 
-function certificateOf(earnedAt: string | null): CourseDetail["certificate"] {
+/** The contract has no "no certificate" state (asked of Backend), so a course without one says so. */
+function certificateOf(enabled: boolean, earnedAt: string | null): CourseDetail["certificate"] {
+  if (!enabled) return { requirement: "Khoá này không cấp chứng chỉ.", earned_at: null };
   return {
     requirement: "Đạt mọi bài test chương từ 80% trở lên. Chứng chỉ hiện trên hồ sơ và có link xác minh.",
     earned_at: earnedAt,
@@ -384,7 +246,7 @@ function certificateOf(earnedAt: string | null): CourseDetail["certificate"] {
 
 /** The mock user's certificates (a course at 100%), in the GET /me/certificates shape. */
 export function mockMyCertificates(state = readAcademyState()) {
-  return MOCK_ACADEMY_COURSES.flatMap((seed) => {
+  return courses().flatMap((seed) => {
     const earned = mockCourseDetail(seed.slug, state)?.certificate.earned_at;
     if (!earned) return [];
     const id = mockCertificateCode(seed.slug, earned);
@@ -405,7 +267,7 @@ export function mockEarnedCertificates(holderName: string, state = readAcademySt
 
 /** GET /me/learning from the same progress, so HOME and Profile follow what the user does in the Academy. */
 export function mockLearningFromAcademy(state = readAcademyState()): LearningItem[] {
-  return MOCK_ACADEMY_COURSES.flatMap((seed) => {
+  return courses().flatMap((seed) => {
     const detail = mockCourseDetail(seed.slug, state);
     if (!detail || detail.progress == null) return [];
     const next = detail.chapters
@@ -439,7 +301,7 @@ export function mockLearningFromAcademy(state = readAcademyState()): LearningIte
 }
 
 function findLesson(lessonId: string) {
-  for (const seed of MOCK_ACADEMY_COURSES) {
+  for (const seed of courses()) {
     const flat = seed.chapters.flatMap((ch, ci) => ch.lessons.map((l, li) => ({ l, ci, li })));
     const index = flat.findIndex((x) => x.l.id === lessonId);
     if (index !== -1) return { seed, flat, index, ...flat[index] };
@@ -664,7 +526,7 @@ export function mockTestInfo(testId: string, now = Date.now()): TestInfo {
     cooldown_minutes: MOCK_TEST_RULES.cooldown_minutes,
     next_attempt_at: cooldownUntil > now ? new Date(cooldownUntil).toISOString() : null,
     passed,
-    is_final: ci === seed.chapters.length - 1,
+    is_final: ci === seed.chapters.length - 1 && seed.certificate !== false,
     open_attempt_id: open?.id ?? null,
     last_result: last,
   };
@@ -755,7 +617,12 @@ export function mockAcademyFetch(
   pathname: string,
   search: URLSearchParams,
   init?: RequestInit,
+  role: Role = "member",
 ): unknown {
+  return withViewer(role, () => academyRoute(method, pathname, search, init));
+}
+
+function academyRoute(method: string, pathname: string, search: URLSearchParams, init?: RequestInit): unknown {
   const attemptRoute = /^\/tests\/attempts\/([^/]+)(\/submit)?$/.exec(pathname);
   if (attemptRoute) {
     const attemptId = decodeURIComponent(attemptRoute[1]);
@@ -776,16 +643,21 @@ export function mockAcademyFetch(
     if (method === "POST" && lesson[2] === "/complete") return completeLesson(lessonId);
     if (method === "POST" && lesson[2] === "/answers") return answerQuestion(lessonId, init);
   }
-  if (method === "GET" && pathname === "/tracks") return MOCK_TRACKS;
+  if (method === "GET" && pathname === "/tracks") return liveTracks();
   if (method === "GET" && pathname === "/courses") {
     const rows = mockCourseSummaries();
     const limit = Number(search.get("limit"));
     return Number.isInteger(limit) && limit > 0 ? rows.slice(0, limit) : rows;
   }
   if (method === "GET" && pathname.startsWith("/courses/")) {
-    const detail = mockCourseDetail(decodeURIComponent(pathname.slice("/courses/".length)));
+    const slug = decodeURIComponent(pathname.slice("/courses/".length));
+    const detail = mockCourseDetail(slug);
+    if (!detail && liveCourses(null).some((c) => c.slug === slug)) {
+      throw new ApiError(403, "members_only", "Khoá này chỉ dành cho thành viên CLB.");
+    }
     if (!detail) throw new ApiError(404, "not_found", "Không tìm thấy khoá học (mock).");
     return detail;
   }
   return undefined;
 }
+export { MOCK_ACADEMY_COURSES, MOCK_TRACKS, type CourseSeed } from "./mock-academy-seed";
