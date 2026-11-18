@@ -357,7 +357,6 @@ async function mockFetchRaw(
     if (awards !== undefined || pathname.startsWith("/admin/badge-awards")) return awards;
     const badges = mockBadgesAdminFetch(method, pathname, init, me);
     if (badges !== undefined || pathname.startsWith("/admin/badges")) return badges;
-    const params = new URLSearchParams(path.split("?")[1] ?? "");
     let result = mockAdminFetch(method, pathname, params, init, me);
     if (result === undefined) result = mockAdminCoursesFetch(method, pathname, params, init, me);
     if (result !== undefined) return result;
