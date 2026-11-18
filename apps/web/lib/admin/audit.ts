@@ -30,4 +30,7 @@ export const AUDIT_ACTIONS = {
   "department.create": "Thêm ban",
   "department.update": "Sửa ban",
   "department.delete": "Xoá ban",
+  "badge.create": "Tạo huy hiệu",
+  "badge.update": "Sửa huy hiệu",
+  "badge.delete": "Xoá huy hiệu",
 } as const satisfies Record<string, string>;
