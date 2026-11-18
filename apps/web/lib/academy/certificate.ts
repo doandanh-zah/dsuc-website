@@ -1,0 +1,80 @@
+// Public certificate check (/verify/<code>). Tentative contract until apps/api has it:
+//   GET /certificates/:code   (public, no token)
+//   → { code, holder_name, course: { slug, title }, issued_at, issuer, status: "valid" | "revoked", revoked_at? }
+//   404 when no certificate has that code.
+// The server returns only what the public page shows: no email, wallet or user id.
+
+export const CERTIFICATE_ISSUER = "DUT Superteam University Club";
+
+export type CertificateStatus = "valid" | "revoked";
+
+export type Certificate = {
+  code: string;
+  holder_name: string;
+  course: { slug: string; title: string };
+  issued_at: string;
+  issuer: string;
+  status: CertificateStatus;
+  revoked_at: string | null;
+};
+
+/** DSUC-<2 letters/digits>-<6 letters/digits>, e.g. DSUC-RA-7K2Q9F. */
+export const CERTIFICATE_CODE_PATTERN = /^DSUC-[A-Z0-9]{2}-[A-Z0-9]{6}$/;
+
+/** What people type or paste: trimmed, upper case, inner spaces removed. */
+export function normalizeCertificateCode(raw: string): string {
+  return raw.trim().replace(/\s+/g, "").toUpperCase();
+}
+
+export function isCertificateCode(code: string): boolean {
+  return CERTIFICATE_CODE_PATTERN.test(code);
+}
+
+/** A well-formed code from an API field, or null. */
+export function parseCertificateCode(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const code = normalizeCertificateCode(v);
+  return isCertificateCode(code) ? code : null;
+}
+
+export const certificatePath = (code: string) => `/certificates/${encodeURIComponent(code)}`;
+export const verifyHref = (code: string) => `/verify/${encodeURIComponent(code)}`;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+const date = (v: unknown): string | null => {
+  const s = text(v);
+  return s && !Number.isNaN(Date.parse(s)) ? s : null;
+};
+
+/** null when the response is not a usable certificate (treated like "not found"). */
+export function parseCertificate(v: unknown): Certificate | null {
+  if (!isRecord(v)) return null;
+  const code = text(v.code);
+  const holder = text(v.holder_name);
+  const course = isRecord(v.course) ? v.course : null;
+  const slug = text(course?.slug);
+  const title = text(course?.title);
+  const issued = date(v.issued_at);
+  if (!code || !holder || !slug || !title || !issued) return null;
+  const status: CertificateStatus = v.status === "valid" ? "valid" : "revoked";
+  return {
+    code: normalizeCertificateCode(code),
+    holder_name: holder,
+    course: { slug, title },
+    issued_at: issued,
+    issuer: text(v.issuer) ?? CERTIFICATE_ISSUER,
+    status,
+    revoked_at: status === "revoked" ? date(v.revoked_at) : null,
+  };
+}
+
+/** dd/mm/yyyy in Vietnam time, as on the certificate. */
+export function formatCertificateDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
+}

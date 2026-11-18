@@ -10,6 +10,7 @@ import { Tag } from "@/components/ui/chip";
 import { ArrowRightIcon, AwardIcon, CheckCircleIcon, ChevronRightIcon, UserIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { ACADEMY_PATHS, lessonHref, nextLesson, openLessons, parseCourseDetail, type CourseDetail } from "@/lib/academy/catalog";
+import { verifyHref } from "@/lib/academy/certificate";
 import { trackLabel } from "@/lib/academy/format";
 import { ApiError } from "@/lib/api/client";
 import { useApiData } from "@/lib/api/use-api-data";
@@ -35,8 +36,15 @@ function Cta({ course }: { course: CourseDetail }) {
   const progress = course.progress ?? 0;
   const first = openLessons(course)[0];
   if (progress >= 100) {
-    return (
-      <a href="#chung-chi" className={buttonClass("primary", "m", "w-full md:w-auto")}>
+    const code = course.certificate.code;
+    const cls = buttonClass("primary", "m", "w-full md:w-auto");
+    return code ? (
+      <Link href={verifyHref(code)} className={cls}>
+        Xem chứng chỉ
+        <AwardIcon />
+      </Link>
+    ) : (
+      <a href="#chung-chi" className={cls}>
         Xem chứng chỉ
         <AwardIcon />
       </a>
@@ -76,6 +84,12 @@ function Sidebar({ course }: { course: CourseDetail }) {
         <p className="type-body-s text-soft">
           {earned ? `Cấp ngày ${formatDate(earned)}. Chứng chỉ hiện trên hồ sơ của bạn.` : course.certificate.requirement}
         </p>
+        {earned && course.certificate.code && (
+          <Link href={verifyHref(course.certificate.code)} className={buttonClass("secondary", "s", "self-start")}>
+            Xem chứng chỉ
+            <ArrowRightIcon size={14} />
+          </Link>
+        )}
       </section>
 
       {course.prerequisites.length > 0 && (
