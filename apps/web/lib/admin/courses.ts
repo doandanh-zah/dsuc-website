@@ -289,28 +289,49 @@ export function lessonNumbers(chapters: DraftChapter[], onlyVisible = false): Ma
 
 const INFO_FIELDS = ["title", "slug", "track_key", "description", "cover_url", "certificate", "sequential", "members_only"] as const;
 
+/** Length of the longest common subsequence of two id lists. */
+function lcs(a: string[], b: string[]): number {
+  const row = new Array<number>(b.length + 1).fill(0);
+  for (const x of a) {
+    let prev = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const keep = row[j];
+      row[j] = x === b[j - 1] ? prev + 1 : Math.max(row[j], row[j - 1]);
+      prev = keep;
+    }
+  }
+  return row[b.length];
+}
+
+/** Items kept in both lists that changed place, counted as the fewest moves (common items minus LCS). */
+function moves(before: string[], after: string[]): number {
+  const both = new Set(before.filter((x) => after.includes(x)));
+  const a = before.filter((x) => both.has(x));
+  const b = after.filter((x) => both.has(x));
+  return a.length - lcs(a, b);
+}
+
 /**
- * How many changes `draft` has over `published`: each info field, each chapter added / removed /
- * renamed / moved, each lesson added / removed / renamed / shown or hidden / moved. A draft that was
- * never published counts as one change.
+ * How many changes `draft` has over `published`: each info field; each chapter added, removed,
+ * renamed or moved; each lesson added, removed, renamed, shown or hidden, moved or sent to another
+ * chapter. A drag counts once, an insert does not count as moving the lessons after it.
+ * A draft that was never published counts as one change.
  */
 export function countChanges(published: CourseDraft | null, draft: CourseDraft): number {
   if (!published) return 1;
   let n = INFO_FIELDS.filter((f) => published[f] !== draft[f]).length;
-  const before = new Map(published.chapters.map((c, i) => [c.id, { c, i }]));
-  const after = new Map(draft.chapters.map((c, i) => [c.id, { c, i }]));
-  for (const [cid, { c, i }] of after) {
-    const old = before.get(cid);
-    if (!old) n += 1;
-    else {
-      if (old.c.title !== c.title) n += 1;
-      if (old.i !== i) n += 1;
-    }
-  }
-  for (const cid of before.keys()) if (!after.has(cid)) n += 1;
 
-  const where = (d: CourseDraft) =>
-    new Map(d.chapters.flatMap((c) => c.lessons.map((l, i) => [l.id, { l, chapter: c.id, i }] as const)));
+  const chBefore = new Map(published.chapters.map((c) => [c.id, c]));
+  const chAfter = new Map(draft.chapters.map((c) => [c.id, c]));
+  for (const [cid, c] of chAfter) {
+    const old = chBefore.get(cid);
+    if (!old) n += 1;
+    else if (old.title !== c.title) n += 1;
+  }
+  for (const cid of chBefore.keys()) if (!chAfter.has(cid)) n += 1;
+  n += moves([...chBefore.keys()], [...chAfter.keys()]);
+
+  const where = (d: CourseDraft) => new Map(d.chapters.flatMap((c) => c.lessons.map((l) => [l.id, { l, chapter: c.id }] as const)));
   const lb = where(published);
   const la = where(draft);
   for (const [lid, a] of la) {
@@ -319,10 +340,17 @@ export function countChanges(published: CourseDraft | null, draft: CourseDraft):
     else {
       if (b.l.title !== a.l.title) n += 1;
       if (b.l.visible !== a.l.visible) n += 1;
-      if (b.chapter !== a.chapter || b.i !== a.i) n += 1;
+      if (b.chapter !== a.chapter) n += 1;
     }
   }
   for (const lid of lb.keys()) if (!la.has(lid)) n += 1;
+  // Moves inside a chapter, among lessons that stayed in it.
+  for (const c of draft.chapters) {
+    const old = chBefore.get(c.id);
+    if (!old) continue;
+    const stayed = (ids: string[]) => ids.filter((x) => lb.get(x)?.chapter === c.id && la.get(x)?.chapter === c.id);
+    n += moves(stayed(old.lessons.map((l) => l.id)), stayed(c.lessons.map((l) => l.id)));
+  }
   return n;
 }
 
