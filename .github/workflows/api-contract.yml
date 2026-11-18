@@ -1,0 +1,43 @@
+name: api-contract
+
+on:
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "docs/ENDPOINTS.md"
+      - ".github/workflows/api-contract.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "contracts/**"
+      - "docs/ENDPOINTS.md"
+      - ".github/workflows/api-contract.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate OpenAPI and JSON examples
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f contracts/openapi.yaml ]]; then
+            echo "API contract has not been merged yet; no specification to validate."
+            exit 0
+          fi
+          python -m pip install --disable-pip-version-check "openapi-spec-validator==0.9.0"
+          openapi-spec-validator contracts/openapi.yaml
+          shopt -s nullglob
+          for file in contracts/examples/*.json; do
+            python -m json.tool "$file" > /dev/null
+          done
