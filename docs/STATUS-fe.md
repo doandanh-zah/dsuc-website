@@ -20,6 +20,7 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F6 | Admin | `fe/admin` | F1, API admin, D0 duyệt | Chưa bắt đầu | |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
 | F7 | Song ngữ VI/EN, SEO/OG, hiệu năng, a11y | `fe/polish` | F2–F6 | Chưa bắt đầu | |
+| F8a | Playground Academy (`/playground?exercise=<id>`): editor CodeMirror nhiều tab, chạy client + test TypeScript trong iframe sandbox, terminal, ví playground riêng (devnet), airdrop, gợi ý, nộp bài | `fe/playground` | F5 | Xong (mock) | PR mở 2026-11-18. Devnet thật chưa thử (chưa có chương trình counter deploy) |
 | F8 | Deploy production Vercel, domain `dsuc.website` | — | tất cả | Chưa bắt đầu | Làm cùng chủ dự án |
 
 ## Cần chủ dự án cung cấp
@@ -34,6 +35,8 @@ Cập nhật: 2026-11-17 17:40 UTC
 - [ ] Duyệt style Figma (D0)
 
 ## Phối hợp với Backend
+
+- Cần Backend (2026-11-18): Playground. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/playground/exercise.ts`: `GET /exercises/:id` (file mẫu, IDL rút gọn có discriminator, tên test, gợi ý, bài đã nộp), `POST /exercises/:id/submissions`. **Server tự chấm** (chạy bộ test chính thức với file client user nộp trên devnet, hoặc kiểm tra on-chain), không tin `client_results`; nộp đạt thì đánh dấu câu "bài code" trong `answers` của bài học. Cần mentor/Backend deploy chương trình counter mẫu lên devnet và điền Program Id thật (Program Id trong mock là địa chỉ giả).
 
 - Cần Backend (2026-11-17): Academy. Hợp đồng tạm ở `docs/DECISIONS.md` và `apps/web/lib/academy/*`: `GET /tracks`, `GET /courses` (kèm `progress` của user), `GET /courses/:slug` (chương, bài, trạng thái khoá, kết quả test). Server tính khoá chương và không trả nội dung của chương đang khoá. Bài học: `GET /lessons/:id` (403 `lesson_locked`), `POST /lessons/:id/complete`, `POST /lessons/:id/answers` (server chấm, không gửi đáp án trong GET). Video chỉ YouTube/Vimeo/file; slide là ảnh trang + PDF. Bài test: `GET /tests/:id`, `POST /tests/:id/attempts`, `GET`/`PATCH /tests/attempts/:id`, `POST /tests/attempts/:id/submit`; **server chấm**, không gửi đáp án trước khi nộp, tự kiểm thời gian, giới hạn lượt, thời gian chờ.
 
