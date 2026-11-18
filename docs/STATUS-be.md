@@ -8,7 +8,7 @@ Cập nhật: 2026-11-17 (Asia/Ho_Chi_Minh)
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
 |---|---|---|---|---|---|
-| B0 | OpenAPI 3.1 v1, ví dụ JSON và `docs/ENDPOINTS.md` | `be/contract` | Không | Brief cập nhật; chờ session thực hiện | Issue #13; gồm HOME, badges, profile mới, stats/partners và Academy |
+| B0 | OpenAPI 3.1 v1, ví dụ JSON và `docs/ENDPOINTS.md` | `be/contract` | Không | PR mở, chờ review + merge | Issue #13, PR #33; 45 operations/35 paths/64 schemas, CI commit-hygiene đạt |
 | B1 | `apps/api`: TypeScript framework, lint/test, `/health`, PostgreSQL, migration, Render config | `be/scaffold` | F0 đã merge; B0 contract | Đã mở brief; chờ B0 | Issue #20; ORM chưa chốt |
 | B2 | Privy token verification, user upsert, Solana wallet server-side sync, shared RBAC guard + tests | `be/auth` | B1 | Đã mở brief; chờ B1 | Issue #21; có ma trận test 401/403 và bootstrap admin |
 | B3 | `/me`, Members, Projects | `be/profile-members` | B2 | Chưa bắt đầu | Cần khóa schema và migration để không xung đột |
@@ -23,6 +23,7 @@ Cập nhật: 2026-11-17 (Asia/Ho_Chi_Minh)
 - F0 PR #2 đã merge: `AGENTS.md`, `apps/web`, `legacy`, workspace, CI đều có trên `main`.
 - Frontend F1 PR #4, landing PR #7, admin content PR #9 và HOME PR #16 đã merge. Frontend đang dùng mock và hợp đồng tạm.
 - Không có `apps/api/` hoặc `contracts/` trên `main` tại lần kiểm tra này; không sửa `apps/web/`.
+- B0 PR #33 có OpenAPI, endpoint docs và 4 file ví dụ; mới kiểm tra cấu trúc nội bộ, cần chuẩn hóa bằng OpenAPI validator độc lập trước merge.
 - B0 cần đọc `docs/DECISIONS.md` và các API type/mock ở `apps/web/lib/api/`, giữ tương thích với `GET /public/stats`, `GET /public/partners`, `/admin/site_stats`, `/admin/partners`, `GET /members/featured`, `GET /me/learning` và `GET /courses?limit=3`.
 - Quyết định mới: profile có `bio`, `skills`, `show_wallet`, `member_number`; có `badges`/`user_badges` (cấp và thu hồi theo Admin, có audit); avatar/logo/ảnh khoá học dùng URL ảnh từ server upload route của Frontend. Academy có bài đọc, video, slide, quiz và bài tập. Playground và `social.dsuc.website` hiện chỉ thiết kế, chưa làm API.
 - Ví Solana cho phép client tự ký rút SOL/USDC; DSUC API không giữ private key/seed phrase và không ký giao dịch thay người dùng.
