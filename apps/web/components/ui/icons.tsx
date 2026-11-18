@@ -450,3 +450,14 @@ export function UnlockIcon(props: IconProps) {
     </Icon24>
   );
 }
+
+/** Figma "icon/more": three dots in a row (row actions). */
+export function MoreIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="4" cy="9" r="0.9" fill="currentColor" />
+      <circle cx="9" cy="9" r="0.9" fill="currentColor" />
+      <circle cx="14" cy="9" r="0.9" fill="currentColor" />
+    </Icon>
+  );
+}

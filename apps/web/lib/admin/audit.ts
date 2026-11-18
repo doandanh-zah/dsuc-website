@@ -24,4 +24,5 @@ export type AuditEntry = {
 export const AUDIT_ACTIONS = {
   "role_request.approve": "Duyệt role",
   "role_request.reject": "Từ chối role",
+  "user.update": "Sửa người dùng",
 } as const satisfies Record<string, string>;
