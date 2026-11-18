@@ -19,9 +19,10 @@ export const metadata: Metadata = {
     url: "/",
     title,
     description,
-    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "DSUC: DUT Superteam University Club" }],
   },
-  twitter: { card: "summary_large_image", title, description, images: ["/og.jpg"] },
+  // Images come from app/opengraph-image.tsx and app/twitter-image.tsx.
+  twitter: { card: "summary_large_image", site: "@dsuc_sol", title, description },
+  applicationName: "DSUC",
 };
 
 export const viewport: Viewport = {
