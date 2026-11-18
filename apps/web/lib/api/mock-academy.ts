@@ -8,7 +8,8 @@
 import type { Chapter, CourseDetail, CourseSummary, LessonKind, Track } from "@/lib/academy/catalog";
 import { normalizeAnswer, type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
 import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
-import { CERTIFICATE_ISSUER, type Certificate } from "@/lib/academy/certificate";
+import { CERTIFICATE_ISSUER, verifyHref } from "@/lib/academy/certificate";
+import { SITE_URL } from "@/lib/env";
 import { mockLessonBody, mockTest, type MockTest } from "./mock-academy-content";
 import type { CourseLevel, LearningItem } from "./home";
 import { ApiError } from "./errors";
@@ -344,7 +345,7 @@ export function mockCourseDetail(slug: string, state = readAcademyState()): Cour
       const pre = MOCK_ACADEMY_COURSES.find((c) => c.slug === s);
       return pre ? [{ slug: pre.slug, title: pre.title, completed: progressOf(pre, state) === 100 }] : [];
     }),
-    certificate: certificateOf(seed, summary.progress === 100 ? (lastDone ?? null) : null),
+    certificate: certificateOf(summary.progress === 100 ? (lastDone ?? null) : null),
     chapters: chaptersOf(seed, state),
   };
 }
@@ -374,31 +375,32 @@ export function mockCertificateCode(slug: string, earnedAt: string): string {
   return `DSUC-${prefix}-${tail}`;
 }
 
-function certificateOf(seed: CourseSeed, earnedAt: string | null): CourseDetail["certificate"] {
+function certificateOf(earnedAt: string | null): CourseDetail["certificate"] {
   return {
     requirement: "Đạt mọi bài test chương từ 80% trở lên. Chứng chỉ hiện trên hồ sơ và có link xác minh.",
     earned_at: earnedAt,
-    code: earnedAt ? mockCertificateCode(seed.slug, earnedAt) : null,
   };
 }
 
-/** Certificates the mock user has earned (a course at 100%), for GET /certificates/:code. */
-export function mockEarnedCertificates(holderName: string, state = readAcademyState()): Certificate[] {
+/** The mock user's certificates (a course at 100%), in the GET /me/certificates shape. */
+export function mockMyCertificates(state = readAcademyState()) {
   return MOCK_ACADEMY_COURSES.flatMap((seed) => {
-    const cert = mockCourseDetail(seed.slug, state)?.certificate;
-    if (!cert?.earned_at || !cert.code) return [];
-    return [
-      {
-        code: cert.code,
-        holder_name: holderName,
-        course: { slug: seed.slug, title: seed.title },
-        issued_at: cert.earned_at,
-        issuer: CERTIFICATE_ISSUER,
-        status: "valid" as const,
-        revoked_at: null,
-      },
-    ];
+    const earned = mockCourseDetail(seed.slug, state)?.certificate.earned_at;
+    if (!earned) return [];
+    const id = mockCertificateCode(seed.slug, earned);
+    return [{ id, course_slug: seed.slug, course_title: seed.title, issued_at: earned, certificate_url: `${SITE_URL}${verifyHref(id)}` }];
   });
+}
+
+/** The same certificates in the public GET /certificates/:code shape. */
+export function mockEarnedCertificates(holderName: string, state = readAcademyState()) {
+  return mockMyCertificates(state).map((c) => ({
+    ...c,
+    holder_name: holderName,
+    issuer: CERTIFICATE_ISSUER,
+    status: "valid" as const,
+    revoked_at: null,
+  }));
 }
 
 /** GET /me/learning from the same progress, so HOME and Profile follow what the user does in the Academy. */
@@ -431,7 +433,6 @@ export function mockLearningFromAcademy(state = readAcademyState()): LearningIte
                 duration_minutes: next.duration_minutes,
               },
         last_activity_at: last ?? "",
-        certificate_code: detail.certificate.code,
       },
     ];
   });

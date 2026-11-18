@@ -1,8 +1,12 @@
-// Public certificate check (/verify/<code>). Tentative contract until apps/api has it:
-//   GET /certificates/:code   (public, no token)
-//   → { code, holder_name, course: { slug, title }, issued_at, issuer, status: "valid" | "revoked", revoked_at? }
-//   404 when no certificate has that code.
-// The server returns only what the public page shows: no email, wallet or user id.
+// Certificates. Field names follow `Certificate` in contracts/openapi.yaml.
+//
+//   GET /me/certificates   (signed in, in the contract) → MyCertificate[]
+//     { id, course_slug, course_title, issued_at, certificate_url }
+//     `id` is the public code (DSUC-XX-XXXXXX); `certificate_url` is null or https://dsuc.website/verify/<id>.
+//
+//   GET /certificates/:code   (public, no token; NOT in the contract yet, tentative)
+//     → the same fields + { holder_name, issuer, status: "valid" | "revoked", revoked_at }
+//     404 when no certificate has that code. Only what the public page shows: no email, wallet or user id.
 
 export const CERTIFICATE_ISSUER = "DUT Superteam University Club";
 
@@ -50,19 +54,18 @@ const date = (v: unknown): string | null => {
   return s && !Number.isNaN(Date.parse(s)) ? s : null;
 };
 
-/** null when the response is not a usable certificate (treated like "not found"). */
+/** GET /certificates/:code → the public view; null when the response is not usable (treated like "not found"). */
 export function parseCertificate(v: unknown): Certificate | null {
   if (!isRecord(v)) return null;
-  const code = text(v.code);
+  const code = parseCertificateCode(v.id);
   const holder = text(v.holder_name);
-  const course = isRecord(v.course) ? v.course : null;
-  const slug = text(course?.slug);
-  const title = text(course?.title);
+  const slug = text(v.course_slug);
+  const title = text(v.course_title);
   const issued = date(v.issued_at);
   if (!code || !holder || !slug || !title || !issued) return null;
   const status: CertificateStatus = v.status === "valid" ? "valid" : "revoked";
   return {
-    code: normalizeCertificateCode(code),
+    code,
     holder_name: holder,
     course: { slug, title },
     issued_at: issued,
@@ -70,6 +73,40 @@ export function parseCertificate(v: unknown): Certificate | null {
     status,
     revoked_at: status === "revoked" ? date(v.revoked_at) : null,
   };
+}
+
+export const MY_CERTIFICATES_PATH = "/me/certificates";
+
+/** One of the signed-in user's certificates, reduced to what links to /verify. */
+export type MyCertificate = { code: string; course_slug: string; course_title: string; issued_at: string };
+
+/** GET /me/certificates; rows without a usable code (from `id`, else from `certificate_url`) are dropped. */
+export function parseMyCertificates(v: unknown): MyCertificate[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((row) => {
+    if (!isRecord(row)) return [];
+    const code = parseCertificateCode(row.id) ?? codeFromUrl(row.certificate_url);
+    const slug = text(row.course_slug);
+    const issued = date(row.issued_at);
+    if (!code || !slug || !issued) return [];
+    return [{ code, course_slug: slug, course_title: text(row.course_title) ?? slug, issued_at: issued }];
+  });
+}
+
+function codeFromUrl(v: unknown): string | null {
+  const url = text(v);
+  const m = url ? /\/verify\/([^/?#]+)/.exec(url) : null;
+  if (!m) return null;
+  try {
+    return parseCertificateCode(decodeURIComponent(m[1]));
+  } catch {
+    return null;
+  }
+}
+
+/** The user's certificate for a course, if any. */
+export function certificateFor(certs: readonly MyCertificate[] | null, slug: string): MyCertificate | null {
+  return certs?.find((c) => c.course_slug === slug) ?? null;
 }
 
 /** dd/mm/yyyy in Vietnam time, as on the certificate. */
