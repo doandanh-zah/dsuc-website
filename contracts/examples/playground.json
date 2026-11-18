@@ -1,0 +1,78 @@
+{
+  "note": "Illustrative contract example only; placeholder program ID is NOT deployed and must never be used for execution.",
+  "exercise": {
+    "id": "exercise-example",
+    "title": "Devnet transaction practice",
+    "description": "Build a sample devnet exercise.",
+    "course_slug": "intro-to-solana",
+    "course_title": "Intro to Solana",
+    "chapter": {
+      "number": 1,
+      "title": "Getting started"
+    },
+    "lesson": {
+      "id": "lesson-example",
+      "title": "What is Solana?"
+    },
+    "question_id": "question-code-example",
+    "cluster": "devnet",
+    "program": {
+      "id": "REPLACE_WITH_REAL_DEVNET_PROGRAM_ID",
+      "name": "example_program",
+      "idl": {
+        "instructions": []
+      }
+    },
+    "files": [
+      {
+        "path": "src/main.ts",
+        "content": "export async function main() { return true; }",
+        "readonly": false,
+        "language": "typescript"
+      },
+      {
+        "path": "programs/example/src/lib.rs",
+        "content": "// Reference source only",
+        "readonly": true,
+        "language": "rust"
+      }
+    ],
+    "entry": "src/main.ts",
+    "test_files": [
+      "src/main.ts"
+    ],
+    "tests": [
+      {
+        "name": "example_test"
+      }
+    ],
+    "hints": [
+      "Only use devnet."
+    ],
+    "submission": null
+  },
+  "submission_input": {
+    "files": {
+      "src/main.ts": "export async function main() { return true; }"
+    },
+    "client_results": [
+      {
+        "name": "example_test",
+        "passed": true
+      }
+    ]
+  },
+  "submission_result": {
+    "accepted": false,
+    "passed": 0,
+    "total": 1,
+    "submitted_at": "2026-11-18T08:05:00Z",
+    "message": "Server verification did not pass."
+  },
+  "forbidden_client_grading": {
+    "error": {
+      "code": "submission_unverified",
+      "message": "Submission must be graded on the server."
+    }
+  }
+}
