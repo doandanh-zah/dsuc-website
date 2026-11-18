@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/site/logo";
 import {
   ArrowLeftIcon,
+  AwardIcon,
   BookOpenIcon,
   FileTextIcon,
   ShieldIcon,
@@ -23,6 +24,7 @@ const ICONS: Record<AdminNavItem["icon"], (props: IconProps) => React.ReactNode>
   users: UsersIcon,
   file: FileTextIcon,
   book: BookOpenIcon,
+  award: AwardIcon,
   sparkle: SparkleIcon,
 };
 

@@ -24,6 +24,7 @@ import { fold } from "@/lib/members/directory";
 import { mockAdminFetch } from "./mock-admin";
 import { mockAcademyFetch, mockCourseSummaries, mockEarnedCertificates, mockLearningFromAcademy, mockMyCertificates } from "./mock-academy";
 import { mockSampleCertificate } from "./mock-certificates";
+import { mockBadgesAdminFetch, mockMemberBadges, mockMyBadges } from "./mock-badges";
 import { mockPlaygroundFetch } from "./mock-playground";
 import {
   MOCK_BADGES,
@@ -224,7 +225,8 @@ export async function mockFetch(
 
   if (method === "GET" && pathname === "/me/badges") {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    return readMockListOr(MOCK_BADGES_STORAGE_KEY, MOCK_BADGES);
+    // Same store as Admin · Huy hiệu (./mock-badges.ts), unless the older fixed list is set.
+    return hasMockKey(MOCK_BADGES_STORAGE_KEY) ? readMockListOr(MOCK_BADGES_STORAGE_KEY, MOCK_BADGES) : mockMyBadges();
   }
 
   // Public homepage content: no identity needed.
@@ -292,8 +294,11 @@ export async function mockFetch(
     );
     if (pathname !== "/members") {
       const handle = decodeURIComponent(pathname.slice("/members/".length));
-      const found = rows.find((r) => r.handle === handle);
-      if (!found) throw new ApiError(404, "not_found", "Không tìm thấy member (mock).");
+      const row = rows.find((r) => r.handle === handle);
+      if (!row) throw new ApiError(404, "not_found", "Không tìm thấy member (mock).");
+      // Badges awarded in Admin · Huy hiệu show up here for people the admin mock knows.
+      const awarded = mockMemberBadges(handle, identity ? mockMe(identity) : null);
+      const found = awarded ? { ...row, badges: awarded } : row;
       // The signed-in user's own page shows the projects they manage in /profile/edit.
       if (handle === readMockOverrides().handle && hasMockKey(MOCK_PROJECTS_STORAGE_KEY)) {
         return { ...found, projects: readMockList(MOCK_PROJECTS_STORAGE_KEY) };
@@ -323,6 +328,8 @@ export async function mockFetch(
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     const me = mockMe(identity);
     if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
+    const badges = mockBadgesAdminFetch(method, pathname, init, me);
+    if (badges !== undefined || pathname.startsWith("/admin/badges")) return badges;
     const result = mockAdminFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init, me);
     if (result !== undefined) return result;
   }
