@@ -1,6 +1,6 @@
 # Playground grading foundation
 
-This module defines immutable exercise validation and an authenticated remote grading protocol. It does not create a sandbox, run submitted code, implement the two HTTP operations yet, or establish a real devnet pass. Issue #56 remains open. Local tests use an injected transport and a protocol fixture program address; they are not isolation or on-chain E2E evidence.
+This module defines immutable exercise validation and an authenticated remote grading protocol. The HTTP module implements exercise reads and bounded submission persistence against this protocol. It does not create a sandbox, run submitted code, or establish a real devnet pass; both operations remain partial for release acceptance until the real worker/program/tests are verified. Issue #56 remains open. Local tests use an injected transport and a protocol fixture program address; they are not isolation or on-chain E2E evidence.
 
 ## Published exercise bundle
 
@@ -57,3 +57,17 @@ Enforce guest wall/CPU/memory limits (15 seconds/10 CPU seconds/128 MiB) with co
 A real deployed counter program, reviewed official test manifest, safe broker/worker implementation and positive/negative devnet E2E are still missing. None is replaced by the mock fixture or transport unit tests.
 
 Persist the full `bundle_digest` with every grading result. Academy code proof must match the current immutable published bundle digest, exercise, question and lesson before counting an accepted submission. Old results without these bindings fail closed; changing an approved publication cannot reuse a pass for different code/tests.
+
+
+## HTTP submission persistence
+
+`GET /exercises/:id` requires an active user, the published visible code question, unlocked chapter and membership access, plus a valid operator-approved immutable exercise bundle. It derives course/chapter/lesson/title from the publication and explicitly projects the contracted public DTO. Mutable exercise metadata cannot replace a publication or supply hidden tests. Last submission summaries are owner-only and match the current bundle digest.
+
+`POST /exercises/:id/submissions` validates the editable files and treats client results as hints only. It takes a user lock to reserve a nonaccepted submission and enforce persisted limits of three submissions per minute and twenty per hour. The reservation and audit commit before external grading so no database lock is held during the remote call. An identical pending job returns 409; a recent identical graded retry returns the persisted result without a second grading call. Stale pending jobs are marked unavailable with audit before retry. A grader outage records an unavailable nonaccepted row and returns 409 `grader_unavailable`, rather than fabricating a failed test score.
+
+After the control-plane call, a second transaction rechecks the active user, publication/access, source job nonce and current bundle. Publication changes produce a nonaccepted `publication_changed` result and 409 `exercise_changed`. Only an internally coherent trusted all-tests pass can set accepted. The result contains the approved private proof bindings described above; the public submission response omits them. Both reservation and final decision write audit in their respective transactions. A locked account cannot acquire late acceptance. Unfinished jobs remain nonaccepted and can be retried after the stale-job threshold.
+
+The HTTP request body is limited to 256 KiB and five seconds; decoded editable source retains the stricter 32 KiB per-file/64 KiB total limits. No worker endpoint, RPC URL, program ID, official test, accepted bit or grading score is accepted from the browser. The only network-enabled grading transport is the fixed server-configured HTTPS adapter. Unit/HTTP tests deliberately inject a test grader to verify database authorization, idempotence, concurrency, rate budgets and proof persistence. Those passes are not claims that untrusted code was executed safely or that a deployed devnet program passed official tests.
+
+
+Cached graded DTOs and idempotent retries use `gradedProof()` from `proof.ts`, which validates the current published bundle, lesson/question, nonce, actual stored editable files and all source/test/program/genesis bindings. The accepted flag must equal the all-tests-pass predicate, including for failed scores; legacy or malformed rows cannot become a cached pass. Invalid matching rows are marked unavailable and nonaccepted with audit before a new request is graded. Relational exercise/lesson/course identity is checked, but unpublished `public_config.question_id`, program or test edits never replace the published bundle's authoritative question mapping.
