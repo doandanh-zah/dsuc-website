@@ -4,8 +4,8 @@ Cập nhật 2026-11-20 (Asia/Ho_Chi_Minh). Backend Orchestrator sở hữu tài
 
 ## Mốc hiện tại
 
-- Main đã đối chiếu GitHub: `1ce57c3` (sau Academy #94 và Admin #98). Router #82, database #83, public content #87, Members #89, Profile/Projects #88, attempt policy #91 và fixture isolation #93 đã merge. PR #72 đóng và chưa merge; code router được review lại qua #82.
-- **50/77 operations đã có implementation được review**: health/auth session (2), Profile/Projects (6), Members (3), public stats/partners/departments (3), Academy (14), Admin users/departments/content/audit/read-schema (22). Ba generic mutations chưa có đầy đủ domain adapters nên chưa tính hoàn chỉnh. Xem [inventory](BE-OPERATION-COVERAGE.md); inventory không chứng minh live success.
+- Main đã đối chiếu GitHub: `d521d1d1c6a4cdaaa32103df590d71ed173172bf` (sau #101/#109/#113 và FE #110). Router #82, database #83, public content #87, Members #89, Profile/Projects #88, attempt policy #91 và fixture isolation #93 đã merge. PR #72 đóng và chưa merge; code router được review lại qua #82.
+- **72/77 operations đã có implementation được review**: health/auth session (2), Profile/Projects (6), Members (3), public stats/partners/departments (3), Academy (14), Admin users/departments/content/audit/read-schema (22), Badges (10), Admin Courses/Tracks (12). Ba generic mutations chưa có đầy đủ domain adapters nên chưa tính hoàn chỉnh. Xem [inventory](BE-OPERATION-COVERAGE.md); inventory không chứng minh live success.
 - Supabase mới `dsuc-website` / `qhjlstvpybbkzfcojthg`, Singapore, Free $0/tháng, PostgreSQL 17.12, đã ACTIVE_HEALTHY. `dsuc-lab` không còn; không thay đổi `thezah`.
 - Canonical Supabase CLI 3.2.0 đã apply `20261119175551_initial_private_schema` và `20261119182755_freeze_attempt_policy`; history khớp, hosted SQL lint đạt. Private schema `dsuc`: 23 bảng nghiệp vụ + guard, toàn bộ RLS; Data API không expose schema. Node kết nối PostgreSQL thật với xác minh TLS/hostname và health 200.
 - CLI advisor phase thiếu quyền đọc riêng sau push; không phải migration thất bại. Connector đã kiểm security/performance/health: không WARN/ERROR; INFO default-deny RLS và index mới chưa dùng được ghi nhận. Forward runtime-role #96 đã merge (`6eac909`), CLI apply `20261119184021`, history/lint đạt. Runtime login riêng đã xác minh TLS, DML/audit rollback và từ chối DDL/audit update/migration history 3/3; đang đổi staging deployment. Connector security và health không có finding; performance còn 36 INFO unused-index.
@@ -26,9 +26,9 @@ Main kết hợp sau #94/#98 đã chạy fresh UTF8 PostgreSQL: **92/92 test đ�
 | BE-03 | `be/public-content` / #51 / #87 | Đã merge; CI 42/42 tại mốc public content |
 | BE-04 | `be/academy` / #52 / #94 | Đã merge #94; CI PG17 80/80, root 15/15 domain tests đạt |
 | BE-05 | `be/admin-users-audit` / #53 | Đã merge #98; CI PG17 77/77, root 12/12 domain tests đạt; 3 generic mutations chỉ hỗ trợ content |
-| BE-06 | `be/admin-badges` / #54 | Session đang thực thi sau nền audit, owned badge workflow/adapters |
-| BE-07 | `be/admin-courses` / #55 | Session đang thực thi sau immutable Academy publication contract |
-| BE-08 | `be/playground-grader` / #56 | Session đang kiểm tra kiến trúc/đầu vào trusted isolated worker, program devnet và bộ test chính thức |
+| BE-06 | `be/admin-badges` / #54 | Đã merge #109; CI114/114 PG17, root13/13 domain; immediate hooks/central registry đang tích hợp |
+| BE-07 | `be/admin-courses` / #55 | Đã merge #101; CI117/117 PG17, root16/16 domain; central registry đang tích hợp |
+| BE-08 | `be/playground-grader` / #56 | Foundation #102 và fixture fix #108 đã merge; PR111 đang review, 2 ops vẫn PARTIAL thiếu worker/program/tests thật |
 | QA-01 | `be/staging-qa` / #68 / #80, #85 | Inventory và acceptance đã merge; full integration/release còn tiếp tục |
 
 Chỉ DB-01 sửa migration. Worker nghiệp vụ không sửa shared router/core, contract hoặc frontend ngoài phạm vi được điều phối. Các PR mới phải rebase main và CI đúng head trước squash merge.
@@ -36,7 +36,7 @@ Chỉ DB-01 sửa migration. Worker nghiệp vụ không sửa shared router/cor
 ## Điều kiện còn thiếu
 
 - Real Privy OAuth/token, wallet sync, refresh/revocation và tài khoản bị khóa chưa được nghiệm thu staging. App secret có mặt không thay thế kiểm thử token thật. Chưa có dedicated operator storageState/userID; không dùng tài khoản cá nhân hoặc hạ allowed-origin protection.
-- Badge, course publishing, my badges, Playground và generic cross-domain mutation chưa hoàn thành trên main. Academy/HOME learning và Admin users/audit đã merge, chưa nghiệm thu flow staging có token thật. Generic mutation phải fail closed khi chưa có domain adapter.
+- Playground và generic cross-domain mutation chưa hoàn thành đầy đủ trên main. Badge/Course/Track handlers đã merge; immediate automation hooks và central adapters đang tích hợp. Academy/HOME learning và Admin users/audit đã merge, chưa nghiệm thu flow staging có token thật. Generic mutation phải fail closed khi chưa có domain adapter.
 - Runtime login kế thừa role tối thiểu đã được tạo ngoài Git và verify với hosted PostgreSQL; Render DATABASE_URL đã chuyển riêng staging, deployment mới đã LIVE và health/HTTP công khai đạt. Không ghi password, access token hay connection string có mật khẩu vào Git.
 - Full FE → API → PostgreSQL flow, security/E2E, rollback, production DNS/TLS/backup và rollout còn chờ. Không bật production mock=0.
 
@@ -45,3 +45,14 @@ Chỉ DB-01 sửa migration. Worker nghiệp vụ không sửa shared router/cor
 Chủ dự án đã cho phép phối hợp trực tiếp với session “Bàn giao frontend dsuc.website”. FE xác minh active staging deployment và chạy lại health/CORS/public 3; FE sở hữu `apps/web`, `docs/STATUS-fe.md`, `docs/DESIGN.md`. Backend sẽ gửi riêng API SHA/deploy ID sau khi LIVE, migration versions và fixture IDs đã được duyệt. Không thay contract shape trong các PR nghiệp vụ đã merge.
 
 Checkpoint tiếp tục: [BE-INTEGRATION-CHECKPOINT-2026-11-20.md](BE-INTEGRATION-CHECKPOINT-2026-11-20.md). Issue #51 và #68 giữ mở vì còn các điều kiện chức năng và auth thật.
+
+## Checkpoint release tiếp theo
+
+- Forward `20261119190817_distinguish_system_audit_actors` (#106) đã merge/apply bằng CLI; hosted history4versions khớp, SQL lint đạt. Security/health advisors không có finding; performance36INFOunusedindex. Required `AdminAudit.actor_user_id` nay string|null cho hệ thống; private actor_source không trả HTTP. FE F6 consumer chưa được sửa/accept do owner chưa sẵn sàng.
+- #113 đã merge: code completion yêu cầu proof gắn current published bundle/source/test/program/devnet/lesson/question và operator manifest; legacy accepted-bit fail closed. Chứng chỉ vẫn cấp đúng khi final không phải bài cuối; không cấp ngược từ policy chưa cho phép. CI116/116 không skip.
+- FE đã chốt21/21 staging checks tại API1ce57c3 + FE180ef4f: public/CORS/landing ở1440/390; dữ liệu hiện[]; positive auth/persistence NOT RUN. Privy wallet iframe CSP thiếu đúng staging origin; Dashboard chưa đăng nhập. Không gán kết quả21/21 cho main mới chưa deploy.
+- Sessions thực thi: BE-05 `be/domain-integration` (adapters/hook), BE-08 `be/playground-submissions` / #56 / PR111 (proof/cache hardening), QA-01 `be/api-hardening` / #100 (ingress/rate/security). BE-04/06/07 đã bàn giao; không coi đang chạy.
+- FE consumer còn chờ F6/F11 owner: `lib/admin/audit.ts` phải giữ required nullable actor và hiển thị hệ thống; generic course PATCH phải luôn gửi base_updated_at dù timestamp không đổi. Server không tự lấy latest timestamp để bỏ qua stale guard.
+- Render Sandbox có chi phí lớn hơn0; chưa provision. Cần báo giá/duyệt trước worker thật, cùng program devnet và official tests được duyệt. Hai operation Playground chưa được tính hoàn chỉnh. Không nâng gói hoặc đổi production mock.
+
+Chi tiết tiếp tục: [BE-RELEASE-CHECKPOINT-2026-11-20.md](BE-RELEASE-CHECKPOINT-2026-11-20.md).
