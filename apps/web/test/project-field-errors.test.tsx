@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { ProjectDrawer } from "@/components/profile/project-drawer";
-import { formFromProject, inputFromForm, isHttpsUrl, isProjectUrl, projectErrorField, validateProject, type Project, type ProjectForm } from "@/lib/profile/projects";
+import { formFromProject, inputFromForm, isHttpsUrl, isProjectUrl, projectErrorField, validateProject, type Project, type ProjectForm, type ProjectInput } from "@/lib/profile/projects";
 
 const project: Project = { id: "p1", title: "Project", result: null, description: null, image_url: "https://images.example.test/project.png", tags: [], repo_url: null, demo_url: null, sort_order: 1 };
 let host: HTMLDivElement;
 let root: Root;
-let save: ReturnType<typeof vi.fn>;
+let save: Mock<(input: ProjectInput) => Promise<void>>;
 function field(label: string) {
   const id = Array.from(host.querySelectorAll("label")).find((el) => el.textContent === label)?.htmlFor;
   return document.getElementById(id!) as HTMLInputElement;
@@ -26,7 +26,7 @@ async function submit() { await act(async () => { host.querySelector("form")!.di
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
-  host = document.createElement("div"); document.body.append(host); root = createRoot(host); save = vi.fn();
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host); save = vi.fn<(input: ProjectInput) => Promise<void>>();
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const labels: Record<Exclude<keyof ProjectForm, "image_url">, string> = { title: "Tên dự án", result: "Kết quả / nhãn (không bắt buộc)", description: "Mô tả ngắn", tags: "Tag", repo_url: "Link mã nguồn (không bắt buộc)", demo_url: "Link demo (không bắt buộc)" };
