@@ -1,10 +1,11 @@
-// TEMPORARY contract for the member directory (docs/DECISIONS.md, 2026-11-17).
+import type * as Contract from "@/lib/api/learner-types";
+// API contract for the member directory (docs/DECISIONS.md, 2026-11-17).
 //   GET /members?q=&role=&dept=&cursor=&limit=  → MembersPage (members and mentors only, never community)
 //   GET /members/:handle                        → MemberDetail, 404 when missing or community
 // Rows are checked at runtime; malformed ones are dropped.
 
-import { parseFeaturedMember, type FeaturedMember } from "@/lib/api/home";
-import { parseBadges, type Badge } from "@/lib/profile/badges";
+import { parseFeaturedMember } from "@/lib/api/home";
+import { parseBadges } from "@/lib/profile/badges";
 import { DEPARTMENTS } from "@/lib/profile/departments";
 
 export const PAGE_SIZE = 8;
@@ -15,39 +16,13 @@ export type MemberFilters = { q: string; role: RoleFilter | null; dept: string |
 
 export const EMPTY_FILTERS: MemberFilters = { q: "", role: null, dept: null };
 
-export type MemberSummary = FeaturedMember & { skills: string[] };
+export type MemberSummary = Contract.MemberSummary;
 
-export type MembersPage = {
-  items: MemberSummary[];
-  /** Opaque; null when there is no next page. */
-  next_cursor: string | null;
-  /** Total matches for the filters, when the API knows it. */
-  total: number | null;
-};
+export type MembersPage = Contract.MembersPage;
 
-export type Project = {
-  id: string;
-  title: string;
-  /** Short result line, e.g. "Giải 2 · Hackathon". */
-  result: string | null;
-  description: string | null;
-  image_url: string | null;
-  tags: string[];
-  repo_url: string | null;
-  demo_url: string | null;
-  sort_order: number;
-};
+export type Project = Contract.Project;
 
-export type MemberDetail = MemberSummary & {
-  /** Short headline under the name ("chức danh"), e.g. "Solana dev · Hướng dẫn lộ trình Developer". */
-  title: string | null;
-  bio: string | null;
-  /** Present only when the member chose to show it. */
-  solana_address: string | null;
-  projects: Project[];
-  /** Earned badges only. */
-  badges: Badge[];
-};
+export type MemberDetail = Contract.MemberDetail;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -58,7 +33,7 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.map(text).filter((s): s is
 /** Members and mentors only: community users never appear in the directory. */
 export function parseSummary(v: unknown): MemberSummary | null {
   const base = parseFeaturedMember(v);
-  if (!base || base.role === "community" || !isRecord(v)) return null;
+  if (!base || !isRecord(v)) return null;
   return { ...base, skills: strings(v.skills).slice(0, 10) };
 }
 
@@ -114,7 +89,8 @@ export function parseMemberDetail(v: unknown): MemberDetail | null {
     ...base,
     title: text(v.title),
     bio: text(v.bio),
-    solana_address: v.show_wallet === false ? null : text(v.solana_address),
+    show_wallet: v.show_wallet === true,
+    solana_address: v.show_wallet === true ? text(v.solana_address) : null,
     projects: parseProjects(v.projects),
     badges: parseBadges(v.badges).filter((b) => b.earned_at),
   };

@@ -1,21 +1,34 @@
-// Lesson bodies and answer keys for the Academy mock. Answer keys stay here, in the mock "server":
-// a real API never sends them to the browser (see lib/academy/lesson.ts).
-
+// Public mock lesson content. Answer keys live only in lib/mock-server.
 import type { CodeFile, LessonContent } from "@/lib/academy/lesson";
-
-export type MockQuestion =
-  | { id: string; type: "choice"; prompt: string; options: { id: string; text: string }[]; answer: string; explanation: string }
-  | { id: string; type: "text"; prompt: string; answer: string; explanation: string }
-  | { id: string; type: "code"; prompt: string; playground_url: string | null; test_count: number };
-
-export type MockLessonBody = { content: LessonContent; questions: MockQuestion[] };
-
+export type MockQuestion = {
+    id: string;
+    type: "choice";
+    prompt: string;
+    options: {
+        id: string;
+        text: string;
+    }[];
+} | {
+    id: string;
+    type: "text";
+    prompt: string;
+} | {
+    id: string;
+    type: "code";
+    prompt: string;
+    playground_url: string | null;
+    test_count: number;
+};
+export type MockLessonBody = {
+    content: LessonContent;
+    questions: MockQuestion[];
+};
 const LIB_RS: CodeFile = {
-  name: "lib.rs",
-  path: "programs/dsuc_token/src/lib.rs",
-  language: "rust",
-  highlight: [[10, 15]],
-  code: `use anchor_lang::prelude::*;
+    name: "lib.rs",
+    path: "programs/dsuc_token/src/lib.rs",
+    language: "rust",
+    highlight: [[10, 15]],
+    code: `use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount};
 
 declare_id!("DsUc1111111111111111111111111111111111111111");
@@ -43,13 +56,12 @@ pub struct MintTo<'info> {
     pub token_program: Program<'info, Token>,
 }`,
 };
-
 const CARGO_TOML: CodeFile = {
-  name: "Cargo.toml",
-  path: "programs/dsuc_token/Cargo.toml",
-  language: "toml",
-  highlight: [[10, 11]],
-  code: `[package]
+    name: "Cargo.toml",
+    path: "programs/dsuc_token/Cargo.toml",
+    language: "toml",
+    highlight: [[10, 11]],
+    code: `[package]
 name = "dsuc_token"
 version = "0.1.0"
 edition = "2021"
@@ -61,13 +73,12 @@ crate-type = ["cdylib", "lib"]
 anchor-lang = "0.31.1"
 anchor-spl = "0.31.1"`,
 };
-
 const TEST_TS: CodeFile = {
-  name: "tests/dsuc.ts",
-  path: "tests/dsuc.ts",
-  language: "typescript",
-  highlight: [[8, 13]],
-  code: `import * as anchor from "@coral-xyz/anchor";
+    name: "tests/dsuc.ts",
+    path: "tests/dsuc.ts",
+    language: "typescript",
+    highlight: [[8, 13]],
+    code: `import * as anchor from "@coral-xyz/anchor";
 import { getAccount } from "@solana/spl-token";
 
 describe("dsuc_token", () => {
@@ -83,42 +94,36 @@ describe("dsuc_token", () => {
   });
 });`,
 };
-
 const MINT_QUESTIONS: MockQuestion[] = [
-  {
-    id: "q1",
-    type: "choice",
-    prompt: "token::mint_to cần account nào ký?",
-    options: [
-      { id: "a", text: "mint" },
-      { id: "b", text: "authority (mint authority)" },
-      { id: "c", text: "token_program" },
-    ],
-    answer: "b",
-    explanation: "Chỉ mint authority được phép tạo thêm token.",
-  },
-  {
-    id: "q2",
-    type: "text",
-    prompt: "Hàm CPI dùng để mint là token::______",
-    answer: "mint_to",
-    explanation: "Xem lại dòng 15 trong panel code.",
-  },
-  {
-    id: "q3",
-    type: "code",
-    prompt: "Gọi increment trên counter đã deploy, xử lý lỗi CounterFull",
-    playground_url: "/playground?exercise=counter-full",
-    test_count: 3,
-  },
+    {
+        id: "q1",
+        type: "choice",
+        prompt: "token::mint_to cần account nào ký?",
+        options: [
+            { id: "a", text: "mint" },
+            { id: "b", text: "authority (mint authority)" },
+            { id: "c", text: "token_program" },
+        ],
+    },
+    {
+        id: "q2",
+        type: "text",
+        prompt: "Hàm CPI dùng để mint là token::______",
+    },
+    {
+        id: "q3",
+        type: "code",
+        prompt: "Gọi increment trên counter đã deploy, xử lý lỗi CounterFull",
+        playground_url: "/playground?exercise=counter-full",
+        test_count: 3,
+    },
 ];
-
 const BODIES: Record<string, MockLessonBody> = {
-  "l-2-2": {
-    content: {
-      type: "reading",
-      files: [LIB_RS, CARGO_TOML, TEST_TS],
-      markdown: `## Mint là gì
+    "l-2-2": {
+        content: {
+            type: "reading",
+            files: [LIB_RS, CARGO_TOML, TEST_TS],
+            markdown: `## Mint là gì
 
 Mỗi loại token trên Solana có một **Mint account** giữ tổng cung và quyền mint. Muốn tạo thêm token, chương trình phải gọi Token Program qua CPI.
 
@@ -141,207 +146,198 @@ Nếu authority không ký, giao dịch bị từ chối với lỗi \`OwnerMism
 ## Chạy thử
 
 Bài test ở [tests/dsuc.ts dòng 8–13](#tests/dsuc.ts:L8-13) mint 1.000 token rồi đọc lại số dư. Chạy \`anchor test\` trên máy của bạn hoặc mở Playground ở câu hỏi cuối bài.`,
+        },
+        questions: MINT_QUESTIONS,
     },
-    questions: MINT_QUESTIONS,
-  },
-  "l-2-3": {
-    content: {
-      type: "video",
-      // Sample video from the YouTube IFrame API docs; mentors paste the real link in Admin.
-      video_url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-      poster_url: "/images/mock/course-1.jpg",
-      summary:
-        "Trong bài này bạn tạo một mint mới bằng Anchor, đặt 6 chữ số thập phân và mint 1.000 token vào ví nhúng của mình trên devnet. Xem hết video rồi làm bài test chương 2.",
-      resources: [
-        { title: "Slide bài giảng (PDF)", url: "/images/mock/slides/token-account.pdf", kind: "pdf" },
-        { title: "Mã nguồn mẫu trên GitHub", url: "https://github.com/solana-developers/program-examples", kind: "github" },
-        { title: "Tài liệu SPL Token", url: "https://spl.solana.com/token", kind: "link" },
-      ],
+    "l-2-3": {
+        content: {
+            type: "video",
+            video_url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+            poster_url: "/images/mock/course-1.jpg",
+            summary: "Trong bài này bạn tạo một mint mới bằng Anchor, đặt 6 chữ số thập phân và mint 1.000 token vào ví nhúng của mình trên devnet. Xem hết video rồi làm bài test chương 2.",
+            resources: [
+                { title: "Slide bài giảng (PDF)", url: "/images/mock/slides/token-account.pdf", kind: "pdf" },
+                { title: "Mã nguồn mẫu trên GitHub", url: "https://github.com/solana-developers/program-examples", kind: "github" },
+                { title: "Tài liệu SPL Token", url: "https://spl.solana.com/token", kind: "link" },
+            ],
+        },
+        questions: [MINT_QUESTIONS[0]],
     },
-    questions: [MINT_QUESTIONS[0]],
-  },
-  "l-2-4": {
-    content: {
-      type: "slide",
-      pdf_url: "/images/mock/slides/token-account.pdf",
-      pages: [
-        "Token account và ATA",
-        "Mint giữ tổng cung và quyền mint",
-        "Số dư nằm ở token account",
-        "Mỗi ví giữ token trong một account riêng",
-        "Địa chỉ ATA tính được từ ví và mint",
-        "Ôn tập: mint, ATA, số dư",
-      ].map((alt, i) => ({ image_url: `/images/mock/slides/token-account-${String(i + 1).padStart(2, "0")}.png`, alt })),
+    "l-2-4": {
+        content: {
+            type: "slide",
+            pdf_url: "/images/mock/slides/token-account.pdf",
+            pages: [
+                "Token account và ATA",
+                "Mint giữ tổng cung và quyền mint",
+                "Số dư nằm ở token account",
+                "Mỗi ví giữ token trong một account riêng",
+                "Địa chỉ ATA tính được từ ví và mint",
+                "Ôn tập: mint, ATA, số dư",
+            ].map((alt, i) => ({ image_url: `/images/mock/slides/token-account-${String(i + 1).padStart(2, "0")}.png`, alt })),
+        },
+        questions: MINT_QUESTIONS,
     },
-    questions: MINT_QUESTIONS,
-  },
-  "l-3-3": {
-    content: { type: "quiz", intro: "Năm câu ngắn để chắc bạn nắm PDA trước khi làm bài test chương 3." },
-    questions: [
-      {
+    "l-3-3": {
+        content: { type: "quiz", intro: "Năm câu ngắn để chắc bạn nắm PDA trước khi làm bài test chương 3." },
+        questions: [
+            {
+                id: "q1",
+                type: "choice",
+                prompt: "PDA có khoá bí mật không?",
+                options: [
+                    { id: "a", text: "Có, chương trình giữ khoá" },
+                    { id: "b", text: "Không, PDA nằm ngoài đường cong ed25519" },
+                ],
+            },
+            {
+                id: "q2",
+                type: "text",
+                prompt: "Hàm tìm PDA và bump là Pubkey::______",
+            },
+            {
+                id: "q3",
+                type: "choice",
+                prompt: "Seed nào thường dùng cho PDA lưu hồ sơ của một user?",
+                options: [
+                    { id: "a", text: "[b\"profile\", user.key()]" },
+                    { id: "b", text: "Số ngẫu nhiên" },
+                    { id: "c", text: "Thời gian hiện tại" },
+                ],
+            },
+        ],
+    },
+};
+function genericBody(title: string, kind: "video" | "reading" | "slide" | "quiz"): MockLessonBody {
+    const question: MockQuestion = {
         id: "q1",
         type: "choice",
-        prompt: "PDA có khoá bí mật không?",
+        prompt: `Ý chính của bài “${title}” là gì?`,
         options: [
-          { id: "a", text: "Có, chương trình giữ khoá" },
-          { id: "b", text: "Không, PDA nằm ngoài đường cong ed25519" },
+            { id: "a", text: "Làm nhỏ, ship sớm, đo kết quả" },
+            { id: "b", text: "Học hết lý thuyết rồi mới làm" },
         ],
-        answer: "b",
-        explanation: "PDA được tính để không có khoá bí mật; chỉ chương trình sở hữu mới \"ký\" thay được.",
-      },
-      {
-        id: "q2",
-        type: "text",
-        prompt: "Hàm tìm PDA và bump là Pubkey::______",
-        answer: "find_program_address",
-        explanation: "find_program_address thử bump từ 255 trở xuống tới khi ra địa chỉ hợp lệ.",
-      },
-      {
-        id: "q3",
-        type: "choice",
-        prompt: "Seed nào thường dùng cho PDA lưu hồ sơ của một user?",
-        options: [
-          { id: "a", text: "[b\"profile\", user.key()]" },
-          { id: "b", text: "Số ngẫu nhiên" },
-          { id: "c", text: "Thời gian hiện tại" },
-        ],
-        answer: "a",
-        explanation: "Seed cố định + khoá của user cho ra cùng một địa chỉ mỗi lần.",
-      },
-    ],
-  },
-};
-
-/** A plain body for lessons without hand-written content. */
-function genericBody(title: string, kind: "video" | "reading" | "slide" | "quiz"): MockLessonBody {
-  const question: MockQuestion = {
-    id: "q1",
-    type: "choice",
-    prompt: `Ý chính của bài “${title}” là gì?`,
-    options: [
-      { id: "a", text: "Làm nhỏ, ship sớm, đo kết quả" },
-      { id: "b", text: "Học hết lý thuyết rồi mới làm" },
-    ],
-    answer: "a",
-    explanation: "Mỗi bài trong Academy đều hướng tới việc ship một thứ nhỏ.",
-  };
-  switch (kind) {
-    case "video":
-      return {
-        content: {
-          type: "video",
-          video_url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-          poster_url: "/images/act-01.jpg",
-          summary: `Video ngắn về “${title}”. Ghi chú lại một câu hỏi để hỏi mentor ở buổi sinh hoạt.`,
-          resources: [],
-        },
-        questions: [question],
-      };
-    case "slide":
-      return {
-        content: {
-          type: "slide",
-          pdf_url: "/images/mock/slides/token-account.pdf",
-          pages: [1, 2, 3].map((n) => ({ image_url: `/images/mock/slides/token-account-0${n}.png`, alt: `Trang ${n}` })),
-        },
-        questions: [question],
-      };
-    case "quiz":
-      return { content: { type: "quiz", intro: null }, questions: [question] };
-    default:
-      return {
-        content: {
-          type: "reading",
-          files: [],
-          markdown: `## Mở đầu\n\nBài đọc “${title}”. Đọc chậm, thử lại trên máy của bạn.\n\n## Làm thử\n\nViết ra ba điều bạn rút ra được rồi trả lời câu hỏi cuối bài.`,
-        },
-        questions: [question],
-      };
-  }
+    };
+    switch (kind) {
+        case "video":
+            return {
+                content: {
+                    type: "video",
+                    video_url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+                    poster_url: "/images/act-01.jpg",
+                    summary: `Video ngắn về “${title}”. Ghi chú lại một câu hỏi để hỏi mentor ở buổi sinh hoạt.`,
+                    resources: [],
+                },
+                questions: [question],
+            };
+        case "slide":
+            return {
+                content: {
+                    type: "slide",
+                    pdf_url: "/images/mock/slides/token-account.pdf",
+                    pages: [1, 2, 3].map((n) => ({ image_url: `/images/mock/slides/token-account-0${n}.png`, alt: `Trang ${n}` })),
+                },
+                questions: [question],
+            };
+        case "quiz":
+            return { content: { type: "quiz", intro: null }, questions: [question] };
+        default:
+            return {
+                content: {
+                    type: "reading",
+                    files: [],
+                    markdown: `## Mở đầu\n\nBài đọc “${title}”. Đọc chậm, thử lại trên máy của bạn.\n\n## Làm thử\n\nViết ra ba điều bạn rút ra được rồi trả lời câu hỏi cuối bài.`,
+                },
+                questions: [question],
+            };
+    }
 }
-
 export function mockLessonBody(lessonId: string, title: string, kind: "video" | "reading" | "slide" | "quiz"): MockLessonBody {
-  return BODIES[lessonId] ?? genericBody(title, kind);
+    return BODIES[lessonId] ?? genericBody(title, kind);
 }
-
-// ---- Chapter tests ----
-
-export type MockTestQuestion =
-  | { id: string; type: "choice"; prompt: string; options: string[]; answer: number; explanation: string; lesson: string }
-  | { id: string; type: "text"; prompt: string; answer: string; explanation: string; lesson: string };
-
-export type MockTest = { description: string; minutes: number; questions: MockTestQuestion[] };
-
-const C = (id: string, lesson: string, prompt: string, options: string[], answer: number, explanation: string): MockTestQuestion => ({
-  id, type: "choice", prompt, options, answer, explanation, lesson,
-});
-const T = (id: string, lesson: string, prompt: string, answer: string, explanation: string): MockTestQuestion => ({
-  id, type: "text", prompt, answer, explanation, lesson,
-});
-
-const TESTS: Record<string, MockTest> = {
-  "l-1-t": {
-    description: "Account, chương trình và môi trường Anchor. Làm đạt để mở chương 2.",
-    minutes: 15,
-    questions: [
-      C("t1", "l-1-1", "Trên Solana, dữ liệu của chương trình nằm ở đâu?", ["Trong chương trình", "Trong account riêng", "Trong ví người gọi"], 1, "Chương trình không giữ trạng thái; dữ liệu nằm trong account."),
-      C("t2", "l-1-1", "Account chứa mã chương trình được đánh dấu là gì?", ["executable", "writable", "signer"], 0, "Account chương trình có cờ executable."),
-      C("t3", "l-1-1", "Ai trả phí lưu trữ (rent) cho account mới?", ["Validator", "Người tạo account", "Chương trình System"], 1, "Người tạo nạp lamport để account được miễn rent."),
-      T("t4", "l-1-2", "Lệnh tạo dự án Anchor mới là anchor ____", "init", "anchor init <tên> tạo khung dự án."),
-      C("t5", "l-1-2", "File khai báo cluster và ví mặc định của Anchor là?", ["Cargo.toml", "Anchor.toml", "package.json"], 1, "Anchor.toml giữ cấu hình provider."),
-      T("t6", "l-1-2", "Lệnh build chương trình Anchor là anchor ____", "build", "anchor build biên dịch và tạo IDL."),
-      C("t7", "l-1-1", "Một giao dịch gồm những gì?", ["Chỉ chữ ký", "Danh sách instruction và chữ ký", "Chỉ số lamport"], 1, "Giao dịch gom nhiều instruction và các chữ ký cần thiết."),
-      C("t8", "l-1-2", "Macro nào đánh dấu module chứa các instruction?", ["#[account]", "#[program]", "#[derive(Accounts)]"], 1, "#[program] đánh dấu module instruction."),
-      C("t9", "l-1-1", "Mạng nào dùng để thử miễn phí?", ["mainnet-beta", "devnet", "Không có"], 1, "devnet có faucet miễn phí."),
-      T("t10", "l-1-2", "Ngôn ngữ viết chương trình Anchor là ____", "Rust", "Anchor là framework Rust."),
-    ],
-  },
-  "l-2-t": {
-    description: "Token và CPI. Làm đạt để mở khoá chương 3. Đề gồm trắc nghiệm và điền đáp án.",
-    minutes: 15,
-    questions: [
-      C("t1", "l-2-2", "Trong lời gọi token::mint_to, account nào bắt buộc phải ký giao dịch?", ["mint", "authority (mint authority)", "token_program", "Tài khoản nhận (to)"], 1, "Chỉ mint authority được phép tạo thêm token."),
-      C("t2", "l-2-1", "Account nào giữ tổng cung của token?", ["Mint", "Token account", "Ví owner"], 0, "Mint account giữ supply và decimals."),
-      T("t3", "l-2-2", "Hàm CPI dùng để mint là token::______", "mint_to", "token::mint_to gọi Token Program qua CPI."),
-      C("t4", "l-2-1", "Số dư token của một ví nằm ở đâu?", ["Trong ví", "Trong token account", "Trong mint"], 1, "Mỗi ví giữ token trong một token account riêng."),
-      C("t5", "l-2-3", "decimals = 6 nghĩa là 1 token bằng bao nhiêu đơn vị nhỏ nhất?", ["1.000", "1.000.000", "6"], 1, "10^6 đơn vị nhỏ nhất."),
-      T("t6", "l-2-4", "Viết tắt của Associated Token Account là ___", "ATA", "ATA tính được từ ví và mint."),
-      C("t7", "l-2-2", "Lỗi nào xảy ra khi authority không ký?", ["OwnerMismatch hoặc thiếu chữ ký", "InsufficientFunds", "Không có lỗi"], 0, "Token Program từ chối khi authority không khớp hoặc không ký."),
-      C("t8", "l-2-3", "Lệnh CLI tạo mint mới là?", ["spl-token create-token", "solana mint", "anchor mint"], 0, "spl-token create-token tạo mint mới."),
-    ],
-  },
-  "l-3-t": {
-    description: "PDA và CPI. Bài test cuối khoá: đạt để nhận chứng chỉ.",
-    minutes: 12,
-    questions: [
-      C("t1", "l-3-1", "PDA được tạo từ những gì?", ["Chỉ program id", "Seeds + program id + bump", "Khoá bí mật"], 1, "PDA = hash(seeds, program id, bump), không có private key."),
-      T("t2", "l-3-1", "Hàm tìm PDA và bump là Pubkey::______", "find_program_address", "find_program_address thử bump từ 255."),
-      C("t3", "l-3-2", "CPI là gì?", ["Gọi chương trình khác từ chương trình của mình", "Một loại ví", "Phí giao dịch"], 0, "Cross-Program Invocation."),
-      C("t4", "l-3-2", "PDA ký thay trong CPI bằng hàm nào?", ["invoke", "invoke_signed", "sign"], 1, "invoke_signed truyền seeds để runtime xác nhận PDA."),
-      C("t5", "l-3-1", "Vì sao PDA không có private key?", ["Nằm ngoài đường cong ed25519", "Bị xoá", "Do validator giữ"], 0, "Bump đẩy địa chỉ ra khỏi đường cong."),
-      T("t6", "l-3-2", "Kiểu context dùng cho CPI trong Anchor là ______", "CpiContext", "CpiContext::new / new_with_signer."),
-    ],
-  },
+export type MockTestQuestion = {
+    id: string;
+    type: "choice";
+    prompt: string;
+    options: string[];
+    lesson: string;
+} | {
+    id: string;
+    type: "text";
+    prompt: string;
+    lesson: string;
 };
-
+export type MockTest = {
+    description: string;
+    minutes: number;
+    questions: MockTestQuestion[];
+};
+const C = (id: string, lesson: string, prompt: string, options: string[]): MockTestQuestion => ({
+    id, type: "choice", prompt, options, lesson,
+});
+const T = (id: string, lesson: string, prompt: string): MockTestQuestion => ({
+    id, type: "text", prompt, lesson,
+});
+const TESTS: Record<string, MockTest> = {
+    "l-1-t": {
+        description: "Account, chương trình và môi trường Anchor. Làm đạt để mở chương 2.",
+        minutes: 15,
+        questions: [
+            C("t1", "l-1-1", "Trên Solana, dữ liệu của chương trình nằm ở đâu?", ["Trong chương trình", "Trong account riêng", "Trong ví người gọi"]),
+            C("t2", "l-1-1", "Account chứa mã chương trình được đánh dấu là gì?", ["executable", "writable", "signer"]),
+            C("t3", "l-1-1", "Ai trả phí lưu trữ (rent) cho account mới?", ["Validator", "Người tạo account", "Chương trình System"]),
+            T("t4", "l-1-2", "Lệnh tạo dự án Anchor mới là anchor ____"),
+            C("t5", "l-1-2", "File khai báo cluster và ví mặc định của Anchor là?", ["Cargo.toml", "Anchor.toml", "package.json"]),
+            T("t6", "l-1-2", "Lệnh build chương trình Anchor là anchor ____"),
+            C("t7", "l-1-1", "Một giao dịch gồm những gì?", ["Chỉ chữ ký", "Danh sách instruction và chữ ký", "Chỉ số lamport"]),
+            C("t8", "l-1-2", "Macro nào đánh dấu module chứa các instruction?", ["#[account]", "#[program]", "#[derive(Accounts)]"]),
+            C("t9", "l-1-1", "Mạng nào dùng để thử miễn phí?", ["mainnet-beta", "devnet", "Không có"]),
+            T("t10", "l-1-2", "Ngôn ngữ viết chương trình Anchor là ____"),
+        ],
+    },
+    "l-2-t": {
+        description: "Token và CPI. Làm đạt để mở khoá chương 3. Đề gồm trắc nghiệm và điền đáp án.",
+        minutes: 15,
+        questions: [
+            C("t1", "l-2-2", "Trong lời gọi token::mint_to, account nào bắt buộc phải ký giao dịch?", ["mint", "authority (mint authority)", "token_program", "Tài khoản nhận (to)"]),
+            C("t2", "l-2-1", "Account nào giữ tổng cung của token?", ["Mint", "Token account", "Ví owner"]),
+            T("t3", "l-2-2", "Hàm CPI dùng để mint là token::______"),
+            C("t4", "l-2-1", "Số dư token của một ví nằm ở đâu?", ["Trong ví", "Trong token account", "Trong mint"]),
+            C("t5", "l-2-3", "decimals = 6 nghĩa là 1 token bằng bao nhiêu đơn vị nhỏ nhất?", ["1.000", "1.000.000", "6"]),
+            T("t6", "l-2-4", "Viết tắt của Associated Token Account là ___"),
+            C("t7", "l-2-2", "Lỗi nào xảy ra khi authority không ký?", ["OwnerMismatch hoặc thiếu chữ ký", "InsufficientFunds", "Không có lỗi"]),
+            C("t8", "l-2-3", "Lệnh CLI tạo mint mới là?", ["spl-token create-token", "solana mint", "anchor mint"]),
+        ],
+    },
+    "l-3-t": {
+        description: "PDA và CPI. Bài test cuối khoá: đạt để nhận chứng chỉ.",
+        minutes: 12,
+        questions: [
+            C("t1", "l-3-1", "PDA được tạo từ những gì?", ["Chỉ program id", "Seeds + program id + bump", "Khoá bí mật"]),
+            T("t2", "l-3-1", "Hàm tìm PDA và bump là Pubkey::______"),
+            C("t3", "l-3-2", "CPI là gì?", ["Gọi chương trình khác từ chương trình của mình", "Một loại ví", "Phí giao dịch"]),
+            C("t4", "l-3-2", "PDA ký thay trong CPI bằng hàm nào?", ["invoke", "invoke_signed", "sign"]),
+            C("t5", "l-3-1", "Vì sao PDA không có private key?", ["Nằm ngoài đường cong ed25519", "Bị xoá", "Do validator giữ"]),
+            T("t6", "l-3-2", "Kiểu context dùng cho CPI trong Anchor là ______"),
+        ],
+    },
+};
 function genericTest(testId: string, chapterTitle: string, lessonIds: string[]): MockTest {
-  const l = (i: number) => lessonIds[i % Math.max(1, lessonIds.length)] ?? "";
-  return {
-    description: `Ôn lại chương “${chapterTitle}”. Làm đạt để mở chương tiếp theo.`,
-    minutes: 10,
-    questions: [
-      C(`${testId}-1`, l(0), `Ý chính của chương “${chapterTitle}” là gì?`, ["Làm nhỏ, ship sớm, đo kết quả", "Học hết rồi mới làm", "Không cần thử"], 0, "Academy hướng tới việc ship."),
-      C(`${testId}-2`, l(1), "Khi bí, bạn nên làm gì trước?", ["Bỏ cuộc", "Đọc lại bài và hỏi mentor", "Đoán"], 1, "Mentor luôn sẵn lòng."),
-      T(`${testId}-3`, l(0), "Tên CLB viết tắt là ____", "DSUC", "DUT Superteam University Club."),
-      C(`${testId}-4`, l(1), "Bài nộp nên kèm gì?", ["Link mã nguồn hoặc demo", "Không gì cả", "Ảnh chụp màn hình mờ"], 0, "Người khác cần thử được."),
-    ],
-  };
+    const l = (i: number) => lessonIds[i % Math.max(1, lessonIds.length)] ?? "";
+    return {
+        description: `Ôn lại chương “${chapterTitle}”. Làm đạt để mở chương tiếp theo.`,
+        minutes: 10,
+        questions: [
+            C(`${testId}-1`, l(0), `Ý chính của chương “${chapterTitle}” là gì?`, ["Làm nhỏ, ship sớm, đo kết quả", "Học hết rồi mới làm", "Không cần thử"]),
+            C(`${testId}-2`, l(1), "Khi bí, bạn nên làm gì trước?", ["Bỏ cuộc", "Đọc lại bài và hỏi mentor", "Đoán"]),
+            T(`${testId}-3`, l(0), "Tên CLB viết tắt là ____"),
+            C(`${testId}-4`, l(1), "Bài nộp nên kèm gì?", ["Link mã nguồn hoặc demo", "Không gì cả", "Ảnh chụp màn hình mờ"]),
+        ],
+    };
 }
-
 export function mockTest(testId: string, chapterTitle: string, lessonIds: string[]): MockTest {
-  return TESTS[testId] ?? genericTest(testId, chapterTitle, lessonIds);
+    return TESTS[testId] ?? genericTest(testId, chapterTitle, lessonIds);
 }
-
 export function mockTestQuestionCount(testId: string): number | null {
-  return TESTS[testId]?.questions.length ?? null;
+    return TESTS[testId]?.questions.length ?? null;
 }

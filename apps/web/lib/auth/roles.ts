@@ -5,7 +5,7 @@ export const ADMIN_POSITIONS = ["president", "vice_president", "corelead"] as co
 
 export type AdminPosition = (typeof ADMIN_POSITIONS)[number];
 
-type RoleInfo = Pick<Me, "role" | "position"> | null | undefined;
+type RoleInfo = { role: Me["role"]; position?: Me["position"] } | null | undefined;
 
 export function isAdmin(me: RoleInfo): boolean {
   if (!me || me.role !== "member" || !me.position) return false;

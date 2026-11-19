@@ -1,17 +1,10 @@
-// TEMPORARY contract for GET /me/badges (docs/DECISIONS.md, 2026-11-17): every badge of the club,
+import type * as Contract from "@/lib/api/learner-types";
+// API contract for GET /me/badges (docs/DECISIONS.md, 2026-11-17): every badge of the club,
 // earned or not, so the profile can show "3 / 12". Malformed rows are dropped.
 
-export type BadgeIcon = "award" | "sparkle" | "users" | "code" | "star";
+export type BadgeIcon = Contract.Badge["icon"];
 
-export type Badge = {
-  id: string;
-  name: string;
-  /** Short line under the name when earned (event, note). */
-  description: string | null;
-  icon_url: string | null;
-  icon: BadgeIcon;
-  earned_at: string | null;
-};
+export type Badge = Contract.Badge;
 
 const ICONS: readonly BadgeIcon[] = ["award", "sparkle", "users", "code", "star"];
 

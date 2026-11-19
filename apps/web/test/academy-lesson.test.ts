@@ -1,3 +1,8 @@
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/api/mock-grading", async () => {
+  const { gradeMockRequests } = await import("@/lib/mock-server/grade");
+  return { requestMockGrades: async (requests: Parameters<typeof gradeMockRequests>[0]) => gradeMockRequests(requests) };
+});
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { academyRouteFromPath } from "@/components/academy/lesson/lesson-view";
 import {
@@ -105,7 +110,7 @@ describe("lesson mock", () => {
   it("checks answers on the server side and remembers them", async () => {
     vi.stubGlobal("localStorage", memoryStorage());
     const wrong = await mockFetch("/lessons/l-2-2/answers", post({ question_id: "q1", answer: "a" }), me);
-    expect(wrong).toMatchObject({ correct: false, correct_answer: "b" });
+    expect(wrong).toMatchObject({ correct: false, correct_answer: null });
     const right = await mockFetch("/lessons/l-2-2/answers", post({ question_id: "q2", answer: "  MINT_TO " }), me);
     expect(right).toMatchObject({ correct: true });
     await expect(mockFetch("/lessons/l-2-2/answers", post({ question_id: "q3", answer: "x" }), me)).rejects.toMatchObject({ status: 400 });

@@ -1,4 +1,6 @@
-// TEMPORARY contract for chapter tests (docs/DECISIONS.md, 2026-11-17). Checked at runtime.
+import { LESSON_KINDS } from "./catalog";
+import type * as Contract from "@/lib/api/learner-types";
+// API contract for chapter tests (docs/DECISIONS.md, 2026-11-17). Checked at runtime.
 //
 //   GET   /tests/:id                     → TestInfo        (403 `lesson_locked` while the chapter is locked)
 //   POST  /tests/:id/attempts            → Attempt         (resumes the open attempt if there is one;
@@ -9,8 +11,8 @@
 //
 // THE SERVER GRADES. Attempt questions never carry the correct answer; the browser only learns
 // right/wrong from TestResult after submitting. The server also enforces the time limit
-// (expires_at plus a short grace), the attempt limit and the cooldown. Grading in the browser
-// exists only inside the mock (lib/api/mock-academy.ts).
+// (expires_at plus a short grace), the attempt limit and the cooldown.
+// Mock answer keys are restricted to lib/mock-server.
 
 export const TEST_PATHS = {
   test: (id: string) => `/tests/${encodeURIComponent(id)}`,
@@ -19,80 +21,17 @@ export const TEST_PATHS = {
   submit: (id: string) => `/tests/attempts/${encodeURIComponent(id)}/submit`,
 } as const;
 
-export type TestQuestion =
-  | { id: string; type: "choice"; prompt: string; options: { id: string; text: string }[] }
-  | { id: string; type: "text"; prompt: string };
+export type TestQuestion = Contract.TestQuestion;
 
 export type LessonRefLite = { id: string; number: string; title: string };
 
-export type ReviewItem = {
-  question_id: string;
-  number: number;
-  prompt: string;
-  correct: boolean;
-  /** Text of what the user answered (option text, not id); null when skipped. */
-  your_answer: string | null;
-  correct_answer: string | null;
-  explanation: string | null;
-  /** The lesson to review for this question. */
-  lesson: LessonRefLite | null;
-};
+export type ReviewItem = Contract.ReviewItem;
 
-export type TestResult = {
-  attempt_id: string;
-  score: number;
-  total: number;
-  /** 0–100, rounded down. */
-  percent: number;
-  passed: boolean;
-  pass_percent: number;
-  duration_seconds: number;
-  attempt_number: number;
-  max_attempts: number;
-  attempts_left: number;
-  /** When the next attempt opens (failed attempts only); null = now or never. */
-  next_attempt_at: string | null;
-  submitted_at: string;
-  /** True when time ran out and the server submitted what was saved. */
-  auto_submitted: boolean;
-  review: ReviewItem[];
-  /** The chapter this pass opened, if any. */
-  unlocked: { chapter_number: number; title: string; lesson_count: number; first_lesson: LessonRefLite & { kind: string } | null } | null;
-};
+export type TestResult = Contract.TestResult;
 
-export type TestInfo = {
-  id: string;
-  course_slug: string;
-  course_title: string;
-  chapter: { number: number; title: string };
-  title: string;
-  description: string | null;
-  question_count: number;
-  time_limit_minutes: number;
-  pass_percent: number;
-  max_attempts: number;
-  attempts_used: number;
-  cooldown_minutes: number;
-  next_attempt_at: string | null;
-  passed: boolean;
-  /** Last test of the course: passing it earns the certificate. */
-  is_final: boolean;
-  open_attempt_id: string | null;
-  last_result: TestResult | null;
-};
+export type TestInfo = Contract.TestInfo;
 
-export type Attempt = {
-  id: string;
-  test_id: string;
-  attempt_number: number;
-  started_at: string;
-  expires_at: string;
-  questions: TestQuestion[];
-  /** question id → option id or text. */
-  answers: Record<string, string>;
-  flagged: string[];
-  saved_at: string | null;
-};
+export type Attempt = Contract.Attempt;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -154,7 +93,8 @@ export function parseTestResult(v: unknown): TestResult | null {
   if (!attemptId || total <= 0) return null;
   const score = Math.min(total, int(v.score));
   const u = isRecord(v.unlocked) ? v.unlocked : null;
-  const first = u && isRecord(u.first_lesson) ? parseLessonRef(u.first_lesson) : null;
+  const firstRaw = u && isRecord(u.first_lesson) ? u.first_lesson : null;
+  const first = parseLessonRef(firstRaw);
   return {
     attempt_id: attemptId,
     score,
@@ -176,7 +116,7 @@ export function parseTestResult(v: unknown): TestResult | null {
             chapter_number: int(u.chapter_number, 1),
             title: text(u.title) ?? "",
             lesson_count: int(u.lesson_count),
-            first_lesson: first && isRecord(u.first_lesson) ? { ...first, kind: text(u.first_lesson.kind) ?? "video" } : null,
+            first_lesson: first && firstRaw ? { ...first, kind: LESSON_KINDS.find((k) => k === firstRaw.kind) ?? "video", duration_minutes: typeof firstRaw.duration_minutes === "number" ? int(firstRaw.duration_minutes) : null } : null,
           }
         : null,
   };
