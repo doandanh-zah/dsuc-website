@@ -4,7 +4,7 @@
 
 Main `e287db5a42d7ea545e2897ceb8f8b3cca1c8ab98`; 14/77 reviewed operations. #82/#83/#85/#87/#88/#89/#91/#93 đã merge, API/hygiene đúng head đạt trước merge. #88 CI 52/52 không skip. #93 dùng database UUID riêng cho Members, giữ Unicode locale trên PostgreSQL 17; không bỏ qua assertion hoặc gộp fixture với public tests.
 
-Supabase ref mới `qhjlstvpybbkzfcojthg`, Singapore PG17.12, Free, ACTIVE_HEALTHY. CLI canonical migration versions `20261119175551`, `20261119182755` đã apply. Private `dsuc`, 24 bảng RLS, Data API không expose; Node PostgreSQL/TLS/hostname đã xác minh. CLI advisor quyền đọc thiếu được ghi rõ; connector advisor không WARN/ERROR. Không lưu credential trong tài liệu.
+Supabase ref mới `qhjlstvpybbkzfcojthg`, Singapore PG17.12, Free, ACTIVE_HEALTHY. CLI canonical migration versions `20261119175551`, `20261119182755`, `20261119184021` đã apply. #96 merge tại6eac909, hosted history/lint đạt; runtime login riêng verify TLS, DML/audit rollback và denied DDL/audit update/history3/3. Connector security/health0finding, performance36INFOunusedindex. Private `dsuc`, 24 bảng RLS, Data API không expose; Node PostgreSQL/TLS/hostname đã xác minh. CLI advisor quyền đọc thiếu được ghi rõ; connector advisor không WARN/ERROR. Không lưu credential trong tài liệu.
 
 ## Phiên thực thi thực tế
 
@@ -15,11 +15,11 @@ Supabase ref mới `qhjlstvpybbkzfcojthg`, Singapore PG17.12, Free, ACTIVE_HEALT
 
 ## Staging và kiểm thử thật
 
-API: `https://dsuc-website-api-staging.onrender.com`, service `srv-dbvjvnf40ujc73dvkov0`, Free Singapore trong `gimmeidea-test`, auto deploy tắt. LIVE đã xác minh `dep-dbvjvnn40ujc73dvkqhg` tại SHA `180ef4f4d022414e670b86851c1d6474cfd2d451`. Deploy mới `dep-dbvk96740ujc73e0gli0` tại `e287db5` đang build; phải poll terminal status và kiểm HTTP trước công bố.
+API: `https://dsuc-website-api-staging.onrender.com`, service `srv-dbvjvnf40ujc73dvkov0`, Free Singapore trong `gimmeidea-test`, auto deploy tắt. LIVE đã xác minh `dep-dbvjvnn40ujc73dvkqhg` tại SHA `180ef4f4d022414e670b86851c1d6474cfd2d451`. Deploy `dep-dbvk96740ujc73e0gli0` tại `e287db5` đã LIVE và HTTP/CORS đạt. Runtime credential deploy `dep-dbvkbue1egvs73ai57p0` / `6eac909` đang cập nhật; phải poll terminal status và kiểm HTTP trước công bố.
 
 FE: `https://dsuc-website-staging.vercel.app`, project riêng `prj_PrhQRt0opE9pgX05OqcWpRbpDR42`, active `dpl_Doa382z4Q8dLQrQxXfzK4mHbFqjF` READY SHA180ef4f. Có latest build canceled không thay active alias. FE/API SHA báo riêng. Production project và mock flag giữ nguyên.
 
-Harness health/CORS desktop+mobile 5/5 đạt; HTTP health/stats/partners/departments 200, origin lạ403, `/me` thiếu bearer401. Chưa có login Privy/token thật hoặc operator storageState: auth/learner/admin acceptance NOT RUN. Không tạo session giả để báo đạt. Inventory --check không thực thi runtime; baseline --probe cần domain fixtures riêng trước khi dùng làm gate tính năng.
+Harness health/CORS desktop+mobile từng 5/5 đạt build180; lần mới trên e287db5 là 4/5, mobile guard outside_staging_target trước send, đã giao FE điều tra; HTTP health/stats/partners/departments 200, origin lạ403, `/me` thiếu bearer401. Chưa có login Privy/token thật hoặc operator storageState: auth/learner/admin acceptance NOT RUN. Không tạo session giả để báo đạt. Inventory --check không thực thi runtime; baseline --probe cần domain fixtures riêng trước khi dùng làm gate tính năng.
 
 FE session “Bàn giao frontend dsuc.website” đã xác nhận phối hợp hai chiều theo quyền chủ dự án. Session ID `01a1f239-ce64-7771-bc34-e4c6c4d9970b`; latest compact wait cursor `d26f05ea-ebce-4869-8fa2-59c12d38bc22:1`. FE đang kiểm health/CORS/public reads, không thay BE/contracts.
 
