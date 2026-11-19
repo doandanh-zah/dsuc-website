@@ -5315,13 +5315,13 @@ components:
               minimum: 0
             -
               type: "null"
-      required: []
         note:
           anyOf:
             -
               type: "string"
             -
               type: "null"
+      required: []
 
     AdminTableName:
       type: "string"
