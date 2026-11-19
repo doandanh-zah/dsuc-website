@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
 import { createAccountStore } from "./accounts.ts";
 import { makePool } from "./db.ts";
 import { InvalidSessionError } from "./identity.ts";
+import { runMigrations } from "./migrate.ts";
 import { createRouteRegistry } from "./routes/index.ts";
 import { handleMembers } from "./routes/members.ts";
 import type { RouteHandler } from "./routes/types.ts";
@@ -17,7 +20,39 @@ const ignored: RouteHandler = async () => false;
 
 test("Members HTTP uses PostgreSQL filters, opaque cursors, curated order and privacy projections", async t => {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
-  const db = makePool();
+  const testUrl = new URL(process.env.DATABASE_URL);
+  assert.ok(["postgres:", "postgresql:"].includes(testUrl.protocol), "Integration setup requires PostgreSQL");
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(testUrl.hostname), "Integration setup permits disposable loopback databases only");
+  const administrative = makePool();
+  const databaseName = `members_test_${randomUUID().replaceAll("-", "")}`;
+  let created = false;
+  let fixtureDatabase: ReturnType<typeof makePool> | undefined;
+  t.after(async () => {
+    try {
+      await fixtureDatabase?.end();
+      if (created) await administrative.query(`DROP DATABASE ${databaseName}`);
+    } finally { await administrative.end(); }
+  });
+  const localeResult = await administrative.query<{ lc_ctype: string }>("SHOW lc_ctype");
+  const inheritedLocale = localeResult.rows[0]!.lc_ctype;
+  // Keep Unicode case folding available even when a local cluster was initialized
+  // with SQL_ASCII/C. Production and CI already use a UTF8 locale.
+  const locale = ["C", "POSIX"].includes(inheritedLocale) ? process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" : inheritedLocale;
+  const quotedLocale = "'" + locale.replaceAll("'", "''") + "'";
+  await administrative.query(`CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE ${quotedLocale}`);
+  created = true;
+  testUrl.pathname = `/${databaseName}`;
+  const db = fixtureDatabase = makePool(testUrl.toString());
+  // HTTP handlers use multiple connections, so committed fixture rows need a
+  // separate database rather than a rollback transaction shared with other files.
+  const migration = spawnSync(process.env.SUPABASE_CLI_PATH ?? "supabase", [
+    "db", "push", `--remote=${testUrl.toString()}`, "--skip-vault", "--yes"
+  ], {
+    cwd: fileURLToPath(new URL("../../../", import.meta.url)), stdio: ["ignore", "pipe", "pipe"], timeout: 90000,
+    env: { ...process.env, SUPABASE_ACCESS_TOKEN: "", SUPABASE_DB_PASSWORD: "", SUPABASE_PROJECT_REF: "", PGSSLMODE: "disable" }
+  });
+  assert.equal(migration.status, 0, "Canonical CLI migration must initialize the isolated test database");
+  await runMigrations(db);
   const run = randomUUID().slice(0, 8), dept = ` Ban Đồ / ${run}?= # `, otherDept = `other-${run}`;
   const ids = Array.from({ length: 8 }, () => randomUUID());
   const [viewer, member, mentor, unnamed, locked, community, noHandle, noNumber] = ids as [string, string, string, string, string, string, string, string];
@@ -177,12 +212,5 @@ test("Members HTTP uses PostgreSQL filters, opaque cursors, curated order and pr
     });
   } finally {
     if (server.listening) { server.closeAllConnections(); server.close(); await once(server, "close"); }
-    await db.query("DELETE FROM user_badges WHERE user_id = ANY($1::uuid[])", [ids]);
-    await db.query("DELETE FROM featured_members WHERE user_id = ANY($1::uuid[])", [ids]);
-    await db.query("DELETE FROM projects WHERE user_id = ANY($1::uuid[])", [ids]);
-    await db.query("DELETE FROM badges WHERE id = ANY($1::uuid[])", [badgeIds]);
-    await db.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [ids]);
-    await db.query("DELETE FROM departments WHERE key = ANY($1::text[])", [[dept, otherDept]]);
-    await db.end();
   }
 });
