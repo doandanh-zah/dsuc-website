@@ -145,11 +145,13 @@ Mục này lưu kết quả tại thời điểm bàn giao ngày 19/11; trạng 
 
 ## Checkpoint tích hợp staging · 2026-11-20
 
+Mốc này lưu kết quả API `1ce57c3` / FE `180ef4f`; xem checkpoint public staging mới ở cuối tài liệu cho cặp bản đã kiểm tiếp theo.
+
 - P0 đã gỡ: snapshot học viên đồng bộ bằng script hiện có qua #64, không sửa OpenAPI. BE #67 đã rebase, API/Web/validation/commit-hygiene đều đạt và merge thành `4f57aa1563e1bacbcb8f77e6b42c81e92647e9a5`. Các ghi chú #67 còn đỏ và auth trả 503 phía trên là lịch sử; BE đã sửa nhánh lỗi auth thành 500.
 - FE #64, #65, #63, #66 đã merge và có kiểm thử tại đúng HEAD như mục trước. Những kết quả 400 unit, 62 a11y/flow, 12 HTTP fixture và build App ID + mock1 không thay thế nghiệm thu API/PostgreSQL thật.
 - Mốc API `1ce57c35c7d34f08e4d32aea5a2517291dc940b7` đã có Profile/Projects/Members/public, Academy #94 và Admin #98; BE báo 50/77 operation đầy đủ tại mốc đó. Sau đó BE báo tại main `4cc58dfc` có 75/77 operation đầy đủ, hai Playground operation còn partial vì thiếu worker/devnet E2E. Đây là trạng thái code theo BE, không phải 75 flow staging đã đạt. FE chưa nghiệm thu các flow có đăng nhập; không dùng số operation để suy ra phần trăm hoàn thiện giao diện.
 
-| Môi trường | URL / bản đang phục vụ | Mức xác nhận |
+| Môi trường | URL / bản dùng cho checkpoint này | Mức xác nhận |
 | --- | --- | --- |
 | FE staging riêng | `https://dsuc-website-staging.vercel.app`, SHA `180ef4f4d022414e670b86851c1d6474cfd2d451`, deployment `dpl_Doa382z4Q8dLQrQxXfzK4mHbFqjF` | Metadata Vercel READY và alias đã kiểm; project riêng `dsuc-website-staging`, không phải production `dsuc.website` |
 | API staging | `https://dsuc-website-api-staging.onrender.com`, SHA `1ce57c35c7d34f08e4d32aea5a2517291dc940b7`, deployment `dep-dbvkep0n74is739rsut0` | BE xác nhận LIVE; health/CORS và public smoke theo pin này đạt như bảng dưới |
@@ -182,3 +184,17 @@ Mục này lưu kết quả tại thời điểm bàn giao ngày 19/11; trạng 
 - Owner Admin còn cần giữ `base_updated_at` của row gốc trong generic courses PATCH (`lib/admin/data.ts` / `components/admin/data/row-drawer.tsx`); hiện helper chỉ gửi field thay đổi có thể bỏ baseline không sửa. BE giữ 409 stale guard, không lấy timestamp mới để ghi đè đồng thời. Việc này và nullable audit actor thuộc bàn giao Admin, chưa sửa chồng F6/F11.
 - BE đã merge PR #99, chỉ sửa `AdminUserPatch.member_number` minimum 0 thành 1; learner `Me`/`MemberSummary` không đổi nên chưa cần sinh lại snapshot học viên. Không sửa chồng phần Admin F6.
 - Authenticated Browser → API → PostgreSQL, reload/persistence, lỗi quyền và Academy/certificate thật đều **chưa chạy**. Không báo hoàn thành từ fixture hoặc chuyển production sang mock0.
+
+## Public smoke trên staging mới · 2026-11-20
+
+| Thành phần | Bản đã kiểm | Deployment |
+| --- | --- | --- |
+| API `https://dsuc-website-api-staging.onrender.com` | `d2358e3bff0fd66c6edfd0e4839003a00a3500fb` | `dep-dbvlb1g8v5cc73b1b5s0`, BE xác nhận LIVE; HTTP readiness `/health`, Free và auto-deploy off |
+| FE `https://dsuc-website-staging.vercel.app` | `5c65e689e75195c5b6d84960533db0c7dbe94274` | `dpl_9aztxMYALXHWb4Wr4yFa6Hoo41vZ`, READY; alias đọc trực tiếp trước và sau lượt chạy vẫn trỏ cùng deployment của project staging riêng |
+
+- Lượt fresh theo đúng cặp pin trên đạt **21/21**: health/CORS/JSON preflight/auth OPTIONS 15 qua ba lượt, browser health/public3 + app-config 4, landing public reads/DOM 2; viewport 1440/390. Không gửi Authorization hoặc mutation nghiệp vụ DSUC. HTTP không công bố SHA API nên provenance lấy từ bàn giao LIVE của BE; FE pin được kiểm trực tiếp bằng metadata alias/deployment.
+- `/public/stats`, `/public/partners`, `/departments` trả 200 đúng schema nhưng đều `[]`. Kết quả chưa chứng minh populated rows, cursor, quyền riêng tư hoặc lưu dữ liệu qua PostgreSQL/thiết bị khác. Không cộng 16 check riêng của BE hoặc 21/21 ở cặp pin cũ.
+- Ban đầu metadata dự kiến FE `180ef4f` đã bị phát hiện stale khi kiểm alias; lượt đó được giữ riêng và không dùng làm chứng cứ. Lượt fresh ghi đúng cả SHA/deploy ID của API và FE, không sửa nhãn lượt cũ để thay thế kiểm thử.
+- Đây là main deployment của **project staging**; các sửa lỗi Academy/Profile đã có trong source FE đang phục vụ. Không suy ra production `dsuc.website` hoặc PR preview đã được kiểm chứng. Các lỗi quota Vercel ở PR trước là kết quả lịch sử; không đồng nghĩa alias staging vẫn phục vụ FE180. Không tự deploy hoặc đổi cấu hình production; config #110 chưa kích hoạt.
+- Blocker Privy vẫn còn: root đọc lại header CSP của iframe ví (HTTP 200), xác nhận staging FE origin chưa có trong `frame-ancestors`; browser vẫn gửi CSP report. Public app-config 200 không nghiệm thu OAuth/ví. Auth positive/expired/revoked/locked/logout/account switch, Profile/Members/Academy có token và persistence/chứng chỉ thật **chưa chạy**. Cần origin được người vận hành cấu hình và tài khoản/state/fixture test riêng theo #68.
+- Không đổi source FE, OpenAPI hoặc Backend trong lượt runtime này. Blob của request boundary/browser helper tại harness `1fd5122` khớp main; không cần chạy lại full local build/unit cho cập nhật trạng thái tài liệu.
