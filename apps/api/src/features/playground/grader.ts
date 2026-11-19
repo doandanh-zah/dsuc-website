@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { AcademyError, isObject, safeText } from "../academy/model.ts";
-import { devnetGenesis, digest, type ExerciseBundle } from "./model.ts";
+import { approvedBundle, devnetGenesis, digest, type ExerciseBundle } from "./model.ts";
 
 export interface GradeRequest {
   version: 1;
@@ -39,9 +39,10 @@ function validEndpoint(raw: string): URL {
 export function configuredGrader(env: NodeJS.ProcessEnv = process.env, transport: typeof fetch = fetch): Grader {
   return async (request) => {
     const key = env.DSUC_PLAYGROUND_GRADER_KEY, endpoint = env.DSUC_PLAYGROUND_GRADER_URL;
-    const programs = (env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST ?? "").split(",").map(s => s.trim()).filter(Boolean);
-    const tests = (env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST ?? "").split(",").map(s => s.trim()).filter(Boolean);
-    if (!key || Buffer.byteLength(key) < 32 || !endpoint || !programs.includes(request.program_id) || !tests.includes(request.test_digest)) refused();
+    if (!key || Buffer.byteLength(key) < 32 || !endpoint || !approvedBundle(request.exercise, env) ||
+        request.program_id !== request.exercise.program_id || request.genesis_hash !== devnetGenesis ||
+        request.source_digest !== digest(request.files) || request.bundle_digest !== digest(request.exercise) ||
+        request.test_digest !== digest(request.exercise.official_tests)) refused();
     const body = JSON.stringify(request);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;

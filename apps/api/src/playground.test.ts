@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { bundle, digest, programAddress, safePath, validateSubmission } from "./features/playground/model.ts";
+import { approvedBundle, bundle, digest, programAddress, safePath, validateSubmission } from "./features/playground/model.ts";
 import { configuredGrader, gradeRequest, signature, type GradeRequest } from "./features/playground/grader.ts";
 
 const program = "11111111111111111111111111111111"; // Local protocol fixture, never a deployed exercise.
@@ -121,4 +121,20 @@ test("grader deadline rejects even when the control-plane transport never resolv
   t.mock.timers.tick(17000);
   await rejection;
   assert.equal(signal?.aborted, true);
+});
+
+
+test("publisher and grader share program/test approval without credential or network dependency", async () => {
+  const r = request(), env = settings(r);
+  assert.equal(approvedBundle(r.exercise, {}), false);
+  const manifest = { DSUC_PLAYGROUND_PROGRAM_ALLOWLIST: env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST,
+    DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST: env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST };
+  assert.equal(approvedBundle(r.exercise, manifest), true);
+  assert.equal(approvedBundle({ ...r.exercise, official_tests: [{ name: "changed" }] }, manifest), false);
+  let calls = 0;
+  const transport = (async () => { calls++; throw new Error("No network for inconsistent job bindings"); }) as typeof fetch;
+  for (const altered of [{ program_id: "other" }, { genesis_hash: "mainnet" }, { source_digest: "0".repeat(64) },
+    { test_digest: "0".repeat(64) }, { bundle_digest: "0".repeat(64) }])
+    await assert.rejects(configuredGrader(env, transport)({ ...r, ...altered }), unavailable);
+  assert.equal(calls, 0);
 });

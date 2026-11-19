@@ -95,3 +95,10 @@ export function digest(value: unknown): string {
     Object.fromEntries(Object.keys(v).sort().map(k => [k, normalize(v[k])])) : v;
   return createHash("sha256").update(JSON.stringify(normalize(value))).digest("hex");
 }
+
+/** Operator approval manifest only; publishing needs no grader credential/network. */
+export function approvedBundle(exercise: ExerciseBundle, env: NodeJS.ProcessEnv = process.env): boolean {
+  const programs = (env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST ?? "").split(",").map(s => s.trim()).filter(Boolean);
+  const tests = (env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST ?? "").split(",").map(s => s.trim()).filter(Boolean);
+  return programs.includes(exercise.program_id) && tests.includes(digest(exercise.official_tests));
+}
