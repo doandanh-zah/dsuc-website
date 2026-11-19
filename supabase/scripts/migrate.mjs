@@ -40,7 +40,9 @@ function run(args, capture = false) {
   });
   if (!capture) process.stdout.write(redact(result.stdout));
   process.stderr.write(redact(result.stderr));
-  if (result.error || result.status !== 0) {
+  // Some CLI structured failures (for example a missing lint extension) exit 0.
+  const structuredError = /"_tag"\s*:\s*"Error"/.test(result.stdout || "");
+  if (result.error || result.status !== 0 || structuredError) {
     process.stderr.write(`Supabase phase '${phase}' failed or timed out; no automatic retry. Earlier phases may already have completed.\n`);
     process.exit(1);
   }

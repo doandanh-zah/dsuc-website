@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const script = fileURLToPath(new URL("../../../supabase/scripts/migrate.mjs", import.meta.url));
 const baseline = { ...process.env, SUPABASE_ACCESS_TOKEN: "", SUPABASE_DB_PASSWORD: "", SUPABASE_PROJECT_REF: "" };
@@ -19,4 +22,28 @@ test("hosted CLI refuses unrelated project references before invoking the execut
   const result = spawnSync(process.execPath, [script, "apply"], { env, encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "pipe"] });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /does not match the approved/);
+});
+
+test("hosted CLI enforces verified TLS, redacts secrets and rejects structured zero-exit failures", () => {
+  const directory = mkdtempSync(join(tmpdir(), "dsuc-cli-test-"));
+  const executable = join(directory, "supabase");
+  writeFileSync(executable, `#!/usr/bin/env node
+if (process.argv.includes('--version')) { process.stdout.write('3.2.0'); process.exit(0); }
+if (process.env.PGSSLMODE !== 'verify-full') process.exit(3);
+if (process.argv[2] === 'db' && process.argv[3] === 'lint') {
+  process.stdout.write(JSON.stringify({_tag:'Error', error:{message:process.env.SUPABASE_DB_PASSWORD}}));
+} else {
+  process.stdout.write(process.env.SUPABASE_ACCESS_TOKEN);
+}
+`);
+  chmodSync(executable, 0o700);
+  try {
+    const env = { ...baseline, SUPABASE_ACCESS_TOKEN: "token-sensitive-test", SUPABASE_DB_PASSWORD: "password-sensitive-test", SUPABASE_PROJECT_REF: "qhjlstvpybbkzfcojthg", SUPABASE_CLI_PATH: executable, PGSSLMODE: "disable" };
+    const result = spawnSync(process.execPath, [script, "apply"], { env, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /phase 'db lint' failed/);
+    assert.match(result.stderr, /Earlier phases may already have completed/);
+    assert.match(result.stdout, /\[REDACTED\]/);
+    assert.doesNotMatch(result.stdout + result.stderr, /token-sensitive-test|password-sensitive-test/);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
