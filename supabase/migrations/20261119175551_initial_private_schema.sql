@@ -1,4 +1,11 @@
--- B1: initial relational schema for the already merged FE flows. No sample user data.
+-- Canonical fresh-database baseline. Supabase CLI is the only migration writer.
+-- Never expose this application schema to PostgREST or map Privy to auth.uid().
+CREATE SCHEMA dsuc;
+REVOKE ALL ON SCHEMA dsuc FROM PUBLIC;
+SET LOCAL search_path = dsuc, pg_catalog;
+ALTER DEFAULT PRIVILEGES IN SCHEMA dsuc REVOKE ALL ON TABLES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES IN SCHEMA dsuc REVOKE ALL ON SEQUENCES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES IN SCHEMA dsuc REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   privy_did text NOT NULL UNIQUE,
@@ -13,7 +20,7 @@ CREATE TABLE users (
   title text,
   bio text CHECK (bio IS NULL OR char_length(bio) <= 160),
   skills jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(skills) = 'array'),
-  socials jsonb NOT NULL DEFAULT '{"x":null,"github":null,"telegram":null,"website":null}'::jsonb,
+  socials jsonb DEFAULT '{"x":null,"github":null,"telegram":null,"website":null}'::jsonb,
   show_wallet boolean NOT NULL DEFAULT false,
   member_number integer UNIQUE CHECK (member_number > 0),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','locked')),
@@ -66,7 +73,7 @@ CREATE TABLE projects (
   tags jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(tags) = 'array'),
   repo_url text,
   demo_url text,
-  sort_order integer NOT NULL DEFAULT 1 CHECK (sort_order > 0),
+  sort_order integer NOT NULL DEFAULT 1 CHECK (sort_order >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -254,6 +261,14 @@ CREATE TABLE exercise_submissions (
 );
 CREATE INDEX exercise_submissions_user ON exercise_submissions(user_id,exercise_id,submitted_at DESC);
 
+-- A real row write serializes counting and raises serialization_failure for stale
+-- REPEATABLE READ snapshots. An advisory lock alone cannot refresh that snapshot.
+CREATE TABLE write_guards (
+  key text PRIMARY KEY,
+  revision bigint NOT NULL DEFAULT 0
+);
+INSERT INTO write_guards(key) VALUES ('visible_stats');
+
 CREATE TABLE site_stats (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   value text NOT NULL CHECK (char_length(value) BETWEEN 1 AND 12),
@@ -265,11 +280,17 @@ CREATE TABLE site_stats (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX site_stats_visible_order ON site_stats(visible,sort_order,id);
-CREATE FUNCTION max_six_visible_stats() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION max_six_visible_stats() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, dsuc AS $$
 BEGIN
-  PERFORM pg_advisory_xact_lock(774367124);
-  IF NEW.visible AND (SELECT count(*) FROM site_stats WHERE visible AND id <> NEW.id) >= 6 THEN
-    RAISE EXCEPTION 'max_visible_stats' USING ERRCODE = '23514';
+  IF NEW.visible THEN
+    UPDATE write_guards SET revision = revision + 1 WHERE key = 'visible_stats';
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'visible stats guard missing' USING ERRCODE = '55000';
+    END IF;
+    IF (SELECT count(*) FROM site_stats WHERE visible AND id <> NEW.id) >= 6 THEN
+      RAISE EXCEPTION 'max_visible_stats' USING ERRCODE = '23514';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -301,7 +322,8 @@ CREATE TABLE audit_log (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX audit_log_cursor ON audit_log(created_at DESC,id);
-CREATE FUNCTION prevent_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION prevent_audit_mutation() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, dsuc AS $$
 BEGIN
   RAISE EXCEPTION 'audit_log is append only';
 END;
@@ -309,3 +331,80 @@ $$;
 CREATE TRIGGER prevent_audit_update_delete
   BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW
   EXECUTE FUNCTION prevent_audit_mutation();
+
+-- Composite keys prevent a lesson/test from pointing to a chapter in another course.
+ALTER TABLE chapters ADD CONSTRAINT chapters_course_identity UNIQUE (id, course_id);
+ALTER TABLE lessons ADD CONSTRAINT lessons_chapter_course_fk
+  FOREIGN KEY (chapter_id, course_id) REFERENCES chapters(id, course_id) ON DELETE CASCADE;
+ALTER TABLE tests ADD CONSTRAINT tests_chapter_course_fk
+  FOREIGN KEY (chapter_id, course_id) REFERENCES chapters(id, course_id);
+ALTER TABLE test_attempts ADD CONSTRAINT attempts_expiry_order CHECK (expires_at > started_at);
+ALTER TABLE test_attempts ADD CONSTRAINT attempts_answers_object CHECK (jsonb_typeof(answers) = 'object');
+ALTER TABLE test_attempts ADD CONSTRAINT attempts_flags_array CHECK (jsonb_typeof(flagged) = 'array');
+ALTER TABLE tests ADD CONSTRAINT tests_questions_array CHECK (jsonb_typeof(questions_snapshot) = 'array');
+ALTER TABLE test_attempts ADD CONSTRAINT attempts_questions_array CHECK (jsonb_typeof(questions_snapshot) = 'array');
+ALTER TABLE users ADD CONSTRAINT users_socials_object CHECK (socials IS NULL OR jsonb_typeof(socials) = 'object');
+ALTER TABLE users ADD CONSTRAINT users_skills_limit CHECK (jsonb_array_length(skills) <= 10);
+ALTER TABLE projects ADD CONSTRAINT projects_tags_limit CHECK (jsonb_array_length(tags) <= 6);
+ALTER TABLE badges ADD CONSTRAINT badge_conditions_limit CHECK (jsonb_array_length(conditions) <= 5);
+ALTER TABLE user_badges ADD CONSTRAINT badge_revocation_order CHECK (revoked_at IS NULL OR revoked_at >= awarded_at);
+
+-- Cover all referencing columns, including operator/admin audit/history lookups.
+CREATE INDEX users_department ON users(department);
+CREATE INDEX departments_lead ON departments(lead_user_id);
+CREATE INDEX role_requests_user ON role_requests(user_id);
+CREATE INDEX role_requests_department ON role_requests(department);
+CREATE INDEX role_requests_decider ON role_requests(decided_by);
+CREATE INDEX role_requests_decided_department ON role_requests(decided_department);
+CREATE INDEX user_badges_user ON user_badges(user_id);
+CREATE INDEX user_badges_badge ON user_badges(badge_id);
+CREATE INDEX user_badges_awarder ON user_badges(awarded_by);
+CREATE INDEX user_badges_revoker ON user_badges(revoked_by);
+CREATE INDEX badge_award_events_badge ON badge_award_events(badge_id);
+CREATE INDEX badge_award_events_actor ON badge_award_events(actor_user_id);
+CREATE INDEX lessons_course ON lessons(course_id);
+CREATE INDEX lessons_chapter_course ON lessons(chapter_id, course_id);
+CREATE INDEX tests_course ON tests(course_id);
+CREATE INDEX tests_chapter_course ON tests(chapter_id, course_id);
+CREATE INDEX test_attempts_test ON test_attempts(test_id);
+CREATE INDEX lesson_progress_lesson ON lesson_progress(lesson_id);
+CREATE INDEX lesson_answers_question ON lesson_answers(question_id);
+CREATE INDEX certificates_course ON certificates(course_id);
+CREATE INDEX exercises_lesson ON exercises(lesson_id);
+CREATE INDEX exercise_submissions_exercise ON exercise_submissions(exercise_id);
+CREATE INDEX audit_log_actor ON audit_log(actor_user_id);
+
+-- Badge history has the same append-only rule as the audit trail.
+CREATE TRIGGER prevent_award_event_update_delete
+  BEFORE UPDATE OR DELETE ON badge_award_events FOR EACH ROW
+  EXECUTE FUNCTION prevent_audit_mutation();
+CREATE TRIGGER prevent_audit_truncate
+  BEFORE TRUNCATE ON audit_log FOR EACH STATEMENT
+  EXECUTE FUNCTION prevent_audit_mutation();
+CREATE TRIGGER prevent_award_event_truncate
+  BEFORE TRUNCATE ON badge_award_events FOR EACH STATEMENT
+  EXECUTE FUNCTION prevent_audit_mutation();
+
+-- Defense in depth: no Data API role has schema/object access or an RLS policy.
+-- The API connects through a trusted server-only PostgreSQL connection. Privy/RBAC
+-- and resource ownership are enforced by Node, never by Supabase Auth claims.
+DO $security$
+DECLARE table_name text; denied_role text;
+BEGIN
+  FOR table_name IN SELECT tablename FROM pg_tables WHERE schemaname = 'dsuc' LOOP
+    EXECUTE format('ALTER TABLE dsuc.%I ENABLE ROW LEVEL SECURITY', table_name);
+  END LOOP;
+  FOR denied_role IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role') LOOP
+    EXECUTE format('REVOKE ALL ON SCHEMA dsuc FROM %I', denied_role);
+    EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA dsuc FROM %I', denied_role);
+    EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA dsuc FROM %I', denied_role);
+    EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA dsuc FROM %I', denied_role);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA dsuc REVOKE ALL ON TABLES FROM %I', denied_role);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA dsuc REVOKE ALL ON SEQUENCES FROM %I', denied_role);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA dsuc REVOKE EXECUTE ON FUNCTIONS FROM %I', denied_role);
+  END LOOP;
+END;
+$security$;
+REVOKE ALL ON ALL TABLES IN SCHEMA dsuc FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA dsuc FROM PUBLIC;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA dsuc FROM PUBLIC;

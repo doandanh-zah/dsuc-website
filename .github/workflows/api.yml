@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "apps/api/**"
+      - "supabase/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: dsuc_test
           POSTGRES_PASSWORD: dsuc_test
@@ -51,9 +52,15 @@ jobs:
       - name: Typecheck API
         if: ${{ hashFiles('apps/api/package.json') != '' }}
         run: pnpm --filter api typecheck
-      - name: Migrate PostgreSQL test database
-        if: ${{ hashFiles('apps/api/package.json') != '' }}
-        run: pnpm --filter api db:migrate
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+      - name: Migrate disposable PostgreSQL with Supabase CLI
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;'
+          supabase db push --remote="$DATABASE_URL" --skip-vault --yes
+          supabase db push --remote="$DATABASE_URL" --skip-vault --yes
+          pnpm --filter api db:check
       - name: Test API
         if: ${{ hashFiles('apps/api/package.json') != '' }}
         run: pnpm --filter api test
