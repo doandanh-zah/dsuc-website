@@ -46,3 +46,9 @@ pnpm --filter api test
 The second push must report up to date. Tests cover all 24 tables/RLS, absence of public tables and duplicate history, Data API denied reads/mutations/functions, RLS after accidental grants, cross-course FK rejection, active badge uniqueness, immutable audit/events, transaction rollback, concurrent visible stats under READ COMMITTED and REPEATABLE READ, and unattended preflight guards. Tests require a fresh database; skipped DB tests are not acceptance evidence.
 
 Create migrations with `supabase migration new descriptive_name`, never invent timestamps. One database owner reserves migration names. After remote application, never edit a version: add a forward migration. Rollback means reverting the API deployment to a prior compatible version; database changes need reviewed forward corrective SQL and backups. This baseline targets the new empty project only, never a populated legacy database.
+
+## Attempt policy forward migration
+
+`20261119182755_freeze_attempt_policy.sql` adds the private `test_attempts.policy_snapshot` JSON object. The server records a versioned copy of the grading policy when an attempt starts, alongside its existing question snapshot. Current course edits must not determine the grading or certificate policy of an already started attempt.
+
+Old rows receive `{}` deliberately. They retain questions and submitted answers, but their original policy cannot be reconstructed reliably. Academy handlers must reject resume/save/submit with 409 `policy_unavailable` for an unknown/invalid snapshot, without guessing or issuing a certificate. The database guarantees a nonnull JSON object; handlers validate required versioned policy fields and use only server-owned values. The old applied baseline remains unchanged.
