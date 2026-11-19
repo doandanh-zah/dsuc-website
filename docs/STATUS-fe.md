@@ -131,6 +131,8 @@ Kiểm tra trước PR T2: frozen install, lint, typecheck và build với Privy
 
 ## Đồng bộ Frontend với B2 · 2026-11-19
 
+Mục này lưu kết quả tại thời điểm bàn giao ngày 19/11; trạng thái PR và môi trường hiện hành xem checkpoint 20/11 bên dưới.
+
 - PR #64 đã được review, rebase lên `3933c059` và squash-merge thành `024742142a96ea77eb1517aa089c3b38c240afa9`. Dùng script sinh contract hiện có; `--check` đạt, không sửa OpenAPI hay Backend. Giữ `ApiError.field`, thông báo lỗi Việt, reset hồ sơ giữa các phiên đăng nhập và từ chối đáp án/lời giải trong payload học viên.
 - Kiểm chứng #64 tại HEAD `b0a019a`: frozen install, lint/typecheck, 49 test liên quan, 371 unit, 62 a11y/flow, 12 smoke HTTP và build có App ID + mock1 đều đạt; 2 ca bàn phím mobile skip có sẵn; không có lỗi. Web CI và commit-hygiene đều xanh trước merge. Ảnh tại `docs/qa/api-contract-errors/profile-1440.png`, `profile-390.png`.
 - PR #65 đã rebase sau #64, review và merge thành `f42005a870bfa4c1b3c899f343f1535af49be35b`, từ HEAD `71c716ea`. Profile/Members lấy ban từ `GET /departments`, giữ key/cursor opaque, giữ lựa chọn cũ khi ban bị xoá/tải lỗi và ưu tiên lỗi theo `field`. Range-diff xác nhận code tính năng không đổi. Frozen install, lint/typecheck, 387 unit, 62 a11y/flow, 12 HTTP smoke và build App ID + mock1 đạt; 2 skip mobile có sẵn. CI của đúng HEAD xanh trước merge. Ảnh tại `apps/web/test/evidence/profile-members-api/` (Profile và Members, 1440/390).
@@ -140,3 +142,42 @@ Kiểm tra trước PR T2: frozen install, lint, typecheck và build với Privy
 - Đã thông báo trên BE PR #67 rằng snapshot đã merge, yêu cầu BE rebase `be/auth` lên main và chạy lại CI. Không sửa/merge Backend. Tại mốc này BE chưa cập nhật nhánh; Web CI còn hiển thị lần thất bại cũ, không được coi là đã xanh.
 - Điểm cần BE đối chiếu: tại `eb025e7`, `apps/api/src/app.ts:145` trả 503 khi lỗi DB trong nhánh auth, trong khi OpenAPI `/auth/session` không khai báo 503 và mô tả PR ghi 500. BE quyết định sửa handler hoặc thống nhất contract trong PR của mình; FE không đổi contract để làm kiểm tra đạt.
 - Issue #68 tiếp tục là cổng bàn giao HTTPS API URL, FE origins/CORS, Privy App ID/môi trường, SHA deploy, migrations và cách chuẩn bị account test. Chưa có URL/session thật nên Browser → API → PostgreSQL chưa chạy. B3/B4/Admin/Playground chưa được xác nhận triển khai; production giữ `NEXT_PUBLIC_API_MOCK=1`, không tự deploy hay đổi cờ tổng.
+
+## Checkpoint tích hợp staging · 2026-11-20
+
+- P0 đã gỡ: snapshot học viên đồng bộ bằng script hiện có qua #64, không sửa OpenAPI. BE #67 đã rebase, API/Web/validation/commit-hygiene đều đạt và merge thành `4f57aa1563e1bacbcb8f77e6b42c81e92647e9a5`. Các ghi chú #67 còn đỏ và auth trả 503 phía trên là lịch sử; BE đã sửa nhánh lỗi auth thành 500.
+- FE #64, #65, #63, #66 đã merge và có kiểm thử tại đúng HEAD như mục trước. Những kết quả 400 unit, 62 a11y/flow, 12 HTTP fixture và build App ID + mock1 không thay thế nghiệm thu API/PostgreSQL thật.
+- Main rà tại `1ce57c35c7d34f08e4d32aea5a2517291dc940b7` đã có Profile/Projects/Members/public, Academy #94 và Admin #98. BE báo 50/77 operation triển khai đầy đủ, loại ba mutation generic còn một phần; FE chưa nghiệm thu các flow có đăng nhập. Không dùng số operation để suy ra phần trăm hoàn thiện giao diện.
+
+| Môi trường | URL / bản đang phục vụ | Mức xác nhận |
+| --- | --- | --- |
+| FE staging riêng | `https://dsuc-website-staging.vercel.app`, SHA `180ef4f4d022414e670b86851c1d6474cfd2d451`, deployment `dpl_Doa382z4Q8dLQrQxXfzK4mHbFqjF` | Metadata Vercel READY và alias đã kiểm; project riêng `dsuc-website-staging`, không phải production `dsuc.website` |
+| API staging | `https://dsuc-website-api-staging.onrender.com`, SHA `1ce57c35c7d34f08e4d32aea5a2517291dc940b7`, deployment `dep-dbvkep0n74is739rsut0` | BE xác nhận LIVE; health/CORS và public smoke theo pin này đạt như bảng dưới |
+| Production | Giữ `NEXT_PUBLIC_API_MOCK=1` | Không đổi môi trường hoặc tự deploy |
+
+### Đối chiếu OpenAPI và triển khai
+
+| Endpoint / nhóm | Kết quả đối chiếu | Kiểm chứng còn thiếu |
+| --- | --- | --- |
+| `POST /auth/session`, transport | Snapshot, Bearer, `error.field`, phân biệt 401/403 và reset account đã sửa phía FE | Privy token thật, locked/revoke/refresh, logout/relogin và đổi account trên staging |
+| `GET/PATCH /me`, Projects CRUD, Members, `GET /departments` | Rà tĩnh shape/nullable/department key/cursor khớp; tìm hai lỗi UX FE đang sửa ở Profile | Token thật và dữ liệu lưu qua reload/thiết bị khác; populated rows, cursor và quyền |
+| `/public/stats`, `/public/partners`, `/departments` | Khớp; browser smoke tại API `1ce57c3` / FE `180ef4f` đạt ở 1440/390, ba danh sách đều rỗng | Dữ liệu có nội dung, các projection/cursor và quyền; public smoke không xác nhận đăng nhập |
+| Academy, tests, chứng chỉ và public verify | Shape/method/nullable và `certificate.enabled=false` khớp khi rà tĩnh; bốn lỗi FE đã giao session sửa | Chưa có account/fixture thật để học, chấm, resume, cấp chứng chỉ và verify |
+| Admin | BE #106 đổi `AdminAudit.actor_user_id` sang required nullable; parser FE hiện bỏ row actor null, cần F6 đồng bộ type/parser và hiển thị “Hệ thống” | Chờ owner F6; không sửa chồng phần được giao. Chưa nghiệm thu role/lock/mutations/audit thật |
+| Playground grading | Không tự chấm hoặc đưa đáp án/test ẩn về học viên | Worker chấm độc lập và chương trình devnet thật còn chờ BE |
+
+### Các checkpoint FE đang xử lý
+
+- PR #103 đã review/rebase và merge thành `921fff36649cff8efc49ab1184e83e8cc12bd146`, từ HEAD `1fd512279c702511baafe82681c7ad43d55457f2`; range-diff không đổi patch, 400 unit và 23 boundary chạy lại đạt, Web/hygiene CI đúng HEAD đạt. Hai Vercel checks fail do quota deployment 24 giờ, không có preview mới; không đổi cấu hình/deploy hoặc nâng gói.
+- Smoke trên API `1ce57c3` / FE `180ef4f` đạt 21/21: health/CORS 15 qua ba lượt, public3/app-config 4 và landing public reads 2; viewport 1440/390. Có 23 kiểm tra boundary đạt. Ngoại lệ SDK giới hạn đúng host/path/method/frame, CSP report giới hạn thêm loại nội dung; guard sai origin/Bearer vẫn giữ. Health/CORS dùng `/robots.txt` thật để tách SDK; landing được kiểm riêng. Kết quả này không chứng minh OAuth hoặc ví nhúng hoạt động.
+- Academy: rà tĩnh đã tái hiện nguy cơ nộp sau khi lưu đáp án lỗi, cắt bớt câu hỏi/lựa chọn hợp lệ và báo chứng chỉ quá sớm. Giao session Academy sửa FE; BE giữ nguyên giới hạn, server grading và điều kiện cấp chứng chỉ.
+- Profile: rà tĩnh thấy link công khai hiện khi chưa có membership number và drawer dự án chưa gắn lỗi server vào ô tương ứng; giao đúng session Profile sửa, không đổi điều kiện công bố của BE.
+- Build staging: chuẩn bị chính sách bỏ build khi chỉ thay Backend/docs, mặc định build khi không chứng minh được base/diff. Chưa thay setting live hoặc alias; ignored build không được coi là cách gỡ quota deployment 24 giờ.
+
+### Cần Backend / môi trường
+
+- Issue #68 tiếp tục mở. Cần tài khoản Privy test riêng và state do người vận hành chuẩn bị, role/fixture được thống nhất, endpoint triển khai và SHA/migration đang chạy. Không lấy profile trình duyệt cá nhân hoặc tự tạo account.
+- Đã kiểm CSP response iframe `auth.privy.io/.../embedded-wallets`: `frame-ancestors` thiếu `https://dsuc-website-staging.vercel.app`, browser chặn iframe. Cần người vận hành bổ sung đúng staging FE origin trong Privy và kiểm tra OAuth providers; không hạ origin protection. Public app-config 200 không xác nhận đăng nhập/ví sẵn sàng. BE đã thử quyền hiện có nhưng dashboard chưa đăng nhập, SDK không có update origins; chưa thay setting.
+- Thông báo trước khi đổi API staging để FE không gán 21 kết quả đạt ở pin `1ce57c3` cho bản mới. Migration và deploy window vẫn do BE quản lý.
+- BE đã merge PR #99, chỉ sửa `AdminUserPatch.member_number` minimum 0 thành 1; learner `Me`/`MemberSummary` không đổi nên chưa cần sinh lại snapshot học viên. Không sửa chồng phần Admin F6.
+- Authenticated Browser → API → PostgreSQL, reload/persistence, lỗi quyền và Academy/certificate thật đều **chưa chạy**. Không báo hoàn thành từ fixture hoặc chuyển production sang mock0.
