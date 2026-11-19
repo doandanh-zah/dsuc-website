@@ -6,6 +6,7 @@ import { startTransition, Suspense, useCallback, useEffect, useMemo, useState, t
 import { MockWalletProvider } from "@/components/wallet/wallet-backends";
 import { WalletProvider } from "@/components/wallet/wallet-provider";
 import { MeProvider } from "@/lib/api/use-me";
+import { setApiAuth, type ApiAuth } from "@/lib/api/client";
 import { DevSessionProvider, SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
 import { privyLoadPlan } from "@/lib/auth/privy-loading";
 import { TestSessionProvider } from "@/lib/auth/test-session";
@@ -103,7 +104,12 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
 
   const requestLogin = useCallback(() => setLoginRequested(true), []);
   const onLoginHandled = useCallback(() => setLoginRequested(false), []);
-  const onSession = useCallback((value: Session) => startTransition(() => setReported(value)), []);
+  const onSession = useCallback((value: Session, auth: ApiAuth | null) => {
+    // Install transport auth before publishing the session. Effect cleanup in a sibling
+    // must never clear it while newly mounted pages start their requests.
+    setApiAuth(auth);
+    startTransition(() => setReported(value));
+  }, []);
   const onPathname = useCallback((value: string) => startTransition(() => setPathname(value)), []);
   const pending = useMemo(() => pendingSession(guestOnLanding, requestLogin), [guestOnLanding, requestLogin]);
 

@@ -213,6 +213,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 
 ## 3. Component
 
+Trạng thái lỗi bootstrap phiên dùng lại ô thông báo `AuthGuard` và `Button` secondary hiện có: không hiển thị các thao tác của trang bảo vệ khi hồ sơ chưa tải được; lỗi tạm thời có nút Thử lại, lỗi 403 giữ thông báo quyền truy cập. Không thêm màn hình, token hoặc bố cục điều hướng mới.
+
 | Component | File | Variant / prop | Trạng thái |
 |---|---|---|---|
 | `Button`, `ButtonLink`, `buttonClass()` | `components/ui/button.tsx` | `variant`: `primary` (vàng + glow, tối đa một nút/màn), `secondary` (graphite + viền), `ghost`, `danger`; `size`: `m` (`type-label`), `s` (`type-micro`); `icon` | hover, `focus-visible`, `disabled` / `aria-disabled` |

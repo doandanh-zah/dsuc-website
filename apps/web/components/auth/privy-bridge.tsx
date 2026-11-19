@@ -5,7 +5,7 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
 import { useEffect, useMemo } from "react";
 import { usePrivyWalletBackend } from "@/components/wallet/privy-wallet-backend";
-import { setApiAuth } from "@/lib/api/client";
+import type { ApiAuth } from "@/lib/api/client";
 import type { Session } from "@/lib/auth/session";
 import { embeddedSolanaAddress } from "@/lib/auth/wallet";
 import { PRIVY_APP_ID } from "@/lib/env";
@@ -29,7 +29,7 @@ const solanaRpcs = {
 
 export type PrivyBridgeProps = {
   /** Called with the session each time it changes, once the SDK is ready. */
-  onSession: (session: Session) => void;
+  onSession: (session: Session, auth: ApiAuth | null) => void;
   onWallet: (backend: WalletBackend | null) => void;
   /** "Đăng nhập" was pressed before the SDK was ready: open the modal as soon as it is. */
   loginRequested: boolean;
@@ -71,14 +71,14 @@ function Bridge({ onSession, onWallet, loginRequested, onLoginHandled }: PrivyBr
   const solanaAddress = embeddedSolanaAddress(user);
   const backend = usePrivyWalletBackend(solanaAddress);
 
-  useEffect(() => {
-    setApiAuth({
+  const auth = useMemo<ApiAuth | null>(
+    () => authenticated && privyDid ? {
       getAccessToken,
       onSessionExpired: logout,
-      identity: () => (privyDid ? { did: privyDid, email, solanaAddress } : null),
-    });
-    return () => setApiAuth(null);
-  }, [getAccessToken, logout, privyDid, email, solanaAddress]);
+      identity: () => ({ did: privyDid, email, solanaAddress }),
+    } : null,
+    [authenticated, getAccessToken, logout, privyDid, email, solanaAddress],
+  );
 
   const session = useMemo<Session>(
     () => ({ configured: true, ready, authenticated, privyDid, email, solanaAddress, login: () => login(), logout }),
@@ -86,8 +86,8 @@ function Bridge({ onSession, onWallet, loginRequested, onLoginHandled }: PrivyBr
   );
 
   useEffect(() => {
-    if (ready) onSession(session);
-  }, [ready, session, onSession]);
+    if (ready) onSession(session, auth);
+  }, [ready, session, auth, onSession]);
 
   useEffect(() => {
     onWallet(backend);

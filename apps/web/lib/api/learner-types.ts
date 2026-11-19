@@ -2,7 +2,7 @@
 
 export type AuthSession = { user: Me; isAdmin: boolean; };
 
-export type Me = { id: string; privy_did: string; email: string | null; handle: string | null; display_name: string | null; avatar_url: string | null; socials: SocialLinks | null; solana_address: string | null; role: Role; position: string | null; department: string | null; title: string | null; bio: string | null; skills: Array<string>; show_wallet: boolean; member_number: number | null; created_at: string; };
+export type Me = { id: string; privy_did: string; email: string | null; handle: string | null; display_name: string | null; avatar_url: string | null; socials: SocialLinks | null; solana_address: string | null; role: Role; position: string | null; department: string | null; title: string | null; bio: string | null; skills: Array<string>; show_wallet: boolean; member_number: number | null; created_at: string; status?: "active" | "locked"; lock_reason?: string | null; };
 
 export type SocialLinks = { x: string | null; github: string | null; telegram: string | null; website: string | null; };
 
@@ -38,7 +38,7 @@ export type Track = { key: string; title: string; description: string | null; };
 
 export type CourseSummary = { id: string; slug: string; title: string; track: string | null; cover_url: string | null; lesson_count: number; duration_minutes: number; level: "beginner" | "intermediate" | "advanced"; track_key: string | null; description: string | null; progress: number | null; };
 
-export type CourseDetail = { id: string; slug: string; title: string; track: string | null; cover_url: string | null; lesson_count: number; duration_minutes: number; level: "beginner" | "intermediate" | "advanced"; track_key: string | null; description: string | null; progress: number | null; mentor: { handle: string | null; display_name: string; } | null; track_position: { index: number; total: number; } | null; tags: Array<string>; prerequisites: Array<{ slug: string; title: string; completed: boolean; }>; certificate: { requirement: string; earned_at: string | null; }; chapters: Array<Chapter>; };
+export type CourseDetail = { id: string; slug: string; title: string; track: string | null; cover_url: string | null; lesson_count: number; duration_minutes: number; level: "beginner" | "intermediate" | "advanced"; track_key: string | null; description: string | null; progress: number | null; mentor: { handle: string | null; display_name: string; } | null; track_position: { index: number; total: number; } | null; tags: Array<string>; prerequisites: Array<{ slug: string; title: string; completed: boolean; }>; certificate: { enabled?: boolean; requirement: string; earned_at: string | null; }; chapters: Array<Chapter>; };
 
 export type Chapter = { id: string; number: number; title: string; status: "not_started" | "in_progress" | "completed" | "locked"; lock_reason: string | null; test_result: { score: number; total: number; passed: boolean; } | null; lessons: Array<LessonSummary>; };
 
@@ -101,3 +101,9 @@ export type ExerciseSubmissionInput = { files: Record<string, string>; client_re
 export type SiteStat = { id: string; value: string; label_vi: string; label_en: string; sort_order: number; visible: boolean; };
 
 export type Partner = { id: string; name: string; logo_url: string; url: string; sort_order: number; visible: boolean; };
+
+export type VerifiedCertificate = { id: string; course_slug: string; course_title: string; issued_at: string; certificate_url: string | null; holder_name: string; issuer: string; status: "valid" | "revoked"; revoked_at: string | null; };
+
+export type Department = { key: string; name: string; lead_user_id: string | null; lead: AdminPerson | null; member_count: number; };
+
+export type AdminPerson = { id: string; display_name: string | null; handle: string | null; email: string | null; avatar_url: string | null; };
