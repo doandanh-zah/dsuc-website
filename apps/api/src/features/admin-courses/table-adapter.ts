@@ -505,6 +505,11 @@ async function mutateContent(
           if (!config || typeof config !== "object" || Array.isArray(config))
             invalid("public_config");
           const c = config as Record<string, unknown>;
+          if (
+            existing?.public_config?.question_id !== undefined &&
+            c.question_id !== existing.public_config.question_id
+          )
+            conflict("id_conflict", "Exercise question ownership is immutable");
           if (Object.hasOwn(c, "question_id")) {
             const qid = uuid(c.question_id, "public_config.question_id");
             if (

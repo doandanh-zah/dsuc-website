@@ -655,6 +655,25 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
         official_tests: [],
       });
       await adapt("exercises", "update", eid, { title: "Renamed exercise" });
+      const secondCodeQuestion = randomUUID();
+      await adapt("questions", "create", null, {
+        id: secondCodeQuestion,
+        lesson_id: lessonId,
+        prompt: "Other code question",
+        kind: "code",
+      });
+      await assert.rejects(
+        adapt("exercises", "update", eid, {
+          public_config: { question_id: secondCodeQuestion },
+        }),
+        (e: unknown) => (e as { code: string }).code === "id_conflict",
+      );
+      await assert.rejects(
+        adapt("exercises", "update", eid, { public_config: {} }),
+        (e: unknown) => (e as { code: string }).code === "id_conflict",
+      );
+      await adapt("questions", "delete", secondCodeQuestion, {});
+
       assert.equal(
         (await admin.query("SELECT title FROM exercises WHERE id=$1", [eid]))
           .rows[0].title,
@@ -668,7 +687,7 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
         adapt("exercises", "update", eid, {
           public_config: { question_id: testQuestion },
         }),
-        (e: unknown) => (e as { status: number }).status === 422,
+        (e: unknown) => (e as { code: string }).code === "id_conflict",
       );
       assert.equal(
         (await call(`/lessons/${lessonId}`, "GET", undefined, learner)).status,
