@@ -56,8 +56,10 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.screenshot({ path: new URL(`${name}-${width}.png`, output).pathname, fullPage, style: "nextjs-portal { display: none; }" });
     };
-    await page.goto("http://127.0.0.1:3421/profile", { waitUntil: "networkidle" });
+    await page.goto("http://127.0.0.1:3421/", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).last().click();
+    await expect(page.locator("#home-title")).toContainText(me.display_name);
+    await page.goto("http://127.0.0.1:3421/profile", { waitUntil: "networkidle" });
     await expect(page.locator("#profile-title")).toHaveText(me.display_name);
     await expect(page.getByRole("link", { name: /Trang công khai/ })).toHaveCount(0);
     await expect(page.locator(`a[href="/members/${me.handle}"]`)).toHaveCount(0);
@@ -74,6 +76,9 @@ try {
     await capture("project-409-focus");
     await title.fill("Validation fixture"); await expect(title).not.toHaveAttribute("aria-invalid", "true"); await save.click();
     await expect(repo).toHaveAttribute("aria-invalid", "true"); await expect(repo).toBeFocused();
+    const noteId = await repo.getAttribute("aria-describedby");
+    await page.locator(`[id="${noteId}"]`).scrollIntoViewIfNeeded();
+    await expect(repo).toBeFocused();
     await capture("project-422-focus");
     await title.fill("Corrected project"); await repo.fill("https://localhost/corrected");
     await expect(repo).not.toHaveAttribute("aria-invalid", "true"); await save.click();
