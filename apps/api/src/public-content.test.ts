@@ -1,14 +1,58 @@
-import { test, type TestContext } from "node:test";
+import { before, after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import type { PoolClient } from "pg";
+import pg, { type PoolClient } from "pg";
 import { createApp, type AuthServices } from "./app.ts";
 import { makePool } from "./db.ts";
 import { createRouteRegistry } from "./routes/index.ts";
 import { handlePublicContent } from "./routes/public-content.ts";
 import type { RouteContext, RouteDatabase, RouteHandler } from "./routes/types.ts";
+
+let administrative: ReturnType<typeof makePool> | undefined;
+let fixturePool: pg.Pool | undefined;
+let databaseName: string | undefined;
+let created = false;
+before(async () => {
+  if (!process.env.DATABASE_URL) return;
+  const target = new URL(process.env.DATABASE_URL);
+  assert.ok(["postgres:", "postgresql:"].includes(target.protocol), "Public fixture setup requires PostgreSQL");
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname), "Public fixture setup permits disposable loopback databases only");
+  administrative = makePool();
+  databaseName = `public_test_${randomUUID().replaceAll("-", "")}`;
+  const locale = (await administrative.query<{lc_ctype: string}>("SELECT datctype AS lc_ctype FROM pg_database WHERE datname=current_database()")).rows[0]!.lc_ctype;
+  const utf8Locale = ["C", "POSIX"].includes(locale) ? process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" : locale;
+  const quotedLocale = "'" + utf8Locale.replaceAll("'", "''") + "'";
+  await administrative.query(`CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE ${quotedLocale}`);
+  created = true;
+  // Concurrent schema tests commit stat rows in the parent database. Give this
+  // file its own database as well as rollback transactions within each case.
+  target.search = "";
+  target.pathname = `/${databaseName}`;
+  const migration = spawnSync(process.env.SUPABASE_CLI_PATH ?? "supabase", [
+    "db", "push", `--remote=${target.toString()}`, "--skip-vault", "--yes"
+  ], {
+    cwd: fileURLToPath(new URL("../../../", import.meta.url)), stdio: ["ignore", "pipe", "pipe"], timeout: 90000,
+    env: { ...process.env, SUPABASE_ACCESS_TOKEN: "", SUPABASE_DB_PASSWORD: "", SUPABASE_PROJECT_REF: "", PGSSLMODE: "disable" }
+  });
+  assert.equal(migration.status, 0, "Canonical CLI migration must initialize the isolated public database");
+  fixturePool = new pg.Pool({
+    connectionString: target.toString(), options: "-c role=dsuc_api -c search_path=dsuc,pg_catalog,pg_temp",
+    max: 10, connectionTimeoutMillis: 5000
+  });
+  const actual = (await fixturePool.query("SELECT current_user AS role,current_database() AS database")).rows[0];
+  assert.equal(actual.role, "dsuc_api");
+  assert.equal(actual.database, databaseName);
+});
+after(async () => {
+  try {
+    await fixturePool?.end();
+    if (created) await administrative!.query(`DROP DATABASE ${databaseName}`);
+  } finally { await administrative?.end(); }
+});
 
 const paths = ["/public/stats", "/public/partners", "/departments"];
 const ignore: RouteHandler = async () => false;
@@ -21,16 +65,15 @@ function registry() {
 }
 async function withDatabase(t: TestContext, run: (client: PoolClient) => Promise<void>) {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
-  const pool = makePool();
-  const client = await pool.connect();
+  assert.ok(fixturePool, "Isolated public fixture database must be initialized");
+  const client = await fixturePool.connect();
   try {
     await client.query("BEGIN");
-    // Fixtures remain uncommitted and cannot interfere with other test files.
+    // Cases share only this file's isolated database and roll their fixtures back.
     await run(client);
   } finally {
     await client.query("ROLLBACK");
     client.release();
-    await pool.end();
   }
 }
 async function withHttp(client: PoolClient, run: (base: string) => Promise<void>) {
