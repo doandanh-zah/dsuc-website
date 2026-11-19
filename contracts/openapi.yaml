@@ -2294,7 +2294,7 @@ paths:
         content:
           "application/json":
             schema:
-              "$ref": "#/components/schemas/BadgeInput"
+              "$ref": "#/components/schemas/BadgePatch"
     delete:
       tags:
         - "Admin"
@@ -3214,6 +3214,17 @@ components:
         created_at:
           type: "string"
           format: "date-time"
+        status:
+          type: "string"
+          enum:
+            - "active"
+            - "locked"
+        lock_reason:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
       required:
         - "id"
         - "privy_did"
@@ -5220,10 +5231,10 @@ components:
           minLength: 1
         logo_url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         sort_order:
           type: "integer"
           minimum: 1
@@ -5245,10 +5256,10 @@ components:
           minLength: 1
         logo_url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         sort_order:
           type: "integer"
           minimum: 1
@@ -5269,10 +5280,10 @@ components:
           minLength: 1
         logo_url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         sort_order:
           type: "integer"
           minimum: 1
@@ -5305,6 +5316,13 @@ components:
             -
               type: "null"
       required: []
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+
     AdminTableName:
       type: "string"
       enum:
@@ -5438,6 +5456,12 @@ components:
           type: "string"
         message:
           type: "string"
+        field:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
       required:
         - "code"
         - "message"
@@ -6661,3 +6685,64 @@ components:
               type: "null"
       required:
         - "base_updated_at"
+    BadgePatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon:
+          type: "string"
+          enum:
+            - "award"
+            - "sparkle"
+            - "users"
+            - "code"
+            - "star"
+        tone:
+          type: "string"
+          enum:
+            - "blue"
+            - "purple"
+            - "gold"
+            - "teal"
+            - "graphite"
+        mode:
+          type: "string"
+          enum:
+            - "auto"
+            - "manual"
+        conditions:
+          type: "array"
+          maxItems: 5
+          items:
+            "$ref": "#/components/schemas/AdminBadgeCondition"
+        award_existing:
+          type: "boolean"
+        default_note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        public:
+          type: "boolean"
+        notify:
+          type: "boolean"
+        hidden:
+          type: "boolean"
+      required: []
