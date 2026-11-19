@@ -1,0 +1,59 @@
+import { isAdmin } from "../accounts.ts";
+import { isPublicGet } from "../security.ts";
+import { handlePublicContent } from "./public-content.ts";
+import { handleProfile } from "./profile.ts";
+import { handleMembers } from "./members.ts";
+import { handleAcademy } from "./academy.ts";
+import { handleAdminUsers } from "./admin-users.ts";
+import { handleBadges } from "./badges.ts";
+import { handleAdminCourses } from "./admin-courses.ts";
+import { handlePlayground } from "./playground.ts";
+import type { RouteContext, RouteHandler, RouteRegistry } from "./types.ts";
+
+export interface RouteModules {
+  publicContent: RouteHandler;
+  profile: RouteHandler;
+  members: RouteHandler;
+  academy: RouteHandler;
+  adminUsers: RouteHandler;
+  badges: RouteHandler;
+  adminCourses: RouteHandler;
+  playground: RouteHandler;
+}
+
+const defaultModules: RouteModules = {
+  publicContent: handlePublicContent, profile: handleProfile, members: handleMembers,
+  academy: handleAcademy, adminUsers: handleAdminUsers, badges: handleBadges,
+  adminCourses: handleAdminCourses, playground: handlePlayground
+};
+
+async function dispatch(handlers: readonly RouteHandler[], context: RouteContext): Promise<boolean> {
+  for (const handler of handlers) {
+    if (await handler(context)) return true;
+  }
+  return false;
+}
+
+/** Imports stay stable while each domain implements its separately owned module. */
+export function createRouteRegistry(overrides: Partial<RouteModules> = {}): RouteRegistry {
+  const modules = { ...defaultModules, ...overrides };
+  return {
+    async public(context) {
+      // Health is handled by core. Public handlers never receive another path/method.
+      if (context.path === "/health" || !isPublicGet(context.path, context.method)) return false;
+      return dispatch([modules.publicContent, modules.academy], context);
+    },
+    async authenticated(context) {
+      if (!context.account) throw new Error("Authenticated context required");
+      if (context.path.startsWith("/admin/") && !isAdmin(context.account)) {
+        throw new Error("Admin context required");
+      }
+      return dispatch([
+        modules.profile, modules.members, modules.academy, modules.adminUsers,
+        modules.badges, modules.adminCourses, modules.playground
+      ], context);
+    }
+  };
+}
+
+export const routeRegistry = createRouteRegistry();
