@@ -30,7 +30,7 @@ const MESSAGES: Record<string, string> = {
 
 /** Unrecognised server prose never leaks into the UI. */
 export function apiErrorMessage(status: number, code: string): string {
-  if (MESSAGES[code]) return MESSAGES[code];
+  if (Object.hasOwn(MESSAGES, code)) return MESSAGES[code];
   if (status === 401) return "Vui lòng đăng nhập để tiếp tục.";
   if (status === 403) return "Bạn không đủ quyền thực hiện thao tác này.";
   if (status === 404) return "Không tìm thấy nội dung này.";

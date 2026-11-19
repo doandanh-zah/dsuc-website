@@ -104,6 +104,13 @@ describe("API error fields", () => {
     expect(new ApiError(422, "invalid", "Lỗi", field as string).field).toBeUndefined();
   });
 
+  it.each(["__proto__", "constructor", "toString"])("localizes inherited object key %s as an unknown code", async (code) => {
+    const t = setup([json(422, { error: { code, message: "Private details" } })]);
+    await expect(t.apiFetch("/me", { method: "PATCH", body: "{}" })).rejects.toMatchObject({
+      code, message: "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại các ô nhập.",
+    });
+  });
+
   it("keeps the three-argument constructor compatible", () => {
     expect(new ApiError(422, "invalid", "Lỗi")).toMatchObject({ status: 422, code: "invalid", message: "Lỗi", field: undefined });
   });
