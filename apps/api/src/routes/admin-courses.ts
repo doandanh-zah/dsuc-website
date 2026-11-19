@@ -1,4 +1,136 @@
+import { isAdmin } from "../accounts.ts";
 import type { RouteHandler } from "./types.ts";
+import {
+  AdminInputError,
+  opaque,
+  queryFields,
+  readAdminJson,
+} from "../features/admin-users/common.ts";
+import {
+  createCourse,
+  deleteCourse,
+  getCourse,
+  listCourses,
+  listTracks,
+  mutateTrack,
+  publishCourse,
+  reorderTracks,
+  saveCourse,
+  unpublishCourse,
+} from "../features/admin-courses/store.ts";
 
-/** Unimplemented until the owning domain supplies a handler. */
-export const handleAdminCourses: RouteHandler = async () => false;
+export const handleAdminCourses: RouteHandler = async (ctx) => {
+  const track = /^\/admin\/tracks\/([^/]+)$/.exec(ctx.path);
+  const course = /^\/admin\/courses\/([^/]+)(?:\/(publish|unpublish))?$/.exec(
+    ctx.path,
+  );
+  const owned =
+    (ctx.path === "/admin/tracks" && ["GET", "POST"].includes(ctx.method)) ||
+    (ctx.path === "/admin/tracks/order" && ctx.method === "PUT") ||
+    (track &&
+      ctx.path !== "/admin/tracks/order" &&
+      ["PATCH", "DELETE"].includes(ctx.method)) ||
+    (ctx.path === "/admin/courses" && ["GET", "POST"].includes(ctx.method)) ||
+    (course &&
+      ((!course[2] && ["GET", "PATCH", "DELETE"].includes(ctx.method)) ||
+        (course[2] && ctx.method === "POST")));
+  if (!owned) return false;
+  if (
+    !ctx.account ||
+    ctx.account.status !== "active" ||
+    !isAdmin(ctx.account)
+  ) {
+    ctx.fail(403, "forbidden", "Admin access required");
+    return true;
+  }
+  try {
+    const actor = ctx.account.id;
+    if (ctx.path !== "/admin/courses" || ctx.method !== "GET")
+      queryFields(ctx.url.searchParams, []);
+    if (
+      ["DELETE", "POST"].includes(ctx.method) &&
+      (ctx.method === "DELETE" || course?.[2]) &&
+      (ctx.req.headers["transfer-encoding"] ||
+        Number(ctx.req.headers["content-length"] ?? 0) > 0)
+    )
+      throw new AdminInputError(
+        400,
+        "invalid_request",
+        "This operation does not accept a body",
+      );
+    if (ctx.path === "/admin/tracks/order")
+      ctx.send(
+        200,
+        await reorderTracks(ctx.db, actor, await readAdminJson(ctx.req)),
+      );
+    else if (ctx.path === "/admin/tracks") {
+      if (ctx.method === "GET") ctx.send(200, await listTracks(ctx.db, actor));
+      else
+        ctx.send(
+          201,
+          await mutateTrack(
+            ctx.db,
+            actor,
+            "create",
+            null,
+            await readAdminJson(ctx.req),
+          ),
+        );
+    } else if (track) {
+      const key = opaque(decodeURIComponent(track[1]!), "key", false)!;
+      if (ctx.method === "DELETE") {
+        await mutateTrack(ctx.db, actor, "delete", key, null);
+        ctx.empty(204);
+      } else
+        ctx.send(
+          200,
+          await mutateTrack(
+            ctx.db,
+            actor,
+            "update",
+            key,
+            await readAdminJson(ctx.req),
+          ),
+        );
+    } else if (ctx.path === "/admin/courses") {
+      if (ctx.method === "GET")
+        ctx.send(200, await listCourses(ctx.db, actor, ctx.url.searchParams));
+      else
+        ctx.send(
+          201,
+          await createCourse(ctx.db, actor, await readAdminJson(ctx.req)),
+        );
+    } else if (course) {
+      const id = decodeURIComponent(course[1]!);
+      if (course[2])
+        ctx.send(
+          200,
+          course[2] === "publish"
+            ? await publishCourse(ctx.db, actor, id)
+            : await unpublishCourse(ctx.db, actor, id),
+        );
+      else if (ctx.method === "GET")
+        ctx.send(200, await getCourse(ctx.db, actor, id));
+      else if (ctx.method === "PATCH")
+        ctx.send(
+          200,
+          await saveCourse(ctx.db, actor, id, await readAdminJson(ctx.req)),
+        );
+      else {
+        await deleteCourse(ctx.db, actor, id);
+        ctx.empty(204);
+      }
+    }
+    return true;
+  } catch (e) {
+    if (e instanceof AdminInputError) {
+      ctx.fail(e.status, e.code, e.message, e.field);
+      return true;
+    }
+    if (e instanceof URIError) {
+      ctx.fail(400, "invalid_request", "Invalid path encoding");
+      return true;
+    }
+    throw e;
+  }
+};
