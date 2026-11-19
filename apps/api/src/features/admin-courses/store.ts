@@ -18,6 +18,7 @@ import {
   projectDraft,
   slug,
   type CourseDraft,
+  infoFields,
 } from "./model.ts";
 import { buildPublication } from "./publication.ts";
 
@@ -248,12 +249,22 @@ export async function createCourse(
   db: RouteDatabase,
   actor: string,
   input: unknown,
+  generic = false,
 ) {
   const v = object(
     input,
-    ["title", "slug", "track_key"],
+    generic
+      ? [...infoFields, "base_updated_at"]
+      : ["title", "slug", "track_key"],
     ["title", "slug", "track_key"],
   );
+  if (generic && v.base_updated_at !== undefined && v.base_updated_at !== null)
+    throw new AdminInputError(
+      422,
+      "invalid_field",
+      "New courses have no draft timestamp",
+      "base_updated_at",
+    );
   const d: CourseDraft = {
     title: text(v.title, "title", 120, false, true)!,
     slug: slug(v.slug),
@@ -264,6 +275,7 @@ export async function createCourse(
     sequential: true,
     members_only: false,
     chapters: [],
+    ...(generic ? draftPatch({ ...v, base_updated_at: null }).patch : {}),
   };
   return withAdminTransaction(db, actor, async (client) => {
     await trackExists(client, d.track_key);
@@ -274,6 +286,7 @@ export async function createCourse(
         [d.slug, d.track_key, JSON.stringify(d)],
       )
     ).rows[0]!;
+    await syncStructure(client, row.id, d);
     await audit(client, actor, "create", "courses", row.id, null, {
       draft: d,
       status: row.status,

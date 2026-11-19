@@ -96,8 +96,6 @@ export async function buildPublication(
         }
         qs.push(privateQuestion);
       }
-      if (lesson.question_count !== null && lesson.question_count !== qs.length)
-        invalidCourse("Question count does not match authored questions");
       // Snapshot the authoritative count; the learner never trusts a UI count.
       lesson.question_count = qs.length;
       if (lesson.kind === "test") {

@@ -17,6 +17,7 @@ import {
   academyContentAdapters,
   courseTableAdapter,
   trackTableAdapter,
+  projectCourseTableRow,
 } from "./features/admin-courses/table-adapter.ts";
 import { publication } from "./features/academy/model.ts";
 import type { CourseDraft } from "./features/admin-courses/model.ts";
@@ -338,7 +339,7 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
               kind: "reading",
               visible: true,
               duration_minutes: 4,
-              question_count: null,
+              question_count: 999,
             },
             {
               id: testLesson,
@@ -456,6 +457,7 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
         ])
       ).rows[0].published;
       assert.ok(publication(saved));
+      assert.equal(saved.chapters[0].lessons[0].question_count, 1);
       assert.equal(
         saved._academy.lessons[lesson].questions[0].correct_answer,
         "SECRET_READING_KEY",
@@ -761,6 +763,56 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
     },
   );
   await t.test(
+    "generic course projection supplies editable draft fields and atomic create settings",
+    async () => {
+      const created = await courseTableAdapter.mutate({
+        db: runtime,
+        actorId: actor,
+        operation: "create",
+        id: null,
+        input: {
+          title: "Generic draft",
+          slug: "generic-course",
+          track_key: track,
+          certificate: false,
+          description: "Generic settings",
+        },
+      });
+      assert.equal((created!.draft as CourseDraft).certificate, false);
+      const id = created!.id as string;
+      const raw = (await admin.query("SELECT * FROM courses WHERE id=$1", [id]))
+        .rows[0];
+      const projected = projectCourseTableRow(raw);
+      assert.equal(projected.title, "Generic draft");
+      assert.equal(
+        projected.base_updated_at,
+        (created as { updated_at: string }).updated_at,
+      );
+      assert.equal(Object.hasOwn(projected, "published"), false);
+      const updated = await courseTableAdapter.mutate({
+        db: runtime,
+        actorId: actor,
+        operation: "update",
+        id,
+        input: {
+          base_updated_at: projected.base_updated_at,
+          title: "Edited generic draft",
+        },
+      });
+      assert.equal(
+        (updated!.draft as CourseDraft).title,
+        "Edited generic draft",
+      );
+      await courseTableAdapter.mutate({
+        db: runtime,
+        actorId: actor,
+        operation: "delete",
+        id,
+        input: null,
+      });
+    },
+  );
+  await t.test(
     "draft removals preserve published identities, progress and attempts; slug reservations cover live publications",
     async () => {
       await admin.query(
@@ -831,7 +883,7 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
         (await admin.query("SELECT count(*) FROM tracks")).rows[0].count,
       );
       await admin.query(
-        `CREATE FUNCTION dsuc.test_reject_course_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.table_name='tracks' AND NEW.after->>'title'='Reject audit' THEN RAISE EXCEPTION 'reject test audit'; END IF; RETURN NEW; END $$`,
+        `CREATE FUNCTION dsuc.test_reject_course_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (NEW.table_name='tracks' AND NEW.after->>'title'='Reject audit') OR (NEW.table_name='courses' AND NEW.after->'draft'->>'title'='Reject course') THEN RAISE EXCEPTION 'reject test audit'; END IF; RETURN NEW; END $$`,
       );
       await admin.query(
         "CREATE TRIGGER test_reject_course_audit BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION dsuc.test_reject_course_audit()",
@@ -850,6 +902,36 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
           (await admin.query("SELECT count(*) FROM tracks")).rows[0].count,
         ),
         count,
+      );
+      const rollbackChapter = randomUUID();
+      const rejected = await call(`/admin/courses/${courseId}`, "PATCH", {
+        base_updated_at: current.updated_at,
+        title: "Reject course",
+        chapters: [
+          { id: rollbackChapter, title: "Atomic chapter", lessons: [] },
+        ],
+      });
+      assert.equal(rejected.status, 500);
+      assert.equal(
+        (
+          await admin.query("SELECT 1 FROM chapters WHERE id=$1", [
+            rollbackChapter,
+          ])
+        ).rowCount,
+        0,
+      );
+      assert.equal(
+        (await call(`/admin/courses/${courseId}`)).body.updated_at,
+        current.updated_at,
+      );
+      assert.notEqual(
+        (
+          await admin.query(
+            "SELECT draft->>'title' AS title FROM courses WHERE id=$1",
+            [courseId],
+          )
+        ).rows[0].title,
+        "Reject course",
       );
       await admin.query("DROP TRIGGER test_reject_course_audit ON audit_log");
       await admin.query("DROP FUNCTION dsuc.test_reject_course_audit()");

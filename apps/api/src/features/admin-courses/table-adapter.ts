@@ -588,7 +588,7 @@ export const courseTableAdapter: AdminTableAdapter = {
   ],
   async mutate(ctx) {
     if (ctx.operation === "create")
-      return createCourse(ctx.db, ctx.actorId, ctx.input);
+      return createCourse(ctx.db, ctx.actorId, ctx.input, true);
     if (!ctx.id || !uuidPattern.test(ctx.id)) missing();
     if (ctx.operation === "delete") {
       await deleteCourse(ctx.db, ctx.actorId, ctx.id);
@@ -612,3 +612,18 @@ export const academyContentAdapters = Object.fromEntries(
     } satisfies AdminTableAdapter,
   ]),
 ) as Record<ContentTable, AdminTableAdapter>;
+
+/** Coordinator projection for raw courses table rows before generic UI editing. */
+export function projectCourseTableRow(
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const updated =
+    row.updated_at instanceof Date
+      ? row.updated_at.toISOString()
+      : row.updated_at;
+  return {
+    id: row.id,
+    ...projectDraft(row.draft),
+    base_updated_at: updated ?? null,
+  };
+}
