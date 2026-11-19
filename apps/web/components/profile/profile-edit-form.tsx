@@ -210,7 +210,9 @@ function EditForm({ me }: { me: Me }) {
               helper={`Tối đa ${BIO_MAX} ký tự · còn ${Math.max(0, BIO_MAX - bioLength)}.`}
               error={errors.bio ? `${errors.bio} Đang có ${bioLength}.` : undefined}
             />
-            <SkillsInput value={form.skills} onChange={(skills) => set("skills", skills)} error={shown("skills")} />
+            <div tabIndex={-1} aria-label="Kỹ năng" aria-invalid={shown("skills") ? true : undefined}>
+              <SkillsInput value={form.skills} onChange={(skills) => set("skills", skills)} error={shown("skills")} />
+            </div>
           </Group>
 
           <Group title="Liên kết" note="Dán link hoặc chỉ gõ handle.">
