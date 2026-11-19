@@ -574,6 +574,62 @@ test("server lesson grading normalizes text, rejects forged answers and requires
     assert.equal(item.next_lesson.kind, "text");
     privateAbsent(item);
   }));
+test("republishing an answer key regrades saved answers before new completion", async (t) =>
+  fixture(t, async (f) => {
+    for (const [question_id, answer] of [
+      [f.q1, "Hà Nội"],
+      [f.q2, "a"],
+    ]) {
+      assert.equal(
+        (
+          await f.request(`/lessons/${f.l1}/answers`, "POST", {
+            question_id,
+            answer,
+          })
+        ).body.correct,
+        true,
+      );
+    }
+    f.p._academy.lessons[f.l1]!.questions[0]!.correct_answer = "Đà Nẵng";
+    await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1", [
+      f.course,
+      JSON.stringify(f.p),
+    ]);
+    const loaded = await f.request(`/lessons/${f.l1}`);
+    assert.equal(
+      loaded.body.answers.find(
+        (a: { question_id: string }) => a.question_id === f.q1,
+      ).correct,
+      false,
+    );
+    privateAbsent(loaded.body);
+    assert.equal(
+      (await f.request(`/lessons/${f.l1}/complete`, "POST")).body.error.code,
+      "questions_incomplete",
+    );
+    assert.equal(
+      (
+        await f.pool.query(
+          "SELECT 1 FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2",
+          [f.user, f.l1],
+        )
+      ).rowCount,
+      0,
+    );
+    assert.equal(
+      (
+        await f.request(`/lessons/${f.l1}/answers`, "POST", {
+          question_id: f.q1,
+          answer: "Đà Nẵng",
+        })
+      ).body.correct,
+      true,
+    );
+    assert.equal(
+      (await f.request(`/lessons/${f.l1}/complete`, "POST")).status,
+      200,
+    );
+  }));
 test("concurrent start resumes one attempt; save/read/submit enforce ownership and immutable grading", async (t) =>
   fixture(t, async (f) => {
     const attempts = await Promise.all(
@@ -703,6 +759,67 @@ test("server deadlines auto-submit saved answers and commit closure before rejec
     const cooldown = await f.request(`/tests/${f.t1}/attempts`, "POST");
     assert.equal(cooldown.status, 429);
     assert.ok(Number(cooldown.headers.get("retry-after")) > 0);
+  }));
+test("autosave uses server time after waiting for the publication lock", async (t) =>
+  fixture(t, async (f) => {
+    const a = await f.start();
+    const expires = (
+      await f.pool.query<{ expires_at: Date }>(
+        "UPDATE test_attempts SET expires_at=clock_timestamp()+interval '2 seconds' WHERE id=$1 RETURNING expires_at",
+        [a.id],
+      )
+    ).rows[0]!.expires_at;
+    const publisher = await f.pool.connect();
+    let pending: ReturnType<typeof f.request> | undefined;
+    try {
+      await publisher.query("BEGIN");
+      await publisher.query("SELECT id FROM courses WHERE id=$1 FOR UPDATE", [
+        f.course,
+      ]);
+      pending = f.request(`/tests/attempts/${a.id}`, "PATCH", {
+        answers: { [f.qt1]: "yes" },
+      });
+      let blocked = false;
+      for (let n = 0; n < 50; n++) {
+        blocked = !!(
+          await f.pool.query(
+            "SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FOR SHARE OF c%'",
+          )
+        ).rowCount;
+        if (blocked) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(blocked, "request must wait on the publication row lock");
+      assert.ok(
+        (
+          await f.pool.query<{ before: boolean }>(
+            "SELECT clock_timestamp() < $1 AS before",
+            [expires],
+          )
+        ).rows[0]!.before,
+      );
+      await publisher.query(
+        "SELECT pg_sleep(GREATEST(0,EXTRACT(EPOCH FROM ($1::timestamptz-clock_timestamp())))+0.02)",
+        [expires],
+      );
+      await publisher.query("COMMIT");
+      const late = await pending;
+      assert.equal(late.status, 409);
+      assert.equal(late.body.error.code, "attempt_closed");
+      const row = (
+        await f.pool.query(
+          "SELECT submitted_at,result,answers FROM test_attempts WHERE id=$1",
+          [a.id],
+        )
+      ).rows[0];
+      assert.ok(row.submitted_at);
+      assert.equal(row.result.auto_submitted, true);
+      assert.equal(row.answers[f.qt1], undefined);
+    } finally {
+      await publisher.query("ROLLBACK");
+      publisher.release();
+      await pending;
+    }
   }));
 test("attempt exhaustion and policy-free legacy rows fail closed", async (t) =>
   fixture(t, async (f) => {

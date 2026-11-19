@@ -31,6 +31,10 @@ import type {
 type User = Pick<Account, "id" | "role" | "status" | "display_name" | "handle">;
 const attemptColumns =
   "id,user_id,test_id,attempt_number,started_at,expires_at,questions_snapshot,policy_snapshot,answers,flagged,saved_at,submitted_at,result";
+async function serverNow(client: Query): Promise<Date> {
+  return (await client.query<{ now: Date }>("SELECT clock_timestamp() AS now"))
+    .rows[0]!.now;
+}
 export async function userTransaction<T>(
   db: RouteDatabase,
   userId: string,
@@ -52,9 +56,7 @@ export async function userTransaction<T>(
     if (!user) missing();
     if (user.status !== "active")
       throw new AcademyError(403, "account_locked", "Account locked");
-    const now = (
-      await client.query<{ now: Date }>("SELECT clock_timestamp() AS now")
-    ).rows[0]!.now;
+    const now = await serverNow(client);
     const value = await action(client, user, now);
     await client.query("COMMIT");
     if (value instanceof AcademyError) throw value;
@@ -435,7 +437,7 @@ export async function getLesson(db: RouteDatabase, user: Account, id: string) {
         answers.push({
           question_id: q.id,
           answer: a.answer,
-          correct: a.correct,
+          correct: correct(q, a.answer),
           correct_answer: null,
           explanation: null,
         });
@@ -603,7 +605,10 @@ export async function completeLesson(
             "questions_incomplete",
             "Complete every lesson question first",
           );
-      } else if (!s.answers.get(q.id)?.correct)
+      } else if (
+        !s.answers.has(q.id) ||
+        !correct(q, s.answers.get(q.id)!.answer)
+      )
         throw new AcademyError(
           409,
           "questions_incomplete",
@@ -820,8 +825,9 @@ async function expire(
       await finish(client, user, course, a, now, true);
 }
 export async function getTest(db: RouteDatabase, user: Account, id: string) {
-  return userTransaction(db, user.id, async (client, actual, now) => {
+  return userTransaction(db, user.id, async (client, actual) => {
     const { course, item } = await byLesson(client, actual, id, true);
+    const now = await serverNow(client);
     let s = await state(client, user.id, course);
     checkLock(course, s, item.chapterIndex);
     const attempts = s.attempts.filter((a) => a.test_id === id);
@@ -864,8 +870,9 @@ export async function startAttempt(
   user: Account,
   id: string,
 ) {
-  return userTransaction(db, user.id, async (client, actual, now) => {
+  return userTransaction(db, user.id, async (client, actual) => {
     const { course, item } = await byLesson(client, actual, id, true);
+    const now = await serverNow(client);
     const s = await state(client, user.id, course);
     checkLock(course, s, item.chapterIndex);
     const attempts = s.attempts.filter((a) => a.test_id === id);
@@ -929,8 +936,9 @@ async function ownedAttempt(client: Query, user: User, id: string) {
   return { a, course };
 }
 export async function getAttempt(db: RouteDatabase, user: Account, id: string) {
-  return userTransaction(db, user.id, async (client, actual, now) => {
+  return userTransaction(db, user.id, async (client, actual) => {
     const { a, course } = await ownedAttempt(client, actual, id);
+    const now = await serverNow(client);
     await expire(client, actual, course, [a], now);
     return attemptDto(a);
   });
@@ -946,8 +954,9 @@ export async function patchAttempt(
     Object.keys(input).some((k) => !["answers", "flagged"].includes(k))
   )
     invalid();
-  return userTransaction(db, user.id, async (client, actual, now) => {
+  return userTransaction(db, user.id, async (client, actual) => {
     const { a, course } = await ownedAttempt(client, actual, id);
+    const now = await serverNow(client);
     await expire(client, actual, course, [a], now);
     if (a.submitted_at)
       return new AcademyError(
@@ -999,8 +1008,9 @@ export async function submitAttempt(
   user: Account,
   id: string,
 ) {
-  return userTransaction(db, user.id, async (client, actual, now) => {
+  return userTransaction(db, user.id, async (client, actual) => {
     const { a, course } = await ownedAttempt(client, actual, id);
+    const now = await serverNow(client);
     return finish(client, actual, course, a, now, a.expires_at <= now);
   });
 }
