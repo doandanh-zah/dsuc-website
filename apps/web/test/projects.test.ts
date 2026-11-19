@@ -32,7 +32,7 @@ describe("project form", () => {
     const f = { ...formFromProject(null), demo_url: "dsuc-multisig", repo_url: "http://github.com/a" };
     const e = validateProject(f);
     expect(e.title).toBeDefined();
-    expect(e.demo_url).toBe("Link phải bắt đầu bằng https://");
+    expect(e.demo_url).toBe("Link phải bắt đầu bằng https:// và không chứa thông tin đăng nhập.");
     expect(e.repo_url).toBeDefined();
     expect(validateProject({ ...f, title: "Ví nhóm", demo_url: "https://x.dev", repo_url: "" })).toEqual({});
   });
@@ -63,7 +63,7 @@ describe("project form", () => {
   });
 
   it("checks https URLs", () => {
-    expect([isHttpsUrl("https://a.dev"), isHttpsUrl("https://localhost"), isHttpsUrl("javascript:alert(1)")]).toEqual([true, false, false]);
+    expect([isHttpsUrl("https://a.dev"), isHttpsUrl("https://localhost"), isHttpsUrl("javascript:alert(1)")]).toEqual([true, true, false]);
   });
 });
 

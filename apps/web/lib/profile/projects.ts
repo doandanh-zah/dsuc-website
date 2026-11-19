@@ -60,14 +60,23 @@ export function splitTags(line: string): string[] {
   return out;
 }
 
-/** Links must be absolute https:// URLs. */
-export function isHttpsUrl(v: string): boolean {
+/** Match the server URL policy: no credentials, with HTTPS required for repository/demo links. */
+export function isProjectUrl(v: string, httpsOnly = false): boolean {
   try {
     const u = new URL(v.trim());
-    return u.protocol === "https:" && u.hostname.includes(".");
+    return (httpsOnly ? u.protocol === "https:" : ["http:", "https:"].includes(u.protocol)) &&
+      Boolean(u.hostname) && !u.username && !u.password;
   } catch {
     return false;
   }
+}
+
+export const isHttpsUrl = (v: string): boolean => isProjectUrl(v, true);
+
+/** Only fields with an editable control in the drawer may receive a server error. */
+export function projectErrorField(field: unknown): keyof ProjectForm | null {
+  const fields: readonly string[] = ["title", "result", "description", "image_url", "tags", "repo_url", "demo_url"];
+  return typeof field === "string" && fields.includes(field) ? field as keyof ProjectForm : null;
 }
 
 export function validateProject(f: ProjectForm): ProjectErrors {
@@ -80,8 +89,9 @@ export function validateProject(f: ProjectForm): ProjectErrors {
   const tags = splitTags(f.tags);
   if (tags.length > PROJECT_LIMITS.tags) e.tags = `Tối đa ${PROJECT_LIMITS.tags} tag.`;
   else if (tags.some((t) => len(t) > PROJECT_LIMITS.tag)) e.tags = `Mỗi tag tối đa ${PROJECT_LIMITS.tag} ký tự.`;
-  if (f.repo_url.trim() && !isHttpsUrl(f.repo_url)) e.repo_url = "Link phải bắt đầu bằng https://";
-  if (f.demo_url.trim() && !isHttpsUrl(f.demo_url)) e.demo_url = "Link phải bắt đầu bằng https://";
+  if (f.image_url.trim() && !isProjectUrl(f.image_url)) e.image_url = "Ảnh phải dùng link http:// hoặc https:// không chứa thông tin đăng nhập.";
+  if (f.repo_url.trim() && !isHttpsUrl(f.repo_url)) e.repo_url = "Link phải bắt đầu bằng https:// và không chứa thông tin đăng nhập.";
+  if (f.demo_url.trim() && !isHttpsUrl(f.demo_url)) e.demo_url = "Link phải bắt đầu bằng https:// và không chứa thông tin đăng nhập.";
   return e;
 }
 
