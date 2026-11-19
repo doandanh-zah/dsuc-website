@@ -1,6 +1,6 @@
 # Smoke Frontend với API staging
 
-Ngày đối chiếu: 19/11/2026, handoff trên main `3933c059`. B1 đã có handler `GET /health`. B2 Auth (#21) đã có implementation ở [PR #67](https://github.com/doandanh-zah/dsuc-website/pull/67), chưa merge/deploy tại lần đọc; B3 Profile/Members và B4 Academy vẫn chưa có handler. [Issue #68](https://github.com/doandanh-zah/dsuc-website/issues/68) chờ bàn giao staging thật. Chưa được cung cấp URL staging hoặc session thật. **Chưa nghiệm thu B2+.** Có hợp đồng hoặc test fixture đạt không có nghĩa Backend đã triển khai.
+Ngày đối chiếu hiện hành: 20/11/2026. Source kiểm tra `befcba4`; API staging do điều phối xác nhận đang ở `1ce57c3`, FE ở `180ef4f`. Điều phối báo API đã deploy 50/77 operations, gồm Academy/Admin; lượt smoke này chỉ kiểm health/public3 và không xác nhận các operation có session. Đã có URL staging thật và chạy các GET public; chưa có account/session riêng, nên **B2+, B3 đầy đủ và B4 chưa nghiệm thu**. Các checkpoint 19/11 bên dưới là lịch sử, không thay cho kết quả runtime mới.
 
 `pnpm --filter web test:staging` dùng `apps/web/playwright.staging.config.ts`. Cấu hình không khởi động server, không nạp fixture HTTP và không tạo token. `test:api` giữ nguyên bộ kiểm tra HTTP loopback hiện hữu; kết quả của hai bộ phải báo riêng.
 
@@ -34,7 +34,7 @@ export NEXT_PUBLIC_API_MOCK=0
 DSUC_STAGING_MODE=health pnpm --filter web test:staging
 ```
 
-Hai browser viewport 1440×900 và 390×844 mở FE origin rồi fetch health với JSON `Content-Type`, buộc trình duyệt thực hiện preflight. OPTIONS `/auth/session` được kiểm riêng với `Origin`, `Access-Control-Request-Method: POST`, `Access-Control-Request-Headers: authorization,content-type`; không gắn token giả. Browser health và OPTIONS vẫn chưa chứng minh Bearer bootstrap: phần này được kiểm riêng ở mode `auth` với session thật. FE trả CSP/CORS lỗi thì phải sửa staging trước khi nghiệm thu; không tắt bảo vệ TLS hoặc web security để làm test xanh.
+Hai browser viewport 1440×900 và 390×844 mở `/robots.txt` thật của FE, yêu cầu 200 `text/plain` và đúng origin, rồi fetch health với JSON `Content-Type`, buộc trình duyệt thực hiện preflight. Text document không khởi động SDK của landing; bộ này chỉ xác nhận health/CORS, còn landing và các request SDK phải báo riêng. Không dùng route fulfil hoặc document giả. Nếu entry thiếu/sai content type thì test thất bại. OPTIONS `/auth/session` được kiểm riêng với `Origin`, `Access-Control-Request-Method: POST`, `Access-Control-Request-Headers: authorization,content-type`; không gắn token giả. Browser health và OPTIONS vẫn chưa chứng minh Bearer bootstrap: phần này được kiểm riêng ở mode `auth` với session thật. FE trả CSP/CORS lỗi thì phải sửa staging trước khi nghiệm thu; không tắt bảo vệ TLS hoặc web security để làm test xanh.
 
 ## B2 Auth độc lập: không cần fixture B3/B4
 
@@ -121,6 +121,9 @@ Allowlist được đối chiếu primary sources, không mở wildcard cho mọ
 - SDK pin hiện có: `@privy-io/react-auth` 3.51.0, `@privy-io/js-sdk-core` 0.79.1 (`dist/cjs/index.js`: default base `https://auth.privy.io`, embedded iframe `/apps/<id>/embedded-wallets`) và `@privy-io/routes` 0.4.5 (`dist/cjs/index.js`: path/method của oauth init/authenticate, sessions, app config, user và MFA). Chỉ cho route/method đăng nhập, refresh, config, analytics và iframe đã liệt kê trong policy; không cho wallet RPC/sign hoặc CRUD tuỳ ý.
 - [CSP chính thức của Privy](https://docs.privy.io/security/implementation-guide/content-security-policy) liệt kê `auth.privy.io` cho connect/frame và `challenges.cloudflare.com` cho script/frame. Policy giữ HTTPS origin chính xác; challenge chỉ dưới `/cdn-cgi/challenge-platform/`, không Authorization, POST chỉ từ chính challenge frame. Không mở relay/RPC ví vì không thuộc smoke này.
 - [Cấu hình OAuth chính thức](https://docs.privy.io/basics/get-started/dashboard/configure-login-methods#configure-your-oauth-credentials) xác nhận callback `https://auth.privy.io/api/v1/oauth/callback`; policy chỉ cho GET/HEAD document không Authorization tại path này. Google/GitHub/X/Twitter chỉ được mở document hoặc dùng request từ chính provider frame, không được dùng ngoại lệ này cho FE-origin business request. Authorization trên provider self-frame vẫn bị chặn: chưa có bằng chứng primary cụ thể để phân biệt và cho phép thêm credential đó mà không mở rộng egress. Không giải mã token để phân loại.
+- Guest landing của SDK pin 3.51.0 tự đọc `https://explorer-api.walletconnect.com/v3/wallets`: `dist/cjs/guards-Be3h1l16.js` tạo URL này và gọi native `fetch` lấy listings. Host cũng có trong [CSP chính thức của Privy](https://docs.privy.io/security/implementation-guide/content-security-policy). Ngoại lệ chỉ GET, resource type fetch, từ đúng FE frame, sau chặn Authorization. Không cho HEAD/OPTIONS/POST, document/XHR, host/port/path khác, ví RPC hoặc frame khác. Query không được ghi vào evidence. Đây là đọc catalog công khai, không xác nhận kết nối hoặc giao dịch ví.
+- Response document thật `https://auth.privy.io/apps/<app-id>/embedded-wallets` trả CSP `report-uri` tới chính `https://csp-report.browser-intake-datadoghq.com/api/v2/logs`; đã đối chiếu target sau khi bỏ query. Browser gửi POST tới target này, resource type `other`, FE frame, không Authorization, content type `application/csp-report`. Ngoại lệ yêu cầu đúng tất cả điều kiện này; không cho fetch/XHR/beacon/document, `application/json`/`application/reports+json`, host/port/path/frame khác hoặc Authorization. Không đọc body report, không mở generic telemetry POST. Regression kiểm cả report được phân loại đúng lẫn POST thiếu/sai metadata đến trước và sau khi API hoàn tất.
+- Cho gửi report không giải quyết lỗi CSP gốc: `frame-ancestors` của Privy iframe hiện cho production/localhost nhưng thiếu `https://dsuc-website-staging.vercel.app`. Iframe bị browser chặn; không bypass CSP, đổi Privy dashboard hay coi app-config 200 là wallet/OAuth readiness. Operator cần thêm đúng staging origin vào cấu hình Privy rồi nghiệm thu riêng với tài khoản dành riêng.
 - Cần operator cấu hình [OAuth redirect URL chính xác](https://docs.privy.io/recipes/react/allowed-oauth-redirects) trong dashboard; harness không thay dashboard hoặc production. OAuth thật vẫn **chưa chạy**; endpoint SDK/provider phát sinh ngoài allowlist cần được đối chiếu và review trước khi thêm, không tự nới để làm test xanh.
 - Video theo `videoEmbed` trong `apps/web/lib/academy/lesson.ts`: `https://www.youtube-nocookie.com/embed/<id>` (6–20 ký tự ASCII hợp lệ) và `https://player.vimeo.com/video/<digits>`, chỉ GET/HEAD document không Authorization. Không cho generic fetch/document tới provider. Chính sách này không chứng minh playback hoặc các subrequest của player đã được nghiệm thu.
 
@@ -181,7 +184,7 @@ Checkpoint trên là lịch sử của bản đầu PR #66, không phải full c
 
 Kiểm tra nhỏ tại checkpoint lịch sử `8036b75`: 11 Node harness checks đạt; lint và TypeScript chỉ trên các file staging đạt. Auth discovery liệt kê 7 test (1 B1, 4 CORS, 2 B2 bootstrap/reload) khi không có env fixture B3/B4; chỉ chạy `--list`, không mở browser hoặc gọi từ xa. Discovery a11y cũ vẫn 64 test trong 3 file. Lúc đó full checks chưa chạy lại; không dùng trạng thái lịch sử này thay cho kết quả hiện hành.
 
-## Kiểm chứng hiện hành trên main `11721b6`
+## Checkpoint lịch sử trên main `11721b6`
 
 Sau khi #64, #65 và #63 merge, code tại `5a58fc9` đã rebase lên `11721b66263280e410a35b3509b5b7d6b5ab29cb`. Lượt full checks dùng atomic lock riêng và chạy tuần tự:
 
@@ -198,4 +201,25 @@ Sau khi #64, #65 và #63 merge, code tại `5a58fc9` đã rebase lên `11721b662
 
 Đã xem ảnh Academy mock 1440/390 và giữ bản sao local trong `apps/web/.env.staging-evidence/academy-1440.png`, `academy-390.png` ngoài output mà runner có thể dọn. Không dùng ảnh mock, native fetch stub/VM hoặc fixture HTTP để xác nhận staging/CORS/OAuth thật. `redirect: error` chỉ là bảo vệ trong browser context của harness; production không được đổi hoặc kiểm chứng bởi bước này.
 
-**Trạng thái thực tế vẫn là B2+ chưa nghiệm thu:** chưa có URL/session staging hợp lệ để chạy health từ xa, real OAuth/Bearer/CORS, locked/expired/logout-relogin, media/CDN thật hoặc remote submit. Các hạn chế allowlist/provider đã ghi ở mục ranh giới request vẫn cần kiểm chứng khi operator bàn giao môi trường. PR giữ draft để review, không tự merge/deploy; không sửa `STATUS-fe.md` chung.
+**Tại checkpoint lịch sử này, B2+ chưa nghiệm thu:** chưa có URL/session staging hợp lệ để chạy health từ xa, real OAuth/Bearer/CORS, locked/expired/logout-relogin, media/CDN thật hoặc remote submit. Các hạn chế allowlist/provider đã ghi ở mục ranh giới request vẫn cần kiểm chứng khi operator bàn giao môi trường. PR giữ draft để review, không tự merge/deploy; không sửa `STATUS-fe.md` chung.
+
+
+## Runtime staging 20/11/2026
+
+Pin do điều phối deployment bàn giao: API `1ce57c35c7d34f08e4d32aea5a2517291dc940b7`, deployment `dep-dbvkep0n74is739rsut0`; FE `180ef4f`, alias `https://dsuc-website-staging.vercel.app`; API base `https://dsuc-website-api-staging.onrender.com`. HTTP không trả source SHA, nên không diễn giải các pin này thành giá trị tự đọc từ response. Source harness là `befcba4` cộng thay đổi của branch `fe/staging-runtime-smoke`.
+
+| Scope đã chạy, 1440/390 | Kết quả và giới hạn |
+|---|---|
+| B1 health, browser CORS từ `/robots.txt`, auth OPTIONS | 15/15 đạt trong 3 lượt read-only; không gửi Bearer hoặc POST bootstrap |
+| Browser GET `/health`, `/public/stats`, `/public/partners`, `/departments` từ text document thật | 2/2 test đạt; JSON/schema, CORS exact FE và response hoàn tất; public3 đều 200 mảng rỗng; không Authorization hoặc mutation |
+| Public app-config GET của Privy từ cùng FE origin | 2/2 đạt, HTTP 200; chỉ endpoint/status. Không xác nhận OAuth origin, login, refresh hoặc session |
+| Landing thật: public3 và DOM | 2/2 public-read test đạt; cả 1440/390 đọc được 3 endpoint đúng schema, 0 dòng, không Authorization/mutation tới DSUC; main/nút đăng nhập hiển thị, đã chụp ảnh. Chỉ xác nhận guest public reads/DOM; Privy iframe vẫn bị CSP chặn, chưa wallet/OAuth acceptance |
+| Hai bộ Node standalone | 23/23 đạt; có catalog scope và CSP report được phân loại đúng/sai đến sớm/muộn; hoàn toàn không network/token |
+| Auth bootstrap, logout/relogin, locked/expiry/revoked, Profile/Members có session, Academy và chứng chỉ | NOT RUN: chưa có tài khoản/session và fixtures dành riêng; không tự signup/seed hoặc tạo token |
+
+Kết quả app-config `status=null` trong hai lượt chẩn đoán đầu là lỗi đoạn probe ngoài repo gọi native `Response.status()` như method; đã sửa đọc thuộc tính `status` rồi chạy lại 200 ở cả viewport. Không dùng lỗi probe này làm bằng chứng CORS/SDK bất ổn. Kết quả 5/5 ban đầu ở API `180ef4f`, các lượt API `e287db5`/`6eac909`, và 2/2 landing FAIL trước khi xác minh CSP report cũng giữ riêng; không thay cho lượt pin `1ce57c3` hiện hành. Lượt provenance trong thời gian redeploy chỉ dùng đối chiếu CSP của FE/Privy, không dùng xác nhận revision API.
+
+Mảng rỗng chỉ chứng minh shape mảng và đường đọc/CORS; chưa kiểm hàng dữ liệu đầy đủ, privacy ví, phân trang hoặc quyền tài khoản. Không đổi cấu hình production, không deploy, không ghi dữ liệu và không nghiệm thu đầy đủ B3/B4. Full local checks được ghi riêng trong PR; fixture HTTP, mock build và a11y local không xác nhận Backend thật.
+
+
+Privy readiness vẫn bị chặn độc lập với public reads: response iframe 200 có `frame-ancestors` gồm self, localhost:3000, các origin production DSUC và auth.privy.io; không có FE staging. Browser frame bị chặn và đã quan sát Privy analytics 403; không suy ra nguyên nhân của status analytics khi chưa kiểm riêng. Chưa thay dashboard hoặc nới origin. CSP report được cho phép là thông báo của browser tới target đã xác minh, không phải DSUC business mutation và không chứng minh iframe đã hoạt động.

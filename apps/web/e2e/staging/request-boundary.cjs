@@ -30,7 +30,7 @@ function officialIdentityRequest(url, method, resourceType) {
 
 /**
  * Route metadata only: never inspect token values or request bodies.
- * @param {{ url: string, method: string, resourceType?: string, hasAuthorization?: boolean, frameOrigin?: string }} request
+ * @param {{ url: string, method: string, resourceType?: string, hasAuthorization?: boolean, frameOrigin?: string, contentType?: string }} request
  * @param {{ apiURL: string, feURL: string }} staging
  * @param {{ allowBootstrap?: boolean, submitTestId?: string, attemptId?: string }} policy
  */
@@ -58,6 +58,18 @@ function requestDecision(request, staging, policy = {}) {
   if (request.hasAuthorization) return { allowed: false, reason: "authorization_outside_staging" };
   if (url.origin === "https://auth.privy.io" && url.pathname === "/api/v1/oauth/callback" &&
       resourceType === "document" && ["GET", "HEAD"].includes(method)) return { allowed: true, reason: "oauth_callback" };
+  // The pinned Privy SDK reads its wallet catalog on guest pages; no wallet RPC or writes.
+  if (url.origin === "https://explorer-api.walletconnect.com" && url.pathname === "/v3/wallets" &&
+      method === "GET" && resourceType === "fetch" && request.frameOrigin === new URL(staging.feURL).origin) {
+    return { allowed: true, reason: "wallet_catalog_read" };
+  }
+  // The Privy embedded-wallet document declares this report-uri in its CSP.
+  // Browser-generated CSP reports only; generic fetch/beacon telemetry is excluded.
+  if (url.origin === "https://csp-report.browser-intake-datadoghq.com" && url.pathname === "/api/v2/logs" &&
+      method === "POST" && resourceType === "other" && request.frameOrigin === new URL(staging.feURL).origin &&
+      request.contentType?.split(";")[0].trim().toLowerCase() === "application/csp-report") {
+    return { allowed: true, reason: "identity_csp_report" };
+  }
   const lessonEmbed = (url.origin === "https://www.youtube-nocookie.com" && /^\/embed\/[a-zA-Z0-9_-]{6,20}$/.test(url.pathname)) ||
     (url.origin === "https://player.vimeo.com" && /^\/video\/\d+$/.test(url.pathname));
   if (lessonEmbed && resourceType === "document" && ["GET", "HEAD"].includes(method)) return { allowed: true, reason: "lesson_embed" };
@@ -113,10 +125,12 @@ async function installRequestBoundary(context, staging, getPolicy = () => ({})) 
     const request = route.request();
     let frameOrigin;
     try { frameOrigin = new URL(request.frame().url()).origin; } catch { /* Requests without a frame get no provider exception. */ }
-    const hasAuthorization = typeof request.headers === "function" &&
-      Object.keys(request.headers()).some((name) => name.toLowerCase() === "authorization");
+    const headers = typeof request.headers === "function" ? request.headers() : {};
+    const hasAuthorization = Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
+    const contentTypeName = Object.keys(headers).find((name) => name.toLowerCase() === "content-type");
+    const contentType = contentTypeName ? headers[contentTypeName] : undefined;
     const decision = requestDecision({
-      url: request.url(), method: request.method(), hasAuthorization, frameOrigin,
+      url: request.url(), method: request.method(), hasAuthorization, frameOrigin, contentType,
       resourceType: typeof request.resourceType === "function" ? request.resourceType() : "fetch",
     }, staging, getPolicy());
     if (!decision.allowed) {

@@ -17,15 +17,19 @@ if (process.env.DSUC_STAGING_ACTIVE_CONFIG === "1") {
   if (staging.feURL) {
     test("@cors browser reads B1 health from the staging FE origin", async ({ page }) => {
       const safety = await protectRequests(page, staging);
-      await page.goto("/");
-      const result = await page.evaluate(async (url) => {
+      // A real text document retains the FE origin without starting the landing SDK.
+      const document = await safety.guard(page.goto("/robots.txt"));
+      expect(document?.status(), "CORS entry must be the real FE text document").toBe(200);
+      expect(document?.headers()["content-type"] || "").toMatch(/^text\/plain\b/i);
+      expect(await page.evaluate(() => window.location.origin)).toBe(staging.feURL);
+      const result = await safety.guard(page.evaluate(async (url) => {
         try {
           const response = await fetch(`${url}/health`, {
             mode: "cors", credentials: "omit", headers: { "Content-Type": "application/json" }, redirect: "error",
           });
           return { ok: response.ok, json: /^application\/json\b/i.test(response.headers.get("content-type") || ""), body: await response.json() };
         } catch { return { ok: false, json: false, body: null }; }
-      }, staging.apiURL);
+      }, staging.apiURL));
       expect(result.ok, "Browser health fetch, including a real Content-Type preflight, must succeed").toBe(true);
       expect(result.json).toBe(true);
       expect(validHealth(result.body)).toBe(true);
