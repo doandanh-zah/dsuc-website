@@ -1,0 +1,69 @@
+{
+  "source": "Local HTTP fixtures with course-response overrides; no live backend",
+  "cases": [
+    {
+      "width": 1440,
+      "state": "disabled",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 1440,
+      "state": "enabled",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 1440,
+      "state": "absent",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 1440,
+      "state": "earned",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 390,
+      "state": "disabled",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 390,
+      "state": "enabled",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 390,
+      "state": "absent",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    },
+    {
+      "width": 390,
+      "state": "earned",
+      "passed": true,
+      "noHorizontalOverflow": true,
+      "javascriptErrors": [],
+      "seriousOrCriticalViolations": 0
+    }
+  ]
+}

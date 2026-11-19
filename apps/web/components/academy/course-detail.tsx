@@ -35,7 +35,8 @@ function Cta({ course, certCode }: { course: CourseDetail; certCode: string | nu
   const next = nextLesson(course);
   const progress = course.progress ?? 0;
   const first = openLessons(course)[0];
-  if (progress >= 100) {
+  // An omitted flag keeps the legacy behavior; explicit false always suppresses certificate links.
+  if (progress >= 100 && course.certificate.enabled !== false) {
     const code = certCode;
     const cls = buttonClass("primary", "m", "w-full md:w-auto");
     return code ? (
@@ -50,9 +51,9 @@ function Cta({ course, certCode }: { course: CourseDetail; certCode: string | nu
       </a>
     );
   }
-  const target = next ?? first;
+  const target = progress >= 100 ? first : next ?? first;
   if (!target) return null;
-  const label = !next ? "Ôn lại khoá" : progress > 0 ? `Học tiếp bài ${next.number}` : "Bắt đầu học";
+  const label = progress >= 100 || !next ? "Ôn lại khoá" : progress > 0 ? `Học tiếp bài ${next.number}` : "Bắt đầu học";
   return (
     <Link href={lessonHref(course.slug, target)} className={buttonClass("primary", "m", "w-full md:w-auto")}>
       {label}
@@ -62,7 +63,8 @@ function Cta({ course, certCode }: { course: CourseDetail; certCode: string | nu
 }
 
 function Sidebar({ course, certCode }: { course: CourseDetail; certCode: string | null }) {
-  const earned = course.certificate.earned_at;
+  const enabled = course.certificate.enabled !== false;
+  const earned = enabled ? course.certificate.earned_at : null;
   return (
     <aside className="flex flex-col gap-6">
       <section
@@ -78,11 +80,11 @@ function Sidebar({ course, certCode }: { course: CourseDetail; certCode: string 
             <AwardIcon size={18} />
           </span>
           <h2 id="chung-chi-title" className="type-h4 text-fg">
-            {earned ? "Đã có chứng chỉ" : "Chứng chỉ khi hoàn thành"}
+            {!enabled ? "Chứng chỉ" : earned ? "Đã có chứng chỉ" : "Chứng chỉ khi hoàn thành"}
           </h2>
         </div>
         <p className="type-body-s text-soft">
-          {earned ? `Cấp ngày ${formatDate(earned)}. Chứng chỉ hiện trên hồ sơ của bạn.` : course.certificate.requirement}
+          {!enabled ? "Khoá này không cấp chứng chỉ." : earned ? `Cấp ngày ${formatDate(earned)}. Chứng chỉ hiện trên hồ sơ của bạn.` : course.certificate.requirement}
         </p>
         {earned && certCode && (
           <Link href={verifyHref(certCode)} className={buttonClass("secondary", "s", "self-start")}>
@@ -174,7 +176,7 @@ export function CourseDetailView() {
   const path = slug ? `${ACADEMY_PATHS.course(slug)}${attempt ? `?r=${attempt}` : ""}` : "";
   const { data, loading, error } = useApiData(path, parseCourseDetail, Boolean(slug));
   // The public code of an earned certificate comes from GET /me/certificates (contract `Certificate.id`).
-  const earned = Boolean(data?.certificate.earned_at);
+  const earned = data?.certificate.enabled !== false && Boolean(data?.certificate.earned_at);
   const { data: certs } = useApiData(MY_CERTIFICATES_PATH, parseMyCertificates, earned);
   const certCode = slug ? (certificateFor(certs, slug)?.code ?? null) : null;
 
