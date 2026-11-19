@@ -23,7 +23,7 @@ test("Domain adapters and membership badge hooks preserve dedicated workflows ov
     "Only disposable loopback databases are allowed",
   );
   const administrative = makePool(),
-    name = `course_test_${randomUUID().replaceAll("-", "")}`;
+    name = `domain_test_${randomUUID().replaceAll("-", "")}`;
   const inherited = (
     await administrative.query<{ lc_ctype: string }>(
       "SELECT datctype AS lc_ctype FROM pg_database WHERE datname=current_database()",
@@ -777,6 +777,239 @@ test("Domain adapters and membership badge hooks preserve dedicated workflows ov
         );
         await admin.query("DROP FUNCTION dsuc.integration_fail_auto()");
       }
+    },
+  );
+  await t.test(
+    "Academy completion and automatic badge history commit together or roll back together",
+    async () => {
+      const auto = (
+        await call(table("badges"), "POST", {
+          ...manual,
+          name: "Academy completion",
+          mode: "auto",
+          conditions: [
+            { type: "lessons_completed", count: 1 },
+            { type: "course_completed", course: "integration-course" },
+          ],
+        })
+      ).body.id;
+      await admin.query(
+        "CREATE FUNCTION dsuc.integration_fail_learning() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='auto' THEN RAISE EXCEPTION 'fixture history failure'; END IF; RETURN NEW; END $$",
+      );
+      await admin.query(
+        "CREATE TRIGGER integration_fail_learning BEFORE INSERT ON badge_award_events FOR EACH ROW EXECUTE FUNCTION dsuc.integration_fail_learning()",
+      );
+      try {
+        assert.equal(
+          (
+            await call(
+              `/lessons/${lesson}/complete`,
+              "POST",
+              undefined,
+              learner,
+            )
+          ).status,
+          500,
+        );
+        assert.equal(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS n FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2",
+              [learner, lesson],
+            )
+          ).rows[0].n,
+          0,
+        );
+        assert.equal(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS n FROM user_badges WHERE user_id=$1 AND badge_id=$2",
+              [learner, auto],
+            )
+          ).rows[0].n,
+          0,
+        );
+        assert.equal(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS n FROM audit_log WHERE table_name='user_badges' AND after->>'user_id'=$1 AND after->>'badge_id'=$2",
+              [learner, auto],
+            )
+          ).rows[0].n,
+          0,
+        );
+      } finally {
+        await admin.query(
+          "DROP TRIGGER integration_fail_learning ON badge_award_events",
+        );
+        await admin.query("DROP FUNCTION dsuc.integration_fail_learning()");
+      }
+      assert.equal(
+        (await call(`/lessons/${lesson}/complete`, "POST", undefined, learner))
+          .status,
+        200,
+      );
+      const earned = (
+        await admin.query(
+          "SELECT id FROM user_badges WHERE user_id=$1 AND badge_id=$2",
+          [learner, auto],
+        )
+      ).rows[0];
+      assert.ok(earned);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS n FROM audit_log WHERE table_name='user_badges' AND record_id=$1 AND actor_source='system'",
+            [earned.id],
+          )
+        ).rows[0].n,
+        1,
+      );
+    },
+  );
+  await t.test(
+    "expired-attempt grading reconciles before an intentional committed Academy error",
+    async () => {
+      assert.equal(
+        (
+          await call(table("questions"), "POST", {
+            lesson_id: testLesson,
+            prompt: "A test",
+            kind: "text",
+            correct_answer: "answer",
+          })
+        ).status,
+        201,
+      );
+      assert.equal(
+        (
+          await call(table("tests", testLesson), "PATCH", {
+            max_attempts: 1,
+            cooldown_minutes: 0,
+            pass_percent: 0,
+            is_final: true,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await call(table("lessons", testLesson), "PATCH", { visible: true }))
+          .status,
+        200,
+      );
+      assert.equal(
+        (await call(`/admin/courses/${course}/publish`, "POST")).status,
+        200,
+      );
+      const auto = (
+        await call(table("badges"), "POST", {
+          ...manual,
+          name: "Expired completion",
+          mode: "auto",
+          conditions: [{ type: "lessons_completed", count: 2 }],
+        })
+      ).body.id;
+      const started = await call(
+        `/tests/${testLesson}/attempts`,
+        "POST",
+        undefined,
+        learner,
+      );
+      assert.equal(started.status, 200);
+      await admin.query(
+        "UPDATE test_attempts SET started_at=clock_timestamp()-interval '1 hour',expires_at=clock_timestamp()-interval '1 millisecond' WHERE id=$1",
+        [started.body.attempt_id ?? started.body.id],
+      );
+      const rejected = await call(
+        `/tests/${testLesson}/attempts`,
+        "POST",
+        undefined,
+        learner,
+      );
+      assert.equal(rejected.status, 409);
+      assert.equal(rejected.body.error.code, "no_attempts_left");
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS n FROM user_badges WHERE user_id=$1 AND badge_id=$2",
+            [learner, auto],
+          )
+        ).rows[0].n,
+        1,
+      );
+      assert.ok(
+        (
+          await admin.query(
+            "SELECT submitted_at FROM test_attempts WHERE id=$1",
+            [started.body.attempt_id ?? started.body.id],
+          )
+        ).rows[0].submitted_at,
+      );
+    },
+  );
+  await t.test(
+    "generic homepage mutations use the same content validation and audited CRUD",
+    async () => {
+      for (const [name, input, patch] of [
+        [
+          "site_stats",
+          {
+            value: "1",
+            label_vi: "Một",
+            label_en: "One",
+            sort_order: 1,
+            visible: true,
+          },
+          { value: "2" },
+        ],
+        [
+          "partners",
+          {
+            name: "Partner",
+            logo_url: "https://example.invalid/logo.png",
+            url: "https://example.invalid",
+            sort_order: 1,
+            visible: true,
+          },
+          { name: "Updated partner" },
+        ],
+      ] as const) {
+        const created = await call(table(name), "POST", input);
+        assert.equal(created.status, 201);
+        assert.equal(
+          (await call(table(name, created.body.id), "PATCH", patch)).status,
+          200,
+        );
+        assert.equal(
+          (await call(table(name, created.body.id), "DELETE")).status,
+          204,
+        );
+        assert.deepEqual(
+          (
+            await admin.query(
+              "SELECT action FROM audit_log WHERE table_name=$1 AND record_id=$2 ORDER BY created_at,id",
+              [name, created.body.id],
+            )
+          ).rows.map((r) => r.action),
+          ["create", "update", "delete"],
+        );
+      }
+      assert.equal(
+        (
+          await call(table("tracks"), "POST", {
+            title: "Blank optional description",
+          })
+        ).status,
+        201,
+      );
+      assert.equal(
+        (
+          await call("/admin/tracks", "POST", {
+            title: "Dedicated still requires description",
+          })
+        ).status,
+        422,
+      );
     },
   );
 });

@@ -929,7 +929,7 @@ test("Badge HTTP and automatic grants use restricted PostgreSQL, immutable snaps
         input: { badge_id: b.id, user_id: viewer, note: "Generic award" },
       });
       assert.ok(
-        result && Array.isArray(result.awarded) && result.awarded.length === 1,
+        result && typeof result.id === "string" && result.user_id === viewer,
       );
       await assert.rejects(
         userBadgesTableAdapter.mutate({
@@ -964,7 +964,9 @@ test("Badge HTTP and automatic grants use restricted PostgreSQL, immutable snaps
         id,
         input: { reason: "Generic revoke" },
       });
-      assert.equal(rev?.type, "revoke");
+      assert.equal(rev?.id, id);
+      assert.ok(rev?.revoked_at);
+      assert.equal(rev?.revoke_reason, "Generic revoke");
     },
   );
   await t.test(

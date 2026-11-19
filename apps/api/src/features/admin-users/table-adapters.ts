@@ -64,7 +64,20 @@ const adapters: Partial<Record<AdminTableName, AdminTableAdapter>> = {
         : {}),
     })),
   },
-  tracks: trackTableAdapter,
+  tracks: {
+    ...trackTableAdapter,
+    mutate(ctx) {
+      const input =
+        ctx.operation === "create" &&
+        ctx.input &&
+        typeof ctx.input === "object" &&
+        !Array.isArray(ctx.input) &&
+        !Object.hasOwn(ctx.input, "description")
+          ? { ...ctx.input, description: null }
+          : ctx.input;
+      return trackTableAdapter.mutate({ ...ctx, input });
+    },
+  },
   courses: { ...courseTableAdapter, projectRow: projectCourseTableRow },
   ...academyContentAdapters,
 };
