@@ -1,46 +1,28 @@
 import { expect, type Page, type Response, type TestInfo } from "@playwright/test";
 import { matchesLearnerSchema } from "../../lib/api/learner-contract";
-import { consistentBootstrap, permitsApiRequest, readStagingSettings } from "./settings.cjs";
+import { consistentBootstrap, readStagingSettings } from "./settings.cjs";
+import { apiPath, installRequestBoundary } from "./request-boundary.cjs";
+
+export { apiPath };
 
 export type Staging = ReturnType<typeof readStagingSettings>;
 type SchemaName = Parameters<typeof matchesLearnerSchema>[0];
 type Schema = SchemaName | readonly [SchemaName];
 
-export function apiPath(staging: Staging, raw: string): string | null {
-  const base = new URL(`${staging.apiURL}/`);
-  const url = new URL(raw);
-  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return null;
-  return `/${url.pathname.slice(base.pathname.length)}`;
-}
-
 export async function protectRequests(page: Page, staging: Staging, options: { submitTestId?: string; allowBootstrap?: boolean } = {}) {
   let attemptId: string | undefined;
-  const blocked: string[] = [];
   const errors: string[] = [];
   page.on("pageerror", () => errors.push("pageerror"));
-  await page.context().route("**/*", async (route) => {
-    const request = route.request();
-    const path = apiPath(staging, request.url());
-    const url = new URL(request.url());
-    const internalFixture = url.pathname.startsWith("/__test/") || url.pathname.startsWith("/api/mock");
-    const unsafeApi = path !== null && !permitsApiRequest(request.method(), path, { ...options, attemptId });
-    const unsafeWebWrite = url.origin === new URL(staging.feURL!).origin &&
-      !["GET", "HEAD", "OPTIONS"].includes(request.method());
-    if (internalFixture || unsafeApi || unsafeWebWrite) {
-      blocked.push("Unexpected mutation, fixture or admin request");
-      await route.abort("blockedbyclient");
-      return;
-    }
-    await route.continue();
-  });
+  const boundary = await installRequestBoundary(page.context(), { apiURL: staging.apiURL, feURL: staging.feURL! }, () => ({ ...options, attemptId }));
   return {
+    guard: boundary.guard,
     allowAttempt(id: string) { attemptId = id; },
     assertPolicyClean() {
-      expect(blocked, "No request may escape the staging write policy").toHaveLength(0);
+      boundary.assertAllowed();
     },
     pageErrorCount() { return errors.length; },
     assertClean() {
-      expect(blocked, "No request may escape the staging write policy").toHaveLength(0);
+      boundary.assertAllowed();
       expect(errors, "The rendered flow must have no uncaught browser errors").toHaveLength(0);
     },
   };
