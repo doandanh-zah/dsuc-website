@@ -2,20 +2,21 @@
 
 ## Nền đã xác minh
 
-Main `e287db5a42d7ea545e2897ceb8f8b3cca1c8ab98`; 14/77 reviewed operations. #82/#83/#85/#87/#88/#89/#91/#93 đã merge, API/hygiene đúng head đạt trước merge. #88 CI 52/52 không skip. #93 dùng database UUID riêng cho Members, giữ Unicode locale trên PostgreSQL 17; không bỏ qua assertion hoặc gộp fixture với public tests.
+Main `1ce57c3`; 50/77 reviewed operations sau Academy #94 và Admin #98; generic mutations chưa hoàn chỉnh không được tính. #82/#83/#85/#87/#88/#89/#91/#93 đã merge, API/hygiene đúng head đạt trước merge. #88 CI 52/52 không skip. #93 dùng database UUID riêng cho Members, giữ Unicode locale trên PostgreSQL 17; không bỏ qua assertion hoặc gộp fixture với public tests.
 
 Supabase ref mới `qhjlstvpybbkzfcojthg`, Singapore PG17.12, Free, ACTIVE_HEALTHY. CLI canonical migration versions `20261119175551`, `20261119182755`, `20261119184021` đã apply. #96 merge tại6eac909, hosted history/lint đạt; runtime login riêng verify TLS, DML/audit rollback và denied DDL/audit update/history3/3. Connector security/health0finding, performance36INFOunusedindex. Private `dsuc`, 24 bảng RLS, Data API không expose; Node PostgreSQL/TLS/hostname đã xác minh. CLI advisor quyền đọc thiếu được ghi rõ; connector advisor không WARN/ERROR. Không lưu credential trong tài liệu.
 
 ## Phiên thực thi thực tế
 
-- DB-01: branch `be/runtime-db-role`, sole migration owner, forward role/security/search_path, cần full-suite/PR/review trước hosted apply. Không revoke PUBLIC schema/database ACL trên toàn project.
-- BE-04: branch `be/academy`, issue #52, draft PR #94; 13 nhóm domain test đạt, rebase #93 rồi full-suite. Published snapshot là nguồn learner; attempt policy pinned; không expose correct answers.
-- BE-05: branch `be/admin-users-audit`, issue #53; 25 route operations cục bộ, 3 generic mutations giới hạn adapters đã review; 12 domain test đạt, chưa PR/merge.
-- Orchestrator: branch `be/integration-checkpoint`, cập nhật inventory/status, review, CI, staging và phối hợp FE. CORE-01/BE-01/BE-02/BE-03/QA-01 đã bàn giao; không báo là đang chạy.
+- DB-01: #96 đã merge/apply, 65/65 CI; session đã bàn giao. Root giữ sole migration ownership cho tác vụ sau.
+- BE-04: #94 đã merge, CI80/80 và root15/15 domain test đạt; session đã bàn giao. Published snapshot là nguồn learner; attempt policy pinned; không expose correct answers.
+- BE-05: #98 đã merge, CI77/77 và root12/12 domain test đạt; session đã bàn giao. 3 generic mutations giới hạn content và chưa tính hoàn chỉnh.
+- BE-06 / be/admin-badges / #54, BE-07 / be/admin-courses / #55, BE-08 / be/playground-grader / #56 đang thực thi trong worktree riêng; chưa có PR tại checkpoint.
+- Orchestrator: branch `be/integration-checkpoint`, cập nhật inventory/status, review, CI, staging và phối hợp FE. CORE-01/DB-01/BE-01/BE-02/BE-03/BE-04/BE-05/QA-01 đã bàn giao; không báo là đang chạy.
 
 ## Staging và kiểm thử thật
 
-API: `https://dsuc-website-api-staging.onrender.com`, service `srv-dbvjvnf40ujc73dvkov0`, Free Singapore trong `gimmeidea-test`, auto deploy tắt. LIVE đã xác minh `dep-dbvjvnn40ujc73dvkqhg` tại SHA `180ef4f4d022414e670b86851c1d6474cfd2d451`. Deploy `dep-dbvk96740ujc73e0gli0` tại `e287db5` đã LIVE và HTTP/CORS đạt. Runtime credential deploy `dep-dbvkbue1egvs73ai57p0` / `6eac909` đang cập nhật; phải poll terminal status và kiểm HTTP trước công bố.
+API: `https://dsuc-website-api-staging.onrender.com`, service `srv-dbvjvnf40ujc73dvkov0`, Free Singapore trong `gimmeidea-test`, auto deploy tắt. LIVE đã xác minh `dep-dbvjvnn40ujc73dvkqhg` tại SHA `180ef4f4d022414e670b86851c1d6474cfd2d451`. Deploy `dep-dbvk96740ujc73e0gli0` tại `e287db5` đã LIVE và HTTP/CORS đạt. Runtime credential deploy `dep-dbvkbue1egvs73ai57p0` / `6eac909` đã LIVE; HTTPS4public200 và runtime database sessions xác minh. Academy/Admin mới chưa deploy.
 
 FE: `https://dsuc-website-staging.vercel.app`, project riêng `prj_PrhQRt0opE9pgX05OqcWpRbpDR42`, active `dpl_Doa382z4Q8dLQrQxXfzK4mHbFqjF` READY SHA180ef4f. Có latest build canceled không thay active alias. FE/API SHA báo riêng. Production project và mock flag giữ nguyên.
 
