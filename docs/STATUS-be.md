@@ -20,6 +20,13 @@ Cập nhật: 2026-11-20 (Asia/Ho_Chi_Minh)
 - QA #80 đã merge; #85 tách inventory và runtime probe đang chờ CI/review. BE-01 đã chạy session đọc/thiết kế, chưa code cho tới khi #83 merge.
 - Checkpoint đầy đủ: [BE-TAKEOVER-CHECKPOINT-2026-11-20.md](BE-TAKEOVER-CHECKPOINT-2026-11-20.md). Các trạng thái tiếp quản phía trên là snapshot lịch sử; dùng checkpoint mới và GitHub hiện hành.
 
+## Hosted database acceptance
+
+- DB #83 đã merge tại `d154f16`: **36/36 test, 0 skip** trên PostgreSQL 17.12 CI. CLI đã dry-run/apply migration `20261119175551` lên project mới, history khớp; hosted SQL lint không lỗi.
+- API pool Node đã kết nối Supabase thật với TLS certificate/hostname verification, 24 bảng đều RLS; ba role Data API bị từ chối đọc; health local dùng hosted DB trả 200. Chưa phải HTTPS staging hoặc Privy token thật.
+- CLI advisor phase thiếu quyền đọc riêng nên fail sau push (không rollback migration). Connector đã kiểm security/performance/health: không WARN/ERROR; chỉ INFO RLS không policy chủ ý chặn mặc định và index chưa dùng trên DB mới.
+- QA #85 đã merge (`093bafa`); BE-01/02/03 đang code trên module riêng sau gate DB/router. Đếm handler trên main vẫn 2/77, staging 0; production mock giữ nguyên.
+
 ## Task
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |

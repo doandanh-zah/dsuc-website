@@ -4,7 +4,7 @@ This is a resumable execution checkpoint, not Backend release acceptance. Re-fet
 
 ## Repository and merged work
 
-- Verified main: `ce3a438` (full commit obtainable from origin/main). No direct main push.
+- Verified main: `093bafa95fc04126c1d3871956f309a69ed79cdd`. No direct main push.
 - PR #81 merged as `335be2d11047a206c350e8f12b158d9bde259da3`: owner-approved available-session exception, new Supabase ref and takeover gates.
 - PR #80 merged as `6fe73f1980fd7700a017e4a7ba6c22cb9fa906ec`: 77-operation inventory and QA acceptance matrix. Exact-head API/hygiene passed; parent independently reran 267 local injected HTTP checks.
 - PR #82 merged as `ce3a438`: reviewed modular router, typed query/transaction interface, malformed/encoded admin path guards. Exact-head API CI on PostgreSQL 16: **27 passed, 0 skipped**, lint/typecheck/migration/build passed, hygiene passed. No new business operation.
@@ -15,11 +15,14 @@ This is a resumable execution checkpoint, not Backend release acceptance. Re-fet
 | Session | State at checkpoint | Branch / issue / PR | Ownership |
 |---|---|---|---|
 | CORE-01 | Completed, merged | `be/router-review`, #73, #82 | app/server/security and route registry/types; no longer editing |
-| DB-01 | Active, local validated, exact-head CI pending | `be/supabase-db`, #77, #83, HEAD `7ca092bddc00483dfdb450296046287fae5c0ebd` | Sole migration owner, DB pool, migration readiness, DB tests and API DB CI |
-| QA-01 | Active, follow-up PR open | `be/qa-coverage-modes`, #84, #85, HEAD `de82705ae17eab3f67472cc35193db63b1372ddf` | Coverage scripts/docs; no domain or DB edits |
-| BE-01 | Active, reading/design only until #83 merge | `be/profile-projects`, #75, PR not yet opened | profile module/features/tests; authorized isolated auth.test.ts fixture update |
+| DB-01 | Completed and merged; retained sole migration ownership for future changes | `be/supabase-db`, #77, #83, HEAD `7ca092bddc00483dfdb450296046287fae5c0ebd` | Sole migration owner, DB pool, migration readiness, DB tests and API DB CI |
+| QA-01 | Completed, #85 merged | `be/qa-coverage-modes`, #84, #85, HEAD `de82705ae17eab3f67472cc35193db63b1372ddf` | Coverage scripts/docs; no domain or DB edits |
+| BE-01 | Active implementation after #83 merged | `be/profile-projects`, #75, PR not yet opened | profile module/features/tests; authorized isolated auth.test.ts fixture update |
 
-Each active task has a real independent execution session and worktree. No other feature worker is claimed active. Module workers must not edit app/server/routes index/types or shared migrations.
+| BE-02 | Active implementation | `be/member-directory`, #76, PR pending | Members module/helpers/tests only |
+| BE-03 | Active implementation | `be/public-content`, #74, PR pending | Public content module/helpers/tests only |
+
+Each active task has a real independent execution session and worktree. The three active feature sessions cannot edit shared schema/core files. Module workers must not edit app/server/routes index/types or shared migrations.
 
 ## Database and CLI
 
@@ -30,7 +33,10 @@ Each active task has a real independent execution session and worktree. No other
 - Owner chose to retain the database password provided in the takeover conversation; configure only the private runtime environment. No password rotation was performed by the session. Treat production credential rotation as a remaining acceptance item.
 - Canonical migration under review: `20261119175551_initial_private_schema.sql`. **23 business tables + internal write_guards table**, private `dsuc`, all RLS, no Data API role schema/object access; fixed function search paths, immutable audit/award history including TRUNCATE. Old runner becomes read-only CLI history check; no duplicate SQL source.
 - QA independently reproduced a seven-visible-stats race at REPEATABLE READ in B1; singleton row update fixed RC/RR/Serializable, and regression added. QA also reproduced effective host-query override disabling remote TLS; DB PR now rejects routing overrides and tests effective pg.Client options.
-- DB #83 integrated local verification: actual CLI apply/no-op on fresh PostgreSQL 15, **36/36 tests, 0 skips**, API lint/typecheck/build passed. Hosted application and actual API connection are still **NOT VERIFIED** at this checkpoint. Hosted dry-run is being attempted separately; record its actual result before proceeding.
+- DB #83 integrated local verification: actual CLI apply/no-op on fresh PostgreSQL 15, **36/36 tests, 0 skips**, API lint/typecheck/build passed. Exact-head CI on **PostgreSQL 17.12** independently confirmed the same 36/36 result before #83 merge at `d154f167b32e01c21c690a0e60d70ba17a1b9242`.
+- **Hosted CLI dry-run, apply and migration history comparison passed**, using verified TLS and closed stdin. Version `20261119175551` is present on the new project. Hosted CLI SQL lint: no schema errors. CLI advisor phase returned a structured permission error (token deliberately lacks advisors_read); wrapper correctly returned nonzero and identified that the push had already completed.
+- Security/performance/health advisors were then run through the approved connector: **no WARN/ERROR**, 24 security INFO for intentionally policy-free deny-by-default RLS, 38 performance INFO for fresh unused indexes, no health finding. Keep the private schema unexposed and do not add permissive policies to silence INFO. Reference: https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy .
+- Real Node API pool connected through the new project's pooler with certificate/hostname verification; inspected encrypted and authorized TLS socket, PostgreSQL 17.12, 24/24 RLS tables, matching migration. SET ROLE read denial passed for anon/authenticated/service_role. Actual createApp health over loopback backed by hosted PostgreSQL returned exact 200 health response. This is **not** HTTPS staging or real Privy acceptance.
 
 ## API / FE / release boundary
 
@@ -41,10 +47,10 @@ Each active task has a real independent execution session and worktree. No other
 
 ## Exact next actions
 
-1. Finish hosted CLI dry-run with private configured credentials; fail fast without terminal prompts. Do not apply until migration review and exact-head CI pass.
-2. Review #83 final diff and CI; merge only when green. Then apply via CLI to new ref, verify history/tables/grants/advisors and API PostgreSQL connection. Do not close #77 before this acceptance.
-3. Signal BE-01 to rebase latest main and implement six Profile/Projects operations only. Update auth tests via injected false registry rather than changing shared tests for every feature.
-4. Review/merge QA #85; then launch Members (#76) and Public Content (#74) in new worktrees as slots free. No feature schema changes without DB-01.
+1. Record final hosted no-op/dry-run and actual Data API HTTP denial results, then close #77 only with the complete P0 evidence (CLI advisor permission limitation remains documented).
+2. Intake feature PRs from BE-01/02/03, inspect exact-head CI and real PostgreSQL success/privacy/ownership tests, then merge and update operation declarations.
+3. Keep shared auth tests isolated via false route registry. Membership-changing handlers use `pg_advisory_xact_lock(hashtextextended('dsuc:membership',0))` before row locks; Admin must use the same lock ordering.
+4. Missing handle/member_number means an approved profile is not published to the directory; never invent a member number. Reserve handle `featured` because it collides with the contracted featured-list route. Public department leads return email:null and active approved counts. No feature schema changes without DB-01.
 5. Continue Academy #52, Admin #53, badges #54, courses #55 and isolated Playground #56 by dependencies; all77 operations need audit.
 6. Choose/confirm staging infrastructure as needed, quote any nonzero cost and stop that action for owner approval. Never modify unrelated services or claim live test success from local fixtures.
 
