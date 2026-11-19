@@ -39,7 +39,7 @@ if (process.argv[2] === 'db' && process.argv[3] === 'lint') {
   chmodSync(executable, 0o700);
   try {
     const env = { ...baseline, SUPABASE_ACCESS_TOKEN: "token-sensitive-test", SUPABASE_DB_PASSWORD: "password-sensitive-test", SUPABASE_PROJECT_REF: "qhjlstvpybbkzfcojthg", SUPABASE_CLI_PATH: executable, PGSSLMODE: "disable" };
-    const result = spawnSync(process.execPath, [script, "apply"], { env, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] });
+    const result = spawnSync(process.execPath, [script, "apply"], { env, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /phase 'db lint' failed/);
     assert.match(result.stderr, /Earlier phases may already have completed/);

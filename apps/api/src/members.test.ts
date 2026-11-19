@@ -41,6 +41,9 @@ test("Members HTTP uses PostgreSQL filters, opaque cursors, curated order and pr
   const quotedLocale = "'" + locale.replaceAll("'", "''") + "'";
   await administrative.query(`CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE ${quotedLocale}`);
   created = true;
+  // The child target is entirely the freshly created local database; inherited
+  // connection query options must not override its host/database selection.
+  testUrl.search = "";
   testUrl.pathname = `/${databaseName}`;
   const db = fixtureDatabase = makePool(testUrl.toString());
   // HTTP handlers use multiple connections, so committed fixture rows need a
