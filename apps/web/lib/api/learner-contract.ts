@@ -78,7 +78,8 @@ export function matchesLearnerSchema(name: keyof typeof contract.components.sche
 /** Validate transport data before the UI's display and URL sanitizers run. */
 export function checkLearnerResponse(path: string, method: string, status: number, value: unknown): void {
   const found = operationFor(path, method);
-  const response = found?.operation?.responses[String(status)];
+  if (!found) return;
+  const response = found.operation?.responses[String(status)];
   const resolved = response?.$ref
     ? contract.components.responses[response.$ref.split("/").at(-1) as keyof typeof contract.components.responses]
     : response;
