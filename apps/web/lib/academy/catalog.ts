@@ -136,7 +136,12 @@ export function parseCourseDetail(v: unknown): CourseDetail | null {
     track_position: index && total && index <= total ? { index, total } : null,
     tags: Array.isArray(v.tags) ? v.tags.map(text).filter((t): t is string => t !== null).slice(0, 8) : [],
     prerequisites: parseList(v.prerequisites, parseCourseRef),
-    certificate: { requirement: text(cert.requirement) ?? "", earned_at: text(cert.earned_at) },
+    certificate: {
+      // Optional in the contract: preserve omission for older responses, including the mock.
+      ...(typeof cert.enabled === "boolean" ? { enabled: cert.enabled } : {}),
+      requirement: text(cert.requirement) ?? "",
+      earned_at: text(cert.earned_at),
+    },
     chapters: parseList(v.chapters, parseChapter).sort((a, b) => a.number - b.number),
   };
 }
