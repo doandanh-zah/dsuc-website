@@ -75,10 +75,16 @@ export const userBadgesTableAdapter: AdminTableAdapter = {
         ["badge_id", "user_id", "note"],
         ["badge_id", "user_id", "note"],
       );
-      return awardBadge(db, actorId, uuid(v.badge_id, "badge_id"), {
-        user_ids: [uuid(v.user_id, "user_id")],
-        note: v.note,
-      });
+      return awardBadge(
+        db,
+        actorId,
+        uuid(v.badge_id, "badge_id"),
+        {
+          user_ids: [uuid(v.user_id, "user_id")],
+          note: v.note,
+        },
+        { record: true },
+      );
     }
     if (operation === "delete")
       throw new AdminInputError(
@@ -87,6 +93,6 @@ export const userBadgesTableAdapter: AdminTableAdapter = {
         "Use the audited revoke workflow with a reason",
       );
     if (!id) throw new AdminInputError(404, "not_found", "Award not found");
-    return revokeAward(db, actorId, id, input);
+    return revokeAward(db, actorId, id, input, { record: true });
   },
 };

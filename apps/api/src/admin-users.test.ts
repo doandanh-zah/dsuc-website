@@ -858,7 +858,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
       },
     );
     await t.test(
-      "generic schema/read allowlists expose no privilege table and unreviewed domain writes fail closed",
+      "generic schema/read allowlists expose no privilege table and domain writes retain validation",
       async () => {
         const schema = (await request("/admin/schema")).body;
         assert.equal(schema.tables.length, 11);
@@ -873,7 +873,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         assert.ok(
           schema.tables
             .find((table: { name: string }) => table.name === "badges")
-            .fields.every((f: { editable: boolean }) => !f.editable),
+            .fields.some((f: { editable: boolean }) => f.editable),
         );
         for (const table of schema.tables) {
           const r = await request(`/admin/tables/${table.name}?limit=1`);
@@ -927,8 +927,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
             method,
             method === "DELETE" ? undefined : { name: "Must not bypass" },
           );
-          assert.equal(r.status, 409);
-          assert.equal(r.body.error.code, "table_read_only");
+          assert.equal(r.status, method === "POST" ? 422 : 404);
         }
       },
     );

@@ -20,8 +20,8 @@ export async function writeAudit(
   event: AuditEvent,
 ): Promise<void> {
   await client.query(
-    `INSERT INTO audit_log(actor_user_id,action,table_name,record_id,before,after)
-    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)`,
+    `INSERT INTO audit_log(actor_user_id,action,table_name,record_id,before,after,created_at)
+    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,clock_timestamp())`,
     [
       event.actorId,
       event.action,
