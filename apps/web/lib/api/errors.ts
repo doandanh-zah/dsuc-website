@@ -1,12 +1,14 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly field?: string | null;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, field?: string | null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.field = typeof field === "string" || field === null ? field : undefined;
   }
 }
 
@@ -26,9 +28,9 @@ const MESSAGES: Record<string, string> = {
   attempt_closed: "Lượt làm bài này đã đóng. Vui lòng tải lại kết quả.",
 };
 
-/** The contract carries code/message only; unrecognised server prose never leaks into the UI. */
+/** Unrecognised server prose never leaks into the UI. */
 export function apiErrorMessage(status: number, code: string): string {
-  if (MESSAGES[code]) return MESSAGES[code];
+  if (Object.hasOwn(MESSAGES, code)) return MESSAGES[code];
   if (status === 401) return "Vui lòng đăng nhập để tiếp tục.";
   if (status === 403) return "Bạn không đủ quyền thực hiện thao tác này.";
   if (status === 404) return "Không tìm thấy nội dung này.";

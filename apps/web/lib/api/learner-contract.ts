@@ -14,7 +14,7 @@ function operationFor(path: string, method: string) {
   if (!entry) return null;
   const operations = entry[1] as Record<string, {
     requestBody?: { content?: { "application/json"?: { schema: object } } };
-    responses: Record<string, { content?: { "application/json"?: { schema: object } } }>;
+    responses: Record<string, { $ref?: string; content?: { "application/json"?: { schema: object } } }>;
   }>;
   return { key: `${method.toUpperCase()}:${entry[0]}`, operation: operations[method.toLowerCase()] };
 }
@@ -26,7 +26,33 @@ function checkSchema(key: string, schema: object, value: unknown): boolean {
     check = validator.compile(JSON.parse(local));
     checks.set(key, check);
   }
-  return check(value) === true;
+  return check(value) === true && keepsGradingPrivate(schema, value);
+}
+
+type Schema = {
+  $ref?: string;
+  properties?: Record<string, Schema>;
+  items?: Schema;
+  anyOf?: Schema[];
+  oneOf?: Schema[];
+};
+
+/** Learner grading prose stays private even where the schema permits nullable strings. */
+function keepsGradingPrivate(schema: Schema, value: unknown): boolean {
+  if (schema.$ref) {
+    const name = schema.$ref.split("/").at(-1) as keyof typeof contract.components.schemas;
+    if (name === "AnswerResult" || name === "ReviewItem") {
+      const result = value as { correct_answer: unknown; explanation: unknown };
+      if (result.correct_answer !== null || result.explanation !== null) return false;
+    }
+    return keepsGradingPrivate(contract.components.schemas[name] as Schema, value);
+  }
+  if (schema.items && Array.isArray(value)) return value.every((item) => keepsGradingPrivate(schema.items!, item));
+  if (schema.properties && typeof value === "object" && value !== null) {
+    const record = value as Record<string, unknown>;
+    return Object.entries(schema.properties).every(([key, child]) => !(key in record) || keepsGradingPrivate(child, record[key]));
+  }
+  return (schema.anyOf ?? schema.oneOf ?? []).every((child) => value === null || keepsGradingPrivate(child, value));
 }
 
 export function checkLearnerRequest(path: string, init?: RequestInit): void {
@@ -46,13 +72,18 @@ export function matchesLearnerSchema(name: keyof typeof contract.components.sche
     check = validator.compile({ $ref: `learner#/components/schemas/${name}` });
     checks.set(name, check);
   }
-  return check(value) === true;
+  return check(value) === true && keepsGradingPrivate({ $ref: `#/components/schemas/${name}` }, value);
 }
 
 /** Validate transport data before the UI's display and URL sanitizers run. */
 export function checkLearnerResponse(path: string, method: string, status: number, value: unknown): void {
   const found = operationFor(path, method);
-  const schema = found?.operation?.responses[String(status)]?.content?.["application/json"]?.schema;
+  if (!found) return;
+  const response = found.operation?.responses[String(status)];
+  const resolved = response?.$ref
+    ? contract.components.responses[response.$ref.split("/").at(-1) as keyof typeof contract.components.responses]
+    : response;
+  const schema = resolved?.content?.["application/json"]?.schema;
   if (!schema) return;
   if (!checkSchema(`${found.key}:${status}`, schema, value)) throw new ApiError(status, "invalid_response", "Dữ liệu từ máy chủ không đúng hợp đồng. Vui lòng thử lại sau.");
 }

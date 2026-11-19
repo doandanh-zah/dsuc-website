@@ -70,6 +70,14 @@ describe("apiFetch", () => {
     expect(t.onSessionExpired).not.toHaveBeenCalled();
   });
 
+  it("stops after a refreshed token receives account_locked", async () => {
+    const t = setup([json(401, {}), json(403, { error: { code: "account_locked", message: "Locked" } })], ["stale", "fresh"]);
+    await expect(t.apiFetch("/auth/session", { method: "POST" })).rejects.toMatchObject({ status: 403, code: "account_locked" });
+    expect(t.fetchMock).toHaveBeenCalledTimes(2);
+    expect(t.getAccessToken).toHaveBeenCalledTimes(2);
+    expect(t.onSessionExpired).not.toHaveBeenCalled();
+  });
+
   it("falls back to a default code for non-JSON errors", async () => {
     const t = setup([new Response("nope", { status: 403 })]);
     await expect(t.apiFetch("/x")).rejects.toMatchObject({ status: 403, code: "forbidden" });
@@ -78,6 +86,43 @@ describe("apiFetch", () => {
   it("returns undefined for 204", async () => {
     const t = setup([new Response(null, { status: 204 })]);
     await expect(t.apiFetch("/x", { method: "DELETE" })).resolves.toBeUndefined();
+  });
+});
+
+describe("API error fields", () => {
+  it.each(["handle", "socials.github", "", null, undefined])("preserves optional nullable field %j and localizes unknown prose", async (field) => {
+    const t = setup([json(422, { error: { code: "unknown_validation", message: "Private server details", field } })]);
+    await expect(t.apiFetch("/me", { method: "PATCH", body: "{}" })).rejects.toMatchObject({
+      status: 422, code: "unknown_validation", field,
+      message: "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại các ô nhập.",
+    });
+  });
+
+  it.each([123, true, {}, ["handle"]])("drops malformed runtime field %j", async (field) => {
+    const t = setup([json(409, { error: { code: "handle_taken", message: "Private details", field } })]);
+    await expect(t.apiFetch("/me", { method: "PATCH", body: "{}" })).rejects.toMatchObject({ field: undefined });
+    expect(new ApiError(422, "invalid", "Lỗi", field as string).field).toBeUndefined();
+  });
+
+  it.each(["__proto__", "constructor", "toString"])("localizes inherited object key %s as an unknown code", async (code) => {
+    const t = setup([json(422, { error: { code, message: "Private details" } })]);
+    await expect(t.apiFetch("/me", { method: "PATCH", body: "{}" })).rejects.toMatchObject({
+      code, message: "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại các ô nhập.",
+    });
+  });
+
+  it("keeps the three-argument constructor compatible", () => {
+    expect(new ApiError(422, "invalid", "Lỗi")).toMatchObject({ status: 422, code: "invalid", message: "Lỗi", field: undefined });
+  });
+
+  it.each(["/auth/session", "/me"])("never refreshes or logs out for account_locked at %s", async (path) => {
+    const t = setup([json(403, { error: { code: "account_locked", message: "Internal lock reason" } })]);
+    await expect(t.apiFetch(path, path === "/auth/session" ? { method: "POST" } : undefined)).rejects.toMatchObject({
+      status: 403, code: "account_locked", message: "Tài khoản đã bị khoá. Vui lòng liên hệ Ban điều hành.",
+    });
+    expect(t.fetchMock).toHaveBeenCalledOnce();
+    expect(t.getAccessToken).toHaveBeenCalledOnce();
+    expect(t.onSessionExpired).not.toHaveBeenCalled();
   });
 });
 

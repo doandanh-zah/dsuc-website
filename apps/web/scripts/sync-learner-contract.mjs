@@ -5,13 +5,16 @@ import yaml from "js-yaml";
 const root = new URL("../", import.meta.url);
 const contract = yaml.load(fs.readFileSync(new URL("../../contracts/openapi.yaml", root), "utf8"));
 const schemas = {};
+const responses = {};
 function collect(value) {
   if (!value || typeof value !== "object") return;
-  if (value.$ref?.startsWith("#/components/schemas/")) {
+  if (value.$ref?.startsWith("#/components/")) {
+    const group = value.$ref.split("/")[2];
     const name = value.$ref.split("/").at(-1);
-    if (!schemas[name]) {
-      schemas[name] = contract.components.schemas[name];
-      collect(schemas[name]);
+    const target = group === "schemas" ? schemas : group === "responses" ? responses : null;
+    if (target && !target[name]) {
+      target[name] = contract.components[group][name];
+      collect(target[name]);
     }
   }
   Object.values(value).forEach(collect);
@@ -30,7 +33,7 @@ function type(schema) {
   return { integer: "number", number: "number", boolean: "boolean", string: "string", null: "null" }[schema.type] ?? "unknown";
 }
 const output = {
-  "lib/api/learner-contract.json": JSON.stringify({ components: { schemas }, paths }) + "\n",
+  "lib/api/learner-contract.json": JSON.stringify({ components: { schemas, responses }, paths }) + "\n",
   "lib/api/learner-types.ts": "// Synced from contracts/openapi.yaml by scripts/sync-learner-contract.mjs.\n\n" + Object.entries(schemas).map(([name, value]) => `export type ${name} = ${type(value)};`).join("\n\n") + "\n",
 };
 for (const [path, content] of Object.entries(output)) {
