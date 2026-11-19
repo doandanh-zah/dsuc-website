@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { matchesLearnerSchema } from "../lib/api/learner-contract";
-import { bootstrap, jsonResponse, navigate, protectRequests, screenshot, waitForApi } from "./staging/browser";
-import { readStagingSettings, validHealth } from "./staging/settings.cjs";
+import { apiPath, bootstrap, jsonResponse, navigate, protectRequests, screenshot, waitForApi } from "./staging/browser";
+import { membersHref, readStagingSettings, validHealth } from "./staging/settings.cjs";
 
 // Other local suites discover this file, but only the staging config may register remote tests.
 if (process.env.DSUC_STAGING_ACTIVE_CONFIG === "1") {
@@ -29,7 +29,8 @@ if (process.env.DSUC_STAGING_ACTIVE_CONFIG === "1") {
       expect(result.ok, "Browser health fetch, including a real Content-Type preflight, must succeed").toBe(true);
       expect(result.json).toBe(true);
       expect(validHealth(result.body)).toBe(true);
-      safety.assertClean();
+      if (staging.mode === "auth") safety.assertPolicyClean();
+      else safety.assertClean();
     });
 
     test("@cors auth preflight allows the exact FE origin and auth headers", async ({ request }) => {
@@ -47,6 +48,54 @@ if (process.env.DSUC_STAGING_ACTIVE_CONFIG === "1") {
       const allowed = (headers["access-control-allow-headers"] || "").toLowerCase().split(/\s*,\s*/);
       expect(allowed).toContain("authorization");
       expect(allowed).toContain("content-type");
+    });
+  }
+
+  if (staging.mode === "auth") {
+    test("@auth B2 bearer bootstrap and reload preserve the dedicated account permissions", async ({ page }, info) => {
+      const safety = await protectRequests(page, staging, { allowBootstrap: true });
+      const outsideB2: Record<string, number> = {};
+      page.on("response", (response) => {
+        const path = apiPath(staging, response.url());
+        if (path !== null && path !== "/auth/session" && path !== "/health") {
+          const status = String(response.status());
+          outsideB2[status] = (outsideB2[status] || 0) + 1;
+        }
+      });
+      type Check = "bootstrap" | "reload" | "requestPolicy";
+      const checks: Record<Check, string> = { bootstrap: "NOT RUN", reload: "NOT RUN", requestPolicy: "NOT RUN" };
+      let active: Check = "bootstrap";
+      try {
+        const first = await test.step("B2 real Bearer, exact CORS origin, AuthSession schema and derived RBAC", async () => {
+          const response = waitForApi(page, staging, "/auth/session", "POST");
+          await page.goto("/profile", { waitUntil: "domcontentloaded" });
+          return bootstrap(await response, staging);
+        });
+        checks.bootstrap = "PASS";
+        active = "reload";
+        await test.step("B2 reload restores the same account with stable role, position and admin flag", async () => {
+          const response = waitForApi(page, staging, "/auth/session", "POST");
+          await page.reload({ waitUntil: "domcontentloaded" });
+          const restored = await bootstrap(await response, staging);
+          expect(JSON.stringify(restored) === JSON.stringify(first), "Role, position and derived admin flag must survive reload").toBe(true);
+        });
+        checks.reload = "PASS";
+        active = "requestPolicy";
+        safety.assertPolicyClean();
+        checks.requestPolicy = "PASS";
+      } catch (error) {
+        checks[active] = "FAIL";
+        throw error;
+      } finally {
+        await info.attach("B2-auth-scope", {
+          contentType: "application/json",
+          body: Buffer.from(JSON.stringify({
+            scope: "B2 auth only", checks, outsideB2ResponseCounts: outsideB2,
+            unscopedPageErrorCount: safety.pageErrorCount(),
+            notRun: ["B3/B4 features", "UI rendering acceptance", "logout/relogin", "expired/revoked session", "locked account", "server admin guard matrix"],
+          })),
+        });
+      }
     });
   }
 
@@ -115,7 +164,9 @@ if (process.env.DSUC_STAGING_ACTIVE_CONFIG === "1") {
       await expect(page.locator("#profile-title")).toBeVisible();
       await screenshot(page, info, "profile");
 
-      await navigate(page, staging, `/members?dept=${encodeURIComponent(fixture.department)}`, "/members", "MembersPage");
+      const directory = waitForApi(page, staging, "/members");
+      await navigate(page, staging, membersHref(fixture.department), "/members", "MembersPage");
+      expect(new URL((await directory).request().url()).searchParams.get("dept") === fixture.department, "The API query must preserve the exact opaque department key").toBe(true);
       await expect(page.getByRole("heading", { level: 1, name: "Member & Mentor", exact: true })).toBeVisible();
       await expect(page.getByText("Chưa tải được danh bạ", { exact: true })).toHaveCount(0);
       const member = await navigate(page, staging, `/members/${fixture.memberHandle}`, `/members/${fixture.memberHandle}`, "MemberDetail");

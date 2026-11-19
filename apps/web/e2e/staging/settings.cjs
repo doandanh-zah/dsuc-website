@@ -31,6 +31,26 @@ function segment(env, key) {
   return value;
 }
 
+function opaque(env, key) {
+  const value = env[key];
+  if (typeof value !== "string" || value.length === 0) throw new Error(`[staging: NOT RUN] Missing ${key}.`);
+  return value;
+}
+
+function membersHref(department) {
+  return `/members?dept=${encodeURIComponent(department)}`;
+}
+
+/** Check response identity and derived permissions without exposing personal fields. */
+function consistentBootstrap(body, expectedUserId) {
+  const user = body?.user;
+  if (!user || user.id !== expectedUserId || !["community", "member", "mentor"].includes(user.role) ||
+      !(user.position === null || typeof user.position === "string") ||
+      (user.status !== undefined && user.status !== "active")) return false;
+  const expectedAdmin = user.role === "member" && ["president", "vice_president", "corelead"].includes(user.position);
+  return typeof body.isAdmin === "boolean" && body.isAdmin === expectedAdmin;
+}
+
 function certificate(env, key) {
   const value = segment(env, key);
   if (!/^DSUC-[A-Z0-9]{2}-[A-Z0-9]{6}$/.test(value)) throw new Error(`[staging: NOT RUN] ${key} must be a certificate code supplied by Backend.`);
@@ -70,7 +90,7 @@ function validateSession(path) {
 /** Validate before test discovery, so missing configuration cannot produce an all-skipped pass. */
 function readStagingSettings(env = process.env, { requireSession = true } = {}) {
   const mode = env.DSUC_STAGING_MODE || "health";
-  if (!["health", "public", "learner", "submit"].includes(mode)) throw new Error("[staging: NOT RUN] Invalid DSUC_STAGING_MODE.");
+  if (!["health", "auth", "public", "learner", "submit"].includes(mode)) throw new Error("[staging: NOT RUN] Invalid DSUC_STAGING_MODE.");
   if (required(env, "DSUC_STAGING_CONFIRM") !== "staging") throw new Error("[staging: NOT RUN] Confirm owner-provided staging targets with DSUC_STAGING_CONFIRM=staging.");
   if (env.NEXT_PUBLIC_E2E_AUTH === "1" || env.NEXT_PUBLIC_DEV_LOGIN === "1") throw new Error("[staging: NOT RUN] Disable test and development login flags.");
   const apiURL = target(env, "DSUC_STAGING_API_URL");
@@ -79,21 +99,25 @@ function readStagingSettings(env = process.env, { requireSession = true } = {}) 
   if (feURL && new URL(feURL).origin === new URL(apiURL).origin) throw new Error("[staging: NOT RUN] Separate FE/API staging origins are required to verify real CORS.");
   if (mode !== "health" && !feURL) throw new Error("[staging: NOT RUN] Missing DSUC_STAGING_FE_URL.");
   if (feURL && env.NEXT_PUBLIC_API_MOCK !== "0") throw new Error("[staging: NOT RUN] NEXT_PUBLIC_API_MOCK=0 is required; the deployed FE must also have been built with mock disabled.");
-  const publicFixtures = mode === "health" ? undefined : {
+  const publicFixtures = ["public", "learner", "submit"].includes(mode) ? {
     valid: certificate(env, "DSUC_STAGING_CERT_VALID"),
     revoked: certificate(env, "DSUC_STAGING_CERT_REVOKED"),
     missing: certificate(env, "DSUC_STAGING_CERT_MISSING"),
-  };
+  } : undefined;
   if (publicFixtures && new Set(Object.values(publicFixtures)).size !== 3) throw new Error("[staging: NOT RUN] Certificate fixture codes must be distinct.");
-  let learner;
-  if (mode === "learner" || mode === "submit") {
+  let auth;
+  if (["auth", "learner", "submit"].includes(mode)) {
     if (required(env, "DSUC_STAGING_TEST_ACCOUNT") !== "dedicated") throw new Error("[staging: NOT RUN] Confirm a pre-provisioned dedicated staging account.");
     const storageState = sessionPath(required(env, "DSUC_STAGING_STORAGE_STATE"));
     if (requireSession) validateSession(storageState);
+    auth = { storageState, userId: required(env, "DSUC_STAGING_USER_ID") };
+  }
+  let learner;
+  if (mode === "learner" || mode === "submit") {
     learner = {
-      storageState, userId: required(env, "DSUC_STAGING_USER_ID"),
+      ...auth,
       memberHandle: segment(env, "DSUC_STAGING_MEMBER_HANDLE"),
-      department: segment(env, "DSUC_STAGING_DEPARTMENT_KEY"),
+      department: opaque(env, "DSUC_STAGING_DEPARTMENT_KEY"),
       courseSlug: segment(env, "DSUC_STAGING_COURSE_SLUG"),
       lessonId: segment(env, "DSUC_STAGING_LESSON_ID"),
       testId: segment(env, "DSUC_STAGING_TEST_ID"),
@@ -105,7 +129,7 @@ function readStagingSettings(env = process.env, { requireSession = true } = {}) 
     submit = { testId: segment(env, "DSUC_STAGING_SUBMIT_TEST_ID") };
     if (submit.testId === learner.testId) throw new Error("[staging: NOT RUN] Submission needs a separate disposable non-final test.");
   }
-  return { mode, apiURL, feURL, publicFixtures, learner, submit };
+  return { mode, apiURL, feURL, publicFixtures, auth, learner, submit };
 }
 
 /**
@@ -134,3 +158,5 @@ exports.validateSession = validateSession;
 exports.readStagingSettings = readStagingSettings;
 exports.permitsApiRequest = permitsApiRequest;
 exports.validHealth = validHealth;
+exports.consistentBootstrap = consistentBootstrap;
+exports.membersHref = membersHref;

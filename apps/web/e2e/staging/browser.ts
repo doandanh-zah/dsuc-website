@@ -1,6 +1,6 @@
 import { expect, type Page, type Response, type TestInfo } from "@playwright/test";
 import { matchesLearnerSchema } from "../../lib/api/learner-contract";
-import { permitsApiRequest, readStagingSettings } from "./settings.cjs";
+import { consistentBootstrap, permitsApiRequest, readStagingSettings } from "./settings.cjs";
 
 export type Staging = ReturnType<typeof readStagingSettings>;
 type SchemaName = Parameters<typeof matchesLearnerSchema>[0];
@@ -35,6 +35,10 @@ export async function protectRequests(page: Page, staging: Staging, options: { s
   });
   return {
     allowAttempt(id: string) { attemptId = id; },
+    assertPolicyClean() {
+      expect(blocked, "No request may escape the staging write policy").toHaveLength(0);
+    },
+    pageErrorCount() { return errors.length; },
     assertClean() {
       expect(blocked, "No request may escape the staging write policy").toHaveLength(0);
       expect(errors, "The rendered flow must have no uncaught browser errors").toHaveLength(0);
@@ -63,8 +67,12 @@ export async function bootstrap(response: Response, staging: Staging) {
   const body = await jsonResponse(response, "AuthSession");
   const headers = await response.request().allHeaders();
   expect(Boolean(headers.authorization?.startsWith("Bearer ")), "App bootstrap must use its real session Bearer header").toBe(true);
+  expect(response.request().postData() === null || response.request().postData() === "", "Bootstrap must not send client identity or permission fields").toBe(true);
+  expect(headers.origin === staging.feURL, "Bootstrap must originate from the declared staging FE").toBe(true);
+  expect(response.headers()["access-control-allow-origin"] === staging.feURL, "Bootstrap response must allow the exact FE origin").toBe(true);
+  expect(consistentBootstrap(body, staging.auth!.userId), "Bootstrap must identify the dedicated active account and derive isAdmin from role and position").toBe(true);
   const user = body.user as Record<string, unknown>;
-  expect(user.id === staging.learner!.userId, "Bootstrap must identify the supplied dedicated test account").toBe(true);
+  return { role: user.role, position: user.position, isAdmin: body.isAdmin };
 }
 
 export async function navigate(page: Page, staging: Staging, href: string, path: string, schema: Schema) {
