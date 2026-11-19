@@ -1097,6 +1097,13 @@ paths:
                         type: "string"
                       -
                         type: "null"
+                  total:
+                    anyOf:
+                      -
+                        type: "integer"
+                        minimum: 0
+                      -
+                        type: "null"
                 required:
                   - "items"
                   - "next_cursor"
@@ -1121,6 +1128,34 @@ paths:
           "$ref": "#/components/parameters/Cursor"
         -
           "$ref": "#/components/parameters/Limit"
+        -
+          name: "q"
+          in: "query"
+          schema:
+            type: "string"
+        -
+          name: "role"
+          in: "query"
+          schema:
+            "$ref": "#/components/schemas/Role"
+        -
+          name: "admin"
+          in: "query"
+          schema:
+            type: "boolean"
+        -
+          name: "status"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "active"
+              - "locked"
+        -
+          name: "department"
+          in: "query"
+          schema:
+            type: "string"
   "/admin/users/{id}":
     patch:
       tags:
@@ -1224,6 +1259,13 @@ paths:
                         type: "string"
                       -
                         type: "null"
+                  total:
+                    anyOf:
+                      -
+                        type: "integer"
+                        minimum: 0
+                      -
+                        type: "null"
                 required:
                   - "items"
                   - "next_cursor"
@@ -1250,6 +1292,20 @@ paths:
           "$ref": "#/components/parameters/Cursor"
         -
           "$ref": "#/components/parameters/Limit"
+        -
+          name: "q"
+          in: "query"
+          schema:
+            type: "string"
+        -
+          name: "filter"
+          in: "query"
+          style: "deepObject"
+          explode: true
+          schema:
+            type: "object"
+            additionalProperties:
+              type: "string"
     post:
       tags:
         - "Admin"
@@ -4170,6 +4226,9 @@ components:
           type: "object"
           additionalProperties: false
           properties:
+            enabled:
+              type: "boolean"
+              description: "False when the course does not issue certificates."
             requirement:
               type: "string"
             earned_at:
@@ -5363,11 +5422,30 @@ components:
                       type: "boolean"
                     editable:
                       type: "boolean"
+                    options:
+                      type: "array"
+                      items:
+                        type: "string"
+                    unique:
+                      type: "boolean"
+                    label:
+                      anyOf:
+                        -
+                          type: "string"
+                        -
+                          type: "null"
                   required:
                     - "name"
                     - "type"
                     - "required"
                     - "editable"
+              row_count:
+                anyOf:
+                  -
+                    type: "integer"
+                    minimum: 0
+                  -
+                    type: "null"
             required:
               - "name"
               - "fields"
