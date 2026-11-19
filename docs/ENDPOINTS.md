@@ -152,6 +152,7 @@ The following paths extend the B0 contract to match merged Frontend screens. **T
 
 ### Additional schema and policy notes
 
+- `AdminUserPatch.member_number` accepts null or a positive integer (minimum 1), matching database membership-number uniqueness and validation. Zero is rejected with 422 and `error.field=member_number`. This corrects the Admin write constraint only; learner response schemas are unchanged.
 - `Me` accepts optional response fields `status=active|locked` and `lock_reason`. A locked account cannot access any protected endpoint: 403 `account_locked`. `AdminUserPatch.note` is optional for audit. The error envelope also supports optional `error.field` for associating validation failures with form controls.
 - `BadgeInput` and `BadgePatch` differ: the latter accepts a subset of fields. Badges must never be automatically awarded based only on client-provided signals; all course progress and role conditions must be checked server-side. Hidden badges are not awarded again; `public=false` badges are never returned on another member's profile.
 - Uploaded partner logo URLs containing `.svg` as the path extension are rejected by the Backend validation. Do not fetch arbitrary URL content server-side without SSRF controls.
