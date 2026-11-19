@@ -1,10 +1,7 @@
 import type { PoolClient } from "pg";
 import type { RouteDatabase } from "../../routes/types.ts";
 import type { Account } from "../../accounts.ts";
-import {
-  withAdminTransaction,
-  writeAudit,
-} from "../admin-users/audit.ts";
+import { withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
 import {
   AdminInputError,
   cursorScope,
@@ -372,11 +369,28 @@ export async function deleteBadge(
     });
   });
 }
+type AwardResult = Awaited<ReturnType<typeof grant>>;
+const awardRecordColumns =
+  "id,badge_id,user_id,awarded_at,awarded_by,note,revoked_at,revoked_by,revoke_reason";
+export function awardBadge(
+  db: RouteDatabase,
+  actorId: string,
+  id: string,
+  input: unknown,
+  options: { record: true },
+): Promise<Record<string, unknown>>;
+export function awardBadge(
+  db: RouteDatabase,
+  actorId: string,
+  id: string,
+  input: unknown,
+): Promise<AwardResult>;
 export async function awardBadge(
   db: RouteDatabase,
   actorId: string,
   id: string,
   input: unknown,
+  options: { record?: boolean } = {},
 ) {
   const v = object(input, ["user_ids", "note"], ["user_ids", "note"]),
     note = text(v.note, "note", 300, false, true)!;
@@ -389,6 +403,7 @@ export async function awardBadge(
   const ids = [
     ...new Set(v.user_ids.map((value) => uuid(value, "user_ids"))),
   ].sort();
+  if (options.record && ids.length !== 1) invalid("user_ids");
   return withAdminTransaction(db, actorId, async (client, actor) => {
     const people = await recipients(client, ids, true),
       b = await getBadge(client, id, true);
@@ -398,7 +413,24 @@ export async function awardBadge(
         "badge_hidden",
         "Hidden badges cannot be awarded",
       );
-    return grant(client, b, people, actor, note, await clock(client), "award");
+    const result = await grant(
+      client,
+      b,
+      people,
+      actor,
+      note,
+      await clock(client),
+      "award",
+    );
+    // Recipient and badge locks still protect this exact active award identity.
+    if (options.record)
+      return (
+        await client.query(
+          `SELECT ${awardRecordColumns} FROM user_badges WHERE badge_id=$1 AND user_id=$2 AND revoked_at IS NULL`,
+          [id, ids[0]],
+        )
+      ).rows[0]! as Record<string, unknown>;
+    return result;
   });
 }
 export async function holders(db: RouteDatabase, id: string) {
@@ -421,11 +453,26 @@ export async function holders(db: RouteDatabase, id: string) {
     })),
   };
 }
+type BadgeEvent = ReturnType<typeof eventDto>;
+export function revokeAward(
+  db: RouteDatabase,
+  actorId: string,
+  id: string,
+  input: unknown,
+  options: { record: true },
+): Promise<Record<string, unknown>>;
+export function revokeAward(
+  db: RouteDatabase,
+  actorId: string,
+  id: string,
+  input: unknown,
+): Promise<BadgeEvent>;
 export async function revokeAward(
   db: RouteDatabase,
   actorId: string,
   id: string,
   input: unknown,
+  options: { record?: boolean } = {},
 ) {
   const v = object(input, ["reason"], ["reason"]),
     reason = text(v.reason, "reason", 300, false, true)!;
@@ -468,7 +515,23 @@ export async function revokeAward(
         revoke_reason: reason,
       },
     });
-    return newEvent(client, b, "revoke", people, actor, reason, at);
+    const event = await newEvent(
+      client,
+      b,
+      "revoke",
+      people,
+      actor,
+      reason,
+      at,
+    );
+    if (options.record)
+      return (
+        await client.query(
+          `SELECT ${awardRecordColumns} FROM user_badges WHERE id=$1`,
+          [id],
+        )
+      ).rows[0]! as Record<string, unknown>;
+    return event;
   });
 }
 export async function history(db: RouteDatabase, params: URLSearchParams) {

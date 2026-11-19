@@ -8,6 +8,7 @@ import {
 import type { PoolClient } from "pg";
 import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
+import { reconcileForUser } from "../admin-badges/service.ts";
 import {
   AcademyError,
   attemptPolicy,
@@ -64,6 +65,9 @@ export async function userTransaction<T>(
       throw new AcademyError(403, "account_locked", "Account locked");
     const now = await serverNow(client);
     const value = await action(client, user, now);
+    // Preserve the existing user -> course -> badge lock order and transaction.
+    // Returned errors can intentionally commit an expired attempt's grading.
+    await reconcileForUser(client, userId, now);
     await client.query("COMMIT");
     if (value instanceof AcademyError) throw value;
     return value;

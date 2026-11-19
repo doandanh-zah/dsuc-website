@@ -224,6 +224,20 @@ function tableTime(name: AdminTableName) {
   return name === "user_badges" ? "awarded_at" : specs[name].time;
 }
 function sqlColumn(name: AdminTableName, key: string) {
+  // Explicit domain projection expressions; never interpolate a client field.
+  if (name === "courses") {
+    const projected: Record<string, string> = {
+      title: "(draft->>'title')",
+      description: "(draft->>'description')",
+      cover_url: "(draft->>'cover_url')",
+      certificate: "(draft->>'certificate')",
+      sequential: "(draft->>'sequential')",
+      members_only: "(draft->>'members_only')",
+      chapters: "(draft->>'chapters')",
+      base_updated_at: `to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    };
+    if (Object.hasOwn(projected, key)) return projected[key]!;
+  }
   return name === "tracks" && key === "id" ? "key" : key;
 }
 function fields(name: AdminTableName) {
@@ -260,7 +274,16 @@ export async function listTable(
   if (q.length > 200) invalid("q", "invalid_query", 400);
   const values: unknown[] = [q],
     where: string[] = [];
-  const searchable = spec.fields.filter((f) =>
+  const queryableFields =
+    name === "courses"
+      ? [
+          ...spec.fields,
+          ...fields(name).filter(
+            (f) => !spec.fields.some((raw) => raw.name === f.name),
+          ),
+        ]
+      : spec.fields;
+  const searchable = queryableFields.filter((f) =>
     ["text", "uuid", "enum"].includes(f.type),
   );
   where.push(
@@ -271,7 +294,10 @@ export async function listTable(
     const m = /^filter\[([a-z_]+)\]$/.exec(key);
     if (!m) continue;
     const fieldName = m[1]!;
-    if (!spec.fields.some((f) => f.name === fieldName) || value.length > 2000)
+    if (
+      !queryableFields.some((f) => f.name === fieldName) ||
+      value.length > 2000
+    )
       invalid(key, "invalid_query", 400);
     filters[fieldName] = value;
     values.push(value);
@@ -308,7 +334,10 @@ export async function listTable(
     const items = rows.slice(0, limit),
       last = items.at(-1);
     return {
-      items: items.map(({ cursor_at: _at, ...row }) => row),
+      items: items.map(
+        ({ cursor_at: _at, ...row }) =>
+          tableAdapter(name)?.projectRow?.(row) ?? row,
+      ),
       next_cursor:
         rows.length > limit && last
           ? encodeCursor(scope, { id: last.id, cursor_at: last.cursor_at })

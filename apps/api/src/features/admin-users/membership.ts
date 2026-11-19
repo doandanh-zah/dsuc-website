@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { isAdmin, toMe, type Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import { accountColumns, withAdminTransaction, writeAudit } from "./audit.ts";
+import { reconcileForUser } from "../admin-badges/service.ts";
 import {
   AdminInputError,
   integer,
@@ -308,6 +309,8 @@ async function updateUserInTransaction(
       ...(note !== null ? { note } : {}),
     },
   });
+  // User row is already locked; reconciliation then locks courses and badges.
+  await reconcileForUser(client, id, new Date());
   return updated;
 }
 export async function patchUser(
@@ -373,6 +376,7 @@ export async function setLocked(
         ...(!locked && note !== null ? { note } : {}),
       },
     });
+    if (!locked) await reconcileForUser(client, id, new Date());
     return toMe(result);
   });
 }
