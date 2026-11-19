@@ -1,0 +1,19 @@
+# Optional Render blueprint. Import explicitly; do not auto-deploy staging from a PR.
+services:
+  - type: web
+    name: dsuc-website-api
+    runtime: node
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter api build
+    startCommand: pnpm --filter api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: PRIVY_APP_ID
+        sync: false
+      - key: PRIVY_APP_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
