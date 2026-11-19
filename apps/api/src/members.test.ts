@@ -127,7 +127,7 @@ test("Members HTTP uses PostgreSQL filters, opaque cursors, curated order and pr
 
     await t.test("invalid or duplicate query parameters return 400", async () => {
       for (const values of [{ limit: "0" }, { limit: "101" }, { limit: "1.5" }, { limit: "01" }, { role: "community" },
-        { cursor: "" }, { cursor: "!!!" }, { cursor: "e30" }, { q: "x".repeat(201) }]) {
+        { cursor: "" }, { cursor: "!!!" }, { cursor: "e30" }, { q: "x".repeat(201) }, { q: "\0" }, { dept: "\0" }]) {
         assert.equal((await get(query(values))).status, 400, JSON.stringify(values));
       }
       assert.equal((await get("/members?limit=1&limit=2")).status, 400);

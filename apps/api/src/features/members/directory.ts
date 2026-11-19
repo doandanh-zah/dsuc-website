@@ -73,9 +73,9 @@ export async function listMembers(db: RouteDatabase, params: URLSearchParams) {
     if (!allowed.has(key) || params.getAll(key).length !== 1) throw new MemberQueryError(key, "Invalid member query");
   }
   const query = params.get("q") ?? "", role = params.get("role"), department = params.get("dept");
-  if (query.length > 200) throw new MemberQueryError("q", "Search is too long");
+  if (query.length > 200 || query.includes("\0")) throw new MemberQueryError("q", "Invalid member search");
   if (role !== null && role !== "member" && role !== "mentor") throw new MemberQueryError("role", "Invalid member role");
-  if (department !== null && department.length > 1000) throw new MemberQueryError("dept", "Department key is too long");
+  if (department !== null && (department.length > 1000 || department.includes("\0"))) throw new MemberQueryError("dept", "Invalid department key");
   const rawLimit = params.get("limit") ?? "8";
   if (!/^[1-9]\d{0,2}$/.test(rawLimit) || Number(rawLimit) > 100) throw new MemberQueryError("limit", "Limit must be between 1 and 100");
   const limit = Number(rawLimit), needle = foldQuery(query);
