@@ -70,6 +70,8 @@ paths:
                 "$ref": "#/components/schemas/AuthSession"
         "401":
           "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
         "429":
           "$ref": "#/components/responses/RateLimited"
         "500":
@@ -656,7 +658,7 @@ paths:
         - "Academy"
       operationId: "getLessonDetail"
       summary: "get Lesson Detail"
-      description: "403 lesson_locked for locked chapters. Questions omit answer keys; prior graded answers may be returned."
+      description: "403 lesson_locked for locked chapters. Questions omit answer keys. Prior graded results may be returned to the owner, with correct_answer and explanation null."
       security:
         -
           privyBearer: []
@@ -692,7 +694,7 @@ paths:
         - "Academy"
       operationId: "gradeLessonAnswer"
       summary: "grade Lesson Answer"
-      description: "Server grades. Correct answer appears only after submission; normalizes text by trim, whitespace collapse, case fold."
+      description: "Server grades answers, normalizing text with NFC, trim, collapsed whitespace and case-folding. Correct answers and explanations remain private: correct_answer and explanation must be null in learner responses, even after submission."
       security:
         -
           privyBearer: []
@@ -919,7 +921,7 @@ paths:
         - "Tests"
       operationId: "submitTestAttempt"
       summary: "submit Test Attempt"
-      description: "Grade on server using server clock and persisted answers. Final pass yields exactly one certificate per user/course."
+      description: "Grade on server using server clock and persisted answers. Correct answers, explanations and hidden test cases are never exposed to learners, including after submission. Final pass yields exactly one certificate per user/course."
       security:
         -
           privyBearer: []
