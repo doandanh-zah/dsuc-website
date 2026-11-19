@@ -10,14 +10,17 @@ import { OPTION_LETTERS, TEST_PATHS, attemptSummary, formatClock, isAnswered, ty
 
 const SAVE_DELAY_MS = 800;
 const WARN_SECONDS = 5 * 60;
+const TIMEOUT_NOTICE = "Đã hết giờ. Chỉ đáp án đã lưu trên máy chủ được chấm; đáp án mới chưa lưu sẽ không được tính.";
 
-type SaveState = { status: "idle" | "saving" | "saved" | "error"; at: number | null };
+type SaveState = { status: "idle" | "pending" | "saving" | "saved" | "error" | "expired"; at: number | null };
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
 function savedLabel(save: SaveState, now: number): string {
+  if (save.status === "expired") return "Đã hết giờ · chỉ chấm đáp án đã lưu";
+  if (save.status === "pending") return "Đáp án mới chưa lưu";
   if (save.status === "saving") return "Đang lưu…";
   if (save.status === "error") return "Chưa lưu được, đang thử lại";
   if (!save.at) return "Đáp án tự lưu";
@@ -92,7 +95,7 @@ export function TestRunner({
   info: TestInfo;
   attempt: Attempt;
   onExit: () => void;
-  /** Called once with the final answers; the parent submits and shows the result. */
+  /** The parent submits persisted answers and shows the server result. */
   onSubmit: (reason: "user" | "timeout") => Promise<void>;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(attempt.answers);
@@ -103,16 +106,27 @@ export function TestRunner({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const dirty = useRef(false);
   const latest = useRef({ answers, flagged });
+  const revision = useRef(0);
+  const savedRevision = useRef(0);
+  const pendingSave = useRef<Promise<boolean> | null>(null);
   const submittedRef = useRef(false);
+  const timeoutRequested = useRef(false);
+  const active = useRef(true);
 
   const questions = attempt.questions;
   const total = questions.length;
   const q = questions[current];
   const remaining = Math.max(0, Math.floor((Date.parse(attempt.expires_at) - now) / 1000));
   const summary = attemptSummary(questions, answers, flagged);
+  const expired = now >= Date.parse(attempt.expires_at);
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   // One clock for the countdown and the "saved x seconds ago" label.
   useEffect(() => {
@@ -120,48 +134,86 @@ export function TestRunner({
     return () => clearInterval(t);
   }, []);
 
-  const flush = useCallback(async () => {
-    if (!dirty.current) return true;
-    dirty.current = false;
-    setSave((s) => ({ ...s, status: "saving" }));
-    try {
-      const res = await apiFetch<{ saved_at?: string }>(TEST_PATHS.attempt(attempt.id), {
-        method: "PATCH",
-        body: JSON.stringify(latest.current),
-      });
-      setSave({ status: "saved", at: res?.saved_at ? Date.parse(res.saved_at) : Date.now() });
-      return true;
-    } catch {
-      dirty.current = true;
-      setSave((s) => ({ ...s, status: "error" }));
-      return false;
+  const flush = useCallback(async function flushPending(): Promise<boolean> {
+    if (!active.current) return false;
+    // Share the current write, then save any edits made while it was in flight.
+    if (pendingSave.current) {
+      if (!(await pendingSave.current)) return false;
+      return flushPending();
     }
-  }, [attempt.id]);
+    if (revision.current === savedRevision.current) return true;
+    if (Date.now() >= Date.parse(attempt.expires_at)) return false;
+    const writingRevision = revision.current;
+    const payload = latest.current;
+    setSave((s) => ({ ...s, status: "saving" }));
+    pendingSave.current = (async () => {
+      try {
+        const res = await apiFetch<{ saved_at: string }>(TEST_PATHS.attempt(attempt.id), {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        if (!active.current) return false;
+        savedRevision.current = writingRevision;
+        setSave({
+          status: Date.now() >= Date.parse(attempt.expires_at) ? "expired" : revision.current === writingRevision ? "saved" : "pending",
+          at: Date.parse(res.saved_at),
+        });
+        return true;
+      } catch {
+        if (active.current) setSave((s) => ({ ...s, status: Date.now() >= Date.parse(attempt.expires_at) ? "expired" : "error" }));
+        return false;
+      } finally {
+        pendingSave.current = null;
+      }
+    })();
+    if (!(await pendingSave.current)) return false;
+    return flushPending();
+  }, [attempt.id, attempt.expires_at]);
 
   // Autosave a moment after the last change; retry every few seconds after a failure.
   useEffect(() => {
-    latest.current = { answers, flagged };
-    if (!dirty.current) return;
+    if (submitting || finalizing || expired || revision.current === savedRevision.current) return;
     const t = setTimeout(() => void flush(), save.status === "error" ? 4000 : SAVE_DELAY_MS);
     return () => clearTimeout(t);
-  }, [answers, flagged, flush, save.status]);
+  }, [answers, flagged, flush, save.status, submitting, finalizing, expired]);
 
   const submit = useCallback(
     async (reason: "user" | "timeout") => {
       if (submittedRef.current) return;
       submittedRef.current = true;
       setSubmitting(true);
-      setSubmitError(null);
-      await flush();
-      try {
-        await onSubmit(reason);
-      } catch {
+      const deadlineReached = reason === "timeout" || Date.now() >= Date.parse(attempt.expires_at);
+      setSubmitError(deadlineReached ? TIMEOUT_NOTICE : null);
+      if (deadlineReached) setSave((s) => ({ ...s, status: "expired" }));
+      const saved = await flush();
+      if (!active.current) return;
+      const timedOut = reason === "timeout" || Date.now() >= Date.parse(attempt.expires_at);
+      if (!saved && !timedOut) {
         submittedRef.current = false;
         setSubmitting(false);
-        setSubmitError("Chưa nộp được. Kiểm tra kết nối rồi thử lại.");
+        setSubmitError("Chưa lưu được đáp án mới. Bài chưa được nộp. Thử lại để lưu và nộp.");
+        return;
+      }
+      if (timedOut) {
+        timeoutRequested.current = true;
+        setNow(Date.now());
+        setSave((s) => ({ ...s, status: "expired" }));
+        setSubmitError(TIMEOUT_NOTICE);
+      }
+      try {
+        // A lost response may still mean the server accepted submission. Freeze edits until its result is recovered.
+        setFinalizing(true);
+        await onSubmit(timedOut ? "timeout" : "user");
+      } catch {
+        if (!active.current) return;
+        submittedRef.current = false;
+        setSubmitting(false);
+        setSubmitError(Date.now() >= Date.parse(attempt.expires_at)
+          ? `${TIMEOUT_NOTICE} Chưa tải được kết quả. Bấm Thử lại.`
+          : "Chưa nhận được kết quả. Kiểm tra kết nối rồi thử lại.");
       }
     },
-    [flush, onSubmit],
+    [flush, onSubmit, attempt.expires_at],
   );
 
   // Time is up: submit what is saved. Checked on the clock tick, outside React's render.
@@ -172,7 +224,12 @@ export function TestRunner({
   useEffect(() => {
     const expires = Date.parse(attempt.expires_at);
     const check = () => {
-      if (Date.now() >= expires) void submitRef.current("timeout");
+      if (Date.now() >= expires && !timeoutRequested.current) {
+        timeoutRequested.current = true;
+        setSave((s) => ({ ...s, status: "expired" }));
+        setSubmitError(TIMEOUT_NOTICE);
+        void submitRef.current("timeout");
+      }
     };
     const t = setInterval(check, 1000);
     const first = setTimeout(check, 0);
@@ -182,26 +239,34 @@ export function TestRunner({
     };
   }, [attempt.expires_at]);
 
-  const answer = (questionId: string, value: string) => {
-    dirty.current = true;
-    setAnswers((a) => ({ ...a, [questionId]: value }));
-  };
+  const answer = useCallback((questionId: string, value: string) => {
+    if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at)) return;
+    const answers = { ...latest.current.answers, [questionId]: value };
+    latest.current = { ...latest.current, answers };
+    revision.current += 1;
+    setAnswers(answers);
+    setSave((s) => ({ ...s, status: "pending" }));
+  }, [attempt.expires_at, finalizing]);
   const toggleFlag = useCallback((questionId: string) => {
-    dirty.current = true;
-    setFlagged((f) => (f.includes(questionId) ? f.filter((x) => x !== questionId) : [...f, questionId]));
-  }, []);
+    if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at)) return;
+    const previous = latest.current.flagged;
+    const flagged = previous.includes(questionId) ? previous.filter((x) => x !== questionId) : [...previous, questionId];
+    latest.current = { ...latest.current, flagged };
+    revision.current += 1;
+    setFlagged(flagged);
+    setSave((s) => ({ ...s, status: "pending" }));
+  }, [attempt.expires_at, finalizing]);
   const go = useCallback((i: number) => setCurrent(Math.min(total - 1, Math.max(0, i))), [total]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (confirmOpen || listOpen || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
+      if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at) || confirmOpen || listOpen || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
       const qq = questions[current];
       if (qq.type === "choice" && /^[1-9]$/.test(e.key)) {
         const opt = qq.options[Number(e.key) - 1];
         if (opt) {
           e.preventDefault();
-          dirty.current = true;
-          setAnswers((a) => ({ ...a, [qq.id]: opt.id }));
+          answer(qq.id, opt.id);
         }
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
@@ -214,7 +279,7 @@ export function TestRunner({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirmOpen, listOpen, current, questions, toggleFlag, go]);
+  }, [confirmOpen, listOpen, current, questions, toggleFlag, go, answer, attempt.expires_at, finalizing]);
 
   const warn = remaining <= WARN_SECONDS;
   const isFlagged = flagged.includes(q.id);
@@ -272,7 +337,7 @@ export function TestRunner({
               <p className="type-micro text-[var(--accent-text)]">
                 Câu {current + 1} / {total} · {q.type === "choice" ? "Trắc nghiệm" : "Điền đáp án"}
               </p>
-              <Button variant="secondary" size="s" onClick={() => toggleFlag(q.id)} aria-pressed={isFlagged} className={isFlagged ? "border-[var(--warning)] text-[var(--warning)]" : ""}>
+              <Button variant="secondary" size="s" onClick={() => toggleFlag(q.id)} disabled={submitting || finalizing || expired} aria-pressed={isFlagged} className={isFlagged ? "border-[var(--warning)] text-[var(--warning)]" : ""}>
                 <FlagIcon size={14} />
                 {isFlagged ? "Đã đánh dấu" : "Đánh dấu"}
               </Button>
@@ -290,6 +355,7 @@ export function TestRunner({
                       type="button"
                       role="radio"
                       aria-checked={selected}
+                      disabled={submitting || finalizing || expired}
                       onClick={() => answer(q.id, o.id)}
                       className={`type-body-m flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition-colors md:px-4 md:py-[14px] ${
                         selected ? "border-blue-hover bg-surface-hover text-fg" : "border-line-subtle bg-bg text-fg hover:border-line"
@@ -299,7 +365,7 @@ export function TestRunner({
                         aria-hidden="true"
                         className={`type-code flex size-7 shrink-0 items-center justify-center rounded-sm ${selected ? "bg-blue text-fg" : "bg-surface-hover text-soft"}`}
                       >
-                        {OPTION_LETTERS[i]}
+                        {OPTION_LETTERS[i] ?? String(i + 1)}
                       </span>
                       {o.text}
                     </button>
@@ -315,6 +381,7 @@ export function TestRunner({
                   id={`ans-${q.id}`}
                   key={q.id}
                   value={answers[q.id] ?? ""}
+                  disabled={submitting || finalizing || expired}
                   onChange={(e) => answer(q.id, e.target.value)}
                   maxLength={200}
                   autoComplete="off"
@@ -332,7 +399,7 @@ export function TestRunner({
               <span className="max-md:hidden">Câu trước</span>
               <span className="md:hidden">Câu {current}</span>
             </Button>
-            <p className="type-micro text-dim max-md:hidden">Phím 1–{q.type === "choice" ? q.options.length : 4} chọn đáp án · F đánh dấu</p>
+            <p className="type-micro text-dim max-md:hidden">Phím 1–{q.type === "choice" ? Math.min(q.options.length, 9) : 4} chọn đáp án · F đánh dấu</p>
             <Button variant="secondary" onClick={() => go(current + 1)} disabled={current >= total - 1}>
               <span className="max-md:hidden">Câu tiếp</span>
               <span className="md:hidden">Câu {current + 2 > total ? total : current + 2}</span>
@@ -448,7 +515,7 @@ export function TestRunner({
       {submitError && !confirmOpen && (
         <p role="alert" className="type-body-s fixed inset-x-4 bottom-20 z-20 rounded-lg border border-danger/60 bg-surface px-4 py-3 text-danger lg:inset-x-auto lg:right-12 lg:bottom-6">
           {submitError}{" "}
-          <button type="button" className="underline" onClick={() => void submit("user")}>
+          <button type="button" className="underline" disabled={submitting} onClick={() => void submit("user")}>
             Thử lại
           </button>
         </p>

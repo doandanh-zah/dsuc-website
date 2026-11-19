@@ -1,0 +1,59 @@
+{
+  "source": "Loopback HTTP fixtures; course, attempt and result response overrides; remote Academy NOT RUN",
+  "cases": [
+    {
+      "width": 1440,
+      "scenario": "manual-save-retry",
+      "passed": true,
+      "saves": 2,
+      "submitRequests": 1,
+      "lessonAnswers": 0,
+      "javascriptErrors": []
+    },
+    {
+      "width": 1440,
+      "scenario": "timeout",
+      "passed": true,
+      "saves": 1,
+      "submitRequests": 2,
+      "lessonAnswers": 0,
+      "javascriptErrors": []
+    },
+    {
+      "width": 1440,
+      "scenario": "lesson-21",
+      "passed": true,
+      "saves": 0,
+      "submitRequests": 0,
+      "lessonAnswers": 1,
+      "javascriptErrors": []
+    },
+    {
+      "width": 390,
+      "scenario": "manual-save-retry",
+      "passed": true,
+      "saves": 2,
+      "submitRequests": 1,
+      "lessonAnswers": 0,
+      "javascriptErrors": []
+    },
+    {
+      "width": 390,
+      "scenario": "timeout",
+      "passed": true,
+      "saves": 1,
+      "submitRequests": 2,
+      "lessonAnswers": 0,
+      "javascriptErrors": []
+    },
+    {
+      "width": 390,
+      "scenario": "lesson-21",
+      "passed": true,
+      "saves": 0,
+      "submitRequests": 0,
+      "lessonAnswers": 1,
+      "javascriptErrors": []
+    }
+  ]
+}
