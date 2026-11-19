@@ -3,6 +3,11 @@ const { Pool } = pg;
 export function makePool(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) throw new Error("DATABASE_URL is required");
   const url = new URL(connectionString);
+  // pg accepts a query-string host override; reject it before deciding whether
+  // this is loopback. Otherwise a localhost URL could silently target a remote.
+  if (url.searchParams.has("host") || url.searchParams.has("hostaddr")) {
+    throw new Error("DATABASE_URL host overrides are not allowed");
+  }
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   // URL options must not override the private search path or TLS verification.
   url.searchParams.delete("options");
