@@ -25,6 +25,7 @@ import { useSession } from "@/lib/auth/session";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { departmentLabel, displayName } from "@/lib/members/labels";
 import { socialUrl, type SocialKey } from "@/lib/profile/links";
+import { HANDLE_PATTERN } from "@/lib/profile/profile";
 
 const SOCIALS: { key: SocialKey; label: string; Icon: ComponentType<IconProps> }[] = [
   { key: "x", label: "X", Icon: XLogoIcon },
@@ -69,7 +70,9 @@ export function ProfileView() {
   }
 
   const name = displayName(me, "Thành viên DSUC");
-  const isPublic = me.role !== "community" && Boolean(me.handle);
+  const isPublic = (me.role === "member" || me.role === "mentor") &&
+    HANDLE_PATTERN.test(me.handle ?? "") && me.handle !== "featured" &&
+    typeof me.member_number === "number" && Number.isInteger(me.member_number) && me.member_number > 0;
   const department = departmentLabel(me.department);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, me.socials?.[s.key]);
@@ -88,7 +91,7 @@ export function ProfileView() {
               role: me.role,
               position: me.position ?? null,
               department: me.department ?? null,
-              member_number: me.member_number ?? 0,
+              member_number: me.member_number,
               socials: me.socials ?? null,
             }}
             href={isPublic ? `/members/${encodeURIComponent(me.handle!)}` : null}

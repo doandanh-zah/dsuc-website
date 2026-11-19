@@ -136,6 +136,6 @@ export function courseHref(course: Pick<Course, "slug">): string {
 }
 
 /** Card number, e.g. 7 → "#007". */
-export function memberNumberLabel(n: number): string {
-  return n > 0 ? `#${String(n).padStart(3, "0")}` : "#—";
+export function memberNumberLabel(n: number | null | undefined): string {
+  return typeof n === "number" && n > 0 ? `#${String(n).padStart(3, "0")}` : "#—";
 }

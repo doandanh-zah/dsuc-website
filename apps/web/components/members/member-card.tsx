@@ -37,8 +37,8 @@ const SOCIALS: { key: keyof SocialLinks; label: string; Icon: ComponentType<Icon
 
 export type MemberCardData = Pick<
   FeaturedMember,
-  "handle" | "display_name" | "avatar_url" | "position" | "department" | "member_number" | "socials"
-> & { role: import("@/lib/api/types").Role };
+  "handle" | "display_name" | "avatar_url" | "position" | "department" | "socials"
+> & { role: import("@/lib/api/types").Role; member_number?: number | null };
 
 /** Subtitle under the name: the lead's title, else the department, else the role. */
 function subtitle(m: MemberCardData, kind: MemberKind): string {

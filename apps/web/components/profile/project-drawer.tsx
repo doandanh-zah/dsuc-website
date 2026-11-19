@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ProjectCover } from "@/components/members/project-cover";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { CheckIcon, CloseIcon, TrashIcon, UploadIcon } from "@/components/ui/icons";
 import { TextareaField } from "@/components/ui/textarea-field";
+import { ApiError } from "@/lib/api/client";
 import { uploadImage } from "@/lib/api/upload";
 import {
   PROJECT_LIMITS,
   formFromProject,
   inputFromForm,
+  projectErrorField,
   validateProject,
   type Project,
   type ProjectErrors,
@@ -40,20 +42,30 @@ export function ProjectDrawer({
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverErrors, setServerErrors] = useState<ProjectErrors>({});
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const imageNoteId = useId();
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
 
-  const errors: ProjectErrors = validateProject(form);
-  const shown = (k: keyof ProjectForm) => (touched ? errors[k] : undefined);
+  const errors: ProjectErrors = { ...validateProject(form), ...serverErrors };
+  const shown = (k: keyof ProjectForm) => (touched || serverErrors[k] ? errors[k] : undefined);
   const dirty = JSON.stringify(inputFromForm(form)) !== JSON.stringify(inputFromForm(initial));
-  const set = (k: keyof ProjectForm, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof ProjectForm, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setServerErrors((previous) => {
+      const next = { ...previous };
+      delete next[k];
+      return next;
+    });
+  };
+  const focusInvalid = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
   const descLength = [...form.description.trim()].length;
 
   const pick = async (file: File | undefined) => {
@@ -78,7 +90,7 @@ export function ProjectDrawer({
     setTouched(true);
     setError(null);
     if (Object.keys(errors).length > 0) {
-      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
+      focusInvalid();
       return;
     }
     setSaving(true);
@@ -86,11 +98,18 @@ export function ProjectDrawer({
       await onSave(inputFromForm(form));
     } catch (err) {
       setSaving(false);
-      setError(err instanceof Error && err.message ? `Chưa lưu được: ${err.message}` : "Chưa lưu được. Thử lại sau.");
+      const field = err instanceof ApiError && [409, 422].includes(err.status) ? projectErrorField(err.field) : null;
+      if (field && err instanceof ApiError) {
+        setServerErrors({ [field]: err.message });
+        focusInvalid();
+      } else {
+        setError(err instanceof Error && err.message ? `Chưa lưu được: ${err.message}` : "Chưa lưu được. Thử lại sau.");
+      }
     }
   };
 
   const image = preview ?? (form.image_url || null);
+  const imageError = uploadError ?? shown("image_url");
 
   return (
     // Header and footer stay put; only the fields scroll, so Lưu / Huỷ are always on screen
@@ -133,7 +152,7 @@ export function ProjectDrawer({
               onChange={(e) => void pick(e.target.files?.[0])}
             />
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="s" disabled={uploading} onClick={() => fileRef.current?.click()} icon={<UploadIcon size={16} />}>
+              <Button variant="secondary" size="s" disabled={uploading} aria-invalid={shown("image_url") ? true : undefined} aria-describedby={imageNoteId} onClick={() => fileRef.current?.click()} icon={<UploadIcon size={16} />}>
                 {uploading ? "Đang tải lên…" : form.image_url ? "Đổi ảnh" : "Tải ảnh lên"}
               </Button>
               {form.image_url && !uploading && (
@@ -142,8 +161,8 @@ export function ProjectDrawer({
                 </Button>
               )}
             </div>
-            <p role={uploadError ? "alert" : undefined} className={uploadError ? "type-body-s text-danger" : "type-micro text-dim"}>
-              {uploadError ?? "JPG/PNG/WebP, tỉ lệ 2:1, tối đa 2 MB."}
+            <p id={imageNoteId} role={imageError ? "alert" : undefined} className={imageError ? "type-body-s text-danger" : "type-micro text-dim"}>
+              {imageError ?? "JPG/PNG/WebP, tỉ lệ 2:1, tối đa 2 MB."}
             </p>
           </div>
         </div>
