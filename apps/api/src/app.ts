@@ -1,7 +1,7 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { isAdmin, toMe, type AccountStore } from "./accounts.ts";
 import { IdentityServiceError, InvalidSessionError, type IdentityVerifier } from "./identity.ts";
-import { bearerToken, isPublicGet } from "./security.ts";
+import { bearerToken, isAdminPath, isPublicGet } from "./security.ts";
 import { routeRegistry } from "./routes/index.ts";
 import type { RouteContext, RouteDatabase, RouteRegistry } from "./routes/types.ts";
 
@@ -63,9 +63,12 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
   return (req, res) => {
     let url: URL;
     let path: string;
+    let adminPath: boolean;
     try {
       url = new URL(req.url ?? "/", "http://localhost");
       path = url.pathname;
+      // Reject malformed escapes and classify encoded admin roots before dispatch.
+      adminPath = isAdminPath(path);
     } catch {
       error(res, 400, "invalid_request", "Invalid request");
       return;
@@ -158,7 +161,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         json(res, 200, { user: toMe(account), isAdmin: isAdmin(account) });
         return;
       }
-      if (path.startsWith("/admin/") && !isAdmin(account)) {
+      if (adminPath && !isAdmin(account)) {
         error(res, 403, "forbidden", "Admin access required");
         return;
       }

@@ -1,5 +1,5 @@
 import { isAdmin } from "../accounts.ts";
-import { isPublicGet } from "../security.ts";
+import { isAdminPath, isPublicGet } from "../security.ts";
 import { handlePublicContent } from "./public-content.ts";
 import { handleProfile } from "./profile.ts";
 import { handleMembers } from "./members.ts";
@@ -45,7 +45,7 @@ export function createRouteRegistry(overrides: Partial<RouteModules> = {}): Rout
     },
     async authenticated(context) {
       if (!context.account) throw new Error("Authenticated context required");
-      if (context.path.startsWith("/admin/") && !isAdmin(context.account)) {
+      if (isAdminPath(context.path) && !isAdmin(context.account)) {
         throw new Error("Admin context required");
       }
       return dispatch([

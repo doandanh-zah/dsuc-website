@@ -12,6 +12,11 @@ export function requiredAdmin(account: Account): boolean {
   return isAdmin(account);
 }
 
+/** Decode once for authorization only; handlers retain the raw path and opaque parameters. */
+export function isAdminPath(path: string): boolean {
+  return /^\/admin(?:\/|$)/.test(decodeURIComponent(path));
+}
+
 const publicPaths = new Set([
   "/health", "/public/stats", "/public/partners", "/departments"
 ]);

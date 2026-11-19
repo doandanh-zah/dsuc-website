@@ -92,6 +92,7 @@ test("registry requires a verified account and an admin role/position for direct
   const routes = registry({ adminUsers: async () => { called = true; return true; } });
   await assert.rejects(() => routes.authenticated(context("/me")), /Authenticated context required/);
   await assert.rejects(() => routes.authenticated(context("/admin/users", "GET", account())), /Admin context required/);
+  await assert.rejects(() => routes.authenticated(context("/ad%6Din%2Fusers", "GET", account())), /Admin context required/);
   assert.equal(called, false);
 });
 
@@ -107,7 +108,8 @@ test("public registry only invokes public modules and short-circuits once handle
   for (const [path, method] of [
     ["/health", "GET"], ["/me", "GET"], ["/admin/users", "GET"],
     ["/public/stats", "POST"], ["/public/partners/extra", "GET"],
-    ["/certificates/code/private", "GET"], ["/departments/extra", "GET"]
+    ["/certificates/code/private", "GET"], ["/departments/extra", "GET"],
+    ["/%70ublic/stats", "GET"], ["/public%2Fstats", "GET"]
   ]) assert.equal(await routes.public(context(path, method)), false);
   assert.deepEqual(calls, ["public", "academy"]);
   const first = registry({
@@ -138,7 +140,7 @@ test("only the four contracted feature GETs bypass bearer verification", async (
     assert.equal(result.status, 200, path);
     assert.deepEqual(result.body, { handled: true });
   }
-  for (const path of ["/public/stats/private", "/certificates", "/certificates/code/private", "/departments/extra", "/unknown"]) {
+  for (const path of ["/public/stats/private", "/certificates", "/certificates/code/private", "/departments/extra", "/unknown", "/%70ublic/stats", "/public%2Fstats"]) {
     assert.equal((await request(publicApp, path)).status, 401, path);
   }
   for (const method of ["POST", "PATCH", "DELETE", "PUT"]) {
@@ -167,9 +169,11 @@ test("HTTP admin guard runs before any module, including a permissive earlier mo
   ] as const) {
     let calls = 0;
     const profile: RouteHandler = async (ctx) => { calls++; ctx.empty(204); return true; };
-    const result = await request(app(services(account(role, position)), { profile }), "/admin/users", { bearer: "verified" });
-    assert.equal(result.status, permitted ? 204 : 403, role + " " + position);
-    assert.equal(calls, permitted ? 1 : 0);
+    for (const path of ["/admin/users", "/ad%6Din/users", "/admin%2Fusers"]) {
+      const result = await request(app(services(account(role, position)), { profile }), path, { bearer: "verified" });
+      assert.equal(result.status, permitted ? 204 : 403, role + " " + position + " " + path);
+    }
+    assert.equal(calls, permitted ? 3 : 0);
   }
 });
 
@@ -231,7 +235,7 @@ test("CORS rejects unapproved origins and OPTIONS does not enter module dispatch
   assert.equal(calls, 0);
 });
 
-test("health stays in core, malformed escapes do not crash dispatch, and empty responses have no body", async () => {
+test("health stays in core, malformed escapes fail before dispatch, and empty responses have no body", async () => {
   let calls = 0;
   const profile: RouteHandler = async (ctx) => {
     calls++;
@@ -245,7 +249,11 @@ test("health stays in core, malformed escapes do not crash dispatch, and empty r
   assert.equal(health.status, 200);
   assert.deepEqual(health.body, { status: "ok", service: "dsuc-api" });
   assert.equal(calls, 0);
-  const empty = await request(protectedApp, "/me/projects/%ZZ", { method: "DELETE", bearer: "verified" });
+  const malformed = await request(protectedApp, "/me/projects/%ZZ", { method: "DELETE", bearer: "verified" });
+  assert.equal(malformed.status, 400);
+  assert.equal(malformed.body.error.code, "invalid_request");
+  assert.equal(calls, 0);
+  const empty = await request(protectedApp, "/me/projects/project-id", { method: "DELETE", bearer: "verified" });
   assert.equal(empty.status, 204);
   assert.equal(empty.text, "");
   assert.equal(calls, 1);
