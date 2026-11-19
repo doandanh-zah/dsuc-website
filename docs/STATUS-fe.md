@@ -58,3 +58,31 @@ Cập nhật: 2026-11-17 17:40 UTC
 - Cần Backend: hai bảng nội dung trang chủ (số liệu, đối tác) trong allowlist CRUD admin + endpoint đọc công khai cho landing (xem `docs/DECISIONS.md`, 2026-11-16). Đã nhờ chủ dự án chuyển lời.
 
 - F1 cần `contracts/openapi.yaml` v0 (Backend). Backend chờ F0 merge rồi mới tạo `apps/api/`.
+
+
+## Đối chiếu openapi
+
+Rà ngày 2026-11-19 trên `fe/learner-openapi-align`. Kiểu học viên và snapshot runtime được đồng bộ từ `contracts/openapi.yaml` bằng `apps/web/scripts/sync-learner-contract.mjs`; unit test chặn snapshot cũ. Request/response của API thật được kiểm tra trước khi đưa qua parser hiển thị; parser vẫn lọc URL và chuẩn hoá nội dung cho UI. Không thay bố cục hoặc token.
+
+| Endpoint | Kết quả | Ghi chú |
+|---|---|---|
+| `POST /auth/session` | đã sửa | Mock trả `{user, isAdmin}`; đầy đủ schema `Me`. |
+| `GET/PATCH /me` | đã sửa | Trường bắt buộc/nullable theo `Me`; `title`, `member_number`; body sửa hồ sơ theo `MePatch`, không gửi role/ví. |
+| `GET /me/badges` | khớp | `Badge`; kiểm tra mock từ kho huy hiệu hiện có, không sửa phần admin. |
+| `GET /me/learning` | đã sửa | `course` chỉ chứa trường `Course`, không lẫn `CourseSummary`; thời gian ISO hợp lệ. |
+| `GET /me/certificates` | khớp | `Certificate`; mã/link xác minh vẫn theo quyết định đã chốt. |
+| `GET/POST /me/projects`, `PATCH/DELETE /me/projects/{id}` | đã sửa | POST chỉ yêu cầu title/tags; mock điền các trường nullable và sort_order mặc định. |
+| `GET /members` | đã sửa | `{items, next_cursor, total}`; items chỉ có trường summary, member/mentor; giữ cursor không diễn giải trong UI. |
+| `GET /members/featured` | đã sửa | Loại community trong type và parser. |
+| `GET /members/{handle}` | đã sửa | `show_wallet`; chỉ trả ví khi bật; mock badge đủ trường nullable. |
+| `GET /tracks`, `GET /courses`, `GET /courses/{slug}` | khớp | Type theo schema; asset mock thành URI tuyệt đối; không sửa kho `dsuc.mockAcademyCatalog`. |
+| `GET /lessons/{id}` | đã sửa | prev/next đủ `duration_minutes`; public mock không chứa kho đáp án. |
+| `POST /lessons/{id}/answers`, `POST /lessons/{id}/complete` | đã sửa | Giữ schema; chấm bài mẫu trên server, `correct_answer`/`explanation` trả null. |
+| `GET /tests/{id}`, `POST /tests/{id}/attempts`, `GET/PATCH /tests/attempts/{id}`, `POST /tests/attempts/{id}/submit` | đã sửa | Tham chiếu bài mở đủ duration; đáp án mẫu chỉ ở server; review không trả đáp án đúng. |
+| `GET /exercises/{id}`, `POST /exercises/{id}/submissions` | đã sửa | File mock có `readonly`, `language`; kiểu submission theo schema. Bộ test công khai mẫu không phải test ẩn. |
+| `GET /public/stats`, `GET /public/partners` | khớp | Mảng, ẩn khi rỗng/lỗi; URI ảnh mock tuyệt đối. |
+| `GET /certificates/{code}` | thiếu ở Backend | Giữ hợp đồng tạm hiện có cho `/verify`; chưa có trong openapi. |
+
+Cần Backend còn lại phía học viên: xác nhận mã chứng chỉ và endpoint công khai ở trên; trạng thái khoá không cấp chứng chỉ trong `CourseDetail.certificate`; endpoint danh sách ban để thay danh sách cố định. Các yêu cầu Academy/Profile/nội dung trang chủ cũ phía trên đã có schema học viên trong openapi; chưa kết luận API triển khai thực tế đã hoạt động. `ErrorEnvelope.error` chỉ cho phép `code`, `message`: chưa có vị trí ô nhập (`field`) hoặc danh sách lỗi từng ô; web có thể ánh xạ các mã đã biết như `handle_taken`, cần Backend chuẩn hoá các mã còn lại.
+
+Kiểm chứng: contract test phủ mock mặc định của toàn bộ nhóm trên, cursor nhiều trang, thiếu/dư trường, số nguyên và payload câu hỏi không lộ đáp án. Mock grading qua route `/api/mock-academy` chỉ bật khi `NEXT_PUBLIC_API_MOCK=1`; kết quả không chứng minh chấm bài thật, thời hạn/lượt thi hoặc chống giả mạo ở Backend. Chưa gọi API production, chưa thử OAuth/ví thật. Không thay file của F6/F11/F12.

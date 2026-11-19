@@ -50,8 +50,8 @@ export const MOCK_MEMBERS = [
     solana_address: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
     projects: i % 2 === 0 ? [PROJECT, PROJECT_2] : [],
     badges: [
-      { id: "b1", name: m.role === "mentor" ? "Mentor 10 buổi" : "Hackathon đầu tiên", icon: m.role === "mentor" ? "users" : "sparkle", earned_at: "2026-10-12T09:00:00.000Z" },
-      { id: "b2", name: "Giám khảo hackathon", icon: "award", earned_at: i % 2 === 0 ? "2026-09-01T09:00:00.000Z" : null },
+      { id: "b1", name: m.role === "mentor" ? "Mentor 10 buổi" : "Hackathon đầu tiên", description: null, icon_url: null, icon: m.role === "mentor" ? "users" : "sparkle", earned_at: "2026-10-12T09:00:00.000Z" },
+      { id: "b2", name: "Giám khảo hackathon", description: null, icon_url: null, icon: "award", earned_at: i % 2 === 0 ? "2026-09-01T09:00:00.000Z" : null },
     ],
   })),
   {

@@ -1,3 +1,4 @@
+import { languageOf } from "@/lib/playground/exercise";
 // Playground in mock mode (NEXT_PUBLIC_API_MOCK=1): one sample exercise (its simulated program for
 // the mock devnet is in ./mock-playground-chain.ts). Submissions are kept in localStorage
 // under "dsuc.mockPlayground" and mark the lesson's code question as done in the Academy progress.
@@ -326,7 +327,7 @@ export function mockPlaygroundFetch(method: string, pathname: string, init?: Req
   if (method === "GET" && !m[2]) {
     const ex = MOCK_EXERCISES[id];
     if (!ex) throw new ApiError(404, "not_found", "Không tìm thấy bài tập (mock).");
-    return { ...ex, submission: readSubmissions()[id] ?? null };
+    return { ...ex, files: (ex.files as { path: string; content: string; readonly?: boolean }[]).map((f) => ({ ...f, readonly: f.readonly === true, language: languageOf(f.path) })), submission: readSubmissions()[id] ?? null };
   }
   if (method === "POST" && m[2]) return submit(id, init);
   return undefined;

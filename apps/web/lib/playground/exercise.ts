@@ -1,7 +1,8 @@
+import type * as Contract from "@/lib/api/learner-types";
 import { isAddress } from "@solana/kit";
 import { parseIdl, type Idl } from "./idl";
 
-// Tentative contract for Playground exercises (until contracts/openapi.yaml has it):
+// Playground API contract in contracts/openapi.yaml:
 //
 //   GET  /exercises/:id               → Exercise
 //   POST /exercises/:id/submissions   { files: {path: content} (editable files only),
@@ -17,11 +18,11 @@ export const EXERCISE_PATHS = {
   submissions: (id: string) => `/exercises/${encodeURIComponent(id)}/submissions`,
 };
 
-export type ExerciseLanguage = "typescript" | "rust" | "toml" | "json" | "markdown" | "text";
+export type ExerciseLanguage = Contract.ExerciseFile["language"];
 
-export type ExerciseFile = { path: string; content: string; readonly: boolean; language: ExerciseLanguage };
+export type ExerciseFile = Contract.ExerciseFile;
 
-export type ExerciseSubmission = { passed: number; total: number; submitted_at: string };
+export type ExerciseSubmission = NonNullable<Contract.Exercise["submission"]>;
 
 export type Exercise = {
   id: string;
@@ -47,13 +48,7 @@ export type Exercise = {
   submission: ExerciseSubmission | null;
 };
 
-export type SubmissionResult = {
-  accepted: boolean;
-  passed: number;
-  total: number;
-  submitted_at: string;
-  message: string | null;
-};
+export type SubmissionResult = Contract.ExerciseSubmission;
 
 export type ClientResult = { name: string; passed: boolean };
 

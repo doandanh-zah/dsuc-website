@@ -1,3 +1,4 @@
+import { requestMockGrades, type MockGradeRequest } from "./mock-grading";
 // Academy in mock mode (NEXT_PUBLIC_API_MOCK=1): the published catalog of ./mock-academy-store.ts
 // (edited in Admin · Khoá học) plus the user's progress, which lives in localStorage under
 // "dsuc.mockAcademy" so a reload keeps it.
@@ -8,7 +9,7 @@
 // locked until the test of chapter n-1 is passed.
 
 import type { Chapter, CourseDetail, CourseSummary } from "@/lib/academy/catalog";
-import { normalizeAnswer, type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
+import { type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
 import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
 import { CERTIFICATE_ISSUER, verifyHref } from "@/lib/academy/certificate";
 import { SITE_URL } from "@/lib/env";
@@ -282,7 +283,10 @@ export function mockLearningFromAcademy(state = readAcademyState()): LearningIte
       .at(-1);
     return [
       {
-        course: summaryOf(seed, state),
+        course: (() => {
+          const s = summaryOf(seed, state);
+          return { id: s.id, slug: s.slug, title: s.title, track: s.track, cover_url: s.cover_url, lesson_count: s.lesson_count, duration_minutes: s.duration_minutes, level: s.level };
+        })(),
         progress: detail.progress,
         next_lesson:
           detail.progress >= 100 || !next
@@ -294,7 +298,7 @@ export function mockLearningFromAcademy(state = readAcademyState()): LearningIte
                 kind: next.kind === "video" ? "video" : "text",
                 duration_minutes: next.duration_minutes,
               },
-        last_activity_at: last ?? "",
+        last_activity_at: last ?? "2026-11-16T14:20:00.000Z",
       },
     ];
   });
@@ -336,7 +340,7 @@ export function mockLessonDetail(lessonId: string, state = readAcademyState()): 
   const body = mockLessonBody(l.id, l.title, l.kind);
   const link = (i: number) => {
     const x = flat[i];
-    return x ? { id: x.l.id, number: `${x.ci + 1}.${x.li + 1}`, title: x.l.title, kind: x.l.kind } : null;
+    return x ? { id: x.l.id, number: `${x.ci + 1}.${x.li + 1}`, title: x.l.title, kind: x.l.kind, duration_minutes: x.l.minutes ?? null } : null;
   };
   const questions: Question[] = body.questions.map((q) => {
     if (q.type === "choice") return { id: q.id, type: q.type, prompt: q.prompt, options: q.options };
@@ -381,13 +385,13 @@ function answerQuestion(lessonId: string, init: RequestInit | undefined): Answer
   const answer = typeof body.answer === "string" ? body.answer.slice(0, 200) : "";
   if (!answer.trim()) throw new ApiError(400, "bad_request", "Chưa có đáp án.");
   const correct =
-    question.type === "choice" ? answer === question.answer : normalizeAnswer(answer) === normalizeAnswer(question.answer);
+    gradeResults.get("answer")?.[question.id] === true;
   const result: AnswerResult = {
     question_id: question.id,
     answer,
     correct,
-    correct_answer: question.answer,
-    explanation: question.explanation,
+    correct_answer: null,
+    explanation: null,
   };
   state.answers = { ...state.answers, [l.id]: { ...state.answers?.[l.id], [question.id]: result } };
   writeAcademyState(state);
@@ -423,15 +427,15 @@ function grade(attempt: MockAttempt, state: MockAcademyState, now: number): Test
     const given = attempt.answers[q.id];
     const optionIndex = given ? given.charCodeAt(0) - 97 : -1;
     const correct =
-      q.type === "choice" ? optionIndex === q.answer : Boolean(given) && normalizeAnswer(given) === normalizeAnswer(q.answer);
+      gradeResults.get(attempt.id)?.[q.id] === true;
     return {
       question_id: q.id,
       number: i + 1,
       prompt: q.prompt,
       correct,
       your_answer: q.type === "choice" ? (q.options[optionIndex] ?? null) : (given?.trim() || null),
-      correct_answer: q.type === "choice" ? q.options[q.answer] : q.answer,
-      explanation: q.explanation,
+      correct_answer: null,
+      explanation: null,
       lesson: lessonRefOf(q.lesson),
     };
   });
@@ -464,7 +468,7 @@ function grade(attempt: MockAttempt, state: MockAcademyState, now: number): Test
             chapter_number: ci + 2,
             title: next.title,
             lesson_count: next.lessons.length,
-            first_lesson: nextFirst ? { id: nextFirst.id, number: `${ci + 2}.1`, title: nextFirst.title, kind: nextFirst.kind } : null,
+            first_lesson: nextFirst ? { id: nextFirst.id, number: `${ci + 2}.1`, title: nextFirst.title, kind: nextFirst.kind, duration_minutes: nextFirst.minutes ?? null } : null,
           }
         : null,
   };
@@ -612,14 +616,45 @@ function submitAttempt(attemptId: string, now = Date.now()): TestResult {
 }
 
 /** Academy routes of the mock backend; returns `undefined` when the path is not an Academy path. */
-export function mockAcademyFetch(
+let gradeResults = new Map<string, Record<string, boolean>>();
+
+export async function mockAcademyFetch(
   method: string,
   pathname: string,
   search: URLSearchParams,
   init?: RequestInit,
   role: Role = "member",
-): unknown {
-  return withViewer(role, () => academyRoute(method, pathname, search, init));
+): Promise<unknown> {
+  const requests = withViewer(role, () => pendingGrades(method, pathname, init));
+  const results = requests.length ? await requestMockGrades(requests) : [];
+  return withViewer(role, () => {
+    const before = gradeResults;
+    gradeResults = new Map(results.map((r) => [r.key, r.correct]));
+    try { return academyRoute(method, pathname, search, init); }
+    finally { gradeResults = before; }
+  });
+}
+
+function pendingGrades(method: string, pathname: string, init?: RequestInit): MockGradeRequest[] {
+  const state = readAcademyState();
+  const answer = /^\/lessons\/([^/]+)\/answers$/.exec(pathname);
+  if (method === "POST" && answer) {
+    const { l } = openLesson(decodeURIComponent(answer[1]), state);
+    if (l.kind === "test") return [];
+    const body = bodyBody(init);
+    return [{ key: "answer", kind: "lesson", id: l.id, title: l.title, lessonKind: l.kind,
+      question_id: String(body.question_id ?? ""), answer: typeof body.answer === "string" ? body.answer.slice(0, 200) : "" }];
+  }
+  if (!pathname.startsWith("/tests/")) return [];
+  const submit = method === "POST" ? /^\/tests\/attempts\/([^/]+)\/submit$/.exec(pathname)?.[1] : null;
+  return Object.values(state.attempts ?? {}).filter((a) => !a.result &&
+    (a.id === submit || Date.now() > Date.parse(a.expires_at) + MOCK_TEST_RULES.grace_seconds * 1000))
+    .map((a) => {
+      const { seed, ci } = testOf(a.test_id, state);
+      const chapter = seed.chapters[ci];
+      return { key: a.id, kind: "test", id: a.test_id, title: chapter.title,
+        lessons: chapter.lessons.filter((l) => l.kind !== "test").map((l) => l.id), answers: a.answers };
+    });
 }
 
 function academyRoute(method: string, pathname: string, search: URLSearchParams, init?: RequestInit): unknown {

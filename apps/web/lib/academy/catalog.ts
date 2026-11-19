@@ -1,12 +1,13 @@
-// TEMPORARY contract for the Academy catalog (docs/DECISIONS.md, 2026-11-17).
-// Backend has not published these endpoints yet. Shapes are checked at runtime, so a malformed
+import type * as Contract from "@/lib/api/learner-types";
+// API contract for the Academy catalog (docs/DECISIONS.md, 2026-11-17).
+// These endpoints follow contracts/openapi.yaml. Shapes are checked at runtime, so a malformed
 // row is dropped instead of breaking the page.
 //
 //   GET /tracks          → Track[]          (learning paths, in display order)
 //   GET /courses         → CourseSummary[]  (published courses + the caller's progress)
 //   GET /courses/:slug   → CourseDetail     (chapters, lessons, lock state, progress); 404 when missing
 
-import { clampProgress, parseCourse, type Course } from "@/lib/api/home";
+import { clampProgress, parseCourse } from "@/lib/api/home";
 
 export const ACADEMY_PATHS = {
   tracks: "/tracks",
@@ -14,61 +15,23 @@ export const ACADEMY_PATHS = {
   course: (slug: string) => `/courses/${encodeURIComponent(slug)}`,
 } as const;
 
-export type Track = {
-  /** Stable key, also used in the URL filter (?track=developer). */
-  key: string;
-  title: string;
-  description: string | null;
-};
+export type Track = Contract.Track;
 
-export type CourseSummary = Course & {
-  track_key: string | null;
-  description: string | null;
-  /** The caller's progress 0–100; null when they have not started. */
-  progress: number | null;
-};
+export type CourseSummary = Contract.CourseSummary;
 
-export type LessonKind = "video" | "reading" | "slide" | "quiz" | "test";
+export type LessonKind = Contract.LessonSummary["kind"];
 
-export type LessonSummary = {
-  id: string;
-  /** Display number inside the course, e.g. "2.3". */
-  number: string;
-  title: string;
-  kind: LessonKind;
-  duration_minutes: number | null;
-  /** Questions in a quiz or chapter test. */
-  question_count: number | null;
-  completed: boolean;
-};
+export type LessonSummary = Contract.LessonSummary;
 
-export type ChapterStatus = "not_started" | "in_progress" | "completed" | "locked";
+export type ChapterStatus = Contract.Chapter["status"];
 
-export type ChapterTestResult = { score: number; total: number; passed: boolean };
+export type ChapterTestResult = NonNullable<Contract.Chapter["test_result"]>;
 
-export type Chapter = {
-  id: string;
-  number: number;
-  title: string;
-  status: ChapterStatus;
-  /** Why a locked chapter is locked, e.g. "Mở khi đạt bài test chương 2". */
-  lock_reason: string | null;
-  /** Best result of the chapter test, when the user has taken it. */
-  test_result: ChapterTestResult | null;
-  lessons: LessonSummary[];
-};
+export type Chapter = Contract.Chapter;
 
-export type CourseRef = { slug: string; title: string; completed: boolean };
+export type CourseRef = Contract.CourseDetail["prerequisites"][number];
 
-export type CourseDetail = CourseSummary & {
-  mentor: { handle: string | null; display_name: string } | null;
-  /** Position of this course in its track, e.g. 2 of 5. */
-  track_position: { index: number; total: number } | null;
-  tags: string[];
-  prerequisites: CourseRef[];
-  certificate: { requirement: string; earned_at: string | null };
-  chapters: Chapter[];
-};
+export type CourseDetail = Contract.CourseDetail;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);

@@ -3,7 +3,7 @@
 // { display_name, handle, department, bio, skills, socials, show_wallet, avatar_url } and returns Me;
 // 409 with code "handle_taken" when the handle belongs to someone else.
 
-import type { Me, SocialLinks } from "@/lib/api/types";
+import type { Me, MePatch, SocialLinks } from "@/lib/api/types";
 import { DEPARTMENTS } from "./departments";
 import { socialUrl, type SocialKey } from "./links";
 
@@ -101,7 +101,7 @@ function socialsBody(form: ProfileForm): SocialLinks {
 }
 
 /** The PATCH /me body: every editable field, trimmed, empty strings as null. */
-export function patchBody(form: ProfileForm): Partial<Me> {
+export function patchBody(form: ProfileForm): MePatch {
   return {
     avatar_url: clean(form.avatar_url),
     display_name: form.display_name.trim(),

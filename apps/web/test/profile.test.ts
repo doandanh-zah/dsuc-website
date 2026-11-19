@@ -96,10 +96,11 @@ describe("mock PATCH /me", () => {
     return store;
   }
 
-  it("persists editable fields and ignores role changes", async () => {
+  it("persists editable fields and rejects role changes", async () => {
     const store = stubStorage();
     const body = JSON.stringify({ display_name: "Dương", bio: "Hi", role: "mentor" });
-    await mockFetch("/me", { method: "PATCH", body }, me);
+    await expect(mockFetch("/me", { method: "PATCH", body }, me)).rejects.toMatchObject({ status: 422 });
+    await mockFetch("/me", { method: "PATCH", body: JSON.stringify({ display_name: "Dương", bio: "Hi" }) }, me);
     expect(JSON.parse(store.get(MOCK_ME_STORAGE_KEY)!)).toEqual({ display_name: "Dương", bio: "Hi" });
     await expect(mockFetch("/me", undefined, me)).resolves.toMatchObject({ display_name: "Dương", role: "community" });
   });

@@ -1,3 +1,8 @@
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/api/mock-grading", async () => {
+  const { gradeMockRequests } = await import("@/lib/mock-server/grade");
+  return { requestMockGrades: async (requests: Parameters<typeof gradeMockRequests>[0]) => gradeMockRequests(requests) };
+});
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   attemptSummary,
@@ -124,7 +129,7 @@ describe("test mock", () => {
     };
     const first = await fail();
     expect(first).toMatchObject({ passed: false, score: 0, attempts_left: 2 });
-    expect(first.review[0]).toMatchObject({ correct: false, your_answer: null, correct_answer: "authority (mint authority)" });
+    expect(first.review[0]).toMatchObject({ correct: false, your_answer: null, correct_answer: null });
     await expect(mockFetch("/tests/l-2-t/attempts", json("POST"), me)).rejects.toMatchObject({ status: 429, code: "cooldown" });
 
     vi.setSystemTime(new Date("2026-11-17T10:31:00Z"));

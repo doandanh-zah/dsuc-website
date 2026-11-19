@@ -27,7 +27,7 @@ function prismLanguage(lang: string): string {
   return l in Prism.languages ? l : "plain";
 }
 
-function rangeLabel(ranges: [number, number][]): string {
+function rangeLabel(ranges: number[][]): string {
   return ranges.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
 }
 

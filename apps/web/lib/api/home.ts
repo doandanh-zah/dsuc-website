@@ -1,12 +1,13 @@
-// TEMPORARY contract for the signed-in home page (docs/DECISIONS.md, 2026-11-17).
-// Backend has not published these endpoints yet; the shapes below are what the frontend
+import type * as Contract from "@/lib/api/learner-types";
+// API contract for the signed-in home page (docs/DECISIONS.md, 2026-11-17).
+// These endpoints follow contracts/openapi.yaml; the shapes below are what the frontend
 // expects and are checked at runtime, so a malformed row is dropped instead of breaking the page.
 //
 //   GET /members/featured  → FeaturedMember[]   (members and mentors chosen by the board)
 //   GET /me/learning       → LearningItem[]     (courses the user started, any order)
-//   GET /courses?limit=3   → Course[]           (published courses, newest first)
+//   GET /courses?limit=3   → CourseSummary[] (HOME projects the Course fields)           (published courses, newest first)
 
-import type { Role, SocialLinks } from "./types";
+import type { SocialLinks } from "./types";
 
 export type { SocialLinks };
 
@@ -16,50 +17,15 @@ export const HOME_PATHS = {
   courses: (limit: number) => `/courses?limit=${limit}`,
 } as const;
 
-export type FeaturedMember = {
-  id: string;
-  handle: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  role: Role;
-  position: string | null;
-  department: string | null;
-  /** Club number shown as #001 on the card. */
-  member_number: number;
-  socials: SocialLinks | null;
-};
+export type FeaturedMember = Contract.FeaturedMember;
 
-export type CourseLevel = "beginner" | "intermediate" | "advanced";
+export type CourseLevel = Contract.Course["level"];
 
-export type Course = {
-  id: string;
-  slug: string;
-  title: string;
-  /** Learning path, e.g. "Solana Developer". */
-  track: string | null;
-  cover_url: string | null;
-  lesson_count: number;
-  duration_minutes: number;
-  level: CourseLevel;
-};
+export type Course = Contract.Course;
 
-export type LessonRef = {
-  id: string;
-  /** Display number inside the course, e.g. "2.3". */
-  number: string;
-  title: string;
-  kind: "video" | "text";
-  duration_minutes: number | null;
-};
+export type LessonRef = Contract.HomeLessonRef;
 
-export type LearningItem = {
-  course: Course;
-  /** 0–100. */
-  progress: number;
-  /** The lesson to resume; null when the course is complete. */
-  next_lesson: LessonRef | null;
-  last_activity_at: string;
-};
+export type LearningItem = Contract.LearningItem;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -69,7 +35,7 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !
 const id = (v: unknown): string | null => (typeof v === "number" ? String(v) : text(v));
 const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
-const ROLES: readonly Role[] = ["community", "member", "mentor"];
+const ROLES = ["member", "mentor"] as const;
 const LEVELS: readonly CourseLevel[] = ["beginner", "intermediate", "advanced"];
 
 function parseSocials(v: unknown): SocialLinks | null {

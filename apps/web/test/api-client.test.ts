@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, createApiFetch, type ApiAuth } from "@/lib/api/client";
 
+import { mockMe } from "@/lib/api/mock";
+const validMe = mockMe({ did: "did:privy:test" });
+
 const BASE = "https://api.example.test";
 
 function json(status: number, body: unknown) {
@@ -21,22 +24,22 @@ function setup(responses: Response[], tokens: (string | null)[] = ["tok-1"]) {
 
 describe("apiFetch", () => {
   it("sends the Privy access token as a Bearer header and parses JSON", async () => {
-    const t = setup([json(200, { id: "u1" })]);
-    await expect(t.apiFetch("/me")).resolves.toEqual({ id: "u1" });
+    const t = setup([json(200, validMe)]);
+    await expect(t.apiFetch("/me")).resolves.toEqual(validMe);
     expect(t.fetchMock).toHaveBeenCalledTimes(1);
     expect(t.fetchMock.mock.calls[0][0]).toBe(`${BASE}/me`);
     expect(t.authHeader(0)).toBe("Bearer tok-1");
   });
 
   it("omits Authorization when there is no token", async () => {
-    const t = setup([json(200, {})], [null]);
+    const t = setup([json(200, validMe)], [null]);
     await t.apiFetch("/me");
     expect(t.authHeader(0)).toBeNull();
   });
 
   it("on 401 retries once with a fresh token", async () => {
-    const t = setup([json(401, {}), json(200, { ok: true })], ["stale", "fresh"]);
-    await expect(t.apiFetch("/me")).resolves.toEqual({ ok: true });
+    const t = setup([json(401, {}), json(200, validMe)], ["stale", "fresh"]);
+    await expect(t.apiFetch("/me")).resolves.toEqual(validMe);
     expect(t.fetchMock).toHaveBeenCalledTimes(2);
     expect(t.authHeader(1)).toBe("Bearer fresh");
     expect(t.onSessionExpired).not.toHaveBeenCalled();

@@ -55,7 +55,7 @@ function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: C
       <ul className="flex flex-col gap-2.5">
         {q.options.map((o) => {
           const chosen = result?.answer === o.id;
-          const isCorrect = result && result.correct_answer === o.id;
+          const isCorrect = result && (result.correct_answer === o.id || (chosen && result.correct));
           const state = !result ? "idle" : isCorrect ? "correct" : chosen ? "wrong" : "muted";
           return (
             <li key={o.id}>

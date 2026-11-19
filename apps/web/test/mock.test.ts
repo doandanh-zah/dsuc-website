@@ -46,7 +46,7 @@ describe("mock public homepage content", () => {
     ]);
     vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null });
     await expect(mockFetch("/public/stats", undefined, null)).resolves.toEqual(stats);
-    await expect(mockFetch("/public/partners/", undefined, null)).resolves.toEqual(partners);
+    await expect(mockFetch("/public/partners/", undefined, null)).resolves.toEqual(partners.map((p) => ({ ...p, logo_url: "https://dsuc.website/logo.png" })));
   });
 
   it("falls back to an empty list on broken or non-array overrides", async () => {

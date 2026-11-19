@@ -1,4 +1,5 @@
-// TEMPORARY contract for a lesson page (docs/DECISIONS.md, 2026-11-17). Checked at runtime.
+import type * as Contract from "@/lib/api/learner-types";
+// API contract for a lesson page (docs/DECISIONS.md, 2026-11-17). Checked at runtime.
 //
 //   GET  /lessons/:id            → LessonDetail; 403 `lesson_locked` while its chapter is locked; 404 when missing
 //   POST /lessons/:id/complete   → { completed: true, course_progress }
@@ -7,7 +8,7 @@
 // Questions never carry the correct answer: the server checks an answer and only then returns
 // `correct_answer` and `explanation`. Text answers are compared after normalizeAnswer().
 
-import { LESSON_KINDS, type LessonKind } from "./catalog";
+import { LESSON_KINDS } from "./catalog";
 
 export const LESSON_PATHS = {
   lesson: (id: string) => `/lessons/${encodeURIComponent(id)}`,
@@ -15,82 +16,32 @@ export const LESSON_PATHS = {
   answers: (id: string) => `/lessons/${encodeURIComponent(id)}/answers`,
 } as const;
 
-export type LessonLink = { id: string; number: string; title: string; kind: LessonKind };
+export type LessonLink = Contract.LessonRef;
 
-export type Resource = { title: string; url: string; kind: "pdf" | "github" | "link" };
+export type Resource = Contract.VideoContent["resources"][number];
 
-export type VideoContent = {
-  type: "video";
-  /** As the mentor entered it: a YouTube / Vimeo link or a direct .mp4 / .webm file. */
-  video_url: string;
-  poster_url: string | null;
-  summary: string | null;
-  resources: Resource[];
-};
+export type VideoContent = Contract.VideoContent;
 
-export type CodeFile = {
-  name: string;
-  /** Path shown under the code, e.g. programs/dsuc_token/src/lib.rs. */
-  path: string | null;
-  language: string;
-  code: string;
-  /** Lines the lesson talks about, 1-based inclusive ranges. */
-  highlight: [number, number][];
-};
+export type CodeFile = Contract.ReadingContent["files"][number];
 
-export type ReadingContent = {
-  type: "reading";
-  /** Markdown. Raw HTML is not rendered. Links "#L10-15" or "#lib.rs:L10-15" jump to code lines. */
-  markdown: string;
-  files: CodeFile[];
-};
+export type ReadingContent = Contract.ReadingContent;
 
-export type SlidePage = { image_url: string; alt: string };
+export type SlidePage = Contract.SlideContent["pages"][number];
 
-export type SlideContent = { type: "slide"; pages: SlidePage[]; pdf_url: string | null };
+export type SlideContent = Contract.SlideContent;
 
-export type QuizContent = { type: "quiz"; intro: string | null };
+export type QuizContent = Contract.QuizContent;
 
-export type LessonContent = VideoContent | ReadingContent | SlideContent | QuizContent;
+export type LessonContent = Contract.LessonContent;
 
-export type ChoiceQuestion = { id: string; type: "choice"; prompt: string; options: { id: string; text: string }[] };
-export type TextQuestion = { id: string; type: "text"; prompt: string };
-export type CodeQuestion = {
-  id: string;
-  type: "code";
-  prompt: string;
-  playground_url: string | null;
-  test_count: number | null;
-};
-export type Question = ChoiceQuestion | TextQuestion | CodeQuestion;
+export type ChoiceQuestion = Contract.ChoiceQuestion;
+export type TextQuestion = Contract.TextQuestion;
+export type CodeQuestion = Contract.CodeQuestion;
+export type Question = Contract.Question;
 
-export type AnswerResult = {
-  question_id: string;
-  /** What the user answered: option id or text. */
-  answer: string;
-  correct: boolean;
-  /** Option id or the expected text; given only after an answer. */
-  correct_answer: string | null;
-  explanation: string | null;
-};
+export type AnswerResult = Contract.AnswerResult;
 
-export type LessonDetail = {
-  id: string;
-  course_slug: string;
-  course_title: string;
-  number: string;
-  title: string;
-  kind: Exclude<LessonKind, "test">;
-  duration_minutes: number | null;
-  chapter: { number: number; title: string };
-  completed: boolean;
-  prev: LessonLink | null;
-  next: LessonLink | null;
-  content: LessonContent;
-  questions: Question[];
-  /** The user's latest answer per question. */
-  answers: AnswerResult[];
-};
+export type LessonDetail = Contract.LessonDetail;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -129,7 +80,7 @@ function parseLink(v: unknown): LessonLink | null {
   const lessonId = id(v.id);
   const title = text(v.title);
   const kind = LESSON_KINDS.find((k) => k === v.kind);
-  return lessonId && title && kind ? { id: lessonId, number: text(v.number) ?? "", title, kind } : null;
+  return lessonId && title && kind ? { id: lessonId, number: text(v.number) ?? "", title, kind, duration_minutes: positive(v.duration_minutes) } : null;
 }
 
 function parseResource(v: unknown): Resource | null {
@@ -323,6 +274,6 @@ export function parseLineRef(href: string | undefined): LineRef | null {
   return { file: m[1] ? decodeURIComponent(m[1]) : null, from: Math.min(from, to), to: Math.max(from, to) };
 }
 
-export function inRanges(line: number, ranges: [number, number][]): boolean {
+export function inRanges(line: number, ranges: number[][]): boolean {
   return ranges.some(([a, b]) => line >= a && line <= b);
 }

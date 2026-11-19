@@ -1,4 +1,5 @@
 import { API_MOCK, API_URL } from "@/lib/env";
+import { checkLearnerResponse, checkLearnerRequest } from "./learner-contract";
 import { ApiError } from "./errors";
 import type { MockIdentity } from "./mock";
 
@@ -45,6 +46,7 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
       return mockFetch(path, init, identity) as Promise<T>;
     }
 
+    checkLearnerRequest(path, init);
     let res = await send(path, init, auth ? await auth.getAccessToken() : null);
 
     if (res.status === 401 && auth) {
@@ -63,8 +65,11 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
     const text = await res.text();
     if (!text) return undefined as T;
     try {
-      return JSON.parse(text) as T;
-    } catch {
+      const value: unknown = JSON.parse(text);
+      checkLearnerResponse(path, init?.method ?? "GET", res.status, value);
+      return value as T;
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
       throw new ApiError(res.status, "invalid_json", "Phản hồi từ máy chủ không hợp lệ.");
     }
   };

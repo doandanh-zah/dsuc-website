@@ -76,7 +76,7 @@ describe("mock /members", () => {
     const first = parseMembersPage(await mockFetch("/members?limit=5", undefined, me));
     expect(first.items).toHaveLength(5);
     expect(first.next_cursor).toBe("5");
-    expect(first.items.some((m) => m.role === "community")).toBe(false);
+    expect(first.items.some((m) => !["member", "mentor"].includes(m.role))).toBe(false);
     const mentors = parseMembersPage(await mockFetch("/members?role=mentor", undefined, me));
     expect(mentors.items.every((m) => m.role === "mentor")).toBe(true);
     const search = parseMembersPage(await mockFetch("/members?q=quynh", undefined, me));

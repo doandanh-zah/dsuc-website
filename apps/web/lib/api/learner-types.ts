@@ -1,0 +1,103 @@
+// Synced from contracts/openapi.yaml by scripts/sync-learner-contract.mjs.
+
+export type AuthSession = { user: Me; isAdmin: boolean; };
+
+export type Me = { id: string; privy_did: string; email: string | null; handle: string | null; display_name: string | null; avatar_url: string | null; socials: SocialLinks | null; solana_address: string | null; role: Role; position: string | null; department: string | null; title: string | null; bio: string | null; skills: Array<string>; show_wallet: boolean; member_number: number | null; created_at: string; };
+
+export type SocialLinks = { x: string | null; github: string | null; telegram: string | null; website: string | null; };
+
+export type Role = "community" | "member" | "mentor";
+
+export type MePatch = { display_name?: string | null; handle?: string | null; avatar_url?: string | null; socials?: SocialLinks | null; department?: string | null; title?: string | null; bio?: string | null; skills?: Array<string>; show_wallet?: boolean; };
+
+export type Badge = { id: string; name: string; description: string | null; icon_url: string | null; icon: "award" | "sparkle" | "users" | "code" | "star"; earned_at: string | null; };
+
+export type LearningItem = { course: Course; progress: number; next_lesson: HomeLessonRef | null; last_activity_at: string; };
+
+export type Course = { id: string; slug: string; title: string; track: string | null; cover_url: string | null; lesson_count: number; duration_minutes: number; level: "beginner" | "intermediate" | "advanced"; };
+
+export type HomeLessonRef = { id: string; number: string; title: string; kind: "video" | "text"; duration_minutes: number | null; };
+
+export type Certificate = { id: string; course_slug: string; course_title: string; issued_at: string; certificate_url: string | null; };
+
+export type Project = { id: string; title: string; result: string | null; description: string | null; image_url: string | null; tags: Array<string>; repo_url: string | null; demo_url: string | null; sort_order: number; };
+
+export type ProjectInput = { title: string; result?: string | null; description?: string | null; image_url?: string | null; tags: Array<string>; repo_url?: string | null; demo_url?: string | null; sort_order?: number; };
+
+export type ProjectPatch = { title?: string; result?: string | null; description?: string | null; image_url?: string | null; tags?: Array<string>; repo_url?: string | null; demo_url?: string | null; sort_order?: number; };
+
+export type MembersPage = { items: Array<MemberSummary>; next_cursor: string | null; total: number | null; };
+
+export type MemberSummary = { id: string; handle: string; display_name: string | null; avatar_url: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; skills: Array<string>; };
+
+export type FeaturedMember = { id: string; handle: string; display_name: string | null; avatar_url: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; };
+
+export type MemberDetail = { id: string; handle: string; display_name: string | null; avatar_url: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; skills: Array<string>; title: string | null; bio: string | null; show_wallet: boolean; solana_address: string | null; projects: Array<Project>; badges: Array<Badge>; };
+
+export type Track = { key: string; title: string; description: string | null; };
+
+export type CourseSummary = { id: string; slug: string; title: string; track: string | null; cover_url: string | null; lesson_count: number; duration_minutes: number; level: "beginner" | "intermediate" | "advanced"; track_key: string | null; description: string | null; progress: number | null; };
+
+export type CourseDetail = { id: string; slug: string; title: string; track: string | null; cover_url: string | null; lesson_count: number; duration_minutes: number; level: "beginner" | "intermediate" | "advanced"; track_key: string | null; description: string | null; progress: number | null; mentor: { handle: string | null; display_name: string; } | null; track_position: { index: number; total: number; } | null; tags: Array<string>; prerequisites: Array<{ slug: string; title: string; completed: boolean; }>; certificate: { requirement: string; earned_at: string | null; }; chapters: Array<Chapter>; };
+
+export type Chapter = { id: string; number: number; title: string; status: "not_started" | "in_progress" | "completed" | "locked"; lock_reason: string | null; test_result: { score: number; total: number; passed: boolean; } | null; lessons: Array<LessonSummary>; };
+
+export type LessonSummary = { id: string; number: string; title: string; kind: "video" | "reading" | "slide" | "quiz" | "test"; duration_minutes: number | null; question_count: number | null; completed: boolean; };
+
+export type LessonDetail = { id: string; course_slug: string; course_title: string; number: string; title: string; kind: "video" | "reading" | "slide" | "quiz"; duration_minutes: number | null; chapter: { number: number; title: string; }; completed: boolean; prev: LessonRef | null; next: LessonRef | null; content: LessonContent; questions: Array<Question>; answers: Array<AnswerResult>; };
+
+export type LessonRef = { id: string; number: string; title: string; kind: "video" | "reading" | "slide" | "quiz" | "test"; duration_minutes: number | null; };
+
+export type LessonContent = VideoContent | ReadingContent | SlideContent | QuizContent;
+
+export type VideoContent = { type: "video"; video_url: string; poster_url: string | null; summary: string | null; resources: Array<{ title: string; url: string; kind: "pdf" | "github" | "link"; }>; };
+
+export type ReadingContent = { type: "reading"; markdown: string; files: Array<{ name: string; path: string | null; language: string; code: string; highlight: Array<Array<number>>; }>; };
+
+export type SlideContent = { type: "slide"; pages: Array<{ image_url: string; alt: string; }>; pdf_url: string | null; };
+
+export type QuizContent = { type: "quiz"; intro: string | null; };
+
+export type Question = ChoiceQuestion | TextQuestion | CodeQuestion;
+
+export type ChoiceQuestion = { id: string; type: "choice"; prompt: string; options: Array<Option>; };
+
+export type Option = { id: string; text: string; };
+
+export type TextQuestion = { id: string; type: "text"; prompt: string; };
+
+export type CodeQuestion = { id: string; type: "code"; prompt: string; playground_url: string | null; test_count: number | null; };
+
+export type AnswerResult = { question_id: string; answer: string; correct: boolean; correct_answer: string | null; explanation: string | null; };
+
+export type LessonAnswerInput = { question_id: string; answer: string; };
+
+export type LessonCompletion = { completed: boolean; course_progress: number; };
+
+export type TestInfo = { id: string; course_slug: string; course_title: string; chapter: { number: number; title: string; }; title: string; description: string | null; question_count: number; time_limit_minutes: number; pass_percent: number; max_attempts: number; attempts_used: number; cooldown_minutes: number; next_attempt_at: string | null; passed: boolean; is_final: boolean; open_attempt_id: string | null; last_result: TestResult | null; };
+
+export type TestResult = { attempt_id: string; score: number; total: number; percent: number; passed: boolean; pass_percent: number; duration_seconds: number; attempt_number: number; max_attempts: number; attempts_left: number; next_attempt_at: string | null; submitted_at: string; auto_submitted: boolean; review: Array<ReviewItem>; unlocked: UnlockedChapter | null; };
+
+export type ReviewItem = { question_id: string; number: number; prompt: string; correct: boolean; your_answer: string | null; correct_answer: string | null; explanation: string | null; lesson: { id: string; number: string; title: string; } | null; };
+
+export type UnlockedChapter = { chapter_number: number; title: string; lesson_count: number; first_lesson: LessonRef | null; };
+
+export type Attempt = { id: string; test_id: string; attempt_number: number; started_at: string; expires_at: string; questions: Array<TestQuestion>; answers: Record<string, string>; flagged: Array<string>; saved_at: string | null; };
+
+export type TestQuestion = ChoiceQuestion | TextQuestion;
+
+export type SavedAttempt = { saved_at: string; };
+
+export type AttemptPatch = { answers?: Record<string, string>; flagged?: Array<string>; };
+
+export type Exercise = { id: string; title: string; description: string; course_slug: string | null; course_title: string | null; chapter: { number: number; title: string; } | null; lesson: { id: string; title: string; } | null; question_id: string | null; cluster: "devnet"; program: { id: string; name: string; idl: Record<string, unknown>; }; files: Array<ExerciseFile>; entry: string; test_files: Array<string>; tests: Array<{ name: string; }>; hints: Array<string>; submission: { passed: number; total: number; submitted_at: string; } | null; };
+
+export type ExerciseFile = { path: string; content: string; readonly: boolean; language: "typescript" | "rust" | "toml" | "json" | "markdown" | "text"; };
+
+export type ExerciseSubmission = { accepted: boolean; passed: number; total: number; submitted_at: string; message: string | null; };
+
+export type ExerciseSubmissionInput = { files: Record<string, string>; client_results?: Array<{ name: string; passed: boolean; }>; };
+
+export type SiteStat = { id: string; value: string; label_vi: string; label_en: string; sort_order: number; visible: boolean; };
+
+export type Partner = { id: string; name: string; logo_url: string; url: string; sort_order: number; visible: boolean; };

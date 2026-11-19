@@ -15,6 +15,7 @@
 // Admin · "Nội dung trang chủ" (/admin/site_stats, /admin/partners) reads and writes the same two
 // keys, so what an admin edits in mock mode shows up on the landing after a reload.
 
+import { checkLearnerRequest } from "./learner-contract";
 import { isAdmin } from "@/lib/auth/roles";
 import { ADMIN_CONTENT_PATHS } from "./admin-content";
 import { ApiError } from "./errors";
@@ -70,6 +71,7 @@ const EDITABLE_ME_FIELDS = [
   "display_name",
   "handle",
   "department",
+  "title",
   "bio",
   "skills",
   "socials",
@@ -156,7 +158,8 @@ function mockCollection(key: string, method: string, rest: string, init: Request
   if (id === null) {
     if (method === "GET") return rows;
     if (method === "POST") {
-      const created: MockRow = { ...parseBody(init), id: mockId() };
+      const defaults = key === MOCK_PROJECTS_STORAGE_KEY ? { result: null, description: null, image_url: null, repo_url: null, demo_url: null, sort_order: 0 } : {};
+      const created: MockRow = { ...defaults, ...parseBody(init), id: mockId() };
       writeMockList(key, [...rows, created]);
       return created;
     }
@@ -197,18 +200,26 @@ export function mockMe(identity: MockIdentity | null, overrides: Partial<Me> = r
     role: "community",
     position: null,
     department: null,
+    title: null,
+    member_number: null,
     created_at: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
 }
 
-export async function mockFetch(
+async function mockFetchRaw(
   path: string,
   init: RequestInit | undefined,
   identity: MockIdentity | null,
 ): Promise<unknown> {
   const method = (init?.method ?? "GET").toUpperCase();
   const pathname = path.split("?")[0].replace(/\/+$/, "") || "/";
+
+  if (method === "POST" && pathname === "/auth/session") {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const user = mockMe(identity);
+    return { user, isAdmin: isAdmin(user) };
+  }
 
   if (method === "GET" && pathname === "/me") {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
@@ -276,7 +287,7 @@ export async function mockFetch(
   // Academy: catalog and progress (tentative contract in lib/academy/*).
   if (/^\/(tracks|courses|lessons|tests)(\/|$)/.test(pathname)) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const result = mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init, mockMe(identity).role);
+    const result = await mockAcademyFetch(method, pathname, new URLSearchParams(path.split("?")[1] ?? ""), init, mockMe(identity).role);
     if (result !== undefined) return result;
   }
 
@@ -311,7 +322,7 @@ export async function mockFetch(
       if (handle === readMockOverrides().handle && hasMockKey(MOCK_PROJECTS_STORAGE_KEY)) {
         return { ...found, projects: readMockList(MOCK_PROJECTS_STORAGE_KEY) };
       }
-      return found;
+      return { ...found, solana_address: found.show_wallet === true ? found.solana_address : null };
     }
     const params = new URLSearchParams(path.split("?")[1] ?? "");
     const q = fold(params.get("q") ?? "").trim();
@@ -326,7 +337,11 @@ export async function mockFetch(
     });
     const offset = Math.max(0, Number(params.get("cursor")) || 0);
     const limit = Math.min(50, Math.max(1, Number(params.get("limit")) || 12));
-    const items = matches.slice(offset, offset + limit);
+    const items = matches.slice(offset, offset + limit).map((r) => ({
+      id: r.id, handle: r.handle, display_name: r.display_name, avatar_url: r.avatar_url,
+      role: r.role, position: r.position, department: r.department, member_number: r.member_number,
+      socials: r.socials, skills: r.skills,
+    }));
     const next = offset + limit < matches.length ? String(offset + limit) : null;
     return { items, next_cursor: next, total: matches.length };
   }
@@ -353,4 +368,22 @@ export async function mockFetch(
   }
 
   throw new ApiError(404, "mock_not_implemented", `Mock chưa hỗ trợ ${method} ${pathname}.`);
+}
+
+/** Mock assets use the current origin while keeping absolute URI fields on the wire. */
+export async function mockFetch(path: string, init: RequestInit | undefined, identity: MockIdentity | null): Promise<unknown> {
+  checkLearnerRequest(path, init);
+  const value = await mockFetchRaw(path, init, identity);
+  if (path.startsWith("/admin/")) return value;
+  return absoluteAssets(value);
+}
+
+function absoluteAssets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(absoluteAssets);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key,
+    (key.endsWith("_url") || key === "url") && typeof child === "string" && child.startsWith("/") && !child.startsWith("//")
+      ? new URL(child, globalThis.location?.origin ?? "https://dsuc.website").href
+      : absoluteAssets(child),
+  ]));
 }

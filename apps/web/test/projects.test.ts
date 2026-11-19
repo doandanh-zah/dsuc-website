@@ -94,8 +94,8 @@ describe("mock /me/projects", () => {
   it("creates, updates, reorders and deletes", async () => {
     storage();
     await expect(mockFetch("/me/projects", undefined, null)).rejects.toMatchObject({ status: 401 });
-    const a = (await mockFetch("/me/projects", { method: "POST", body: JSON.stringify({ title: "A", sort_order: 1 }) }, me)) as { id: string };
-    const b = (await mockFetch("/me/projects", { method: "POST", body: JSON.stringify({ title: "B", sort_order: 2 }) }, me)) as { id: string };
+    const a = (await mockFetch("/me/projects", { method: "POST", body: JSON.stringify({ title: "A", tags: [], sort_order: 1 }) }, me)) as { id: string };
+    const b = (await mockFetch("/me/projects", { method: "POST", body: JSON.stringify({ title: "B", tags: [], sort_order: 2 }) }, me)) as { id: string };
     await mockFetch(`/me/projects/${b.id}`, { method: "PATCH", body: JSON.stringify({ sort_order: 1 }) }, me);
     await mockFetch(`/me/projects/${a.id}`, { method: "PATCH", body: JSON.stringify({ sort_order: 2, title: "A2" }) }, me);
     expect(parseProjects(await mockFetch("/me/projects", undefined, me)).map((r) => r.title)).toEqual(["B", "A2"]);
