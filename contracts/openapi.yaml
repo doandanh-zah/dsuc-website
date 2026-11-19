@@ -5469,7 +5469,11 @@ components:
         id:
           type: "string"
         actor_user_id:
-          type: "string"
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
         action:
           type: "string"
         table_name:
