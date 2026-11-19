@@ -6,7 +6,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
 import { Button, buttonClass } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, AwardIcon, ChevronRightIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon, UnlockIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, AwardIcon, ChevronRightIcon, ClockIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import {
@@ -20,6 +20,7 @@ import {
 } from "@/lib/admin/badges";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import { AwardDrawer, type AwardMode } from "./award-drawer";
 import { BadgeMedallion, BadgeModeTag } from "./badge-medallion";
 
 const api = badgesApi(apiFetch);
@@ -39,6 +40,7 @@ export function BadgesAdmin() {
   const [filter, setFilter] = useState<BadgeFilter>("all");
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<AdminBadge | null>(null);
+  const [awarding, setAwarding] = useState<{ mode: AwardMode; badgeId?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
@@ -99,6 +101,18 @@ export function BadgesAdmin() {
   const menu = (b: AdminBadge): RowMenuItem[] => [
     { label: "Sửa", icon: <PencilIcon size={16} />, href: editHref(b) },
     {
+      label: "Trao huy hiệu",
+      icon: <UserIcon size={16} />,
+      disabled: b.hidden ? "Huy hiệu đang ẩn" : undefined,
+      onSelect: () => setAwarding({ mode: "award", badgeId: b.id }),
+    },
+    {
+      label: "Thu hồi",
+      icon: <UserIcon size={16} />,
+      disabled: b.holders_count === 0 ? "Chưa ai có" : undefined,
+      onSelect: () => setAwarding({ mode: "revoke", badgeId: b.id }),
+    },
+    {
       label: b.hidden ? "Hiện lại" : "Ẩn huy hiệu",
       icon: b.hidden ? <UnlockIcon size={16} /> : <LockIcon size={16} />,
       onSelect: () => void toggleHidden(b),
@@ -120,10 +134,19 @@ export function BadgesAdmin() {
         title="Huy hiệu"
         description="Huy hiệu tự động theo điều kiện học tập, hoặc admin trao tay. Mọi thay đổi ghi vào audit log."
         action={
-          <Link href="/admin/badges/new" className={buttonClass("primary", "s", "max-lg:w-full")}>
-            Tạo huy hiệu
-            <PlusIcon size={16} />
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 max-lg:w-full">
+            <Link href="/admin/badges/history" className={buttonClass("ghost", "s", "max-lg:order-3")}>
+              Lịch sử trao
+              <ClockIcon size={16} />
+            </Link>
+            <Button variant="secondary" size="s" icon={<UserIcon size={16} />} className="max-lg:order-2" disabled={!badges} onClick={() => setAwarding({ mode: "award" })}>
+              Trao / thu hồi
+            </Button>
+            <Link href="/admin/badges/new" className={buttonClass("primary", "s", "max-lg:order-1 max-lg:flex-1")}>
+              Tạo huy hiệu
+              <PlusIcon size={16} />
+            </Link>
+          </div>
         }
       />
 
@@ -227,6 +250,22 @@ export function BadgesAdmin() {
               </Button>
             </div>
           </div>
+        )}
+      </Sheet>
+
+      <Sheet open={awarding !== null} onClose={() => setAwarding(null)} label="Trao hoặc thu hồi huy hiệu" variant="responsive">
+        {awarding && badges && (
+          <AwardDrawer
+            badges={badges}
+            initialMode={awarding.mode}
+            initialBadgeId={awarding.badgeId}
+            onClose={() => setAwarding(null)}
+            onDone={(text) => {
+              setAwarding(null);
+              setToast(text);
+              reload();
+            }}
+          />
         )}
       </Sheet>
 

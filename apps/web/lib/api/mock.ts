@@ -33,6 +33,7 @@ import {
   withViewer,
 } from "./mock-academy";
 import { mockSampleCertificate } from "./mock-certificates";
+import { mockBadgeAwardsFetch } from "./mock-badge-awards";
 import { mockBadgesAdminFetch, mockMemberBadges, mockMyBadges } from "./mock-badges";
 import { mockPlaygroundFetch } from "./mock-playground";
 import {
@@ -351,9 +352,11 @@ async function mockFetchRaw(
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     const me = mockMe(identity);
     if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
+    const params = new URLSearchParams(path.split("?")[1] ?? "");
+    const awards = mockBadgeAwardsFetch(method, pathname, params, init, me);
+    if (awards !== undefined || pathname.startsWith("/admin/badge-awards")) return awards;
     const badges = mockBadgesAdminFetch(method, pathname, init, me);
     if (badges !== undefined || pathname.startsWith("/admin/badges")) return badges;
-    const params = new URLSearchParams(path.split("?")[1] ?? "");
     let result = mockAdminFetch(method, pathname, params, init, me);
     if (result === undefined) result = mockAdminCoursesFetch(method, pathname, params, init, me);
     if (result !== undefined) return result;

@@ -35,6 +35,8 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   unlock: "Mở khoá",
   publish: "Xuất bản",
   unpublish: "Ẩn",
+  award: "Trao huy hiệu",
+  revoke: "Thu hồi huy hiệu",
 };
 
 function snapshot(v: unknown): Record<string, unknown> | null {
