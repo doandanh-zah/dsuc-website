@@ -16,6 +16,9 @@ Target API: `https://api.dsuc.website`; local `http://localhost:4000`.
 
 ## FE integration invariants (November 19, 2026)
 
+- `POST /auth/session` returns 500 `identity_unavailable` or `service_unavailable` when Privy/DB cannot complete verification, **not** 401. Oversized session requests return 400 `invalid_request`. A valid but locked user returns 403 `account_locked`. Frontend must distinguish a server failure from a bad/expired access token.
+
+
 - When FE disables its mock, it calls **POST /auth/session** first with a Privy bearer token and waits for 200 `{user,isAdmin}` before any other authenticated request. `isAdmin` must agree with server-derived `user.role` and `position`. A locked user gets 403 `account_locked`, including during bootstrap.
 - The frontend refreshes/retries once after 401 and then logs out; do not return 401 for account locks, ownership denial, or chapter locks. The combined token acquisition and HTTP timeout is 15 seconds.
 - Serialize only fields declared by the schema. No `{data:...}` envelope, no extra keys where `additionalProperties:false`, and emit required nullable fields as explicit `null`. 204 responses have no body. All timestamps are UTC ISO 8601.
