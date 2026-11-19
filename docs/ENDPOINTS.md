@@ -81,7 +81,7 @@ Playground sample code is executed in the isolated client devnet environment for
 
 | Method | Path | Access | Request | Response |
 |---|---|---|---|---|
-| GET | `/health` | Public | — | 200 `{status:"ok", service:"dsuc-api"}` |
+| GET | `/health` | Public | — | 200 `{status:"ok", service:"dsuc-api"}` when PostgreSQL responds; 503 `service_unavailable` when DB unavailable |
 | GET | `/public/stats` | Public | — | 200 `SiteStat[]`: only visible, sorted, max 6 |
 | GET | `/public/partners` | Public | — | 200 `Partner[]`: only visible, sorted |
 
