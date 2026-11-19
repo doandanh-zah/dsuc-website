@@ -151,7 +151,7 @@ test.describe("certificate check", () => {
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/verify\/.+\/opengraph-image/);
   });
 
-  test("checks the code format before looking it up", async ({ page }) => {
+  test("checks the code format before looking it up", async ({ page }, info) => {
     await page.goto(`${GUEST_URL}/verify/DSUC-RA-0000XX`, { waitUntil: "networkidle" });
     await expect(page.getByText("Không tìm thấy chứng chỉ")).toBeVisible();
     const input = page.getByLabel("Mã chứng chỉ");
@@ -159,8 +159,12 @@ test.describe("certificate check", () => {
     await page.getByRole("button", { name: "Kiểm tra" }).click();
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await input.fill(" dsuc-ra-7k2q9f ");
+    const document = page.waitForResponse((response) => response.request().isNavigationRequest() && response.url() === `${GUEST_URL}/verify/DSUC-RA-7K2Q9F`);
     await page.getByRole("button", { name: "Kiểm tra" }).click();
+    expect((await document).status()).toBe(200);
     await expect(page).toHaveURL(/\/verify\/DSUC-RA-7K2Q9F$/);
     await expect(page.getByText("Chứng chỉ hợp lệ")).toBeVisible();
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Rust & Anchor cho người mới/);
+    await page.screenshot({ path: info.outputPath("verify-submitted.png"), fullPage: true });
   });
 });

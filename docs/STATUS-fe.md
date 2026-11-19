@@ -107,6 +107,13 @@ Kiểm tra trước PR T2: frozen install, lint, typecheck và build với Privy
 
 ## Review và tích hợp Frontend · 2026-11-19
 
+### Xác minh chứng chỉ khi SDK đã nạp
+
+- Production: sau khi mở/đóng hộp đăng nhập rồi dùng form xác minh, có trường hợp URL đã đổi nhưng phần kết quả trống quá 30 giây. Mở URL trực tiếp vẫn trả kết quả; không có lỗi JavaScript. Các test guest cũ chạy không có App ID nên chưa phủ tương tác với SDK đã nạp.
+- Form mã hợp lệ và chuẩn hoá mã chữ thường dùng điều hướng document tới URL công khai chuẩn; kết quả và metadata share được tải cùng tài liệu mới. Giữ kiểm tra định dạng tại ô nhập, không đổi giao diện hoặc API, không chuyển sang login giả.
+- Regression trình duyệt kiểm tra request document 200, URL chuẩn, kết quả hợp lệ và OG title sau khi nhập mã; chạy cả 1440 và 390.
+- Kiểm chứng bổ sung: frozen install, lint/typecheck, 349 unit, 62 a11y/flow (2 skip có sẵn), 12 smoke HTTP và build có Privy App ID đều qua. Chạy thêm 4 test certificate trên chính build production có App ID cũng qua. Ảnh `docs/qa/verify-navigation/verify-1440.png`, `verify-390.png`. OAuth/tài khoản và API thật chưa được thử.
+
 ### Sửa phiên đăng nhập khi chuyển trang
 
 - Ghi nhận production: SDK đã đăng nhập và có địa chỉ ví, nhưng request dữ liệu trả 401 `Chưa đăng nhập (mock)`. Đã tái hiện trong test DOM của provider thật với SDK thay thế: khi SDK đổi callback cùng lúc trang con mount, cleanup effect cũ xoá auth trước khi request của trang con chạy.
