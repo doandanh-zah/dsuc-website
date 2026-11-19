@@ -250,6 +250,19 @@ async function mockFetchRaw(
   }
 
   // Public homepage content: no identity needed.
+  if (method === "GET" && pathname === "/departments") {
+    const { DEPARTMENTS } = await import("@/lib/profile/departments");
+    const fallback = DEPARTMENTS.map((d) => ({ key: d.value, name: d.label, lead_user_id: null, lead: null, member_count: 0 }));
+    return readMockListOr("dsuc.mockDepartments", fallback).map((raw) => {
+      const d = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+      const lead = d.lead && typeof d.lead === "object" ? d.lead as Record<string, unknown> : null;
+      return {
+        key: d.key, name: d.name, lead_user_id: d.lead_user_id ?? null, member_count: d.member_count,
+        lead: lead ? { id: lead.id, display_name: lead.display_name ?? null, handle: lead.handle ?? null, avatar_url: lead.avatar_url ?? null, email: null } : null,
+      };
+    });
+  }
+
   if (method === "GET" && pathname === "/public/stats") return readMockList(MOCK_STATS_STORAGE_KEY);
   if (method === "GET" && pathname === "/public/partners") return readMockList(MOCK_PARTNERS_STORAGE_KEY);
 

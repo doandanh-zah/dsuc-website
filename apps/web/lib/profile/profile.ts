@@ -1,10 +1,10 @@
 // Profile editing: the form model, its validation and the PATCH /me body.
-// Tentative contract (docs/DECISIONS.md, 2026-11-17): PATCH /me takes any subset of
+// Contract: contracts/openapi.yaml, MePatch. PATCH /me takes any subset of
 // { display_name, handle, department, bio, skills, socials, show_wallet, avatar_url } and returns Me;
 // 409 with code "handle_taken" when the handle belongs to someone else.
 
 import type { Me, MePatch, SocialLinks } from "@/lib/api/types";
-import { DEPARTMENTS } from "./departments";
+import type { PublicDepartment } from "./public-departments";
 import { socialUrl, type SocialKey } from "./links";
 
 export const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/;
@@ -31,7 +31,7 @@ export type ProfileForm = {
   show_wallet: boolean;
 };
 
-export type ProfileErrors = Partial<Record<"display_name" | "handle" | "department" | "bio" | "skills" | SocialKey, string>>;
+export type ProfileErrors = Partial<Record<"avatar_url" | "show_wallet" | "socials" | "display_name" | "handle" | "department" | "bio" | "skills" | SocialKey, string>>;
 
 export function formFromMe(me: Me | null): ProfileForm {
   return {
@@ -56,7 +56,7 @@ export function normalizeHandle(v: string): string {
   return v.trim().toLowerCase();
 }
 
-export function validateProfile(form: ProfileForm): ProfileErrors {
+export function validateProfile(form: ProfileForm, departments: readonly PublicDepartment[] | null = null, initialDepartment: string = form.department): ProfileErrors {
   const errors: ProfileErrors = {};
   const name = form.display_name.trim();
   if (!name) errors.display_name = "Nhập họ và tên.";
@@ -66,7 +66,7 @@ export function validateProfile(form: ProfileForm): ProfileErrors {
   if (!handle) errors.handle = "Nhập handle.";
   else if (!HANDLE_PATTERN.test(handle)) errors.handle = "3–20 ký tự: chữ thường không dấu, số hoặc dấu gạch dưới.";
 
-  if (form.department && !DEPARTMENTS.some((d) => d.value === form.department)) errors.department = "Chọn một ban trong danh sách.";
+  if (departments !== null && form.department && form.department !== initialDepartment && !departments.some((d) => d.key === form.department)) errors.department = "Chọn một ban trong danh sách.";
 
   if ([...form.bio].length > BIO_MAX) errors.bio = `Tối đa ${BIO_MAX} ký tự.`;
 
@@ -106,7 +106,7 @@ export function patchBody(form: ProfileForm): MePatch {
     avatar_url: clean(form.avatar_url),
     display_name: form.display_name.trim(),
     handle: normalizeHandle(form.handle),
-    department: clean(form.department),
+    department: form.department || null,
     bio: clean(form.bio),
     skills: form.skills,
     socials: socialsBody(form),
@@ -120,11 +120,17 @@ export function isDirty(form: ProfileForm, initial: ProfileForm): boolean {
 }
 
 
-/** Error codes are the only machine-readable field information in ErrorEnvelope. */
-export function profileErrorField(code: string): keyof ProfileErrors | null {
+/** Only known editable fields may receive server validation errors. */
+export function profileErrorField(code: string, field?: unknown): keyof ProfileErrors | null {
+  const allowed: readonly string[] = ["avatar_url", "display_name", "handle", "department", "bio", "skills", "show_wallet", "socials", "x", "github", "telegram", "website"];
+  if (typeof field === "string") {
+    if (allowed.includes(field)) return field as keyof ProfileErrors;
+    const social = SOCIAL_FIELDS.find(({ key }) => field === `socials.${key}`);
+    if (social) return social.key;
+  }
   const fields: Record<string, keyof ProfileErrors> = {
     handle_taken: "handle", invalid_handle: "handle", invalid_display_name: "display_name",
     bio_too_long: "bio", skills_too_many: "skills",
   };
-  return fields[code] ?? null;
+  return Object.hasOwn(fields, code) ? fields[code] : null;
 }

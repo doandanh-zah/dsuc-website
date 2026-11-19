@@ -6,7 +6,6 @@ import type * as Contract from "@/lib/api/learner-types";
 
 import { parseFeaturedMember } from "@/lib/api/home";
 import { parseBadges } from "@/lib/profile/badges";
-import { DEPARTMENTS } from "@/lib/profile/departments";
 
 export const PAGE_SIZE = 8;
 
@@ -98,10 +97,10 @@ export function parseMemberDetail(v: unknown): MemberDetail | null {
 
 const ROLE_VALUES: readonly RoleFilter[] = ["member", "mentor"];
 
-/** Reads ?q=&role=&dept= ; unknown values are ignored. */
+/** Reads ?q=&role=&dept=; department keys remain opaque until the server validates them. */
 export function filtersFromParams(params: URLSearchParams): MemberFilters {
   const role = ROLE_VALUES.find((r) => r === params.get("role")) ?? null;
-  const dept = DEPARTMENTS.find((d) => d.value === params.get("dept"))?.value ?? null;
+  const dept = params.get("dept") || null;
   return { q: (params.get("q") ?? "").trim().slice(0, 80), role, dept };
 }
 

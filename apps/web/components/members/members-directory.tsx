@@ -18,7 +18,8 @@ import {
   type MemberSummary,
 } from "@/lib/members/directory";
 import { ROLE_LABELS } from "@/lib/members/labels";
-import { DEPARTMENTS } from "@/lib/profile/departments";
+import { publicDepartmentOptions, type PublicDepartment } from "@/lib/profile/public-departments";
+import { usePublicDepartments } from "@/lib/profile/use-public-departments";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -33,10 +34,10 @@ type ListState = {
   errorMessage?: string;
 };
 
-function summary(f: MemberFilters, count: number | null): string {
+function summary(f: MemberFilters, count: number | null, departments: readonly PublicDepartment[] | null): string {
   const parts = [count === null ? null : `${count} người`];
   if (f.role) parts.push(ROLE_LABELS[f.role]);
-  if (f.dept) parts.push(`Ban ${DEPARTMENTS.find((d) => d.value === f.dept)?.label ?? f.dept}`);
+  if (f.dept) parts.push(`Ban ${departments?.find((d) => d.key === f.dept)?.name ?? f.dept}`);
   if (f.q) parts.push(`“${f.q}”`);
   return parts.filter(Boolean).join(" · ");
 }
@@ -61,6 +62,7 @@ function GridSkeleton() {
 /** Figma "Members" (53:1274 / 53:1583), empty (53:1726) and loading (53:1804) states. */
 export function MembersDirectory() {
   const router = useRouter();
+  const departments = usePublicDepartments();
   const pathname = usePathname();
   const params = useSearchParams();
   const filters = useMemo(() => filtersFromParams(new URLSearchParams(params.toString())), [params]);
@@ -148,7 +150,7 @@ export function MembersDirectory() {
             </FilterChip>
           ))}
           <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />
-          {DEPARTMENTS.map((d) => (
+          {publicDepartmentOptions(departments.departments, filters.dept ?? "").map((d) => (
             <FilterChip
               key={d.value}
               selected={filters.dept === d.value}
@@ -157,11 +159,17 @@ export function MembersDirectory() {
               {d.label}
             </FilterChip>
           ))}
+          {departments.loading ? <span role="status" className="type-body-s shrink-0 text-dim">Đang tải ban…</span> : departments.error ? (
+            <div className="flex shrink-0 items-center gap-2">
+              <span role="alert" className="type-body-s text-danger">{departments.error}</span>
+              <Button variant="secondary" size="s" onClick={departments.retry}>Thử lại danh sách ban</Button>
+            </div>
+          ) : departments.departments?.length === 0 ? <span role="status" className="type-body-s shrink-0 text-dim">Chưa có ban để lọc.</span> : null}
         </div>
       </div>
 
       <p role="status" aria-live="polite" className="type-micro text-dim">
-        {current?.status === "ready" ? summary(filters, count) : "Đang tải…"}
+        {current?.status === "ready" ? summary(filters, count, departments.departments) : "Đang tải…"}
       </p>
 
       {!current || current.status === "loading" ? (
