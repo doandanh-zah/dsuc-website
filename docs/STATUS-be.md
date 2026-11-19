@@ -4,6 +4,15 @@ Bảng điều phối Backend cho dsuc.website. Chỉ Backend Orchestrator cập
 
 Cập nhật: 2026-11-20 (Asia/Ho_Chi_Minh)
 
+## Checkpoint tiếp quản 20/11/2026
+
+- Nền đã fetch và đối chiếu GitHub: `580b1d96940e85f4e8dc6adbac005a546571eca5`. Router lưu ở `be/router-foundation-saved` vẫn đúng `26846877bf764738bce3851326f95ad48bf5e8a6`; PR #72 đóng, chưa merge.
+- Supabase connector đã xác minh `dsuc-lab` không còn trong danh sách. Organization được chỉ định đúng tên/ID và Free, giá project $0/tháng. Đã tạo project **`dsuc-website` / `qhjlstvpybbkzfcojthg`**, Singapore, PostgreSQL **17.12.0.000**, kiểm tra lại **ACTIVE_HEALTHY**. Không thay đổi `thezah`.
+- CLI **3.2.0** đã tải từ release chính thức và kiểm SHA-256. Help thực tế yêu cầu hosted `db push --remote --yes`; chưa link hoặc apply migration vì môi trường thiếu `SUPABASE_ACCESS_TOKEN`/`SUPABASE_DB_PASSWORD`. Dashboard yêu cầu đăng nhập. **P0 chưa hoàn thành**; không dùng connector SQL để thay cho gate CLI.
+- Session đang thực thi riêng: DB-01 (`be/supabase-db`, #77), CORE-01 (`be/router-review`, #73), QA-01 (`be/staging-qa`, #68). Mỗi session có worktree riêng. Chỉ DB-01 sở hữu migration; chỉ CORE-01 sở hữu router/core; QA-01 sở hữu kiểm kê coverage và tài liệu kiểm thử. PR sẽ được bổ sung sau khi worker kiểm tra xong.
+- Hiện vẫn chỉ **2/77 operations có handler trên main** (`GET /health`, `POST /auth/session`), **0 operations được xác minh tại staging HTTPS**. Chưa có API deployment/Privy token thật hoặc FE→API→DB smoke. Production giữ `NEXT_PUBLIC_API_MOCK=1`.
+- Tiếp theo: review/CI/merge router và schema; sau khi schema thống nhất mới mở Profile/Projects, Members, Public Content trên các module riêng. Blocker secret chỉ chặn hosted CLI và live DB smoke; tiếp tục các tác vụ độc lập.
+
 ## Task
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
