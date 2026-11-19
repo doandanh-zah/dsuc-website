@@ -7,6 +7,7 @@ import { createApp, type AuthServices } from "./app.ts";
 import { isAdmin, toMe, type Account, type AccountStore } from "./accounts.ts";
 import { getEmbeddedSolanaAddress, InvalidSessionError, IdentityServiceError, type VerifiedIdentity } from "./identity.ts";
 import { configuredOrigins } from "./security.ts";
+import type { RouteRegistry } from "./routes/types.ts";
 import type { LinkedAccount } from "@privy-io/node";
 
 function makeAccount(did: string, role = "community", position: string | null = null): Account {
@@ -54,7 +55,8 @@ function makeServices(initial?: Account) {
 async function send(services: AuthServices, path: string, opts: {
   method?: string; bearer?: string; body?: string; origin?: string
 } = {}) {
-  const server = createServer(createApp({ query: async () => [] }, services));
+  const isolatedRoutes: RouteRegistry = { public: async () => false, authenticated: async () => false };
+  const server = createServer(createApp({ query: async () => [] }, services, {routes:isolatedRoutes}));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
