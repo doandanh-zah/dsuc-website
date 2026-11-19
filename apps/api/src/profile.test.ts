@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import { createAccountStore } from "./accounts.ts";
 import { createApp } from "./app.ts";
 import { makePool } from "./db.ts";
@@ -17,7 +19,26 @@ const projectKeys = ["id","title","result","description","image_url","tags","rep
 
 test("Profile and projects persist through authenticated HTTP with PostgreSQL ownership and validation", async t => {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
-  const db = makePool();
+  const testUrl = new URL(process.env.DATABASE_URL);
+  assert.ok(["localhost","127.0.0.1","[::1]"].includes(testUrl.hostname),"Integration setup permits disposable loopback databases only");
+  const administrative = makePool();
+  const databaseName = `profile_test_${randomUUID().replaceAll("-","")}`;
+  await administrative.query(`CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'`);
+  testUrl.pathname = `/${databaseName}`;
+  const db = makePool(testUrl.toString());
+  t.after(async () => {
+    try { await db.end(); await administrative.query(`DROP DATABASE ${databaseName}`); }
+    finally { await administrative.end(); }
+  });
+  // Multi-connection transactions need committed fixtures. A separate database
+  // prevents them from changing public-directory expectations in parallel files.
+  const migration = spawnSync(process.env.SUPABASE_CLI_PATH ?? "supabase",[
+    "db","push",`--remote=${testUrl.toString()}`,"--skip-vault","--yes"
+  ],{
+    cwd:fileURLToPath(new URL("../../../",import.meta.url)),stdio:["ignore","pipe","pipe"],timeout:90000,
+    env:{...process.env,SUPABASE_ACCESS_TOKEN:"",SUPABASE_DB_PASSWORD:"",SUPABASE_PROJECT_REF:"",PGSSLMODE:"disable"}
+  });
+  assert.equal(migration.status,0,"Canonical CLI migration must initialize the isolated test database");
   await runMigrations(db);
   const accounts = createAccountStore(db);
   const ownerToken = randomUUID(), otherToken = randomUUID();
@@ -214,6 +235,6 @@ test("Profile and projects persist through authenticated HTTP with PostgreSQL ow
       assert.equal((await request("/me/projects")).body[0].title,"x',role='member");
     });
   } finally {
-    server.closeAllConnections(); server.close(); await once(server,"close"); await db.end();
+    server.closeAllConnections(); server.close(); await once(server,"close");
   }
 });
