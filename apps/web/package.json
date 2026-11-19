@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:a11y": "playwright test --trace off",
-    "test:api": "playwright test -c playwright.api.config.ts"
+    "test:api": "playwright test -c playwright.api.config.ts",
+    "test:staging": "playwright test -c playwright.staging.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",
