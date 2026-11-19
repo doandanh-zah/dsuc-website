@@ -8,6 +8,7 @@ const MEMBER_PORT = 3311;
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "real-api.spec.ts",
   timeout: 120_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -22,14 +23,14 @@ export default defineConfig({
     {
       command: `pnpm build && pnpm start -p ${GUEST_PORT}`,
       url: `http://localhost:${GUEST_PORT}/`,
-      env: { NEXT_PUBLIC_API_MOCK: "1", NEXT_PUBLIC_PRIVY_APP_ID: "", NEXT_PUBLIC_DEV_LOGIN: "" },
+      env: { DSUC_TEST_NO_CACHE: "1", NEXT_PUBLIC_API_MOCK: "1", NEXT_PUBLIC_PRIVY_APP_ID: "", NEXT_PUBLIC_DEV_LOGIN: "" },
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,
     },
     {
       command: `pnpm dev -p ${MEMBER_PORT}`,
       url: `http://localhost:${MEMBER_PORT}/academy`,
-      env: { NEXT_PUBLIC_API_MOCK: "1", NEXT_PUBLIC_DEV_LOGIN: "1" },
+      env: { DSUC_TEST_NO_CACHE: "1", NEXT_PUBLIC_API_MOCK: "1", NEXT_PUBLIC_DEV_LOGIN: "1" },
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,
     },

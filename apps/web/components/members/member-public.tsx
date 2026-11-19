@@ -45,7 +45,7 @@ const BADGE_ICONS: Record<BadgeIcon, ComponentType<IconProps>> = {
   star: StarIcon,
 };
 
-type State = { handle: string; status: "ready"; member: MemberDetail } | { handle: string; status: "missing" | "error" };
+type State = { handle: string; status: "ready"; member: MemberDetail } | { handle: string; status: "missing" | "error"; message?: string };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -217,7 +217,7 @@ export function MemberPublic() {
         setState(member ? { handle, status: "ready", member } : { handle, status: "missing" });
       },
       (e: unknown) => {
-        if (!cancelled) setState({ handle, status: e instanceof ApiError && e.status === 404 ? "missing" : "error" });
+        if (!cancelled) setState({ handle, status: e instanceof ApiError && e.status === 404 ? "missing" : "error", message: e instanceof ApiError ? e.message : undefined });
       },
     );
     return () => {
@@ -239,7 +239,7 @@ export function MemberPublic() {
       ) : current.status === "error" ? (
         <div className="rounded-xl border border-line-subtle bg-surface p-6">
           <h1 className="type-h4 text-fg">Chưa tải được hồ sơ</h1>
-          <p className="type-body-s mt-2 text-soft">Kiểm tra kết nối rồi thử lại.</p>
+          <p className="type-body-s mt-2 text-soft">{current.message ?? "Kiểm tra kết nối rồi thử lại."}</p>
           <Button variant="secondary" size="s" onClick={() => setNonce((n) => n + 1)} className="mt-4">
             Thử lại
           </Button>

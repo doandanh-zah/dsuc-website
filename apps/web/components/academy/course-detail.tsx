@@ -181,6 +181,7 @@ export function CourseDetailView() {
   if (!slug || (error instanceof ApiError && error.status === 404) || (!loading && !error && !data)) {
     return <Message title="Không tìm thấy khoá học" text="Khoá học này không tồn tại hoặc đã bị gỡ." />;
   }
+  if (error instanceof ApiError && error.status === 403) return <Message title="Không đủ quyền" text={error.message} />;
   if (loading) return <DetailSkeleton />;
   if (error || !data) {
     return <Message title="Không tải được khoá học" text="Kiểm tra kết nối rồi thử lại." retry={() => setAttempt((n) => n + 1)} />;

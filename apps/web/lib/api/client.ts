@@ -1,6 +1,6 @@
 import { API_MOCK, API_URL } from "@/lib/env";
 import { checkLearnerResponse, checkLearnerRequest } from "./learner-contract";
-import { ApiError } from "./errors";
+import { ApiError, apiErrorMessage } from "./errors";
 import type { MockIdentity } from "./mock";
 
 export { ApiError };
@@ -19,82 +19,117 @@ export type ApiClientOptions = {
   mock?: boolean;
   getAuth: () => ApiAuth | null;
   fetch?: typeof fetch;
+  timeoutMs?: number;
 };
 
 export type ApiFetch = <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
 
 export function createApiFetch(options: ApiClientOptions): ApiFetch {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
+  const refreshes = new WeakMap<ApiAuth, Promise<string | null>>();
+  const expirations = new WeakMap<ApiAuth, Promise<void>>();
 
-  async function send(path: string, init: RequestInit | undefined, token: string | null) {
-    const headers = new Headers(init?.headers);
-    if (!headers.has("Accept")) headers.set("Accept", "application/json");
-    if (init?.body != null && typeof init.body === "string" && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
+  function expire(auth: ApiAuth) {
+    let pending = expirations.get(auth);
+    if (!pending) {
+      pending = Promise.resolve().then(() => {
+        if (options.getAuth() === auth) return auth.onSessionExpired();
+      });
+      expirations.set(auth, pending);
     }
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return doFetch(joinUrl(options.baseUrl, path), { ...init, headers });
+    return pending;
+  }
+
+  function freshToken(auth: ApiAuth) {
+    let pending = refreshes.get(auth);
+    if (!pending) {
+      pending = Promise.resolve().then(auth.getAccessToken).catch(() => null);
+      refreshes.set(auth, pending);
+      void pending.finally(() => refreshes.delete(auth));
+    }
+    return pending;
   }
 
   return async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const auth = options.getAuth();
-
     if (options.mock) {
-      const identity = auth?.identity?.() ?? null;
-      // Imported on demand: the mock data (and the libraries it uses) stays out of the page bundle.
       const { mockFetch } = await import("./mock");
-      return mockFetch(path, init, identity) as Promise<T>;
+      return mockFetch(path, init, auth?.identity?.() ?? null) as Promise<T>;
     }
-
     checkLearnerRequest(path, init);
-    let res = await send(path, init, auth ? await auth.getAccessToken() : null);
-
-    if (res.status === 401 && auth) {
-      // Privy refreshes an expired token on demand: ask once more, then give up.
-      const fresh = await auth.getAccessToken();
-      if (fresh) res = await send(path, init, fresh);
-      if (res.status === 401) {
-        await auth.onSessionExpired();
-        throw await toApiError(res, "session_expired");
-      }
+    const url = joinUrl(options.baseUrl, path);
+    const timeout = new AbortController();
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; timeout.abort(); }, options.timeoutMs ?? 15_000);
+    let onAbort: () => void = () => {};
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    });
+    async function send(token: string | null) {
+      signal.throwIfAborted();
+      const headers = new Headers(init?.headers);
+      headers.set("Accept", "application/json");
+      headers.delete("Authorization");
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      if (typeof init?.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+      return doFetch(url, { ...init, headers, signal });
     }
-
-    if (!res.ok) throw await toApiError(res);
-    if (res.status === 204) return undefined as T;
-
-    const text = await res.text();
-    if (!text) return undefined as T;
-    try {
-      const value: unknown = JSON.parse(text);
+    async function run(): Promise<T> {
+      let res = await send(auth ? await auth.getAccessToken() : null);
+      if (res.status === 401 && auth) {
+        const fresh = await freshToken(auth);
+        signal.throwIfAborted();
+        if (fresh) res = await send(fresh);
+        if (res.status === 401) {
+          await expire(auth);
+          throw await toApiError(res, "session_expired");
+        }
+      }
+      if (!res.ok) throw await toApiError(res);
+      if (res.status === 204) return undefined as T;
+      const text = await res.text();
+      let value: unknown;
+      try { value = text ? JSON.parse(text) : undefined; }
+      catch { throw new ApiError(res.status, "invalid_json", "Phản hồi từ máy chủ không hợp lệ."); }
       checkLearnerResponse(path, init?.method ?? "GET", res.status, value);
       return value as T;
+    }
+    try {
+      return await Promise.race([run(), aborted]);
     } catch (error) {
+      if (timedOut) throw new ApiError(0, "timeout", "Máy chủ phản hồi quá lâu. Vui lòng thử lại.");
+      if (signal.aborted) throw signal.reason;
       if (error instanceof ApiError) throw error;
-      throw new ApiError(res.status, "invalid_json", "Phản hồi từ máy chủ không hợp lệ.");
+      throw new ApiError(0, "network_error", "Không thể kết nối máy chủ. Kiểm tra kết nối rồi thử lại.");
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
     }
   };
 }
 
 function joinUrl(base: string, path: string): string {
-  if (/^https?:\/\//.test(path)) return path;
-  return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+  try {
+    const origin = new URL(base);
+    if (!["http:", "https:"].includes(origin.protocol) || !path.startsWith("/") || path.startsWith("//")) throw new Error();
+    const url = new URL(`${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`);
+    if (url.origin !== origin.origin) throw new Error();
+    return url.href;
+  } catch {
+    throw new ApiError(0, "invalid_api_url", "Địa chỉ máy chủ chưa được cấu hình hợp lệ.");
+  }
 }
 
 async function toApiError(res: Response, fallbackCode?: string): Promise<ApiError> {
   let code = fallbackCode ?? defaultCode(res.status);
-  let message = res.statusText || `HTTP ${res.status}`;
   try {
     const body: unknown = await res.json();
-    // Tentative error shape until the contract lands: { error: { code, message } } or { code, message }.
-    const err = isRecord(body) && isRecord(body.error) ? body.error : body;
-    if (isRecord(err)) {
-      if (typeof err.code === "string" && !fallbackCode) code = err.code;
-      if (typeof err.message === "string") message = err.message;
-    }
-  } catch {
-    // Non-JSON error body: keep defaults.
-  }
-  return new ApiError(res.status, code, message);
+    if (isRecord(body) && isRecord(body.error) && typeof body.error.code === "string" && !fallbackCode) code = body.error.code;
+  } catch { /* Non-JSON responses use the status message below. */ }
+  return new ApiError(res.status, code, apiErrorMessage(res.status, code));
 }
 
 function defaultCode(status: number): string {
@@ -107,6 +142,12 @@ function defaultCode(status: number): string {
       return "forbidden";
     case 404:
       return "not_found";
+    case 409:
+      return "conflict";
+    case 422:
+      return "validation_error";
+    case 429:
+      return "rate_limited";
     default:
       return status >= 500 ? "server_error" : "http_error";
   }

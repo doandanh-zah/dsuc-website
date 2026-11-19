@@ -3,13 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/auth/session";
 import { apiFetch } from "./client";
-import type { Me } from "./types";
+import { API_MOCK } from "@/lib/env";
+import type { AuthSession, Me } from "./types";
 
 export type MeState = {
   me: Me | null;
   loading: boolean;
   error: Error | null;
-  /** Refetch /me (e.g. after a profile change); `loading` turns true until it resolves. */
+  /** Reload the backend profile after a change; `loading` stays true until it resolves. */
   refresh: () => void;
 };
 
@@ -17,7 +18,7 @@ type FetchState = { key: string | null; me: Me | null; error: Error | null };
 
 const MeContext = createContext<MeState | null>(null);
 
-/** Loads GET /me once per signed-in Privy user and shares it with useMe(). */
+/** Bootstraps the signed-in backend user; mock mode reads /me. Shared by useMe(). */
 export function MeProvider({ children }: { children: ReactNode }) {
   const { ready, authenticated, privyDid } = useSession();
   const key = ready && authenticated && privyDid ? privyDid : null;
@@ -29,7 +30,9 @@ export function MeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
-    apiFetch<Me>("/me").then(
+    const request = API_MOCK ? apiFetch<Me>("/me")
+      : apiFetch<AuthSession>("/auth/session", { method: "POST" }).then((session) => session.user);
+    request.then(
       (me) => {
         if (!cancelled) setState({ key, me, error: null });
       },

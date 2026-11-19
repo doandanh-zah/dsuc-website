@@ -25,6 +25,7 @@ import {
   isDirty,
   patchBody,
   validateProfile,
+  profileErrorField,
   type ProfileErrors,
   type ProfileForm,
 } from "@/lib/profile/profile";
@@ -114,8 +115,9 @@ function EditForm({ me }: { me: Me }) {
       router.push("/profile?saved=1");
     } catch (err) {
       setSaving(false);
-      if (err instanceof ApiError && err.status === 409) {
-        setServerErrors({ handle: "Handle này đã có người dùng. Thử một handle khác." });
+      const field = err instanceof ApiError && [409, 422].includes(err.status) ? profileErrorField(err.code) : null;
+      if (field && err instanceof ApiError) {
+        setServerErrors({ [field]: err.message });
         requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       } else {
         setSaveError(err instanceof Error && err.message ? err.message : "Chưa lưu được. Thử lại sau.");

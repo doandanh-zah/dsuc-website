@@ -116,8 +116,9 @@ test.describe("keyboard", () => {
     await page.mouse.wheel(0, 1600);
     const menuButton = page.getByRole("button", { name: "Menu" });
     await expect(menuButton).toBeVisible();
-    await menuButton.focus();
-    await page.keyboard.press("Enter");
+    await expect(menuButton).toBeInViewport();
+    await expect(page.locator("header").filter({ has: menuButton })).not.toHaveAttribute("inert", "");
+    await menuButton.press("Enter");
     await expect(page.locator("dialog#site-menu")).toHaveAttribute("open", "");
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog#site-menu")).not.toHaveAttribute("open", "");

@@ -7,7 +7,7 @@ import { MemberRow } from "@/components/members/member-row";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { SearchIcon } from "@/components/ui/icons";
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   EMPTY_FILTERS,
   filtersFromParams,
@@ -30,6 +30,7 @@ type ListState = {
   status: "loading" | "ready" | "error";
   loadingMore: boolean;
   moreError: boolean;
+  errorMessage?: string;
 };
 
 function summary(f: MemberFilters, count: number | null): string {
@@ -89,8 +90,8 @@ export function MembersDirectory() {
         const page = parseMembersPage(raw);
         setList({ key, items: page.items, next: page.next_cursor, total: page.total, status: "ready", loadingMore: false, moreError: false });
       },
-      () => {
-        if (!cancelled) setList({ key, items: [], next: null, total: null, status: "error", loadingMore: false, moreError: false });
+      (error: unknown) => {
+        if (!cancelled) setList({ key, items: [], next: null, total: null, status: "error", loadingMore: false, moreError: false, errorMessage: error instanceof ApiError ? error.message : undefined });
       },
     );
     return () => {
@@ -101,7 +102,7 @@ export function MembersDirectory() {
   const current = list?.key === key ? list : null;
 
   const loadMore = async () => {
-    if (!current?.next || current.loadingMore) return;
+    if (!current || current.next === null || current.loadingMore) return;
     setList({ ...current, loadingMore: true, moreError: false });
     try {
       const page = parseMembersPage(await apiFetch<unknown>(membersPath(filters, current.next)));
@@ -168,7 +169,7 @@ export function MembersDirectory() {
       ) : current.status === "error" ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-line-subtle bg-surface px-6 py-12 text-center">
           <p className="type-h4 text-fg">Chưa tải được danh bạ</p>
-          <p className="type-body-s text-soft">Kiểm tra kết nối rồi thử lại.</p>
+          <p className="type-body-s text-soft">{current.errorMessage ?? "Kiểm tra kết nối rồi thử lại."}</p>
           <Button variant="secondary" size="s" onClick={() => setNonce((n) => n + 1)}>
             Thử lại
           </Button>
@@ -204,7 +205,7 @@ export function MembersDirectory() {
               </li>
             ))}
           </ul>
-          {(current.next || current.moreError) && (
+          {(current.next !== null || current.moreError) && (
             <div className="flex flex-col items-start gap-2">
               <Button
                 variant="secondary"
