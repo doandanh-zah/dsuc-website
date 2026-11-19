@@ -1,0 +1,1012 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { makePool } from "./db.ts";
+import { createApp } from "./app.ts";
+import { createAccountStore } from "./accounts.ts";
+import { InvalidSessionError } from "./identity.ts";
+import { createRouteRegistry } from "./routes/index.ts";
+import { handleAdminUsers } from "./routes/admin-users.ts";
+import {
+  withAdminTransaction,
+  writeAudit,
+} from "./features/admin-users/audit.ts";
+import type { RouteHandler } from "./routes/types.ts";
+
+const meKeys = [
+  "id",
+  "privy_did",
+  "email",
+  "handle",
+  "display_name",
+  "avatar_url",
+  "socials",
+  "solana_address",
+  "role",
+  "position",
+  "department",
+  "title",
+  "bio",
+  "skills",
+  "show_wallet",
+  "member_number",
+  "created_at",
+  "status",
+  "lock_reason",
+].sort();
+test("Admin operations persist with real PostgreSQL authorization, transactions and audit", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    t.skip("DATABASE_URL missing");
+    return;
+  }
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname),
+    "Only disposable loopback databases are permitted",
+  );
+  const administrative = makePool(),
+    databaseName = `admin_test_${randomUUID().replaceAll("-", "")}`;
+  const inheritedLocale = (
+    await administrative.query<{ lc_ctype: string }>(
+      "SELECT datctype AS lc_ctype FROM pg_database WHERE datname=current_database()",
+    )
+  ).rows[0]!.lc_ctype;
+  const locale = ["C", "POSIX"].includes(inheritedLocale)
+    ? process.platform === "darwin"
+      ? "en_US.UTF-8"
+      : "C.UTF-8"
+    : inheritedLocale;
+  const quotedLocale = "'" + locale.replaceAll("'", "''") + "'";
+  await administrative.query(
+    `CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE ${quotedLocale}`,
+  );
+  url.pathname = `/${databaseName}`;
+  const db = makePool(url.toString());
+  t.after(async () => {
+    try {
+      await db.end();
+      await administrative.query(`DROP DATABASE ${databaseName}`);
+    } finally {
+      await administrative.end();
+    }
+  });
+  const migration = spawnSync(
+    process.env.SUPABASE_CLI_PATH ?? "supabase",
+    ["db", "push", `--remote=${url.toString()}`, "--skip-vault", "--yes"],
+    {
+      cwd: fileURLToPath(new URL("../../../", import.meta.url)),
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 90000,
+      env: {
+        ...process.env,
+        SUPABASE_ACCESS_TOKEN: "",
+        SUPABASE_DB_PASSWORD: "",
+        SUPABASE_PROJECT_REF: "",
+        PGSSLMODE: "disable",
+      },
+    },
+  );
+  assert.equal(
+    migration.status,
+    0,
+    "Canonical CLI must initialize this fixture database",
+  );
+  const actors = [randomUUID(), randomUUID()],
+    viewer = randomUUID(),
+    subject = randomUUID(),
+    second = randomUUID();
+  for (const [id, role, position] of [
+    [actors[0], "member", "president"],
+    [actors[1], "member", "vice_president"],
+    [viewer, "community", null],
+    [subject, "community", null],
+    [second, "member", null],
+  ] as const) {
+    await db.query(
+      "INSERT INTO users(id,privy_did,email,display_name,role,position) VALUES($1,$2,$3,$4,$5,$6)",
+      [
+        id,
+        `did:privy:admin-${id}`,
+        `${id}@example.invalid`,
+        id === subject ? "Nguyễn An" : "Admin fixture",
+        role,
+        position,
+      ],
+    );
+  }
+  const ignored: RouteHandler = async () => false;
+  const server = createServer(
+    createApp(
+      db,
+      {
+        corsOrigins: new Set(),
+        accounts: createAccountStore(db),
+        identity: {
+          async verify(token) {
+            if (![...actors, viewer].includes(token))
+              throw new InvalidSessionError("Unknown fixture");
+            return {
+              did: `did:privy:admin-${token}`,
+              email: null,
+              embeddedSolanaAddress: null,
+              frozen: false,
+            };
+          },
+        },
+      },
+      {
+        database: db,
+        routes: createRouteRegistry({
+          adminUsers: handleAdminUsers,
+          profile: ignored,
+          members: ignored,
+          publicContent: ignored,
+          academy: ignored,
+          badges: ignored,
+          adminCourses: ignored,
+          playground: ignored,
+        }),
+      },
+    ),
+  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = `http://127.0.0.1:${address.port}`;
+  async function request(
+    path: string,
+    method = "GET",
+    body?: unknown,
+    token: string | null = actors[0]!,
+  ) {
+    const response = await fetch(base + path, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    const raw = await response.text();
+    return { status: response.status, body: raw ? JSON.parse(raw) : null, raw };
+  }
+  let key = "",
+    media = "",
+    stat = "",
+    partner = "";
+  try {
+    await t.test(
+      "every owned Admin route uses the shared bearer and member-position guard",
+      async () => {
+        for (const [path, method, body] of [
+          ["/admin/users", "GET", undefined],
+          [`/admin/users/${subject}`, "PATCH", { role: "member" }],
+          [`/admin/users/${subject}/lock`, "POST", { reason: "test" }],
+          [`/admin/users/${subject}/unlock`, "POST", { note: null }],
+          ["/admin/departments", "GET", undefined],
+          ["/admin/departments", "POST", { name: "Forbidden" }],
+          ["/admin/departments/Media", "PATCH", { name: "Forbidden" }],
+          ["/admin/departments/Media", "DELETE", undefined],
+          ["/admin/role-requests", "GET", undefined],
+          [`/admin/role-requests/${subject}/approve`, "POST", {}],
+          [`/admin/role-requests/${subject}/reject`, "POST", { note: null }],
+          ["/admin/schema", "GET", undefined],
+          ["/admin/tables/site_stats", "GET", undefined],
+          ["/admin/tables/site_stats", "POST", {}],
+          [`/admin/tables/site_stats/${subject}`, "PATCH", {}],
+          [`/admin/tables/site_stats/${subject}`, "DELETE", undefined],
+          ["/admin/audit-log", "GET", undefined],
+          ["/admin/site_stats", "GET", undefined],
+          [`/admin/site_stats/${subject}`, "PATCH", {}],
+          [`/admin/site_stats/${subject}`, "DELETE", undefined],
+          ["/admin/partners", "GET", undefined],
+          ["/admin/partners", "POST", {}],
+          [`/admin/partners/${subject}`, "PATCH", {}],
+          [`/admin/partners/${subject}`, "DELETE", undefined],
+          [
+            "/admin/site_stats",
+            "POST",
+            {
+              value: "1",
+              label_vi: "Một",
+              label_en: "One",
+              sort_order: 1,
+              visible: false,
+            },
+          ],
+        ] as const) {
+          assert.equal((await request(path, method, body, null)).status, 401);
+          assert.equal((await request(path, method, body, viewer)).status, 403);
+        }
+        await db.query(
+          "UPDATE users SET role='mentor',position=NULL WHERE id=$1",
+          [viewer],
+        );
+        assert.equal(
+          (await request("/admin/users", "GET", undefined, viewer)).status,
+          403,
+        );
+        await db.query(
+          "UPDATE users SET role='member',position='media_lead' WHERE id=$1",
+          [viewer],
+        );
+        assert.equal(
+          (await request("/admin/users", "GET", undefined, viewer)).status,
+          403,
+        );
+        await db.query(
+          "UPDATE users SET role='community',position=NULL WHERE id=$1",
+          [viewer],
+        );
+      },
+    );
+    await t.test(
+      "Admin users support exact projections, filters and filter-bound stable cursors",
+      async () => {
+        const first = await request("/admin/users?limit=2");
+        assert.equal(first.status, 200);
+        assert.equal(first.body.total, 5);
+        assert.equal(first.body.items.length, 2);
+        assert.deepEqual(Object.keys(first.body.items[0]).sort(), meKeys);
+        assert.ok(first.body.next_cursor);
+        const next = await request(
+          "/admin/users?limit=2&cursor=" +
+            encodeURIComponent(first.body.next_cursor),
+        );
+        assert.equal(next.status, 200);
+        const badDate = JSON.parse(
+          Buffer.from(first.body.next_cursor, "base64url").toString(),
+        );
+        badDate.at = "2026-02-31T12:00:00.000000Z";
+        assert.equal(
+          (
+            await request(
+              "/admin/users?limit=2&cursor=" +
+                Buffer.from(JSON.stringify(badDate)).toString("base64url"),
+            )
+          ).status,
+          400,
+        );
+        assert.ok(
+          next.body.items.every(
+            (r: { id: string }) =>
+              !first.body.items.some((a: { id: string }) => a.id === r.id),
+          ),
+        );
+        assert.equal(
+          (
+            await request(
+              "/admin/users?role=mentor&cursor=" +
+                encodeURIComponent(first.body.next_cursor),
+            )
+          ).status,
+          400,
+        );
+        assert.equal(
+          (await request("/admin/users?admin=true")).body.items.length,
+          2,
+        );
+        assert.equal(
+          (await request("/admin/users?q=" + encodeURIComponent("Nguyễn"))).body
+            .items[0].id,
+          subject,
+        );
+        for (const q of [
+          "role=owner",
+          "admin=yes",
+          "status=disabled",
+          "limit=0",
+          "limit=101",
+          "cursor=bad",
+          "q=%00",
+          "q=a&q=b",
+          "unknown=true",
+        ])
+          assert.equal((await request("/admin/users?" + q)).status, 400, q);
+        assert.equal(
+          (await request("/admin/users?q=" + encodeURIComponent("' OR 1=1 --")))
+            .body.total,
+          0,
+        );
+      },
+    );
+    await t.test(
+      "department create/update/delete preserve opaque keys and serialize name/lead rules",
+      async () => {
+        const created = await request("/admin/departments", "POST", {
+          name: "Ban Phát triển",
+        });
+        assert.equal(created.status, 201);
+        key = created.body.key;
+        assert.ok(key);
+        assert.equal(created.body.member_count, 0);
+        assert.equal(
+          (
+            await request("/admin/departments", "POST", {
+              name: "ban phát triển",
+            })
+          ).body.error.code,
+          "department_exists",
+        );
+        media = (await request("/admin/departments", "POST", { name: "media" }))
+          .body.key;
+        assert.equal(media, "Media");
+        assert.equal(
+          (
+            await request(`/admin/departments/${key}`, "PATCH", {
+              name: "Media",
+            })
+          ).body.error.code,
+          "reserved_department",
+        );
+        const changed = await request(`/admin/departments/${key}`, "PATCH", {
+          name: "Đổi tên",
+        });
+        assert.equal(changed.status, 200);
+        assert.equal(changed.body.key, key);
+        const special = "  Ban / ? & % Đặc biệt  ";
+        await db.query(
+          "INSERT INTO departments(key,name) VALUES($1,'Opaque')",
+          [special],
+        );
+        const opaque = await request(
+          "/admin/departments/" + encodeURIComponent(special),
+          "PATCH",
+          { name: "Opaque renamed" },
+        );
+        assert.equal(opaque.status, 200);
+        assert.equal(opaque.body.key, special);
+        assert.equal(
+          (
+            await request(
+              "/admin/departments/" + encodeURIComponent(special),
+              "DELETE",
+            )
+          ).status,
+          204,
+        );
+        assert.equal(
+          (
+            await request(`/admin/departments/${key}`, "PATCH", {
+              lead_user_id: subject,
+            })
+          ).body.error.code,
+          "lead_not_in_department",
+        );
+        assert.equal(
+          (
+            await request("/admin/departments", "POST", {
+              name: "",
+              key: "client",
+            })
+          ).status,
+          422,
+        );
+        assert.equal(
+          (
+            await request("/admin/departments", "POST", {
+              name: "x".repeat(41),
+            })
+          ).status,
+          422,
+        );
+      },
+    );
+    await t.test(
+      "user updates assign numbers, preserve role-position rules and synchronize Media leadership atomically",
+      async () => {
+        const updated = await request(`/admin/users/${subject}`, "PATCH", {
+          role: "member",
+          department: media,
+          position: "media_lead",
+          note: "Approved",
+        });
+        assert.equal(updated.status, 200);
+        assert.ok(updated.body.member_number > 0);
+        assert.equal(updated.body.position, "media_lead");
+        let departments = (await request("/admin/departments")).body;
+        assert.equal(
+          departments.find((d: { key: string }) => d.key === media)
+            .lead_user_id,
+          subject,
+        );
+        assert.equal(
+          (await request(`/admin/departments/${media}`, "DELETE")).body.error
+            .code,
+          "department_not_empty",
+        );
+        assert.equal(
+          (
+            await request(`/admin/users/${second}`, "PATCH", {
+              role: "mentor",
+              position: "president",
+            })
+          ).body.error.code,
+          "position_requires_member",
+        );
+        assert.equal(
+          (
+            await request(`/admin/users/${second}`, "PATCH", {
+              position: "media_lead",
+            })
+          ).body.error.code,
+          "media_lead_requires_media",
+        );
+        assert.equal(
+          (
+            await request(`/admin/users/${subject}`, "PATCH", {
+              role: "mentor",
+              note: null,
+            })
+          ).status,
+          200,
+        );
+        departments = (await request("/admin/departments")).body;
+        assert.equal(
+          departments.find((d: { key: string }) => d.key === media)
+            .lead_user_id,
+          null,
+        );
+        await request(`/admin/users/${second}`, "PATCH", {
+          role: "member",
+          department: media,
+          position: null,
+        });
+        assert.equal(
+          (
+            await request(`/admin/departments/${media}`, "PATCH", {
+              lead_user_id: second,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (await db.query("SELECT position FROM users WHERE id=$1", [second]))
+            .rows[0].position,
+          "media_lead",
+        );
+        assert.equal(
+          (
+            await request(`/admin/departments/${media}`, "PATCH", {
+              lead_user_id: null,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (await db.query("SELECT position FROM users WHERE id=$1", [second]))
+            .rows[0].position,
+          null,
+        );
+        assert.equal(
+          (
+            await request(`/admin/users/${actors[0]}`, "PATCH", {
+              role: "mentor",
+            })
+          ).body.error.code,
+          "self_change",
+        );
+        assert.equal(
+          (
+            await request(`/admin/users/${actors[0]}/lock`, "POST", {
+              reason: "No",
+            })
+          ).body.error.code,
+          "self_lock",
+        );
+        await request(`/admin/users/${actors[1]}`, "PATCH", {
+          department: media,
+        });
+        assert.equal(
+          (
+            await request(`/admin/departments/${media}`, "PATCH", {
+              lead_user_id: actors[1],
+            })
+          ).body.error.code,
+          "lead_has_admin_position",
+        );
+        for (const body of [
+          { role: "admin" },
+          { position: "owner" },
+          { department: "missing" },
+          { member_number: 0 },
+          { member_number: 1.5 },
+          { email: "spoof" },
+        ])
+          assert.equal(
+            (await request(`/admin/users/${subject}`, "PATCH", body)).status,
+            422,
+          );
+      },
+    );
+    await t.test(
+      "role approvals and rejections are atomic, auditable and concurrency-safe",
+      async () => {
+        const id = randomUUID();
+        await db.query(
+          "INSERT INTO role_requests(id,user_id,from_role,requested_role,department,message) VALUES($1,$2,'community','member',$3,'Join')",
+          [id, viewer, key],
+        );
+        const list = await request("/admin/role-requests?status=pending");
+        assert.equal(list.status, 200);
+        assert.equal(list.body.counts.pending, 1);
+        assert.equal(list.body.items[0].decision, null);
+        const results = await Promise.all([
+          request(`/admin/role-requests/${id}/approve`, "POST", {
+            role: "member",
+            department: key,
+            position: null,
+            note: "Accepted",
+          }),
+          request(`/admin/role-requests/${id}/reject`, "POST", {
+            note: "Late",
+          }),
+        ]);
+        assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+        assert.equal(
+          results.find((r) => r.status === 409)!.body.error.code,
+          "already_decided",
+        );
+        const decided = results.find((r) => r.status === 200)!.body;
+        assert.ok(decided.decision.at.endsWith("Z"));
+        assert.equal(decided.decision.by.id, actors[0]);
+        assert.equal(
+          (
+            await db.query(
+              "SELECT count(*)::int AS n FROM audit_log WHERE table_name='role_requests' AND record_id=$1",
+              [id],
+            )
+          ).rows[0].n,
+          1,
+        );
+        const mine = randomUUID();
+        await db.query(
+          "INSERT INTO role_requests(id,user_id,from_role,requested_role) VALUES($1,$2,'member','mentor')",
+          [mine, actors[0]],
+        );
+        assert.equal(
+          (
+            await request(`/admin/role-requests/${mine}/reject`, "POST", {
+              note: "Self",
+            })
+          ).body.error.code,
+          "self_review",
+        );
+        const rejected = randomUUID();
+        await db.query(
+          "INSERT INTO role_requests(id,user_id,from_role,requested_role) VALUES($1,$2,'member','mentor')",
+          [rejected, subject],
+        );
+        const no = await request(
+          `/admin/role-requests/${rejected}/reject`,
+          "POST",
+          { note: "Not now" },
+        );
+        assert.equal(no.status, 200);
+        assert.equal(no.body.status, "rejected");
+        assert.equal(no.body.decision.role, null);
+        const counts = (await request("/admin/role-requests?status=approved"))
+          .body.counts;
+        assert.ok(counts.pending >= 1);
+        assert.ok(counts.rejected >= 1);
+        const applicant = randomUUID(),
+          application = randomUUID();
+        await db.query(
+          "INSERT INTO users(id,privy_did,role) VALUES($1,$2,'community')",
+          [applicant, `did:privy:approval-${applicant}`],
+        );
+        await db.query(
+          "INSERT INTO role_requests(id,user_id,from_role,requested_role) VALUES($1,$2,'community','mentor')",
+          [application, applicant],
+        );
+        const failed = await request(
+          `/admin/role-requests/${application}/approve`,
+          "POST",
+          {
+            role: "mentor",
+            department: key,
+            position: "president",
+            note: null,
+          },
+        );
+        assert.equal(failed.status, 400);
+        assert.equal(
+          (
+            await db.query("SELECT status FROM role_requests WHERE id=$1", [
+              application,
+            ])
+          ).rows[0].status,
+          "pending",
+        );
+        assert.equal(
+          (await db.query("SELECT role FROM users WHERE id=$1", [applicant]))
+            .rows[0].role,
+          "community",
+        );
+        const approved = await request(
+          `/admin/role-requests/${application}/approve`,
+          "POST",
+          { role: "mentor", department: key, position: null, note: null },
+        );
+        assert.equal(approved.status, 200);
+        assert.equal(approved.body.decision.role, "mentor");
+        assert.equal(approved.body.user.role, "mentor");
+        const membership = (
+          await db.query("SELECT member_number FROM users WHERE id=$1", [
+            applicant,
+          ])
+        ).rows[0];
+        assert.ok(membership.member_number > 0);
+        assert.equal(
+          (
+            await db.query(
+              "SELECT count(*)::int AS n FROM users WHERE member_number=$1",
+              [membership.member_number],
+            )
+          ).rows[0].n,
+          1,
+        );
+      },
+    );
+    await t.test(
+      "lock/unlock changes server account state without silently altering membership",
+      async () => {
+        const before = (
+          await db.query(
+            "SELECT role,position,department FROM users WHERE id=$1",
+            [subject],
+          )
+        ).rows[0];
+        const locked = await request(`/admin/users/${subject}/lock`, "POST", {
+          reason: "Moderation",
+        });
+        assert.equal(locked.status, 200);
+        assert.equal(locked.body.status, "locked");
+        assert.equal(locked.body.lock_reason, "Moderation");
+        assert.deepEqual(
+          (
+            await db.query(
+              "SELECT role,position,department FROM users WHERE id=$1",
+              [subject],
+            )
+          ).rows[0],
+          before,
+        );
+        assert.equal(
+          (
+            await request(`/admin/users/${subject}/lock`, "POST", {
+              reason: " ",
+            })
+          ).status,
+          422,
+        );
+        const unlocked = await request(
+          `/admin/users/${subject}/unlock`,
+          "POST",
+          { note: "Reviewed" },
+        );
+        assert.equal(unlocked.status, 200);
+        assert.equal(unlocked.body.status, "active");
+        assert.equal(unlocked.body.lock_reason, null);
+        assert.ok((await request("/admin/users?status=active")).body.total > 0);
+        assert.equal(
+          (
+            await request(`/admin/users/${actors[1]}/lock`, "POST", {
+              reason: "Paused admin",
+            })
+          ).status,
+          200,
+        );
+        const denied = await request(
+          "/admin/schema",
+          "GET",
+          undefined,
+          actors[1],
+        );
+        assert.equal(denied.status, 403);
+        assert.equal(denied.body.error.code, "account_locked");
+        assert.equal(
+          (
+            await request(`/admin/users/${actors[1]}/unlock`, "POST", {
+              note: null,
+            })
+          ).status,
+          200,
+        );
+      },
+    );
+    await t.test(
+      "homepage writes and generic aliases share validation, six-row cap and audit",
+      async () => {
+        const body = {
+          value: "12",
+          label_vi: "Thành viên",
+          label_en: "Members",
+          sort_order: 1,
+          visible: true,
+        };
+        const results = await Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            request(
+              i % 2 ? "/admin/site_stats" : "/admin/tables/site_stats",
+              "POST",
+              { ...body, value: String(i) },
+            ),
+          ),
+        );
+        assert.equal(results.filter((r) => r.status === 201).length, 6);
+        assert.ok(
+          results
+            .filter((r) => r.status !== 201)
+            .every(
+              (r) =>
+                r.status === 409 && r.body.error.code === "max_visible_stats",
+            ),
+        );
+        const list = await request("/admin/site_stats");
+        assert.equal(list.body.length, 6);
+        stat = list.body[0].id;
+        assert.equal(
+          (
+            await request(`/admin/site_stats/${stat}`, "PATCH", {
+              visible: false,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await request(`/admin/tables/site_stats/${stat}`, "PATCH", {
+              sort_order: 2,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await request("/admin/site_stats", "POST", {
+              ...body,
+              value: "too many chars",
+            })
+          ).status,
+          422,
+        );
+        assert.equal(
+          (
+            await request("/admin/tables/site_stats", "POST", {
+              ...body,
+              actor_user_id: viewer,
+            })
+          ).status,
+          422,
+        );
+        assert.equal(
+          (await request(`/admin/tables/site_stats/${stat}`, "DELETE")).status,
+          204,
+        );
+        assert.equal(
+          (await request(`/admin/site_stats/${stat}`, "DELETE")).status,
+          404,
+        );
+        const audit = (
+          await db.query(
+            "SELECT action FROM audit_log WHERE table_name='site_stats' AND record_id=$1 ORDER BY created_at",
+            [stat],
+          )
+        ).rows.map((r) => r.action);
+        assert.deepEqual(audit, ["create", "update", "update", "delete"]);
+      },
+    );
+    await t.test(
+      "partners enforce safe URLs in dedicated and generic mutations",
+      async () => {
+        const body = {
+          name: "Partner",
+          logo_url: "https://images.example.invalid/logo.png",
+          url: "https://example.invalid",
+          sort_order: 1,
+          visible: true,
+        };
+        const created = await request("/admin/partners", "POST", body);
+        assert.equal(created.status, 201);
+        partner = created.body.id;
+        for (const path of ["/admin/partners", "/admin/tables/partners"])
+          for (const logo_url of [
+            "javascript:alert(1)",
+            "https://host/logo.SVG?x=1",
+            "https://host/logo%2esvg",
+            "https://u:p@host/logo.png",
+            "https://",
+          ]) {
+            const r = await request(path, "POST", { ...body, logo_url });
+            assert.equal(r.status, 422, logo_url);
+            assert.equal(r.body.error.field, "logo_url");
+          }
+        assert.equal(
+          (
+            await request(`/admin/partners/${partner}`, "PATCH", {
+              visible: false,
+              name: "Changed",
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await request("/admin/partners")).body[0].visible, false);
+        assert.equal(
+          (await request(`/admin/partners/${partner}`, "DELETE")).status,
+          204,
+        );
+      },
+    );
+    await t.test(
+      "generic schema/read allowlists expose no privilege table and unreviewed domain writes fail closed",
+      async () => {
+        const schema = (await request("/admin/schema")).body;
+        assert.equal(schema.tables.length, 11);
+        assert.ok(
+          schema.tables.every(
+            (table: { name: string }) =>
+              !["users", "audit_log", "departments", "test_attempts"].includes(
+                table.name,
+              ),
+          ),
+        );
+        assert.ok(
+          schema.tables
+            .find((table: { name: string }) => table.name === "badges")
+            .fields.every((f: { editable: boolean }) => !f.editable),
+        );
+        for (const table of schema.tables) {
+          const r = await request(`/admin/tables/${table.name}?limit=1`);
+          assert.equal(r.status, 200, table.name);
+          assert.ok(Array.isArray(r.body.items));
+        }
+        const page = await request("/admin/tables/site_stats?limit=2");
+        assert.equal(page.status, 200);
+        assert.ok(page.body.next_cursor);
+        assert.equal(
+          (
+            await request(
+              "/admin/tables/site_stats?limit=2&cursor=" +
+                encodeURIComponent(page.body.next_cursor),
+            )
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await request(
+              "/admin/tables/site_stats?filter[visible]=true&cursor=" +
+                encodeURIComponent(page.body.next_cursor),
+            )
+          ).status,
+          400,
+        );
+        for (const path of [
+          "/admin/tables/users",
+          "/admin/tables/audit_log",
+          "/admin/tables/" + encodeURIComponent("site_stats;DROP TABLE users"),
+        ])
+          assert.equal((await request(path)).status, 404);
+        assert.equal(
+          (await request("/admin/tables/site_stats?filter[sql]=1")).status,
+          400,
+        );
+        assert.equal(
+          (
+            await request(
+              "/admin/tables/site_stats?filter[value]=" +
+                encodeURIComponent("' OR 1=1 --"),
+            )
+          ).body.total,
+          0,
+        );
+        for (const method of ["POST", "PATCH", "DELETE"]) {
+          const r = await request(
+            "/admin/tables/badges" +
+              (method === "POST" ? "" : `/${randomUUID()}`),
+            method,
+            method === "DELETE" ? undefined : { name: "Must not bypass" },
+          );
+          assert.equal(r.status, 409);
+          assert.equal(r.body.error.code, "table_read_only");
+        }
+      },
+    );
+    await t.test(
+      "audit snapshots page stably and business changes roll back if audit insertion fails",
+      async () => {
+        const first = await request("/admin/audit-log?limit=2");
+        assert.equal(first.status, 200);
+        assert.equal(first.body.items.length, 2);
+        assert.ok(first.body.next_cursor);
+        assert.deepEqual(
+          Object.keys(first.body.items[0]).sort(),
+          [
+            "id",
+            "actor_user_id",
+            "action",
+            "table_name",
+            "record_id",
+            "before",
+            "after",
+            "created_at",
+          ].sort(),
+        );
+        assert.equal(first.body.items[0].created_at.endsWith("Z"), true);
+        const next = await request(
+          "/admin/audit-log?limit=2&cursor=" +
+            encodeURIComponent(first.body.next_cursor),
+        );
+        assert.equal(next.status, 200);
+        assert.notEqual(next.body.items[0].id, first.body.items[0].id);
+        const before = (
+          await db.query("SELECT bio FROM users WHERE id=$1", [subject])
+        ).rows[0].bio;
+        await assert.rejects(
+          withAdminTransaction(db, actors[0]!, async (client) => {
+            await client.query(
+              "UPDATE users SET bio='Must roll back' WHERE id=$1",
+              [subject],
+            );
+            await writeAudit(client, {
+              actorId: randomUUID(),
+              action: "update",
+              table: "users",
+              recordId: subject,
+              before: { bio: before },
+              after: { bio: "Must roll back" },
+            });
+          }),
+        );
+        assert.equal(
+          (await db.query("SELECT bio FROM users WHERE id=$1", [subject]))
+            .rows[0].bio,
+          before,
+        );
+        assert.equal(
+          (await request("/admin/audit-log?cursor=bad")).status,
+          400,
+        );
+      },
+    );
+    await t.test(
+      "concurrent admin demotions retain an active administrator and stale actors fail recheck",
+      async () => {
+        const results = await Promise.all([
+          request(
+            `/admin/users/${actors[1]}`,
+            "PATCH",
+            { role: "community" },
+            actors[0],
+          ),
+          request(
+            `/admin/users/${actors[0]}`,
+            "PATCH",
+            { role: "community" },
+            actors[1],
+          ),
+        ]);
+        assert.deepEqual(results.map((r) => r.status).sort(), [200, 403]);
+        assert.equal(
+          (
+            await db.query(
+              "SELECT count(*)::int AS n FROM users WHERE status='active' AND role='member' AND position IN ('president','vice_president','corelead')",
+            )
+          ).rows[0].n,
+          1,
+        );
+      },
+    );
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    await once(server, "close");
+  }
+});
