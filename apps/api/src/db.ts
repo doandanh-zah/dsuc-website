@@ -18,7 +18,7 @@ export function makePool(connectionString = process.env.DATABASE_URL) {
     connectionString: url.toString(),
     ...(!local ? { ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) } } : {}),
     // No public fallback: application relations live outside the Data API.
-    options: "-c search_path=dsuc,pg_catalog",
+    options: "-c search_path=dsuc,pg_catalog,pg_temp",
     max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000
   });
 }

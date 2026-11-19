@@ -25,7 +25,10 @@ test("canonical CLI history is current; all 24 tables are private and RLS protec
     assert.equal((await pool.query("SELECT current_schema() AS schema")).rows[0].schema, "dsuc");
     assert.equal((await pool.query("SELECT to_regclass('public.users') AS leaked")).rows[0].leaked, null);
     assert.equal((await pool.query("SELECT to_regclass('dsuc.schema_migrations') AS duplicate")).rows[0].duplicate, null);
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM pg_policies WHERE schemaname='dsuc'")).rows[0].n, 0);
+    const policies = (await pool.query<{tablename: string; roles: string[]}>("SELECT tablename, to_json(roles) AS roles FROM pg_policies WHERE schemaname='dsuc'")).rows;
+    assert.equal(policies.length, 27);
+    assert.ok(policies.every(policy => policy.roles.length === 1 && policy.roles[0] === 'dsuc_api'));
+    assert.deepEqual([...new Set(policies.map(policy => policy.tablename))].sort(), [...tables].sort());
   } finally { await pool.end(); }
 });
 

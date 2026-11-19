@@ -6,7 +6,7 @@ import pg from "pg";
 test("remote API pools verify TLS and ignore URL overrides of TLS/search path", async () => {
   const pool = makePool("postgresql://api:example@db.example.invalid/postgres?sslmode=disable&ssl=false&uselibpqcompat=true&options=-c%20search_path%3Dpublic");
   try {
-    assert.equal(pool.options.options, "-c search_path=dsuc,pg_catalog");
+    assert.equal(pool.options.options, "-c search_path=dsuc,pg_catalog,pg_temp");
     assert.equal((pool.options.ssl as { rejectUnauthorized: boolean }).rejectUnauthorized, true);
     const url = new URL(pool.options.connectionString!);
     assert.equal(url.searchParams.has("sslmode"), false);
@@ -17,7 +17,7 @@ test("remote API pools verify TLS and ignore URL overrides of TLS/search path", 
     const effective = (client as unknown as { connectionParameters: {host: string; ssl: {rejectUnauthorized: boolean}; options: string} }).connectionParameters;
     assert.equal(effective.host, "db.example.invalid");
     assert.equal(effective.ssl.rejectUnauthorized, true);
-    assert.equal(effective.options, "-c search_path=dsuc,pg_catalog");
+    assert.equal(effective.options, "-c search_path=dsuc,pg_catalog,pg_temp");
   } finally { await pool.end(); }
 });
 
