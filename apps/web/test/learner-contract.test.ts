@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import contract from "@/lib/api/learner-contract.json";
 import { checkLearnerResponse, matchesLearnerSchema } from "@/lib/api/learner-contract";
 import { mockFetch, mockMe } from "@/lib/api/mock";
-import type { CourseDetail, CourseSummary, MembersPage, Attempt } from "@/lib/api/learner-types";
+import type { CourseDetail, CourseSummary, MembersPage, Attempt, LessonDetail, TestInfo, TestResult, Exercise } from "@/lib/api/learner-types";
 
 afterEach(() => vi.unstubAllGlobals());
 const identity = { did: "did:privy:test" };
@@ -37,6 +37,44 @@ describe("learner API contract", () => {
     delete missing.title;
     expect(matchesLearnerSchema("Me", missing)).toBe(false);
     expect(() => checkLearnerResponse("/me", "GET", 200, missing)).toThrow(/hợp đồng/);
+  });
+
+  it("validates shared error envelopes including optional nullable field", () => {
+    for (const field of [undefined, null, "handle"]) {
+      checkLearnerResponse("/auth/session", "POST", 403, { error: { code: "account_locked", message: "Locked", field } });
+    }
+    expect(() => checkLearnerResponse("/me", "PATCH", 422, { error: { code: "invalid", message: "Invalid", field: 42 } })).toThrow(/hợp đồng/);
+  });
+
+  it("rejects learner answer keys and explanations even after grading", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) });
+    const lesson = await mockFetch("/lessons/l-2-2", undefined, identity) as LessonDetail;
+    const answer = { question_id: "q1", answer: "submitted", correct: false, correct_answer: null, explanation: null };
+    const result = await mockFetch("/tests/l-2-t", undefined, identity) as TestInfo;
+    const attempt = await mockFetch("/tests/l-2-t/attempts", { method: "POST" }, identity) as Attempt;
+    const submitted = await mockFetch(`/tests/attempts/${attempt.id}/submit`, { method: "POST" }, identity) as TestResult;
+    const review = { question_id: "q1", number: 1, prompt: "Question", correct: false, your_answer: null, correct_answer: null, explanation: null, lesson: null };
+    for (const field of ["correct_answer", "explanation"]) {
+      const leakedAnswer = { ...answer, [field]: "private grading data" };
+      const leakedReview = { ...submitted, review: [{ ...review, [field]: "private grading data" }] };
+      expect(() => checkLearnerResponse("/lessons/l-2-2/answers", "POST", 200, leakedAnswer)).toThrow(/hợp đồng/);
+      expect(() => checkLearnerResponse("/lessons/l-2-2", "GET", 200, { ...lesson, answers: [leakedAnswer] })).toThrow(/hợp đồng/);
+      expect(() => checkLearnerResponse(`/tests/attempts/${attempt.id}/submit`, "POST", 200, leakedReview)).toThrow(/hợp đồng/);
+      expect(() => checkLearnerResponse("/tests/l-2-t", "GET", 200, { ...result, last_result: leakedReview })).toThrow(/hợp đồng/);
+      expect(matchesLearnerSchema("AnswerResult", leakedAnswer)).toBe(false);
+    }
+    expect(matchesLearnerSchema("AnswerResult", answer)).toBe(true);
+    expect(matchesLearnerSchema("TestResult", { ...submitted, review: [review] })).toBe(true);
+  });
+
+  it("rejects extra answer metadata and hidden test fields in learner payloads", async () => {
+    expect(matchesLearnerSchema("Question", { id: "q1", type: "text", prompt: "Question", correct_answer: "secret" })).toBe(false);
+    expect(matchesLearnerSchema("TestQuestion", { id: "q1", type: "text", prompt: "Question", explanation: "secret" })).toBe(false);
+    const exercise = await mockFetch("/exercises/counter-full", undefined, identity) as Exercise;
+    expect(matchesLearnerSchema("Exercise", { ...exercise, hidden_tests: ["secret"] })).toBe(false);
+    expect(matchesLearnerSchema("Exercise", { ...exercise, tests: [{ name: "sample", hidden_test: "secret" }] })).toBe(false);
+    expect(matchesLearnerSchema("Exercise", exercise)).toBe(true);
   });
 
   it("serves contract-shaped auth, profile, projects, badges and member pages", async () => {

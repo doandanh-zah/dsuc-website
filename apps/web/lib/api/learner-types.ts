@@ -8,6 +8,10 @@ export type SocialLinks = { x: string | null; github: string | null; telegram: s
 
 export type Role = "community" | "member" | "mentor";
 
+export type ErrorEnvelope = { error: Error; };
+
+export type Error = { code: string; message: string; field?: string | null; };
+
 export type MePatch = { display_name?: string | null; handle?: string | null; avatar_url?: string | null; socials?: SocialLinks | null; department?: string | null; title?: string | null; bio?: string | null; skills?: Array<string>; show_wallet?: boolean; };
 
 export type Badge = { id: string; name: string; description: string | null; icon_url: string | null; icon: "award" | "sparkle" | "users" | "code" | "star"; earned_at: string | null; };

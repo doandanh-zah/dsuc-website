@@ -125,11 +125,15 @@ function joinUrl(base: string, path: string): string {
 
 async function toApiError(res: Response, fallbackCode?: string): Promise<ApiError> {
   let code = fallbackCode ?? defaultCode(res.status);
+  let field: string | null | undefined;
   try {
     const body: unknown = await res.json();
-    if (isRecord(body) && isRecord(body.error) && typeof body.error.code === "string" && !fallbackCode) code = body.error.code;
+    if (isRecord(body) && isRecord(body.error)) {
+      if (typeof body.error.code === "string" && !fallbackCode) code = body.error.code;
+      if (typeof body.error.field === "string" || body.error.field === null) field = body.error.field;
+    }
   } catch { /* Non-JSON responses use the status message below. */ }
-  return new ApiError(res.status, code, apiErrorMessage(res.status, code));
+  return new ApiError(res.status, code, apiErrorMessage(res.status, code), field);
 }
 
 function defaultCode(status: number): string {
@@ -154,7 +158,7 @@ function defaultCode(status: number): string {
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null;
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 // App-wide instance. The auth session registers itself via setApiAuth().

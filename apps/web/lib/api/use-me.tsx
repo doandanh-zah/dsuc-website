@@ -23,6 +23,14 @@ export function MeProvider({ children }: { children: ReactNode }) {
   const { ready, authenticated, privyDid } = useSession();
   const key = ready && authenticated && privyDid ? privyDid : null;
   const [state, setState] = useState<FetchState>({ key: null, me: null, error: null });
+  const [observedKey, setObservedKey] = useState(key);
+
+  // Discard the previous login's profile before children render, including a return
+  // to the same DID after logout or an unfinished account switch.
+  if (observedKey !== key) {
+    setObservedKey(key);
+    setState({ key: null, me: null, error: null });
+  }
 
   // Bumped by refresh() to refetch for the same user.
   const [nonce, setNonce] = useState(0);
