@@ -1,6 +1,6 @@
 # Smoke Frontend với API staging
 
-Ngày đối chiếu: 19/11/2026. B1 đã có handler `GET /health`; B2 Auth (#21), B3 Profile/Members và B4 Academy chưa có handler tại thời điểm này. Chưa được cung cấp URL staging hoặc session thật. **Chưa nghiệm thu B2+.** Có hợp đồng hoặc test fixture đạt không có nghĩa Backend đã triển khai.
+Ngày đối chiếu: 19/11/2026, handoff trên main `3933c059`. B1 đã có handler `GET /health`. B2 Auth (#21) đã có implementation ở [PR #67](https://github.com/doandanh-zah/dsuc-website/pull/67), chưa merge/deploy tại lần đọc; B3 Profile/Members và B4 Academy vẫn chưa có handler. [Issue #68](https://github.com/doandanh-zah/dsuc-website/issues/68) chờ bàn giao staging thật. Chưa được cung cấp URL staging hoặc session thật. **Chưa nghiệm thu B2+.** Có hợp đồng hoặc test fixture đạt không có nghĩa Backend đã triển khai.
 
 `pnpm --filter web test:staging` dùng `apps/web/playwright.staging.config.ts`. Cấu hình không khởi động server, không nạp fixture HTTP và không tạo token. `test:api` giữ nguyên bộ kiểm tra HTTP loopback hiện hữu; kết quả của hai bộ phải báo riêng.
 
@@ -34,7 +34,38 @@ export NEXT_PUBLIC_API_MOCK=0
 DSUC_STAGING_MODE=health pnpm --filter web test:staging
 ```
 
-Hai browser viewport 1440×900 và 390×844 mở FE origin rồi fetch health với JSON `Content-Type`, buộc trình duyệt thực hiện preflight. OPTIONS `/auth/session` được kiểm riêng với `Origin`, `Access-Control-Request-Method: POST`, `Access-Control-Request-Headers: authorization,content-type`; không gắn token giả. Browser health và OPTIONS vẫn chưa chứng minh Bearer bootstrap: phần này chỉ được xác nhận khi learner suite thực sự hoàn thành với session thật. FE trả CSP/CORS lỗi thì phải sửa staging trước khi nghiệm thu; không tắt bảo vệ TLS hoặc web security để làm test xanh.
+Hai browser viewport 1440×900 và 390×844 mở FE origin rồi fetch health với JSON `Content-Type`, buộc trình duyệt thực hiện preflight. OPTIONS `/auth/session` được kiểm riêng với `Origin`, `Access-Control-Request-Method: POST`, `Access-Control-Request-Headers: authorization,content-type`; không gắn token giả. Browser health và OPTIONS vẫn chưa chứng minh Bearer bootstrap: phần này được kiểm riêng ở mode `auth` với session thật. FE trả CSP/CORS lỗi thì phải sửa staging trước khi nghiệm thu; không tắt bảo vệ TLS hoặc web security để làm test xanh.
+
+## B2 Auth độc lập: không cần fixture B3/B4
+
+Sau khi B2 được merge và deploy lên staging, mode `auth` chỉ yêu cầu HTTPS FE/API đã xác nhận, mock0 trong build staging, một tài khoản test có sẵn với storageState hợp lệ và user ID Backend bàn giao. Không đọc hoặc yêu cầu certificate, handle, ban, course, lesson hay test ID; không chờ nội dung HOME/Profile thành công. FE vẫn giữ cờ mock toàn cục; đây là cấu hình kiểm thử staging, không phải bật riêng Auth trên production.
+
+```bash
+export DSUC_STAGING_CONFIRM=staging
+export DSUC_STAGING_API_URL=https://api.staging.example.invalid
+export DSUC_STAGING_FE_URL=https://web.staging.example.invalid
+export NEXT_PUBLIC_API_MOCK=0
+export DSUC_STAGING_MODE=auth
+export DSUC_STAGING_TEST_ACCOUNT=dedicated
+export DSUC_STAGING_USER_ID=backend-provided-user-id
+export DSUC_STAGING_STORAGE_STATE=.env.staging-auth/operator.json
+pnpm --filter web exec node e2e/staging/login.mjs
+pnpm --filter web test:staging
+```
+
+Người vận hành tự đăng nhập tài khoản test đã provision trong browser riêng. Helper mở `/profile` để SDK khởi động và chờ bootstrap thật trả 200 đúng account, với `isAdmin` nhất quán role/position; không bắt HOME hoặc các API B3 thành công mới lưu session. Không lấy token riêng ra khỏi storageState, không tạo account hoặc gắn ví. Thay domain `.invalid` và user ID minh hoạ bằng thông tin Issue #68 bàn giao.
+
+Auth suite gồm B1 health riêng, preflight/browser CORS, cùng test `B2-auth-1440` và `B2-auth-390`: SDK phục hồi session → app gửi `POST /auth/session` bằng Bearer thật, không có body danh tính → response 200 đúng `AuthSession`, user ID và CORS origin → kiểm `isAdmin = role member AND position president/vice_president/corelead` → reload document → cùng account, role, position và admin flag. Không sửa role hoặc gọi admin CRUD. Bootstrap là ghi duy nhất được cho phép; các mutation khác vẫn bị chặn.
+
+Các GET B3/B4 do UI hiện tại tự gửi sau bootstrap có thể trả 404 khi handler chưa có. Auth suite không kiểm status/schema hoặc DOM của những feature này và không thay phản hồi bằng fixture. Attachment `B2-auth-scope` chỉ ghi PASS/FAIL/NOT RUN của bootstrap, reload, request policy; đếm status ngoài phạm vi B2 và số page error ngoài assertion, không ghi body, user ID hoặc token. Lỗi page chưa xác định nguồn được ghi riêng, không được diễn giải là UI hoạt động đúng. Mode learner/public tiếp tục kiểm các flow feature khi Backend bàn giao đủ.
+
+| Kết quả B2 | Cách ghi nghiệm thu |
+|---|---|
+| PASS | Chỉ ghi các check thực chạy thành công: Bearer/schema/CORS/RBAC consistency và phục hồi account/role sau reload trên 1440/390. Health PASS vẫn là B1. |
+| FAIL | Có staging/session nhưng auth trả sai HTTP/schema/user/RBAC/CORS, reload không phục hồi cùng account, hoặc request vi phạm chính sách ghi. Không quy lỗi B3/B4 404 thành lỗi B2. |
+| NOT RUN | Thiếu URL/session/config thì exit 1 trước discovery. Logout/relogin, expired/revoked, account locked và ma trận admin guard vẫn ghi NOT RUN khi chưa có setup hợp lệ và kiểm chứng riêng. B3/B4 luôn ngoài phạm vi mode auth. |
+
+Để hoàn tất gate B2, Backend/operator phải bàn giao thêm account/session hợp lệ cho từng case và ghi kết quả riêng: logout rồi đăng nhập lại cùng account; session thật hết hạn/được thu hồi → 401, refresh/logout đúng; account đã bị khoá bởi operator → 403 `account_locked`; role/position/admin guard theo ma trận. Không tự sửa file session để giả token hết hạn, gửi token giả tới staging, cấp quyền hoặc khoá user. Harness hiện không tự động chạy các case này; positive auth PASS không đồng nghĩa đã nghiệm thu toàn bộ B2. Database persistence và revision/migrations thực tế phải được đối chiếu với handoff deployment của Issue #68; không suy ra từ health.
 
 ## Public: landing và verify, không cần session
 
@@ -67,13 +98,15 @@ export DSUC_STAGING_STORAGE_STATE=.env.staging-auth/operator.json
 pnpm --filter web exec node e2e/staging/login.mjs
 ```
 
-Trong cửa sổ mới, đăng nhập bằng tài khoản test có sẵn và chờ HOME đã tải. Chỉ sau khi HOME xuất hiện, nhấn Enter trong terminal. Helper kiểm tra bootstrap trả đúng user id rồi lưu storageState gồm cookies/localStorage/IndexedDB bằng API chuẩn của browser. File phải ở thư mục `apps/web/.env.staging-auth/` đã được gitignore bởi quy tắc `.env.*`, quyền 0600; không được trỏ tới profile người dùng hoặc qua symlink. Thư mục session nằm ngoài output test để các lượt a11y hoặc smoke khác không dọn mất phiên. Chưa đăng nhập đúng tài khoản thì không lưu session. Không upload file state lên PR hoặc CI artifact; không in nội dung. Người vận hành tự xoá đúng file này sau khi kiểm thử.
+Trong cửa sổ mới, đăng nhập bằng tài khoản test có sẵn và chờ bootstrap đúng account trả 200, rồi nhấn Enter trong terminal. Helper kiểm tra user ID và tính nhất quán quyền rồi lưu storageState gồm cookies/localStorage/IndexedDB bằng API chuẩn của browser. File phải ở thư mục `apps/web/.env.staging-auth/` đã được gitignore bởi quy tắc `.env.*`, quyền 0600; không được trỏ tới profile người dùng hoặc qua symlink. Thư mục session nằm ngoài output test để các lượt a11y hoặc smoke khác không dọn mất phiên. Chưa đăng nhập đúng tài khoản thì không lưu session. Không upload file state lên PR hoặc CI artifact; không in nội dung. Người vận hành tự xoá đúng file này sau khi kiểm thử.
 
 ```bash
 pnpm --filter web test:staging
 ```
 
 Learner chạy public suite và hai viewport với session đã lưu: Privy SDK khôi phục phiên → Bearer bootstrap → HOME, Profile, Members có bộ lọc ban và hồ sơ handle được cấp, Academy list/course/lesson/test intro. Dữ liệu đọc phải theo schema học viên hiện có. Tài khoản hết hạn, SDK không khôi phục được từ storageState hoặc bootstrap trả sai user đều là lỗi; đăng nhập thủ công lại trong browser test, không chuyển sang token giả. Chưa thực hiện đăng nhập thủ công thật trong đợt triển khai harness này.
+
+`DSUC_STAGING_DEPARTMENT_KEY` là key opaque: giữ nguyên UTF-8, dấu cách đầu/cuối, dấu tiếng Việt và ký tự đặc biệt, không trim/chuẩn hoá hoặc ép regex slug. Harness encode khi tạo query `dept`, đồng thời kiểm tra query API khôi phục đúng key ban đầu; không thêm query parameter từ nội dung key. Biến rỗng vẫn bị từ chối.
 
 Mặc định chỉ đọc/điều hướng, ngoài bootstrap bắt buộc. Bộ test không bấm lưu hồ sơ, hoàn thành bài, trả lời câu hỏi hoặc bắt đầu/nộp bài test. Lớp kiểm soát request chặn các mutation còn lại, mọi route admin, fixture control và mock API. Khi một request bị chặn, test thất bại, không thay phản hồi bằng fixture. Không chụp trace, video hoặc screenshot tự động khi lỗi; ảnh chỉ chụp ở checkpoint UI thành công, có thể chứa tên công khai của tài khoản test nên cần duyệt trước khi chia sẻ.
 
@@ -104,7 +137,7 @@ Chỉ project desktop chạy mutation, một worker, không retry. Luồng bắt
 | Error matrix | 401 missing/expired/revoked (refresh một lần rồi logout); 403 account_locked/members_only/lesson_locked; 404; 409 stale/attempt state và handle_taken; 422 field validation; 429 cooldown/rate-limit; 5xx/timeout. Mỗi tình huống có fixture/account và kỳ vọng cụ thể |
 | Ghi dữ liệu | Xác nhận cho từng mutation, tài khoản và ID disposable, điều kiện dọn dữ liệu do Backend thực hiện; không chạy role/ban/mint trong FE smoke |
 
-Smoke hiện thực thi health, CORS, happy-path reads và verify states; bảng error matrix, locked roles và token refresh/revoke là danh sách bàn giao/nghiệm thu tiếp theo, chưa được tự động hoá hoặc xác nhận bằng API thật trong harness này.
+Smoke cung cấp scope health, auth B2 độc lập, CORS, happy-path feature reads và verify states. Bảng error matrix, locked roles và token refresh/revoke là danh sách bàn giao/nghiệm thu tiếp theo, chưa được tự động hoá hoặc xác nhận bằng API thật trong harness này.
 
 ## Kiểm tra harness và báo cáo
 
@@ -119,10 +152,14 @@ Báo cáo mỗi lần phải ghi scope, revision FE/API, viewport, checks thực
 
 Chỉ đề xuất chuyển production khỏi mock khi B2/B3/B4 đã có handler, checklist bàn giao đáp ứng, auth thật và các flow 1440/390 hoàn tất, error/privacy/lock/grade/retry được xác nhận riêng, không còn lỗi chặn và chủ dự án duyệt deployment. Tài liệu và smoke này không đổi env hoặc tự deploy.
 
-## Kiểm chứng đợt chuẩn bị 19/11/2026
+## Kiểm chứng checkpoint ban đầu 19/11/2026
 
 - Nền `bdcfd499`: frozen install đạt (bỏ lifecycle scripts để không đổi git config); `pnpm lint`, `pnpm typecheck` đạt.
 - Unit hiện hữu: 348 đạt, 1 lỗi snapshot học viên cũ trên nền main. Snapshot thiếu phản hồi 403 bootstrap mới và mô tả cập nhật ở lesson/answer/submit; các schema thành công mà harness dùng không đổi. Chưa sửa snapshot vì thuộc phạm vi worker khác; lỗi này cần được xử lý trước khi merge.
 - Tám Node harness checks đạt. Discovery staging liệt kê được 1 health hoặc 13 public/CORS tests; lệnh staging không có cấu hình trả exit 1 với `NOT RUN`, không gửi request từ xa.
 - `test:a11y`: 62 đạt, 2 bài bàn phím mobile skip có sẵn. Đã xem ảnh Academy mock 1440/390 trong `apps/web/test-results/learner-flows-HOME-links-o-68c05--completion-survives-reload-{desktop,mobile}/academy.png`; ảnh local không phải bằng chứng staging.
 - Build đạt với App ID được giao và `NEXT_PUBLIC_API_MOCK=1`. Chưa chạy OAuth/session thật, health từ xa, CORS staging, dữ liệu B2+ hoặc submit từ xa; **B2+ chưa nghiệm thu**.
+
+Checkpoint trên thuộc bản đầu PR #66; không phải full checks cho phần review sửa mode auth/key opaque. Đợt sửa review đang chờ PR #64 merge và điều phối cấp lượt full checks. Chỉ báo các kiểm tra nhỏ thực chạy; không tái sử dụng kết quả build/a11y cũ để nghiệm thu code mới.
+
+Kiểm tra nhỏ của bản sửa review: 11 Node harness checks đạt; lint và TypeScript chỉ trên các file staging đạt. Auth discovery liệt kê 7 test (1 B1, 4 CORS, 2 B2 bootstrap/reload) khi không có env fixture B3/B4; chỉ chạy `--list`, không mở browser hoặc gọi từ xa. Discovery a11y cũ vẫn 64 test trong 3 file, không chạy lẫn staging. Full install/unit/a11y/build cho bản sửa này chưa chạy lại; Auth thật và toàn bộ B2 vẫn chưa nghiệm thu.
