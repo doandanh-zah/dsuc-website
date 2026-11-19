@@ -177,6 +177,25 @@ Chỉ đề xuất chuyển production khỏi mock khi B2/B3/B4 đã có handler
 - `test:a11y`: 62 đạt, 2 bài bàn phím mobile skip có sẵn. Đã xem ảnh Academy mock 1440/390 trong `apps/web/test-results/learner-flows-HOME-links-o-68c05--completion-survives-reload-{desktop,mobile}/academy.png`; ảnh local không phải bằng chứng staging.
 - Build đạt với App ID được giao và `NEXT_PUBLIC_API_MOCK=1`. Chưa chạy OAuth/session thật, health từ xa, CORS staging, dữ liệu B2+ hoặc submit từ xa; **B2+ chưa nghiệm thu**.
 
-Checkpoint trên thuộc bản đầu PR #66; không phải full checks cho phần review sửa mode auth/key opaque. Đợt sửa review đang chờ PR #64 merge và điều phối cấp lượt full checks. Chỉ báo các kiểm tra nhỏ thực chạy; không tái sử dụng kết quả build/a11y cũ để nghiệm thu code mới.
+Checkpoint trên là lịch sử của bản đầu PR #66, không phải full checks cho phần review sửa mode auth/key opaque. Tại checkpoint `8036b75`, đợt sửa còn chờ PR #64 merge và điều phối cấp lượt full checks. Những điều kiện chờ đó đã được giải quyết ở checkpoint hiện hành bên dưới.
 
-Kiểm tra nhỏ của bản sửa review: 11 Node harness checks đạt; lint và TypeScript chỉ trên các file staging đạt. Auth discovery liệt kê 7 test (1 B1, 4 CORS, 2 B2 bootstrap/reload) khi không có env fixture B3/B4; chỉ chạy `--list`, không mở browser hoặc gọi từ xa. Discovery a11y cũ vẫn 64 test trong 3 file, không chạy lẫn staging. Full install/unit/a11y/build cho bản sửa này chưa chạy lại; Auth thật và toàn bộ B2 vẫn chưa nghiệm thu.
+Kiểm tra nhỏ tại checkpoint lịch sử `8036b75`: 11 Node harness checks đạt; lint và TypeScript chỉ trên các file staging đạt. Auth discovery liệt kê 7 test (1 B1, 4 CORS, 2 B2 bootstrap/reload) khi không có env fixture B3/B4; chỉ chạy `--list`, không mở browser hoặc gọi từ xa. Discovery a11y cũ vẫn 64 test trong 3 file. Lúc đó full checks chưa chạy lại; không dùng trạng thái lịch sử này thay cho kết quả hiện hành.
+
+## Kiểm chứng hiện hành trên main `11721b6`
+
+Sau khi #64, #65 và #63 merge, code tại `5a58fc9` đã rebase lên `11721b66263280e410a35b3509b5b7d6b5ab29cb`. Lượt full checks dùng atomic lock riêng và chạy tuần tự:
+
+| Kiểm tra đã chạy | Kết quả |
+|---|---|
+| Frozen install | Đạt; bỏ lifecycle scripts để không đổi git config; không đổi lockfile/dependency |
+| `pnpm lint` / `pnpm typecheck` | Đạt |
+| `pnpm --filter web test` | 400/400 đạt; lỗi snapshot cũ đã được giải quyết trên main |
+| `pnpm --filter web test:a11y` | 62 đạt, 2 bài bàn phím mobile skip có sẵn |
+| `pnpm --filter web test:api` | 12/12 đạt bằng HTTP fixture loopback; không chứng minh Backend thật |
+| Build với App ID được giao và `NEXT_PUBLIC_API_MOCK=1` | Đạt |
+| Hai bộ Node harness standalone | 20/20 đạt: 11 cấu hình/auth/key opaque + 9 boundary; không network/token |
+| Original repro sai production origin do điều phối cung cấp | 1/1 đạt sau rebase; Context/Route giả, không network/token |
+
+Đã xem ảnh Academy mock 1440/390 và giữ bản sao local trong `apps/web/.env.staging-evidence/academy-1440.png`, `academy-390.png` ngoài output mà runner có thể dọn. Không dùng ảnh mock, native fetch stub/VM hoặc fixture HTTP để xác nhận staging/CORS/OAuth thật. `redirect: error` chỉ là bảo vệ trong browser context của harness; production không được đổi hoặc kiểm chứng bởi bước này.
+
+**Trạng thái thực tế vẫn là B2+ chưa nghiệm thu:** chưa có URL/session staging hợp lệ để chạy health từ xa, real OAuth/Bearer/CORS, locked/expired/logout-relogin, media/CDN thật hoặc remote submit. Các hạn chế allowlist/provider đã ghi ở mục ranh giới request vẫn cần kiểm chứng khi operator bàn giao môi trường. PR giữ draft để review, không tự merge/deploy; không sửa `STATUS-fe.md` chung.
