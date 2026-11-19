@@ -25,7 +25,7 @@ const server = createServer(createApp(pool, {
   identity: createPrivyIdentityVerifier({ appId, appSecret }),
   accounts: createAccountStore(pool),
   corsOrigins
-}));
+}, { database: pool }));
 server.listen(portValue, "0.0.0.0", () => {
   process.stdout.write("API listening on configured port\n");
 });
