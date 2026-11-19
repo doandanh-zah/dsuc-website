@@ -23,7 +23,8 @@ function routeContext() {
           url: () => metadata.url, method: () => metadata.method || "POST",
           resourceType: () => metadata.resourceType || "fetch",
           // Only the header name exists; no token or fake token is constructed.
-          headers: () => metadata.hasAuthorization ? { Authorization: undefined } : {},
+          headers: () => ({ ...(metadata.hasAuthorization ? { Authorization: undefined } : {}),
+            ...(metadata.contentType ? { "Content-Type": metadata.contentType } : {}) }),
           frame: () => ({ url: () => metadata.frameOrigin || staging.feURL }),
         }),
         async continue() { result.continued = true; },
@@ -171,4 +172,75 @@ test("renderer guard forbids API fetch redirects without replacing body, respons
   const sdk = { method: "POST", redirect: "follow" };
   await window.fetch("https://auth.privy.io/api/v1/oauth/init", sdk);
   assert.equal(calls[1].options, sdk);
+});
+
+test("observed guest SDK catalog permits only its exact read from the confirmed FE frame", async () => {
+  const catalog = {
+    url: "https://explorer-api.walletconnect.com/v3/wallets?projectId=public-project",
+    method: "GET", resourceType: "fetch", frameOrigin: staging.feURL,
+  };
+  const fake = routeContext();
+  const boundary = await installRequestBoundary(fake.context, staging);
+  assert.deepEqual(await fake.request(catalog), { continued: true, aborted: false });
+  boundary.assertAllowed();
+  for (const metadata of [
+    { ...catalog, method: "POST" }, { ...catalog, method: "HEAD" }, { ...catalog, method: "OPTIONS" },
+    { ...catalog, resourceType: "xhr" },
+    { ...catalog, hasAuthorization: true }, { ...catalog, resourceType: "document" },
+    { ...catalog, frameOrigin: "https://other.example.invalid" }, { ...catalog, frameOrigin: undefined },
+    { ...catalog, url: "https://explorer-api.walletconnect.com:444/v3/wallets" },
+    { ...catalog, url: "https://explorer-api.walletconnect.com.evil.example.invalid/v3/wallets" },
+    { ...catalog, url: "https://explorer-api.walletconnect.com/v3/wallets/extra" },
+    { ...catalog, url: "https://explorer-api.walletconnect.com/auth/session" },
+    { ...catalog, url: "https://explorer-api.walletconnect.com/v3/wallets/wallet-id/rpc" },
+    { ...catalog, url: "https://api.dsuc.website/v3/wallets" },
+  ]) assert.equal(requestDecision(metadata, staging).allowed, false);
+});
+
+test("unclassified report POST stays aborted and fails the policy before or after successful API work", async () => {
+  const report = {
+    url: "https://csp-report.browser-intake-datadoghq.com/api/v2/logs?public=metadata",
+    method: "POST", resourceType: "other", frameOrigin: staging.feURL,
+  };
+  for (const arrivesAfterWork of [false, true]) {
+    const fake = routeContext();
+    const boundary = await installRequestBoundary(fake.context, staging);
+    assert.deepEqual(await fake.request({ url: `${staging.apiURL}/health`, method: "GET" }), { continued: true, aborted: false });
+    if (arrivesAfterWork) assert.equal(await boundary.guard(Promise.resolve("API finished")), "API finished");
+    const pending = boundary.guard(new Promise(() => {}));
+    const rejected = assert.rejects(pending, /outside_staging_target/);
+    assert.deepEqual(await fake.request(report), { continued: false, aborted: true });
+    await rejected;
+    assert.throws(() => boundary.assertAllowed(), /outside_staging_target/);
+  }
+});
+
+
+test("verified browser CSP reporting is exact and remains clean before or after API completion", async () => {
+  const report = {
+    url: "https://csp-report.browser-intake-datadoghq.com/api/v2/logs?public=metadata",
+    method: "POST", resourceType: "other", frameOrigin: staging.feURL, contentType: "application/csp-report",
+  };
+  for (const arrivesAfterWork of [false, true]) {
+    const fake = routeContext();
+    const boundary = await installRequestBoundary(fake.context, staging);
+    if (arrivesAfterWork) assert.equal(await boundary.guard(Promise.resolve("API finished")), "API finished");
+    assert.deepEqual(await fake.request(report), { continued: true, aborted: false });
+    assert.equal(await boundary.guard(Promise.resolve("API finished")), "API finished");
+    boundary.assertAllowed();
+  }
+  assert.equal(requestDecision({ ...report, contentType: "Application/CSP-Report; charset=utf-8" }, staging).allowed, true);
+  for (const metadata of [
+    { ...report, hasAuthorization: true }, { ...report, method: "GET" }, { ...report, method: "OPTIONS" },
+    { ...report, resourceType: "fetch" }, { ...report, resourceType: "xhr" }, { ...report, resourceType: "ping" },
+    { ...report, resourceType: "document" }, { ...report, frameOrigin: undefined },
+    { ...report, frameOrigin: "https://other.example.invalid" },
+    { ...report, url: "https://csp-report.browser-intake-datadoghq.com.evil.example.invalid/api/v2/logs" },
+    { ...report, url: "https://csp-report.browser-intake-datadoghq.com:444/api/v2/logs" },
+    { ...report, url: "https://csp-report.browser-intake-datadoghq.com/api/v2/logs/extra" },
+    { ...report, url: "https://csp-report.browser-intake-datadoghq.com/auth/session" },
+    { ...report, url: "https://api.dsuc.website/api/v2/logs" },
+    { ...report, contentType: undefined }, { ...report, contentType: "application/json" },
+    { ...report, contentType: "application/reports+json" },
+  ]) assert.equal(requestDecision(metadata, staging).allowed, false);
 });
