@@ -977,7 +977,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
       },
     );
     await t.test(
-      "concurrent admin demotions retain an active administrator and stale actors fail recheck",
+      "concurrent admin demotions and locks retain an active administrator and stale actors fail recheck",
       async () => {
         const results = await Promise.all([
           request(
@@ -994,6 +994,33 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
           ),
         ]);
         assert.deepEqual(results.map((r) => r.status).sort(), [200, 403]);
+        assert.equal(
+          (
+            await db.query(
+              "SELECT count(*)::int AS n FROM users WHERE status='active' AND role='member' AND position IN ('president','vice_president','corelead')",
+            )
+          ).rows[0].n,
+          1,
+        );
+        await db.query(
+          "UPDATE users SET role='member',position='corelead',status='active',lock_reason=NULL WHERE id=ANY($1::uuid[])",
+          [actors],
+        );
+        const locks = await Promise.all([
+          request(
+            `/admin/users/${actors[1]}/lock`,
+            "POST",
+            { reason: "Concurrent moderation" },
+            actors[0],
+          ),
+          request(
+            `/admin/users/${actors[0]}/lock`,
+            "POST",
+            { reason: "Concurrent moderation" },
+            actors[1],
+          ),
+        ]);
+        assert.deepEqual(locks.map((r) => r.status).sort(), [200, 403]);
         assert.equal(
           (
             await db.query(
