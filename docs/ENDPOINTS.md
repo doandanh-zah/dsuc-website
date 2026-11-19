@@ -110,3 +110,39 @@ For sample payloads, see `contracts/examples/`. The contract is intended to be r
 ## Contract validation
 
 The repository's `api-contract` GitHub Actions workflow independently checks `contracts/openapi.yaml` with `openapi-spec-validator` 0.9.0 and parses all JSON examples. Contract changes must pass this job before merge. API implementation is tracked separately in B1; successful contract validation does not mean an API server has been built or deployed.
+
+## Frontend integration additions (November 19, 2026)
+
+The following paths extend the B0 contract to match merged Frontend screens. **This is a contract only**, not a server implementation. All admin routes require `role=member` and `position` in `president|vice_president|corelead`; every mutation writes an immutable audit entry in the same transaction.
+
+| Methods | Endpoint | Request / response | Rules |
+|---|---|---|---|
+| GET | `/certificates/{code}` | Public `VerifiedCertificate` | 404 unknown code, valid/revoked status; return no email, Privy DID, wallet, or internal user ID |
+| GET | `/departments` | Public `Department[]` | Member/Profile department options; no secret staff information |
+| GET | `/admin/role-requests?status=&cursor=` | `RoleRequestPage` including status counts | Pending/approved/rejected; counts over all statuses |
+| POST | `/admin/role-requests/{id}/approve` | `ApproveRoleRequest` → `RoleRequest` | Server applies requested role/department/position; 403 self_review, 409 already_decided |
+| POST | `/admin/role-requests/{id}/reject` | `RejectRoleRequest` → `RoleRequest` | Audit rejection; 403 self_review, 409 already_decided |
+| GET/POST | `/admin/departments` | `Department[]` / `DepartmentCreate` → `Department` | Department names unique; system generates key |
+| PATCH/DELETE | `/admin/departments/{key}` | `DepartmentPatch` → `Department` / 204 | Lead must be member of ban; Media lead ↔ media_lead position sync; 409 nonempty delete |
+| POST | `/admin/users/{id}/lock`, `/unlock` | `LockUserInput` / `UnlockUserInput` → `Me` | 403 self_lock and account_locked, 409 last_admin; lock reason stored in audit |
+| GET/POST | `/admin/badges` | `AdminBadgePage` / `BadgeInput` → `AdminBadge` | Public/hidden/notify flags, manual/automatic rules with AND conditions, eligible counts |
+| GET/PATCH/DELETE | `/admin/badges/{id}` | `AdminBadge` / `BadgePatch` → `AdminBadge` / 204 | 409 badge_has_holders on destructive delete; hide badge instead |
+| GET/POST | `/admin/badges/{id}/holders`, `/awards` | `BadgeHolders` / `AwardInput` → `AwardResult` | Award to 1–50, skip already holders, hidden badges 409; audit every recipient |
+| GET | `/admin/badge-awards?cursor=&type=&badge=&since=` | `AwardPage` | Newest first; immutable snapshot of badge name/icon, actor and recipients |
+| POST | `/admin/badge-awards/{id}/revoke` | `RevokeAwardInput` → `AwardEvent` | Preserve history, 409 already_revoked; atomic audit |
+| GET/POST | `/admin/tracks` | `AdminTrack[]` / `TrackInput` → `AdminTrack` | Ordered; no raw SQL |
+| PATCH/DELETE | `/admin/tracks/{key}` | `TrackPatch` → `AdminTrack` / 204 | 409 track_not_empty when a course uses track |
+| PUT | `/admin/tracks/order` | `TrackOrder` → `AdminTrack[]` | Validate all keys, apply atomic reorder, audit |
+| GET/POST | `/admin/courses?track=` | `AdminCourseRow[]` / `CourseCreate` → `AdminCourse` | Draft/published/hidden states; 409 slug_taken |
+| GET/PATCH/DELETE | `/admin/courses/{id}` | `AdminCourse` / `CourseDraftPatch` → `AdminCourse` / 204 | Optimistic check base_updated_at, 409 stale_draft; update draft only |
+| POST | `/admin/courses/{id}/publish`, `/unpublish` | `AdminCourse` | On publish 422 invalid_course; student APIs read published snapshot only |
+
+### Additional schema and policy notes
+
+- `Me` accepts optional response fields `status=active|locked` and `lock_reason`. A locked account cannot access any protected endpoint: 403 `account_locked`. `AdminUserPatch.note` is optional for audit. The error envelope also supports optional `error.field` for associating validation failures with form controls.
+- `BadgeInput` and `BadgePatch` differ: the latter accepts a subset of fields. Badges must never be automatically awarded based only on client-provided signals; all course progress and role conditions must be checked server-side. Hidden badges are not awarded again; `public=false` badges are never returned on another member's profile.
+- Uploaded partner logo URLs containing `.svg` as the path extension are rejected by the Backend validation. Do not fetch arbitrary URL content server-side without SSRF controls.
+- Course edits preserve separate draft/published copies; `published` learners are filtered by course visibility, chapter sequence, lesson visibility, and `members_only`. Do not expose draft-only lessons, tests or answer keys.
+- The existing generic CRUD endpoints remain. Their server-side validators must enforce the **same rules** as these dedicated routes, never bypass them. The existing `/admin/users` cursor pagination and `/admin/audit-log` schemas remain authoritative.
+- Backend issue #20 must plan migrations for new tables (role requests, departments, badge award events, course draft and publication), even if individual implementations arrive in B3–B5. The FE remains on mock until real endpoints pass integration tests.
+

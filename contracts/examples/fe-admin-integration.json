@@ -1,0 +1,196 @@
+{
+  "public_certificate": {
+    "id": "DSUC-RA-7K2Q9F",
+    "course_slug": "solana-fundamentals",
+    "course_title": "Solana Fundamentals",
+    "issued_at": "2026-11-19T00:00:00.000Z",
+    "certificate_url": "https://dsuc.website/verify/DSUC-RA-7K2Q9F",
+    "holder_name": "Example Member",
+    "issuer": "DUT Superteam University Club",
+    "status": "valid",
+    "revoked_at": null
+  },
+  "departments": [
+    {
+      "key": "Media",
+      "name": "Media",
+      "lead_user_id": null,
+      "lead": null,
+      "member_count": 0
+    }
+  ],
+  "role_request_page": {
+    "items": [
+      {
+        "id": "request-demo",
+        "user": {
+          "id": "demo-user",
+          "display_name": "Example Member",
+          "handle": "demo_member",
+          "email": "test@example.invalid",
+          "avatar_url": null,
+          "role": "community"
+        },
+        "from_role": "community",
+        "requested_role": "member",
+        "department": "Media",
+        "message": "I want to join.",
+        "status": "pending",
+        "created_at": "2026-11-19T00:00:00.000Z",
+        "decision": null
+      }
+    ],
+    "next_cursor": null,
+    "counts": {
+      "pending": 1,
+      "approved": 0,
+      "rejected": 0
+    }
+  },
+  "role_request_approve": {
+    "role": "member",
+    "department": "Media",
+    "position": null,
+    "note": "Example approval"
+  },
+  "user_lock": {
+    "reason": "Temporary restriction; example only"
+  },
+  "badge_input": {
+    "name": "Demo Builder",
+    "description": "Example only",
+    "icon_url": null,
+    "icon": "code",
+    "tone": "blue",
+    "mode": "manual",
+    "conditions": [],
+    "award_existing": false,
+    "default_note": null,
+    "public": true,
+    "notify": false,
+    "hidden": false
+  },
+  "badge_page": {
+    "items": [
+      {
+        "id": "badge-example",
+        "name": "Demo Builder",
+        "description": "Example only",
+        "icon_url": null,
+        "icon": "code",
+        "tone": "blue",
+        "mode": "manual",
+        "conditions": [],
+        "award_existing": false,
+        "default_note": null,
+        "public": true,
+        "notify": false,
+        "hidden": false,
+        "holders_count": 0,
+        "last_awarded_at": null,
+        "eligible_count": null,
+        "created_at": "2026-11-19T00:00:00.000Z",
+        "updated_at": "2026-11-19T00:00:00.000Z"
+      }
+    ]
+  },
+  "award_input": {
+    "user_ids": [
+      "demo-user"
+    ],
+    "note": "Recognized participation"
+  },
+  "award_result": {
+    "event": null,
+    "awarded": [
+      "demo-user"
+    ],
+    "skipped": []
+  },
+  "award_history": {
+    "items": [
+      {
+        "id": "event-example",
+        "type": "award",
+        "at": "2026-11-19T00:00:00.000Z",
+        "badge": {
+          "id": "badge-example",
+          "name": "Demo Builder",
+          "icon": "code",
+          "icon_url": null,
+          "tone": "blue"
+        },
+        "recipients": [
+          {
+            "id": "demo-user",
+            "display_name": "Example Member",
+            "handle": "demo_member",
+            "email": "test@example.invalid",
+            "avatar_url": null
+          }
+        ],
+        "note": "Recognized participation",
+        "actor": {
+          "id": "demo-user",
+          "display_name": "Example Member",
+          "handle": "demo_member",
+          "email": "test@example.invalid",
+          "avatar_url": null,
+          "position": "corelead"
+        }
+      }
+    ],
+    "next_cursor": null
+  },
+  "admin_track": {
+    "key": "developer",
+    "title": "Developer",
+    "description": "Example track",
+    "course_count": 0
+  },
+  "course_draft": {
+    "slug": "solana-fundamentals",
+    "title": "Solana Fundamentals",
+    "track_key": "developer",
+    "description": "Sample course",
+    "cover_url": null,
+    "certificate": true,
+    "sequential": true,
+    "members_only": false,
+    "chapters": []
+  },
+  "admin_course": {
+    "id": "course-example",
+    "status": "draft",
+    "created_at": "2026-11-19T00:00:00.000Z",
+    "updated_at": "2026-11-19T00:00:00.000Z",
+    "published_at": null,
+    "learner_count": 0,
+    "pending_changes": 0,
+    "draft": {
+      "slug": "solana-fundamentals",
+      "title": "Solana Fundamentals",
+      "track_key": "developer",
+      "description": "Sample course",
+      "cover_url": null,
+      "certificate": true,
+      "sequential": true,
+      "members_only": false,
+      "chapters": []
+    },
+    "published": null
+  },
+  "conflict": {
+    "error": {
+      "code": "stale_draft",
+      "message": "The draft was changed by another editor."
+    }
+  },
+  "field_validation": {
+    "error": {
+      "code": "invalid_field",
+      "message": "Please check the course title.",
+      "field": "title"
+    }
+  }
+}

@@ -1097,6 +1097,13 @@ paths:
                         type: "string"
                       -
                         type: "null"
+                  total:
+                    anyOf:
+                      -
+                        type: "integer"
+                        minimum: 0
+                      -
+                        type: "null"
                 required:
                   - "items"
                   - "next_cursor"
@@ -1121,6 +1128,34 @@ paths:
           "$ref": "#/components/parameters/Cursor"
         -
           "$ref": "#/components/parameters/Limit"
+        -
+          name: "q"
+          in: "query"
+          schema:
+            type: "string"
+        -
+          name: "role"
+          in: "query"
+          schema:
+            "$ref": "#/components/schemas/Role"
+        -
+          name: "admin"
+          in: "query"
+          schema:
+            type: "boolean"
+        -
+          name: "status"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "active"
+              - "locked"
+        -
+          name: "department"
+          in: "query"
+          schema:
+            type: "string"
   "/admin/users/{id}":
     patch:
       tags:
@@ -1224,6 +1259,13 @@ paths:
                         type: "string"
                       -
                         type: "null"
+                  total:
+                    anyOf:
+                      -
+                        type: "integer"
+                        minimum: 0
+                      -
+                        type: "null"
                 required:
                   - "items"
                   - "next_cursor"
@@ -1250,6 +1292,20 @@ paths:
           "$ref": "#/components/parameters/Cursor"
         -
           "$ref": "#/components/parameters/Limit"
+        -
+          name: "q"
+          in: "query"
+          schema:
+            type: "string"
+        -
+          name: "filter"
+          in: "query"
+          style: "deepObject"
+          explode: true
+          schema:
+            type: "object"
+            additionalProperties:
+              type: "string"
     post:
       tags:
         - "Admin"
@@ -1698,6 +1754,1303 @@ paths:
       parameters:
         -
           "$ref": "#/components/parameters/Id"
+  "/certificates/{code}":
+    get:
+      tags:
+        - "Public"
+      operationId: "verifyCertificate"
+      summary: "verifyCertificate"
+      description: "Public certificate verification by opaque code; return only holder name, course, issuer and status. Never expose emails, wallet or user id."
+      security: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/VerifiedCertificate"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "code"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/departments":
+    get:
+      tags:
+        - "Public"
+      operationId: "listDepartments"
+      summary: "listDepartments"
+      description: "Public department options for member and profile filters."
+      security: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/Department"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/role-requests":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListRoleRequests"
+      summary: "adminListRoleRequests"
+      description: "Newest first, counts ignore status filter."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RoleRequestPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "status"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "pending"
+              - "approved"
+              - "rejected"
+        -
+          name: "cursor"
+          in: "query"
+          schema:
+            type: "string"
+  "/admin/role-requests/{id}/approve":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminApproveRoleRequest"
+      summary: "adminApproveRoleRequest"
+      description: "Atomic decision and user role update with audit; no self-review; 409 already_decided."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RoleRequest"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/ApproveRoleRequest"
+  "/admin/role-requests/{id}/reject":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminRejectRoleRequest"
+      summary: "adminRejectRoleRequest"
+      description: "Reject pending request with audit, 403 self_review, 409 already_decided."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RoleRequest"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/RejectRoleRequest"
+  "/admin/departments":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListDepartments"
+      summary: "adminListDepartments"
+      description: "Return ordered departments with member counts and lead."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/Department"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCreateDepartment"
+      summary: "adminCreateDepartment"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "201":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Department"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/DepartmentCreate"
+  "/admin/departments/{key}":
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminUpdateDepartment"
+      summary: "adminUpdateDepartment"
+      description: "Lead must be a member of same department; Media lead syncs two ways with position media_lead, never with admin position."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Department"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/DepartmentPatch"
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminDeleteDepartment"
+      summary: "adminDeleteDepartment"
+      description: "409 department_not_empty if any user is assigned."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "204":
+          description: "No content"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/admin/users/{id}/lock":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminLockUser"
+      summary: "adminLockUser"
+      description: "403 self_lock, 409 last_admin. Locked account returns 403 account_locked for subsequent API calls."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Me"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/LockUserInput"
+  "/admin/users/{id}/unlock":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminUnlockUser"
+      summary: "adminUnlockUser"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Me"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/UnlockUserInput"
+  "/admin/badges":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListBadges"
+      summary: "adminListBadges"
+      description: "Return visible and hidden badges with eligibility and holder counts."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminBadgePage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCreateBadge"
+      summary: "adminCreateBadge"
+      description: "AND rule conditions evaluated server-side, optionally award existing eligible accounts. Audit atomically."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "201":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminBadge"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/BadgeInput"
+  "/admin/badges/{id}":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminGetBadge"
+      summary: "adminGetBadge"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminBadge"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminUpdateBadge"
+      summary: "adminUpdateBadge"
+      description: "Partial input allowed; 409 badge_has_holders for disallowed destructive changes."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminBadge"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/BadgePatch"
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminDeleteBadge"
+      summary: "adminDeleteBadge"
+      description: "409 badge_has_holders when there are historical awards; hide rather than deleting."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "204":
+          description: "No content"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/admin/badges/{id}/holders":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminGetBadgeHolders"
+      summary: "adminGetBadgeHolders"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/BadgeHolders"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/admin/badges/{id}/awards":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminAwardBadge"
+      summary: "adminAwardBadge"
+      description: "Deduplicate recipient IDs; skip already awarded; 409 badge_hidden; write user_badges + audit in transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "201":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AwardResult"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/AwardInput"
+  "/admin/badge-awards":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListAwardHistory"
+      summary: "adminListAwardHistory"
+      description: "Cursor paginated events in descending event time, with historical badge snapshots and actor."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AwardPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "cursor"
+          in: "query"
+          schema:
+            type: "string"
+        -
+          name: "type"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "award"
+              - "auto"
+              - "revoke"
+        -
+          name: "badge"
+          in: "query"
+          schema:
+            type: "string"
+        -
+          name: "since"
+          in: "query"
+          schema:
+            type: "string"
+            format: "date-time"
+  "/admin/badge-awards/{id}/revoke":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminRevokeBadgeAward"
+      summary: "adminRevokeBadgeAward"
+      description: "409 already_revoked; do not delete history, audit revoke atomically."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AwardEvent"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/RevokeAwardInput"
+  "/admin/tracks":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListTracks"
+      summary: "adminListTracks"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/AdminTrack"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCreateTrack"
+      summary: "adminCreateTrack"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "201":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminTrack"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/TrackInput"
+  "/admin/tracks/{key}":
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminUpdateTrack"
+      summary: "adminUpdateTrack"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminTrack"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/TrackPatch"
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminDeleteTrack"
+      summary: "adminDeleteTrack"
+      description: "409 track_not_empty when any course still uses track."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "204":
+          description: "No content"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/admin/tracks/order":
+    put:
+      tags:
+        - "Admin"
+      operationId: "adminReorderTracks"
+      summary: "adminReorderTracks"
+      description: "Validate complete set of keys; atomic reorder with audit."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/AdminTrack"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/TrackOrder"
+  "/admin/courses":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListCourses"
+      summary: "adminListCourses"
+      description: "List drafts, published and hidden courses; never return draft content to learners."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/AdminCourseRow"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "track"
+          in: "query"
+          schema:
+            type: "string"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCreateCourse"
+      summary: "adminCreateCourse"
+      description: "Create draft; 409 slug_taken."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "201":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminCourse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CourseCreate"
+  "/admin/courses/{id}":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminGetCourse"
+      summary: "adminGetCourse"
+      description: "Admin access requires member role and an authorized position. All writes must be audited in the same transaction."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminCourse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminSaveCourseDraft"
+      summary: "adminSaveCourseDraft"
+      description: "Mutate only draft; base_updated_at optimistic check (409 stale_draft); chapters field replaces structure; reject reused IDs from other courses."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminCourse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CourseDraftPatch"
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminDeleteCourse"
+      summary: "adminDeleteCourse"
+      description: "Ensure referential integrity with progress/certificates; audit and reject destructive deletion if needed."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "204":
+          description: "No content"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/admin/courses/{id}/publish":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminPublishCourse"
+      summary: "adminPublishCourse"
+      description: "Publish immutable snapshot after validation; 422 invalid_course. Learners see only published, visible lessons; enforce members_only and sequential."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminCourse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/admin/courses/{id}/unpublish":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminUnpublishCourse"
+      summary: "adminUnpublishCourse"
+      description: "Hide course from learners; preserve draft and historical published version."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminCourse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
 components:
   securitySchemes:
     privyBearer:
@@ -1917,6 +3270,17 @@ components:
         created_at:
           type: "string"
           format: "date-time"
+        status:
+          type: "string"
+          enum:
+            - "active"
+            - "locked"
+        lock_reason:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
       required:
         - "id"
         - "privy_did"
@@ -2862,6 +4226,9 @@ components:
           type: "object"
           additionalProperties: false
           properties:
+            enabled:
+              type: "boolean"
+              description: "False when the course does not issue certificates."
             requirement:
               type: "string"
             earned_at:
@@ -3923,10 +5290,10 @@ components:
           minLength: 1
         logo_url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         sort_order:
           type: "integer"
           minimum: 1
@@ -3948,10 +5315,10 @@ components:
           minLength: 1
         logo_url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         sort_order:
           type: "integer"
           minimum: 1
@@ -3972,10 +5339,10 @@ components:
           minLength: 1
         logo_url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         url:
           type: "string"
-          pattern: "^https?://"
+          pattern: "^(?!.*\\.svg(?:[?#]|$))https?://"
         sort_order:
           type: "integer"
           minimum: 1
@@ -4007,7 +5374,14 @@ components:
               minimum: 0
             -
               type: "null"
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
       required: []
+
     AdminTableName:
       type: "string"
       enum:
@@ -4048,11 +5422,30 @@ components:
                       type: "boolean"
                     editable:
                       type: "boolean"
+                    options:
+                      type: "array"
+                      items:
+                        type: "string"
+                    unique:
+                      type: "boolean"
+                    label:
+                      anyOf:
+                        -
+                          type: "string"
+                        -
+                          type: "null"
                   required:
                     - "name"
                     - "type"
                     - "required"
                     - "editable"
+              row_count:
+                anyOf:
+                  -
+                    type: "integer"
+                    minimum: 0
+                  -
+                    type: "null"
             required:
               - "name"
               - "fields"
@@ -4141,6 +5534,12 @@ components:
           type: "string"
         message:
           type: "string"
+        field:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
       required:
         - "code"
         - "message"
@@ -4152,3 +5551,1276 @@ components:
           "$ref": "#/components/schemas/Error"
       required:
         - "error"
+    VerifiedCertificate:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        course_slug:
+          type: "string"
+        course_title:
+          type: "string"
+        issued_at:
+          type: "string"
+          format: "date-time"
+        certificate_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        holder_name:
+          type: "string"
+        issuer:
+          type: "string"
+        status:
+          type: "string"
+          enum:
+            - "valid"
+            - "revoked"
+        revoked_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "course_slug"
+        - "course_title"
+        - "issued_at"
+        - "certificate_url"
+        - "holder_name"
+        - "issuer"
+        - "status"
+        - "revoked_at"
+    Department:
+      type: "object"
+      additionalProperties: false
+      properties:
+        key:
+          type: "string"
+        name:
+          type: "string"
+        lead_user_id:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        lead:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/AdminPerson"
+            -
+              type: "null"
+        member_count:
+          type: "integer"
+          minimum: 0
+      required:
+        - "key"
+        - "name"
+        - "lead_user_id"
+        - "lead"
+        - "member_count"
+    DepartmentCreate:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+      required:
+        - "name"
+    DepartmentPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        lead_user_id:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required: []
+    AdminPerson:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        display_name:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        handle:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        email:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        avatar_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "display_name"
+        - "handle"
+        - "email"
+        - "avatar_url"
+    RoleRequestDecision:
+      type: "object"
+      additionalProperties: false
+      properties:
+        by:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/AdminPerson"
+            -
+              type: "null"
+        at:
+          type: "string"
+          format: "date-time"
+        role:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/Role"
+            -
+              type: "null"
+        department:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        position:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "by"
+        - "at"
+        - "role"
+        - "department"
+        - "position"
+        - "note"
+    RoleRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        user:
+          type: "object"
+          additionalProperties: false
+          properties:
+            id:
+              type: "string"
+            display_name:
+              anyOf:
+                -
+                  type: "string"
+                -
+                  type: "null"
+            handle:
+              anyOf:
+                -
+                  type: "string"
+                -
+                  type: "null"
+            email:
+              anyOf:
+                -
+                  type: "string"
+                -
+                  type: "null"
+            avatar_url:
+              anyOf:
+                -
+                  type: "string"
+                -
+                  type: "null"
+            role:
+              "$ref": "#/components/schemas/Role"
+          required:
+            - "id"
+            - "display_name"
+            - "handle"
+            - "email"
+            - "avatar_url"
+            - "role"
+        from_role:
+          "$ref": "#/components/schemas/Role"
+        requested_role:
+          type: "string"
+          enum:
+            - "member"
+            - "mentor"
+        department:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        message:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        status:
+          type: "string"
+          enum:
+            - "pending"
+            - "approved"
+            - "rejected"
+        created_at:
+          type: "string"
+          format: "date-time"
+        decision:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/RoleRequestDecision"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "user"
+        - "from_role"
+        - "requested_role"
+        - "department"
+        - "message"
+        - "status"
+        - "created_at"
+        - "decision"
+    RoleRequestPage:
+      type: "object"
+      additionalProperties: false
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/RoleRequest"
+        next_cursor:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        counts:
+          type: "object"
+          additionalProperties: false
+          properties:
+            pending:
+              type: "integer"
+              minimum: 0
+            approved:
+              type: "integer"
+              minimum: 0
+            rejected:
+              type: "integer"
+              minimum: 0
+          required:
+            - "pending"
+            - "approved"
+            - "rejected"
+      required:
+        - "items"
+        - "next_cursor"
+        - "counts"
+    ApproveRoleRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        role:
+          type: "string"
+          enum:
+            - "member"
+            - "mentor"
+        department:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        position:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "role"
+        - "department"
+        - "position"
+        - "note"
+    RejectRoleRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "note"
+    LockUserInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+      required:
+        - "reason"
+    UnlockUserInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "note"
+    AdminBadgeCondition:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          properties:
+            type:
+              type: "string"
+              enum:
+                - "course_completed"
+            course:
+              type: "string"
+          required:
+            - "type"
+            - "course"
+        -
+          type: "object"
+          additionalProperties: false
+          properties:
+            type:
+              type: "string"
+              enum:
+                - "final_test_score"
+            course:
+              type: "string"
+            min_percent:
+              type: "integer"
+              minimum: 1
+              maximum: 100
+          required:
+            - "type"
+            - "course"
+            - "min_percent"
+        -
+          type: "object"
+          additionalProperties: false
+          properties:
+            type:
+              type: "string"
+              enum:
+                - "lessons_completed"
+            count:
+              type: "integer"
+              minimum: 1
+              maximum: 10000
+          required:
+            - "type"
+            - "count"
+        -
+          type: "object"
+          additionalProperties: false
+          properties:
+            type:
+              type: "string"
+              enum:
+                - "member_days"
+            days:
+              type: "integer"
+              minimum: 1
+              maximum: 3650
+          required:
+            - "type"
+            - "days"
+        -
+          type: "object"
+          additionalProperties: false
+          properties:
+            type:
+              type: "string"
+              enum:
+                - "has_role"
+            role:
+              type: "string"
+              enum:
+                - "member"
+                - "mentor"
+          required:
+            - "type"
+            - "role"
+      description: "All conditions must be satisfied (AND) for an automatic badge."
+    BadgeInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon:
+          type: "string"
+          enum:
+            - "award"
+            - "sparkle"
+            - "users"
+            - "code"
+            - "star"
+        tone:
+          type: "string"
+          enum:
+            - "blue"
+            - "purple"
+            - "gold"
+            - "teal"
+            - "graphite"
+        mode:
+          type: "string"
+          enum:
+            - "auto"
+            - "manual"
+        conditions:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminBadgeCondition"
+          maxItems: 5
+        award_existing:
+          type: "boolean"
+        default_note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        public:
+          type: "boolean"
+        notify:
+          type: "boolean"
+        hidden:
+          type: "boolean"
+      required:
+        - "name"
+        - "description"
+        - "icon_url"
+        - "icon"
+        - "tone"
+        - "mode"
+        - "conditions"
+        - "award_existing"
+        - "default_note"
+        - "public"
+        - "notify"
+        - "hidden"
+    AdminBadge:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        name:
+          type: "string"
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon:
+          type: "string"
+          enum:
+            - "award"
+            - "sparkle"
+            - "users"
+            - "code"
+            - "star"
+        tone:
+          type: "string"
+          enum:
+            - "blue"
+            - "purple"
+            - "gold"
+            - "teal"
+            - "graphite"
+        mode:
+          type: "string"
+          enum:
+            - "auto"
+            - "manual"
+        conditions:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminBadgeCondition"
+        award_existing:
+          type: "boolean"
+        default_note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        public:
+          type: "boolean"
+        notify:
+          type: "boolean"
+        hidden:
+          type: "boolean"
+        holders_count:
+          type: "integer"
+          minimum: 0
+        last_awarded_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        eligible_count:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+        created_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        updated_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "name"
+        - "description"
+        - "icon_url"
+        - "icon"
+        - "tone"
+        - "mode"
+        - "conditions"
+        - "award_existing"
+        - "default_note"
+        - "public"
+        - "notify"
+        - "hidden"
+        - "holders_count"
+        - "last_awarded_at"
+        - "eligible_count"
+        - "created_at"
+        - "updated_at"
+    BadgeHolders:
+      type: "object"
+      additionalProperties: false
+      properties:
+        items:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            properties:
+              award_id:
+                type: "string"
+              user:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  id:
+                    type: "string"
+                  display_name:
+                    anyOf:
+                      -
+                        type: "string"
+                      -
+                        type: "null"
+                  handle:
+                    anyOf:
+                      -
+                        type: "string"
+                      -
+                        type: "null"
+                  email:
+                    anyOf:
+                      -
+                        type: "string"
+                      -
+                        type: "null"
+                  avatar_url:
+                    anyOf:
+                      -
+                        type: "string"
+                      -
+                        type: "null"
+                  role:
+                    anyOf:
+                      -
+                        "$ref": "#/components/schemas/Role"
+                      -
+                        type: "null"
+                required:
+                  - "id"
+                  - "display_name"
+                  - "handle"
+                  - "email"
+                  - "avatar_url"
+                  - "role"
+              awarded_at:
+                type: "string"
+                format: "date-time"
+            required:
+              - "award_id"
+              - "user"
+              - "awarded_at"
+      required:
+        - "items"
+    AwardBadgeSnapshot:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        name:
+          type: "string"
+        icon:
+          type: "string"
+          enum:
+            - "award"
+            - "sparkle"
+            - "users"
+            - "code"
+            - "star"
+        icon_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        tone:
+          type: "string"
+          enum:
+            - "blue"
+            - "purple"
+            - "gold"
+            - "teal"
+            - "graphite"
+      required:
+        - "id"
+        - "name"
+        - "icon"
+        - "icon_url"
+        - "tone"
+    AwardActor:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        display_name:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        handle:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        email:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        avatar_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        position:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "display_name"
+        - "handle"
+        - "email"
+        - "avatar_url"
+        - "position"
+    AwardEvent:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        type:
+          type: "string"
+          enum:
+            - "award"
+            - "auto"
+            - "revoke"
+        at:
+          type: "string"
+          format: "date-time"
+        badge:
+          "$ref": "#/components/schemas/AwardBadgeSnapshot"
+        recipients:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminPerson"
+        note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        actor:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/AwardActor"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "type"
+        - "at"
+        - "badge"
+        - "recipients"
+        - "note"
+        - "actor"
+    AwardPage:
+      type: "object"
+      additionalProperties: false
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AwardEvent"
+        next_cursor:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "items"
+        - "next_cursor"
+    AwardResult:
+      type: "object"
+      additionalProperties: false
+      properties:
+        event:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/AwardEvent"
+            -
+              type: "null"
+        awarded:
+          type: "array"
+          items:
+            type: "string"
+        skipped:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "event"
+        - "awarded"
+        - "skipped"
+    AwardInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        user_ids:
+          type: "array"
+          items:
+            type: "string"
+          minItems: 1
+          maxItems: 50
+        note:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+      required:
+        - "user_ids"
+        - "note"
+    RevokeAwardInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 300
+      required:
+        - "reason"
+    AdminBadgePage:
+      type: "object"
+      additionalProperties: false
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminBadge"
+      required:
+        - "items"
+    AdminTrack:
+      type: "object"
+      additionalProperties: false
+      properties:
+        key:
+          type: "string"
+        title:
+          type: "string"
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        course_count:
+          type: "integer"
+          minimum: 0
+      required:
+        - "key"
+        - "title"
+        - "description"
+        - "course_count"
+    TrackInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "title"
+        - "description"
+    TrackPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required: []
+    TrackOrder:
+      type: "object"
+      additionalProperties: false
+      properties:
+        keys:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "keys"
+    AdminCourseRow:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        track_key:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        status:
+          type: "string"
+          enum:
+            - "draft"
+            - "published"
+            - "hidden"
+        chapter_count:
+          type: "integer"
+          minimum: 0
+        lesson_count:
+          type: "integer"
+          minimum: 0
+        learner_count:
+          type: "integer"
+          minimum: 0
+        pending_changes:
+          type: "integer"
+          minimum: 0
+        updated_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "slug"
+        - "title"
+        - "track_key"
+        - "status"
+        - "chapter_count"
+        - "lesson_count"
+        - "learner_count"
+        - "pending_changes"
+        - "updated_at"
+    DraftLesson:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        title:
+          type: "string"
+        kind:
+          type: "string"
+          enum:
+            - "video"
+            - "reading"
+            - "slide"
+            - "quiz"
+            - "test"
+        visible:
+          type: "boolean"
+        duration_minutes:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+        question_count:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+      required:
+        - "id"
+        - "title"
+        - "kind"
+        - "visible"
+        - "duration_minutes"
+        - "question_count"
+    DraftChapter:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        title:
+          type: "string"
+        lessons:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/DraftLesson"
+      required:
+        - "id"
+        - "title"
+        - "lessons"
+    CourseDraft:
+      type: "object"
+      additionalProperties: false
+      properties:
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        track_key:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        description:
+          type: "string"
+        cover_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        certificate:
+          type: "boolean"
+        sequential:
+          type: "boolean"
+        members_only:
+          type: "boolean"
+        chapters:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/DraftChapter"
+      required:
+        - "slug"
+        - "title"
+        - "track_key"
+        - "description"
+        - "cover_url"
+        - "certificate"
+        - "sequential"
+        - "members_only"
+        - "chapters"
+    AdminCourse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        status:
+          type: "string"
+          enum:
+            - "draft"
+            - "published"
+            - "hidden"
+        created_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        updated_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        published_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        learner_count:
+          type: "integer"
+          minimum: 0
+        pending_changes:
+          type: "integer"
+          minimum: 0
+        draft:
+          "$ref": "#/components/schemas/CourseDraft"
+        published:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/CourseDraft"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "status"
+        - "created_at"
+        - "updated_at"
+        - "published_at"
+        - "learner_count"
+        - "pending_changes"
+        - "draft"
+        - "published"
+    CourseCreate:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        slug:
+          type: "string"
+        track_key:
+          type: "string"
+      required:
+        - "title"
+        - "slug"
+        - "track_key"
+    CourseDraftPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        track_key:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        description:
+          type: "string"
+        cover_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        certificate:
+          type: "boolean"
+        sequential:
+          type: "boolean"
+        members_only:
+          type: "boolean"
+        chapters:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/DraftChapter"
+        base_updated_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+      required:
+        - "base_updated_at"
+    BadgePatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        description:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon_url:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        icon:
+          type: "string"
+          enum:
+            - "award"
+            - "sparkle"
+            - "users"
+            - "code"
+            - "star"
+        tone:
+          type: "string"
+          enum:
+            - "blue"
+            - "purple"
+            - "gold"
+            - "teal"
+            - "graphite"
+        mode:
+          type: "string"
+          enum:
+            - "auto"
+            - "manual"
+        conditions:
+          type: "array"
+          maxItems: 5
+          items:
+            "$ref": "#/components/schemas/AdminBadgeCondition"
+        award_existing:
+          type: "boolean"
+        default_note:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        public:
+          type: "boolean"
+        notify:
+          type: "boolean"
+        hidden:
+          type: "boolean"
+      required: []
