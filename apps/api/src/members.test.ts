@@ -33,7 +33,9 @@ test("Members HTTP uses PostgreSQL filters, opaque cursors, curated order and pr
       if (created) await administrative.query(`DROP DATABASE ${databaseName}`);
     } finally { await administrative.end(); }
   });
-  const localeResult = await administrative.query<{ lc_ctype: string }>("SHOW lc_ctype");
+  const localeResult = await administrative.query<{ lc_ctype: string }>(
+    "SELECT datctype AS lc_ctype FROM pg_database WHERE datname = current_database()"
+  );
   const inheritedLocale = localeResult.rows[0]!.lc_ctype;
   // Keep Unicode case folding available even when a local cluster was initialized
   // with SQL_ASCII/C. Production and CI already use a UTF8 locale.
