@@ -13,6 +13,13 @@ Cập nhật: 2026-11-20 (Asia/Ho_Chi_Minh)
 - Hiện vẫn chỉ **2/77 operations có handler trên main** (`GET /health`, `POST /auth/session`), **0 operations được xác minh tại staging HTTPS**. Chưa có API deployment/Privy token thật hoặc FE→API→DB smoke. Production giữ `NEXT_PUBLIC_API_MOCK=1`.
 - Tiếp theo: review/CI/merge router và schema; sau khi schema thống nhất mới mở Profile/Projects, Members, Public Content trên các module riêng. Blocker secret chỉ chặn hosted CLI và live DB smoke; tiếp tục các tác vụ độc lập.
 
+## Tiến độ router / DB
+
+- Router #82 đã review và merge (`ce3a438`), API/PostgreSQL 16 CI **27/27 test, 0 skip**, hygiene đạt. Chỉ bổ sung registry, chưa thêm nghiệp vụ.
+- DB #83 đang review/CI trên nền router: canonical Supabase migration private `dsuc`, 24 bảng (23 nghiệp vụ + guard), local CLI và **36/36 test, 0 skip** trên PostgreSQL 15. Chưa xác nhận hosted apply/API connection.
+- QA #80 đã merge; #85 tách inventory và runtime probe đang chờ CI/review. BE-01 đã chạy session đọc/thiết kế, chưa code cho tới khi #83 merge.
+- Checkpoint đầy đủ: [BE-TAKEOVER-CHECKPOINT-2026-11-20.md](BE-TAKEOVER-CHECKPOINT-2026-11-20.md). Các trạng thái tiếp quản phía trên là snapshot lịch sử; dùng checkpoint mới và GitHub hiện hành.
+
 ## Task
 
 | # | Task | Branch | Phụ thuộc | Trạng thái | PR / ghi chú |
