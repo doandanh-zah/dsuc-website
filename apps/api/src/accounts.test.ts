@@ -53,8 +53,9 @@ test("operator-only first-admin procedure updates a verified existing account wi
     assert.equal(admin?.role,"member");
     assert.equal(admin?.position,"president");
     assert.equal(isAdmin(admin!),true);
-    const audit=await db.query("SELECT action FROM audit_log WHERE actor_user_id=$1 AND action='bootstrap_first_admin'",[original.id]);
+    const audit=await db.query("SELECT actor_user_id FROM audit_log WHERE record_id=$1 AND actor_source='system' AND action='bootstrap_first_admin'",[original.id]);
     assert.equal(audit.rowCount,1);
+    assert.equal(audit.rows[0]?.actor_user_id,null);
     await assert.rejects(()=>bootstrapFirstAdmin(did,db),/An administrator already exists/);
   } finally {await db.end();}
 });
