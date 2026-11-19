@@ -2,6 +2,8 @@ import type { IncomingMessage, RequestListener, ServerResponse } from "node:http
 import { isAdmin, toMe, type AccountStore } from "./accounts.ts";
 import { IdentityServiceError, InvalidSessionError, type IdentityVerifier } from "./identity.ts";
 import { bearerToken, isPublicGet } from "./security.ts";
+import { handlePublicRoute, handleAuthenticatedRoute } from "./routes/index.ts";
+import type { RouteContext } from "./routes/types.ts";
 
 export interface HealthDatabase { query(sql: string): Promise<unknown> }
 export interface AuthServices {
@@ -47,9 +49,11 @@ function authorizeOrigin(req: IncomingMessage, res: ServerResponse, services: Au
 /** B2 installs one default-deny authentication boundary for future B3–B6 handlers. */
 export function createApp(db: HealthDatabase, services?: AuthServices): RequestListener {
   return (req, res) => {
+    let url: URL;
     let path: string;
     try {
-      path = new URL(req.url ?? "/", "http://localhost").pathname;
+      url = new URL(req.url ?? "/", "http://localhost");
+      path = url.pathname;
     } catch {
       error(res, 400, "invalid_request", "Invalid request");
       return;
@@ -82,9 +86,21 @@ export function createApp(db: HealthDatabase, services?: AuthServices): RequestL
       return;
     }
 
-    // Until B3/B4, these are intentionally NOT implemented, even though public.
+    // The router owns response serialization; modules cannot change auth policy.
+    const routeContext: RouteContext = {
+      req, res, db, url, path, method: req.method ?? "GET", account: null,
+      send: (status, body) => json(res, status, body),
+      fail: (status, code, message, field) => {
+        json(res, status, { error: { code, message, ...(field ? { field } : {}) } });
+      },
+      empty: (status) => sendNoContent(res, status)
+    };
     if (isPublicGet(path, req.method)) {
-      error(res, 404, "not_found", "Resource not found");
+      void handlePublicRoute(routeContext)
+        .then((handled) => {
+          if (!handled) error(res, 404, "not_found", "Resource not found");
+        })
+        .catch(() => error(res, 500, "service_unavailable", "Service unavailable"));
       return;
     }
 
@@ -134,7 +150,8 @@ export function createApp(db: HealthDatabase, services?: AuthServices): RequestL
         error(res, 403, "forbidden", "Admin access required");
         return;
       }
-      error(res, 404, "not_found", "Resource not found");
+      const handled = await handleAuthenticatedRoute({ ...routeContext, account });
+      if (!handled) error(res, 404, "not_found", "Resource not found");
     })().catch((cause: unknown) => {
       if (cause instanceof InvalidSessionError) {
         error(res, 401, "unauthorized", "Authentication required");
