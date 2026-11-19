@@ -1,0 +1,179 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { makePool } from "./db.ts";
+import { createApp } from "./app.ts";
+import { createAccountStore } from "./accounts.ts";
+import { InvalidSessionError } from "./identity.ts";
+import { createRouteRegistry } from "./routes/index.ts";
+import { handleAcademy } from "./routes/academy.ts";
+import { answerFold, publication } from "./features/academy/model.ts";
+import type { Publication } from "./features/academy/model.ts";
+const ignore=async()=>false;
+const snapshotSecret="PRIVATE_ANSWER_DO_NOT_EXPOSE";
+async function fixture(t: TestContext, run:(f:Awaited<ReturnType<typeof setup>>)=>Promise<void>, options:{certificate?:boolean;sequential?:boolean;membersOnly?:boolean}={}) {
+  if(!process.env.DATABASE_URL){t.skip("DATABASE_URL missing");return;}
+  const f=await setup(options);
+  try{await run(f);}finally{f.server.closeAllConnections();f.server.close();await once(f.server,"close");await f.pool.end();}
+}
+async function setup(options:{certificate?:boolean;sequential?:boolean;membersOnly?:boolean}={}) {
+  const pool=makePool();const user=randomUUID(),other=randomUUID(),course=randomUUID(),track=`track-${randomUUID()}`;
+  const ch1=randomUUID(),ch2=randomUUID(),l1=randomUUID(),l2=randomUUID(),t1=randomUUID(),tf=randomUUID(),hidden=randomUUID(),draft=randomUUID();
+  const q1=randomUUID(),q2=randomUUID(),qt1=randomUUID(),qt2=randomUUID(),qfinal=randomUUID();
+  const slug=`course-${course}`;
+  await pool.query("INSERT INTO users(id,privy_did,display_name,email,solana_address) VALUES($1,$2,'Học viên',$3,'PRIVATE_WALLET'),($4,$5,'Other learner',null,null)",[user,`did:privy:${user}`,`${user}@private.invalid`,other,`did:privy:${other}`]);
+  await pool.query("INSERT INTO tracks(key,title,description) VALUES($1,'Developer','Track description')",[track]);
+  await pool.query("INSERT INTO courses(id,slug,track_key) VALUES($1,$2,$3)",[course,slug,track]);
+  await pool.query("INSERT INTO chapters(id,course_id,title,sort_order,visible) VALUES($1,$3,'First chapter',1,true),($2,$3,'Next chapter',2,true)",[ch1,ch2,course]);
+  for(const [id,ch,kind,index,visible] of [[l1,ch1,"reading",1,true],[t1,ch1,"test",2,true],[hidden,ch1,"reading",3,false],[draft,ch1,"reading",4,true],[l2,ch2,"quiz",1,true],[tf,ch2,"test",2,true]] as const) {
+    await pool.query("INSERT INTO lessons(id,course_id,chapter_id,title,kind,sort_order,visible,content) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)",[id,course,ch,`Mutable draft ${id}`,kind,index,visible,JSON.stringify({type:"reading",markdown:"UNPUBLISHED_DRAFT_SECRET",files:[]})]);
+  }
+  await pool.query("INSERT INTO questions(id,lesson_id,prompt,kind,correct_answer,sort_order) VALUES($1,$2,'Mutable draft','text',$3::jsonb,1),($4,$2,'Mutable choice','choice','\"a\"'::jsonb,2)",[q1,l1,JSON.stringify("UNPUBLISHED_DRAFT_ANSWER"),q2]);
+  for(const id of [qt1,qt2])await pool.query("INSERT INTO questions(id,lesson_id,prompt,kind,correct_answer) VALUES($1,$2,'Test question','text','\"unused\"'::jsonb)",[id,t1]);
+  await pool.query("INSERT INTO questions(id,lesson_id,prompt,kind,correct_answer) VALUES($1,$2,'Final question','text','\"unused\"'::jsonb)",[qfinal,tf]);
+  await pool.query("INSERT INTO tests(id,course_id,chapter_id,title) VALUES($1,$3,$4,'Chapter test'),($2,$3,$5,'Final test')",[t1,tf,course,ch1,ch2]);
+  const p:Publication={slug,title:"Published course",track_key:track,description:"Published description",cover_url:null,certificate:options.certificate??true,sequential:options.sequential??true,members_only:options.membersOnly??false,
+    chapters:[{id:ch1,title:"First chapter",lessons:[{id:l1,title:"Published reading",kind:"reading",visible:true,duration_minutes:5,question_count:2},{id:t1,title:"Chapter test",kind:"test",visible:true,duration_minutes:1,question_count:2},{id:hidden,title:"Hidden",kind:"reading",visible:false,duration_minutes:1,question_count:0}]},{id:ch2,title:"Next chapter",lessons:[{id:l2,title:"Published quiz",kind:"quiz",visible:true,duration_minutes:3,question_count:0},{id:tf,title:"Final test",kind:"test",visible:true,duration_minutes:1,question_count:1}]}],
+    _academy:{version:1,level:"beginner",mentor:null,tags:["Solana"],prerequisites:[],lessons:{[l1]:{content:{type:"reading",markdown:"Published reading body",files:[],correct_answer:"UNEXPECTED_CONTENT_EXTRA_SECRET"},questions:[{id:q1,type:"text",prompt:"Capital?",correct_answer:["Hà Nội",snapshotSecret],explanation:"PRIVATE_EXPLANATION"},{id:q2,type:"choice",prompt:"Choose",options:[{id:"a",text:"First"},{id:"b",text:"Second"}],correct_answer:"a"}]},[l2]:{content:{type:"quiz",intro:"Quiz introduction"},questions:[]}},tests:{[t1]:{description:"Chapter assessment",time_limit_minutes:1,pass_percent:100,max_attempts:2,cooldown_minutes:30,is_final:false,questions:[{id:qt1,type:"choice",prompt:"Pick",options:[{id:"yes",text:"Yes"},{id:"no",text:"No"}],correct_answer:"yes",explanation:"PRIVATE_TEST_EXPLANATION"},{id:qt2,type:"text",prompt:"Token",correct_answer:"SOL"}]},[tf]:{description:null,time_limit_minutes:1,pass_percent:100,max_attempts:2,cooldown_minutes:0,is_final:true,questions:[{id:qfinal,type:"text",prompt:"Finish",correct_answer:"done"}]}}}};
+  assert.ok(publication(p));
+  await pool.query("UPDATE courses SET status='published',published=$2::jsonb,published_at=clock_timestamp() WHERE id=$1",[course,JSON.stringify(p)]);
+  const server=createServer(createApp(pool,{corsOrigins:new Set(),accounts:createAccountStore(pool),identity:{async verify(token){if(![user,other].includes(token))throw new InvalidSessionError("Invalid");return {did:`did:privy:${token}`,email:null,embeddedSolanaAddress:null,frozen:false};}}},{database:pool,routes:createRouteRegistry({publicContent:ignore,profile:ignore,members:ignore,academy:handleAcademy,adminUsers:ignore,badges:ignore,adminCourses:ignore,playground:ignore})}));
+  server.listen(0,"127.0.0.1");await once(server,"listening");const address=server.address();assert.ok(address&&typeof address!=="string");
+  const base=`http://127.0.0.1:${address.port}`;
+  async function request(path:string,method="GET",body?:unknown,who:string|null=user) {
+    const headers:Record<string,string>={};if(who)headers.Authorization=`Bearer ${who}`;if(body!==undefined)headers["Content-Type"]="application/json";
+    const response=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(5000)});
+    return {status:response.status,headers:response.headers,body:await response.json()};
+  }
+  const start=async(id=t1)=>{const r=await request(`/tests/${id}/attempts`,"POST");assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+  const pass=async(id=t1)=>{const a=await start(id);const answers=id===t1?{[qt1]:"yes",[qt2]:"sol"}:{[qfinal]:"done"};assert.equal((await request(`/tests/attempts/${a.id}`,"PATCH",{answers})).status,200);const r=await request(`/tests/attempts/${a.id}/submit`,"POST");assert.equal(r.status,200);assert.equal(r.body.passed,true);return {attempt:a,result:r.body};};
+  return {pool,server,user,other,course,track,slug,ch1,ch2,l1,l2,t1,tf,hidden,draft,q1,q2,qt1,qt2,qfinal,p,request,start,pass};
+}
+function privateAbsent(value:unknown) {
+  const text=JSON.stringify(value);for(const secret of [snapshotSecret,"PRIVATE_EXPLANATION","PRIVATE_TEST_EXPLANATION","UNEXPECTED_CONTENT_EXTRA_SECRET","UNPUBLISHED_DRAFT_SECRET","UNPUBLISHED_DRAFT_ANSWER","PRIVATE_WALLET","private.invalid","privy_did","questions_snapshot","policy_snapshot","_academy"])assert.equal(text.includes(secret),false,`Leaked ${secret}`);
+}
+test("answer folding and publication parsing fail closed without a complete immutable snapshot",()=>{
+  assert.equal(answerFold("  HA\u0300  NO\u0323\u0302I  "),answerFold("HÀ NỘI"));
+  assert.equal(answerFold("Straße"),answerFold("STRASSE"));
+  assert.equal(answerFold("ﬃΣς"),answerFold("FFIσσ"));
+  assert.equal(answerFold("Ꭰ"),answerFold("ꭰ"));
+  assert.equal(publication({chapters:[],_academy:{version:1}}),null);
+});
+test("published catalogue and lesson DTOs match owner progress without draft or answer leakage",async t=>fixture(t,async f=>{
+  assert.equal((await f.request("/tracks", "GET",undefined,null)).status,401);
+  const tracks=await f.request("/tracks");assert.ok(tracks.body.some((r:{key:string})=>r.key===f.track));
+  const listing=await f.request(`/courses?track=${encodeURIComponent(f.track)}`);assert.equal(listing.status,200);assert.equal(listing.body.length,1);assert.equal(listing.body[0].progress,null);assert.equal(listing.body[0].lesson_count,4);
+  const detail=await f.request(`/courses/${f.slug}`);assert.equal(detail.status,200);assert.equal(detail.body.chapters[1].status,"locked");assert.equal(detail.body.certificate.enabled,true);privateAbsent(detail.body);
+  const lesson=await f.request(`/lessons/${f.l1}`);assert.equal(lesson.status,200);assert.equal(lesson.body.content.markdown,"Published reading body");assert.equal(lesson.body.questions.length,2);assert.equal(lesson.body.next.id,f.t1);privateAbsent(lesson.body);
+  assert.equal((await f.request(`/lessons/${f.hidden}`)).status,404);assert.equal((await f.request(`/lessons/${f.draft}`)).status,404);
+  assert.equal((await f.request(`/lessons/${f.l2}`)).body.error.code,"lesson_locked");
+  assert.equal((await f.request(`/tests/${f.tf}/attempts`,"POST")).status,403);
+  assert.equal((await f.request("/courses?limit=101")).status,400);assert.equal((await f.request("/courses?status=unknown")).status,400);
+}));
+test("server lesson grading normalizes text, rejects forged answers and requires completed questions",async t=>fixture(t,async f=>{
+  assert.equal((await f.request(`/lessons/${f.l1}/complete`,"POST")).body.error.code,"questions_incomplete");
+  const wrong=await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q1,answer:"wrong"});assert.equal(wrong.body.correct,false);assert.equal(wrong.body.correct_answer,null);
+  const correct=await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q1,answer:"  HA\u0300  NO\u0323\u0302I  "});assert.equal(correct.body.correct,true);
+  assert.equal((await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q2,answer:"a",correct:true})).status,422);
+  assert.equal((await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q2,answer:"not-an-option"})).status,422);
+  assert.equal((await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q2,answer:"a"})).status,200);
+  const done=await f.request(`/lessons/${f.l1}/complete`,"POST");assert.equal(done.body.completed,true);assert.equal(done.body.course_progress,25);
+  assert.deepEqual((await f.request(`/lessons/${f.l1}/complete`,"POST")).body,done.body);
+  const owner=await f.request(`/lessons/${f.l1}`);assert.equal(owner.body.answers.length,2);privateAbsent(owner.body);
+  const other=await f.request(`/lessons/${f.l1}`,"GET",undefined,f.other);assert.equal(other.body.answers.length,0);assert.equal(other.body.completed,false);
+  const learning=await f.request("/me/learning");const item=learning.body.find((i:{course:{id:string}})=>i.course.id===f.course);assert.equal(item.progress,25);assert.equal(item.next_lesson.id,f.t1);assert.equal(item.next_lesson.kind,"text");privateAbsent(item);
+}));
+test("concurrent start resumes one attempt; save/read/submit enforce ownership and immutable grading",async t=>fixture(t,async f=>{
+  const attempts=await Promise.all(Array.from({length:5},()=>f.start()));assert.equal(new Set(attempts.map(a=>a.id)).size,1);const a=attempts[0];privateAbsent(a);
+  assert.equal((await f.request(`/tests/attempts/${a.id}`,"GET",undefined,f.other)).status,404);
+  assert.equal((await f.request(`/tests/attempts/${a.id}`,"PATCH",{answers:{[f.qt1]:"yes"}},f.other)).status,404);
+  assert.equal((await f.request(`/tests/attempts/${a.id}/submit`,"POST",undefined,f.other)).status,404);
+  assert.equal((await f.request(`/tests/attempts/${a.id}`,"PATCH",{answers:{[randomUUID()]:"x"}})).status,422);
+  assert.equal((await f.request(`/tests/attempts/${a.id}`,"PATCH",{flagged:[f.qt1,f.qt1]})).status,422);
+  assert.equal((await f.request(`/tests/attempts/${a.id}`,"PATCH",{answers:{[f.qt1]:"yes",[f.qt2]:"SOL"},flagged:[f.qt1]})).status,200);
+  const saved=await f.request(`/tests/attempts/${a.id}`);assert.equal(saved.body.answers[f.qt1],"yes");assert.deepEqual(saved.body.flagged,[f.qt1]);
+  // Publishing a new answer key/threshold cannot change an already open attempt.
+  const edited=structuredClone(f.p);edited._academy.tests[f.t1]!.questions[0]!.correct_answer="no";edited._academy.tests[f.t1]!.pass_percent=0;edited._academy.tests[f.t1]!.max_attempts=9;edited._academy.tests[f.t1]!.cooldown_minutes=0;
+  await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1",[f.course,JSON.stringify(edited)]);
+  const results=await Promise.all(Array.from({length:4},()=>f.request(`/tests/attempts/${a.id}/submit`,"POST")));
+  for(const r of results){assert.equal(r.status,200);assert.equal(r.body.score,2);assert.equal(r.body.pass_percent,100);assert.equal(r.body.max_attempts,2);assert.equal(r.body.passed,true);privateAbsent(r.body);assert.deepEqual(r.body,results[0].body);}
+  assert.equal((await f.request(`/tests/attempts/${a.id}`,"PATCH",{answers:{}})).body.error.code,"attempt_closed");
+  const info=await f.request(`/tests/${f.t1}`);assert.equal(info.body.passed,true);assert.equal(info.body.open_attempt_id,null);
+  assert.equal((await f.request(`/lessons/${f.l2}`)).status,200);
+}));
+test("server deadlines auto-submit saved answers and commit closure before rejecting late autosave",async t=>fixture(t,async f=>{
+  const a=await f.start();await f.request(`/tests/attempts/${a.id}`,"PATCH",{answers:{[f.qt1]:"yes"}});
+  await f.pool.query("UPDATE test_attempts SET started_at=clock_timestamp()-interval '2 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE id=$1",[a.id]);
+  const late=await f.request(`/tests/attempts/${a.id}`,"PATCH",{answers:{[f.qt2]:"SOL"}});assert.equal(late.status,409);assert.equal(late.body.error.code,"attempt_closed");
+  const row=(await f.pool.query("SELECT submitted_at,result,answers FROM test_attempts WHERE id=$1",[a.id])).rows[0];assert.ok(row.submitted_at);assert.equal(row.answers[f.qt2],undefined);assert.equal(row.result.score,1);assert.equal(row.result.auto_submitted,true);
+  const replay=await f.request(`/tests/attempts/${a.id}/submit`,"POST");assert.equal(replay.body.score,1);assert.equal(replay.body.auto_submitted,true);privateAbsent(replay.body);
+  const cooldown=await f.request(`/tests/${f.t1}/attempts`,"POST");assert.equal(cooldown.status,429);assert.ok(Number(cooldown.headers.get("retry-after"))>0);
+}));
+test("attempt exhaustion and policy-free legacy rows fail closed",async t=>fixture(t,async f=>{
+  for(let n=0;n<2;n++){
+    const a=await f.start();assert.equal((await f.request(`/tests/attempts/${a.id}/submit`,"POST")).body.passed,false);
+    await f.pool.query("UPDATE test_attempts SET result=jsonb_set(result,'{next_attempt_at}',to_jsonb((clock_timestamp()-interval '1 minute')::text)) WHERE id=$1",[a.id]);
+  }
+  assert.equal((await f.request(`/tests/${f.t1}/attempts`,"POST")).body.error.code,"no_attempts_left");
+  const other=await f.request(`/tests/${f.t1}/attempts`,"POST",undefined,f.other);assert.equal(other.status,200);
+  await f.pool.query("UPDATE test_attempts SET policy_snapshot='{}' WHERE id=$1",[other.body.id]);
+  assert.equal((await f.request(`/tests/attempts/${other.body.id}`,"GET",undefined,f.other)).body.error.code,"attempt_policy_unavailable");
+}));
+test("complete course issues exactly one public certificate with private identity excluded",async t=>fixture(t,async f=>{
+  await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q1,answer:"Hà Nội"});await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q2,answer:"a"});
+  await f.request(`/lessons/${f.l1}/complete`,"POST");await f.pass();await f.request(`/lessons/${f.l2}/complete`,"POST");
+  const final=await f.pass(f.tf);assert.equal(final.result.passed,true);
+  const certificate=await f.request("/me/certificates");assert.equal(certificate.body.length,1);const c=certificate.body[0];assert.match(c.id,/^DSUC-[A-Z0-9]{2}-[A-Z0-9]{6}$/);
+  await Promise.all(Array.from({length:3},()=>f.request(`/tests/attempts/${final.attempt.id}/submit`,"POST")));
+  assert.equal((await f.pool.query("SELECT count(*)::int AS n FROM certificates WHERE user_id=$1 AND course_id=$2",[f.user,f.course])).rows[0].n,1);
+  const publicCert=await f.request(`/certificates/${c.id}`,"GET",undefined,null);assert.equal(publicCert.status,200);assert.equal(publicCert.body.status,"valid");assert.equal(publicCert.body.holder_name,"Học viên");privateAbsent(publicCert.body);assert.equal(Object.hasOwn(publicCert.body,"user_id"),false);
+  assert.equal((await f.request("/me/certificates","GET",undefined,f.other)).body.length,0);
+  const detail=await f.request(`/courses/${f.slug}`);assert.equal(detail.body.progress,100);assert.ok(detail.body.certificate.earned_at);
+  await f.pool.query("UPDATE certificates SET revoked_at=clock_timestamp() WHERE id=$1",[c.id]);
+  assert.equal((await f.request(`/certificates/${c.id}`,"GET",undefined,null)).body.status,"revoked");
+  assert.equal((await f.request("/certificates/DSUC-ZZ-000000","GET",undefined,null)).status,404);
+}));
+test("certificate-disabled courses never issue certificates or advertise a final assessment",async t=>fixture(t,async f=>{
+  await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q1,answer:"Hà Nội"});await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q2,answer:"a"});await f.request(`/lessons/${f.l1}/complete`,"POST");await f.pass();await f.request(`/lessons/${f.l2}/complete`,"POST");await f.pass(f.tf);
+  assert.equal((await f.request(`/tests/${f.tf}`)).body.is_final,false);assert.equal((await f.request("/me/certificates")).body.length,0);
+  const detail=await f.request(`/courses/${f.slug}`);assert.equal(detail.body.certificate.enabled,false);assert.equal(detail.body.certificate.earned_at,null);
+},{certificate:false}));
+test("members-only, hidden courses, direct ID paths and account locks cannot bypass publication access",async t=>fixture(t,async f=>{
+  assert.equal((await f.request(`/courses/${f.slug}`)).body.error.code,"members_only");
+  assert.equal((await f.request(`/courses?track=${encodeURIComponent(f.track)}`)).body.length,0);
+  assert.equal((await f.request(`/lessons/${f.l1}`)).body.error.code,"members_only");assert.equal((await f.request(`/tests/${f.t1}/attempts`,"POST")).status,403);
+  await f.pool.query("UPDATE users SET role='mentor' WHERE id=$1",[f.user]);assert.equal((await f.request(`/courses/${f.slug}`)).status,200);
+  await f.pool.query("UPDATE courses SET status='hidden' WHERE id=$1",[f.course]);assert.equal((await f.request(`/courses/${f.slug}`)).status,404);assert.equal((await f.request(`/lessons/${f.l1}`)).status,404);assert.equal((await f.request(`/tests/${f.t1}`)).status,404);
+  await f.pool.query("UPDATE courses SET status='published' WHERE id=$1",[f.course]);await f.pool.query("UPDATE users SET status='locked' WHERE id=$1",[f.user]);assert.equal((await f.request(`/courses/${f.slug}`)).body.error.code,"account_locked");
+},{membersOnly:true}));
+test("code questions accept only the exact published exercise with a trusted accepted submission",async t=>fixture(t,async f=>{
+  const code=randomUUID(),exercise=randomUUID(),otherExercise=randomUUID();
+  await f.pool.query("INSERT INTO questions(id,lesson_id,prompt,kind) VALUES($1,$2,'Code task','code')",[code,f.l1]);
+  for(const id of [exercise,otherExercise])await f.pool.query("INSERT INTO exercises(id,lesson_id,title,public_config) VALUES($1,$2,'Exercise',$3::jsonb)",[id,f.l1,JSON.stringify({question_id:code})]);
+  f.p._academy.lessons[f.l1]!.questions=[{id:code,type:"code",prompt:"Code task",exercise_id:exercise,playground_url:`/playground?exercise=${exercise}`,test_count:1}];
+  await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1",[f.course,JSON.stringify(f.p)]);
+  assert.equal((await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:code,answer:"passed"})).body.error.code,"grader_required");
+  await f.pool.query("INSERT INTO exercise_submissions(exercise_id,user_id,submitted_files,accepted) VALUES($1,$2,'{}',true)",[otherExercise,f.user]);
+  assert.equal((await f.request(`/lessons/${f.l1}/complete`,"POST")).body.error.code,"questions_incomplete");
+  await f.pool.query("INSERT INTO exercise_submissions(exercise_id,user_id,submitted_files,accepted) VALUES($1,$2,'{}',true)",[exercise,f.user]);assert.equal((await f.request(`/lessons/${f.l1}/complete`,"POST")).status,200);
+  const loaded=await f.request(`/lessons/${f.l1}`);assert.equal(loaded.body.answers[0].correct,true);assert.equal(loaded.body.questions[0].exercise_id,undefined);
+}));
+
+test("enabling certificates while a nonfinal attempt is open cannot retroactively authorize issuance",async t=>fixture(t,async f=>{
+  await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q1,answer:"Hà Nội"});await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q2,answer:"a"});await f.request(`/lessons/${f.l1}/complete`,"POST");await f.pass();await f.request(`/lessons/${f.l2}/complete`,"POST");
+  const final=await f.start(f.tf);await f.request(`/tests/attempts/${final.id}`,"PATCH",{answers:{[f.qfinal]:"done"}});
+  f.p.certificate=true;await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1",[f.course,JSON.stringify(f.p)]);
+  assert.equal((await f.request(`/tests/attempts/${final.id}/submit`,"POST")).body.passed,true);
+  await f.request(`/lessons/${f.l2}/complete`,"POST");assert.equal((await f.request("/me/certificates")).body.length,0);
+},{certificate:false}));
+
+test("invalid answer payloads never mutate progress and nonsequential chapters need no fake unlock",async t=>fixture(t,async f=>{
+  for(const answer of ["bad\u0000value","bad\ud800value","x".repeat(4001)]) {
+    assert.equal((await f.request(`/lessons/${f.l1}/answers`,"POST",{question_id:f.q1,answer})).status,422);
+  }
+  assert.equal((await f.request(`/lessons/${f.l1}`)).body.answers.length,0);
+  assert.equal((await f.request(`/lessons/${f.l2}`)).status,200);
+  const passed=await f.pass();assert.equal(passed.result.unlocked,null);
+},{sequential:false}));
