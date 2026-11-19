@@ -2,7 +2,7 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-17 17:40 UTC
+Cập nhật: 2026-11-19
 
 ## Task
 
@@ -16,7 +16,7 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F3 | HOME đã đăng nhập (member/mentor nổi bật, lối vào Academy, link Event/Hackathon) | `fe/home` | F1, F2 | Xong (mock) | PR #16 merge 2026-11-17 |
 | F4 | Profile (xem/sửa, upload ảnh imgbb) + Members (danh bạ, hồ sơ, lọc) + Dự án | `fe/profile`, `fe/members`, `fe/projects` | F1, D0 duyệt | Xong (mock) | Profile PR #19, Members PR #22, Dự án PR #23 merge 2026-11-17. Màu thẻ phương án B + ảnh giữ chỗ dự án: `fe/card-colors-polish` |
 | F9 | Ví nhúng (drawer/sheet): số dư SOL + USDC, ≈ USD, Nạp (địa chỉ + QR), Rút SOL/USDC (user tự ký, mainnet), lịch sử; mở từ dòng Ví ở Profile và menu người dùng | `fe/wallet` | F1, F4 | Xong | PR #25 merge 2026-11-17. Chưa thử giao dịch mainnet thật |
-| F5 | Academy | `fe/academy-catalog`, `fe/academy-lesson`, `fe/academy-test` | F1, D0 duyệt | Đang làm | PR A: danh sách + chi tiết khoá (mock). PR B: trang bài học. PR C: bài test chương |
+| F5 | Academy | `fe/academy-catalog`, `fe/academy-lesson`, `fe/academy-test` | F1, D0 duyệt | Xong (mock) | Danh sách, chi tiết khoá, video/đọc/slide, đánh dấu đã học, bài test và kết quả đã có trên main. Flow bấm từ HOME, lưu tiến độ và reload đã kiểm chứng trên 1440/390. Chưa xác nhận API production |
 | F6 | Admin (trừ Khoá học, Huy hiệu) | `fe/admin-roles`, `fe/admin-users`, `fe/admin-data`, `fe/admin-audit` | F1, API admin, D0 duyệt | Đang làm | PR 1 `fe/admin-roles` (#34) merge 2026-11-18. PR 2 `fe/admin-users` (#39) merge 2026-11-18. PR 3 `fe/admin-data`: Dữ liệu (CRUD) theo `/admin/schema` + `/admin/tables/*` (mock). Tiếp: Audit log |
 | F11 | Admin · Khoá học (`/admin/courses`): khoá/track, sửa khoá (nháp/xuất bản), sửa bài Đọc/Video/Slide, ngân hàng câu hỏi + bài test, cấu hình Playground + Xem như học viên | `fe/admin-courses`, `fe/admin-lessons`, `fe/admin-questions`, `fe/admin-playground` | F5, F8a | Đang làm | PR 1 `fe/admin-courses`: danh sách khoá + track, sửa khoá (chương/bài, nháp/xuất bản), mock dùng chung với Academy |
 | D2 | Mock thiết kế social.dsuc.website (team Media + Ban chủ nhiệm, agent đăng bài) | — | — | Đang làm | Chỉ thiết kế, build sau |
@@ -24,7 +24,7 @@ Cập nhật: 2026-11-17 17:40 UTC
 | F7a | SEO/OG (metadata, ảnh OG `next/og`, robots, sitemap, JSON-LD, noindex trang cần đăng nhập); a11y (axe, bàn phím, reduced-motion) và hiệu năng landing (Privy nạp trễ, font tự host) | `fe/seo`, `fe/a11y-perf` | F2–F6 | Đang làm | PR 1 `fe/seo` (#30) merge 2026-11-18. PR 2 `fe/a11y-perf`: LCP landing (Lighthouse mobile, throttle thật) 2,2 s → 1,7 s; PR #31 merge 2026-11-18. Tương phản: `fe/contrast` (placeholder, số dòng code, huy hiệu chưa đạt sang `--dim`) |
 | F8a | Playground Academy (`/playground?exercise=<id>`): editor CodeMirror nhiều tab, chạy client + test TypeScript trong iframe sandbox, terminal, ví playground riêng (devnet), airdrop, gợi ý, nộp bài | `fe/playground` | F5 | Xong (mock) | PR mở 2026-11-18. Devnet thật chưa thử (chưa có chương trình counter deploy) |
 | F10 | Xác minh chứng chỉ công khai `/verify/<mã>` (hợp lệ / không hợp lệ, thẻ share OG theo tên + khoá, noindex) + link "Xem chứng chỉ" từ trang khoá và Profile | `fe/verify` | F5 | Xong (mock) | PR mở 2026-11-18 |
-| F8 | Deploy production Vercel, domain `dsuc.website` | — | tất cả | Chưa bắt đầu | Làm cùng chủ dự án |
+| F8 | Deploy production Vercel, domain `dsuc.website` | — | tất cả | Xong | Production đã chạy ở `dsuc.website`, Git main tự deploy. Đang dùng API mock; OAuth/API production và giao dịch ví vẫn cần kiểm chứng riêng |
 
 ## Cần chủ dự án cung cấp
 
@@ -113,6 +113,7 @@ Kiểm tra trước PR T2: frozen install, lint, typecheck và build với Privy
 - `PrivyBridge` gửi session và auth cùng một callback; root cài auth trước khi công bố session. Không xoá auth trong cleanup khi chỉ đổi callback; đăng xuất vẫn xoá auth. Guard chờ danh tính/hồ sơ, giữ các trang cần dữ liệu phía sau ô lỗi và cho thử lại nếu bootstrap thất bại.
 - Thêm test DOM chạy provider thực, thay SDK và ví bằng fixture, kiểm tra chuyển trang/cập nhật callback, đổi tài khoản, đăng xuất, Strict Mode và khôi phục bootstrap. Không thêm login giả vào production, không thay quyền, không chạm ví người dùng.
 - Backend vừa cập nhật hợp đồng trên main (`446c65f`): đã có `/certificates/{code}`, `/departments`, `Error.field`, `Me.status`/`lock_reason` và `CourseDetail.certificate.enabled`. Những ghi chú "thiếu trong contract" tương ứng phía trên là lịch sử; chưa xác nhận các endpoint trên API production. Snapshot/type học viên được đồng bộ lại từ nguồn chuẩn, không sửa contract.
+- Kiểm chứng: frozen install, lint/typecheck, 349 unit test; `test:a11y` 62 qua, 2 skip có sẵn; smoke HTTP 12 qua; build có Privy App ID + mock bật qua. Sau rebase và đồng bộ snapshot, đã chạy lại unit, lint/typecheck, 12 smoke HTTP, build và 4 flow học viên trên 1440/390. Ảnh tại `docs/qa/session-navigation/`: Academy, hồ sơ member, hồ sơ đã lưu (mỗi màn 1440/390). Chưa xác minh lại OAuth bằng tài khoản production hoặc giao dịch ví; không đổi chế độ mock.
 
 - #47 đã merge (đối chiếu hợp đồng học viên); #48 đã merge (bootstrap, transport, smoke HTTP). Không tạo commit merge.
 - #46 đã được đối chiếu Figma chỉ đọc và rebase cùng hai phần trên. Sửa ô tìm người nhận sang cursor; audit trao/thu hồi theo `AdminAudit` (`award`/`revoke`, bảng `user_badges`, snapshot trước/sau), giữ phần F6 hiện có. Giữ snapshot thời gian lọc khi phân trang lịch sử; chặn cursor lặp khi xuất CSV; không để request tải thêm cũ ghi đè bộ lọc mới.
