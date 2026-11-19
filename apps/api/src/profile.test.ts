@@ -21,7 +21,8 @@ test("Profile and projects persist through authenticated HTTP with PostgreSQL ow
   await runMigrations(db);
   const accounts = createAccountStore(db);
   const ownerToken = randomUUID(), otherToken = randomUUID();
-  const owner = await accounts.upsert({did:`did:privy:${ownerToken}`,email:"profile@example.invalid",embeddedSolanaAddress:"verified-wallet",frozen:false});
+  const ownerEmail = `profile_${ownerToken}@example.invalid`;
+  const owner = await accounts.upsert({did:`did:privy:${ownerToken}`,email:ownerEmail,embeddedSolanaAddress:"verified-wallet",frozen:false});
   const other = await accounts.upsert({did:`did:privy:${otherToken}`,email:null,embeddedSolanaAddress:null,frozen:false});
   const key = ` Hội / Ban ? # ${randomUUID()} `;
   await db.query("INSERT INTO departments(key,name) VALUES($1,$2)",[key,`Team ${randomUUID().slice(0,8)}`]);
@@ -57,10 +58,15 @@ test("Profile and projects persist through authenticated HTTP with PostgreSQL ow
     await t.test("GET Me exposes exactly the owner contract and preserves explicit nullable fields", async () => {
       const result = await request("/me");
       assert.equal(result.status,200); assert.deepEqual(Object.keys(result.body).sort(),meKeys);
-      assert.equal(result.body.id,owner.id); assert.equal(result.body.email,"profile@example.invalid");
+      assert.equal(result.body.id,owner.id); assert.equal(result.body.email,ownerEmail);
       assert.equal(result.body.solana_address,"verified-wallet"); assert.equal(result.body.show_wallet,false);
       assert.equal(result.body.bio,null); assert.equal(result.body.created_at.endsWith("Z"),true);
       assert.equal(result.headers.get("cache-control"),"no-store");
+      await db.query("UPDATE users SET socials=$2::jsonb WHERE id=$1",[owner.id,JSON.stringify({x:"@safe",github:null,telegram:null,website:null,operator_only_field:"hidden"})]);
+      const legacy = await request("/me");
+      assert.deepEqual(legacy.body.socials,{x:"@safe",github:null,telegram:null,website:null});
+      const legacyPatched = await request("/me","PATCH",{title:"Projection check"});
+      assert.deepEqual(legacyPatched.body.socials,legacy.body.socials);
       assert.equal((await request("/me","GET",undefined,null)).status,401);
       assert.equal((await request("/me","GET",undefined,"invalid")).status,401);
     });
@@ -182,6 +188,30 @@ test("Profile and projects persist through authenticated HTTP with PostgreSQL ow
         const result = await request(path,method,body,otherToken);
         assert.equal(result.status,403); assert.equal(result.body.error.code,"account_locked");
       }
+    });
+    await t.test("invalid PostgreSQL Unicode is rejected before mutation with its input field", async () => {
+      const before = (await request("/me")).body;
+      for (const value of ["bad\u0000value","bad\ud800value","bad\udfffvalue"]) {
+        for (const field of ["display_name","handle","avatar_url","department","title","bio"]) {
+          const result = await request("/me","PATCH",{[field]:value});
+          assert.equal(result.status,422,field); assert.equal(result.body.error.field,field);
+        }
+        const skills = await request("/me","PATCH",{skills:[value]});
+        assert.equal(skills.status,422); assert.equal(skills.body.error.field,"skills");
+        for (const field of ["x","github","telegram","website"]) {
+          const result = await request("/me","PATCH",{socials:{x:null,github:null,telegram:null,website:null,[field]:value}});
+          assert.equal(result.status,422); assert.equal(result.body.error.field,`socials.${field}`);
+        }
+        for (const field of ["title","result","description","image_url","repo_url","demo_url"]) {
+          const result = await request(`/me/projects/${projectId}`,"PATCH",{[field]:value});
+          assert.equal(result.status,422,field); assert.equal(result.body.error.field,field);
+        }
+        const tags = await request("/me/projects","POST",{title:"Must not save",tags:[value]});
+        assert.equal(tags.status,422); assert.equal(tags.body.error.field,"tags");
+      }
+      assert.deepEqual((await request("/me")).body,before);
+      assert.equal((await request("/me/projects")).body.length,1);
+      assert.equal((await request("/me/projects")).body[0].title,"x',role='member");
     });
   } finally {
     server.closeAllConnections(); server.close(); await once(server,"close"); await db.end();

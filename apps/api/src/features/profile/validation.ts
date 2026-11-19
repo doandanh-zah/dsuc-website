@@ -18,6 +18,17 @@ const profileFields = new Set(["display_name", "handle", "avatar_url", "socials"
 const projectFields = new Set(["title", "result", "description", "image_url", "tags", "repo_url", "demo_url", "sort_order"]);
 const socialFields = ["x", "github", "telegram", "website"] as const;
 
+function checkUnicode(value: string, field: string) {
+  for (let index = 0; index < value.length; index++) {
+    const unit = value.charCodeAt(index);
+    if (unit === 0 || (unit >= 0xdc00 && unit <= 0xdfff)) invalid(field);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(++index);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) invalid(field);
+    }
+  }
+}
+
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ProfileInputError(400, "invalid_request", "Expected a JSON object");
@@ -30,6 +41,7 @@ function whitelist(value: Record<string, unknown>, allowed: ReadonlySet<string>)
 function text(value: unknown, field: string, maximum?: number, required = false): string | null {
   if (value === null && !required) return null;
   if (typeof value !== "string") return invalid(field);
+  checkUnicode(value, field);
   const clean = value.trim();
   if ((required && !clean) || (maximum !== undefined && length(clean) > maximum)) return invalid(field);
   return clean;
@@ -37,6 +49,7 @@ function text(value: unknown, field: string, maximum?: number, required = false)
 function url(value: unknown, field: string, httpsOnly = false): string | null {
   if (value === null) return null;
   if (typeof value !== "string") return invalid(field);
+  checkUnicode(value, field);
   try {
     const parsed = new URL(value.trim());
     if (!(httpsOnly ? parsed.protocol === "https:" : ["http:", "https:"].includes(parsed.protocol)) ||
@@ -49,6 +62,7 @@ function strings(value: unknown, field: string, count: number, itemLength: numbe
   if (value.length > count) return invalid(field, field === "skills" ? "skills_too_many" : "invalid_tags");
   return value.map(item => {
     if (typeof item !== "string") return invalid(field);
+    checkUnicode(item, field);
     const clean = item.trim().replace(/\s+/g, " ");
     if (!clean || length(clean) > itemLength) return invalid(field);
     return clean;
@@ -64,6 +78,7 @@ function socials(value: unknown): Record<string, string | null> | null {
     const item = source[key];
     if (item === null) { result[key] = null; continue; }
     if (typeof item !== "string") return invalid(`socials.${key}`);
+    checkUnicode(item, `socials.${key}`);
     const clean = item.trim();
     if (key !== "website" && /^@?[A-Za-z0-9_][A-Za-z0-9_.-]{0,38}$/.test(clean) && !clean.includes(".")) {
       result[key] = clean; continue;
@@ -110,6 +125,7 @@ export function validateMePatch(input: unknown): Record<string, unknown> {
   const source = object(input); whitelist(source, profileFields);
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
+    if (typeof value === "string") checkUnicode(value, key);
     if (key === "handle") {
       if (value === null) out[key] = null;
       else if (typeof value !== "string" || !/^[a-z0-9_]{3,20}$/.test(value.trim().toLowerCase()) || value.trim().toLowerCase() === "featured") invalid(key, "invalid_handle");
@@ -140,6 +156,7 @@ export function validateProjectPatch(input: unknown, create = false): Record<str
   if (create && (!Object.hasOwn(source, "title") || !Object.hasOwn(source, "tags"))) invalid(!Object.hasOwn(source, "title") ? "title" : "tags");
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
+    if (typeof value === "string") checkUnicode(value, key);
     if (key === "title") out[key] = text(value, key, 80, true);
     else if (key === "result") out[key] = text(value, key, 40);
     else if (key === "description") out[key] = text(value, key, 160);
