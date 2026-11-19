@@ -72,3 +72,16 @@ API health intentionally requires a working database. Until B2, do **not** use t
 Source note: the uploaded FE handoff file ends at the heading “4.4 Admin, nội dung trang chủ và audit” and contains no subsequent section text. For those Admin requirements this report also refers to `docs/STATUS-fe.md`, `docs/DECISIONS.md` and the checked-in FE client types under `apps/web/lib/admin/`.
 
 **Status:** B1 merged, B2–B6 implementation outstanding; FE production remains mock. This report should be updated per module PR before enabling real integration.
+
+## B2 implementation checkpoint — 19/11/2026
+
+This section is an update **after** the B1 handoff above. **PR #67 is open, not merged or deployed.**
+
+- Backend code on `be/auth` now implements `POST /auth/session` using the official server-side Privy SDK pinned to `@privy-io/node@0.34.0`, fetches trusted linked accounts, performs PostgreSQL `privy_did` upsert and returns direct `{user,isAdmin}`. It never trusts DID, email, role, position or wallet from request body. It only syncs `solana_address` from a Privy embedded **Solana** wallet, not an external wallet. Missing embedded wallet remains null.
+- The B2 boundary validates bearer tokens, refuses locked accounts (403 `account_locked`), distinguishes invalid/expired tokens (401) from Privy/DB failure (500), requires admin role **and** position, and supports OPTIONS/CORS for an exact origin allowlist. Only `GET /health` exists on `main`; business endpoints remain unimplemented until subsequent PRs.
+- The B2 API GitHub Action passed **14/14 tests, 0 skip**, including real disposable PostgreSQL 16 migration/upsert/concurrency/first-admin audit, HTTP auth/permissions/CORS tests, lint/typecheck/build. The identity verifier is injected as a fake during tests; **no real Privy OAuth/token, production CORS, or live Render DB was used**. The operator bootstrap command was tested on a disposable account, not run against production.
+- B2 PR #67 has not passed the overall required checks: the `web` job fails on the pre-existing stale `apps/web/lib/api/learner-contract.json` snapshot on `main` following contract PR #60. It is not changed by B2. The owning FE transport PR #64 is a **draft** and reports the snapshot synchronized; the FE team has been notified via PR comments. Backend will not edit `apps/web` or claim B2 merged until review/checks are resolved.
+- Render workspace `gimmeidea-test` was checked: unrelated services exist, but no dsuc-website-api or PostgreSQL instance is provisioned. **Issue #68** tracks owner-approved staging setup and exact handoff fields (HTTPS URL, CORS allowlist, Privy App ID/environment, deploy SHA, migration status, safe test roles and running endpoints). No service, DB or paid plan was created during B2.
+- FE should keep production `NEXT_PUBLIC_API_MOCK=1`. After FE snapshot PR merges and B2 CI is rechecked/merged, the first staging acceptance is a real bearer `POST /auth/session` and protected-route 401/403 matrix. B3 Profile/Members and B4 Academy remain separate gates.
+
+B2 links: [Implementation PR #67](https://github.com/doandanh-zah/dsuc-website/pull/67), [Auth issue #21](https://github.com/doandanh-zah/dsuc-website/issues/21), [FE snapshot PR #64](https://github.com/doandanh-zah/dsuc-website/pull/64), [Staging issue #68](https://github.com/doandanh-zah/dsuc-website/issues/68).

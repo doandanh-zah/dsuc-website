@@ -10,7 +10,7 @@ Cập nhật: 2026-11-19 (Asia/Ho_Chi_Minh)
 |---|---|---|---|---|---|
 | B0 | OpenAPI 3.1 v1, ví dụ JSON và `docs/ENDPOINTS.md` | `be/contract` | Không | Xong | Issue #13, PR #33; B0.1 #49 PR #50 merge; 77 operations/57 paths; OpenAPI validator + JSON CI đạt |
 | B1 | TypeScript HTTP, `pg`, `/health`, migrations, Render template | `be/scaffold` | F0 và B0 đã merge | **Xong** | Issue #20 đóng; PR #61 merge; 23 bảng, CI API/PostgreSQL 16 + FE build đạt; chỉ có `/health` chạy thật |
-| B2 | Privy token verification, user upsert, Solana wallet sync, shared RBAC guard | `be/auth` | B1 đã merge | Sẵn sàng; chưa triển khai | Issue #21; 401 token, 403 account_locked và full admin guard cần test |
+| B2 | Privy token verification, user upsert, Solana wallet sync, shared RBAC guard | `be/auth` | B1 đã merge | **PR đã mở, chưa merge** | Issue #21 / PR #67; API CI 14/14 test + migration/build đạt; FE CI còn lỗi snapshot đã tồn tại trên main, do FE PR #64 sở hữu |
 | B3 | Profile, Members, Projects, HOME, public stats/partners/departments | `be/profile-members` | B2 | Brief xong, chưa triển khai | Issue #51; FE Profile/Members/HOME/mock đã merge |
 | B4 | Academy, server-graded lesson/tests, chứng chỉ, public verify | `be/academy` | B2 | Brief xong, chưa triển khai | Issue #52; FE Academy/verify/mock đã merge, không tin chấm điểm client |
 | B5a | Admin users, duyệt role, ban, schema/CRUD và audit | `be/admin-users-audit` | B2 | Brief xong, chưa triển khai | Issue #53; quyền admin kiểm tra server và mọi ghi audit |
@@ -38,8 +38,8 @@ Cập nhật: 2026-11-19 (Asia/Ho_Chi_Minh)
 - Privy: app đã tạo; App ID dùng trong cấu hình thích hợp. Secret đã được chia sẻ qua chat và cần được xoay vòng trước production; không đặt giá trị bí mật trong repo hay PR.
 - Render workspace: `gimmeidea-test`. Tại lần kiểm tra, đã có service các dự án khác; chưa có database Postgres và chưa có service `dsuc-website-api`. Không động tới service cũ.
 - ORM: chủ dự án chưa chọn; B1 đề xuất trước khi chốt và ghi vào `docs/DECISIONS.md`. Issue #20 đã bổ sung yêu cầu schema/migration tương thích FE mới nhất.
-- Issue #20 được hoàn thành bằng PR #61; phần Auth, Member, Academy, Admin chưa được triển khai. PR #60 đã sửa hợp đồng 403 `account_locked` ở bootstrap và chính sách không tiết lộ đáp án, PR report FE đã cập nhật các bước tích hợp.
-- Domain mục tiêu: `api.dsuc.website`; thao tác DNS và production triển khai cùng chủ dự án.
+- Issue #20 được hoàn thành bằng PR #61. PR #67 đã viết Auth và RBAC cho B2 nhưng **chưa được merge**. API CI có 14/14 test đạt, không skip. Web CI fail vì snapshot `apps/web/lib/api/learner-contract.json` cũ sẵn trên main sau PR #60; FE PR #64 đang xử lý. B3/B4/Admin chưa được triển khai. PR #60 đã sửa hợp đồng 403 `account_locked` ở bootstrap và chính sách không tiết lộ đáp án, PR report FE đã cập nhật các bước tích hợp.
+- Domain mục tiêu: `api.dsuc.website`; thao tác DNS và production triển khai cùng chủ dự án. Issue #68 là checklist staging HTTPS/PostgreSQL và thông tin bàn giao FE; chưa tạo service/DB hay được phê duyệt chi phí.
 - Đã có migration, build và test API trên Postgres tạm của CI. **Chưa có Render deploy, DB production, DNS/TLS, OAuth thật hoặc giao dịch ví thật được thử.**
 
 ## Quy trình nghiệm thu
