@@ -116,6 +116,8 @@ test("Badge HTTP and automatic grants use restricted PostgreSQL, immutable snaps
       ],
     );
   const ignore = async () => false;
+  // This domain matrix models spaced user actions; burst policy has dedicated HTTP tests.
+  let requestTime = 0;
   const server = createServer(
     createApp(
       runtime,
@@ -137,6 +139,7 @@ test("Badge HTTP and automatic grants use restricted PostgreSQL, immutable snaps
       },
       {
         database: runtime,
+        hardening: { rateLimit: { now: () => requestTime } },
         routes: createRouteRegistry({
           badges: handleBadges,
           profile: ignore,
@@ -166,6 +169,7 @@ test("Badge HTTP and automatic grants use restricted PostgreSQL, immutable snaps
     body?: unknown,
     token: string | null = admin,
   ) {
+    requestTime += 1000;
     const r = await fetch(base + path, {
       method,
       headers: {

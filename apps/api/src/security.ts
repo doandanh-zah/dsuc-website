@@ -27,6 +27,15 @@ export function isPublicGet(path: string, method: string | undefined): boolean {
   return /^\/certificates\/[^/]+$/.test(path);
 }
 
+/** Ordinary answer/autosave/profile writes use the account budget, not this costly-work bucket. */
+export function isExpensiveOperation(path: string, method: string | undefined): boolean {
+  if (method === "POST" && (/^\/exercises\/[^/]+\/submissions$/.test(path) ||
+      /^\/admin\/courses\/[^/]+\/publish$/.test(path) ||
+      /^\/admin\/badges\/[^/]+\/awards$/.test(path))) return true;
+  return (method === "POST" && ["/admin/badges", "/admin/tables/badges"].includes(path)) ||
+    (method === "PATCH" && /^\/admin\/(?:badges|tables\/badges)\/[^/]+$/.test(path));
+}
+
 export function configuredOrigins(value: string | undefined): Set<string> {
   const result = new Set<string>();
   for (const raw of (value ?? "").split(",")) {
