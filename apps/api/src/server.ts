@@ -1,5 +1,5 @@
-import { createServer } from "node:http";
 import { createApp } from "./app.ts";
+import { createHttpServer } from "./http-server.ts";
 import { createAccountStore } from "./accounts.ts";
 import { makePool } from "./db.ts";
 import { createPrivyIdentityVerifier } from "./identity.ts";
@@ -21,17 +21,33 @@ if (!corsOrigins.size && process.env.NODE_ENV !== "test") {
 }
 
 const pool = makePool();
-const server = createServer(createApp(pool, {
+const server = createHttpServer(createApp(pool, {
   identity: createPrivyIdentityVerifier({ appId, appSecret }),
   accounts: createAccountStore(pool),
   corsOrigins
 }, { database: pool }));
 server.listen(portValue, "0.0.0.0", () => {
   process.stdout.write("API listening on configured port\n");
+  process.stdout.write("Rate limits are per instance; forwarded client headers are untrusted and proxy peers share transport budgets.\n");
 });
+let stopping = false;
 async function stop() {
-  server.close();
-  await pool.end();
+  if (stopping) return;
+  stopping = true;
+  const deadline = setTimeout(() => {
+    server.closeAllConnections();
+    process.exit(1);
+  }, 10_000);
+  deadline.unref();
+  try {
+    await Promise.all([
+      new Promise<void>((resolve, reject) => server.close(cause => cause ? reject(cause) : resolve())),
+      pool.end()
+    ]);
+  } catch {
+    process.stderr.write("API shutdown did not complete cleanly\n");
+    process.exitCode = 1;
+  } finally { clearTimeout(deadline); }
 }
 process.once("SIGTERM", () => { void stop(); });
 process.once("SIGINT", () => { void stop(); });

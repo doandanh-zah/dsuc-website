@@ -52,18 +52,21 @@ test("Profile and projects persist through authenticated HTTP with PostgreSQL ow
     profile:handleProfile,publicContent:unmatched,members:unmatched,academy:unmatched,
     adminUsers:unmatched,badges:unmatched,adminCourses:unmatched,playground:unmatched
   });
+  // This domain matrix models spaced user actions; burst policy has dedicated HTTP tests.
+  let requestTime = 0;
   const server = createServer(createApp(db,{
     accounts,corsOrigins:new Set(),
     identity:{async verify(token) {
       if (![ownerToken,otherToken].includes(token)) throw new InvalidSessionError("Invalid fixture token");
       return {did:`did:privy:${token}`,email:null,embeddedSolanaAddress:null,frozen:false};
     }}
-  },{database:db,routes}));
+  },{database:db,routes,hardening:{rateLimit:{now:()=>requestTime}}}));
   server.listen(0,"127.0.0.1"); await once(server,"listening");
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const base = `http://127.0.0.1:${address.port}`;
   async function request(path: string, method = "GET", input?: unknown, token: string | null = ownerToken, raw = false) {
+    requestTime += 1000;
     const headers: Record<string,string> = {};
     if (token) headers.authorization = `Bearer ${token}`;
     if (input !== undefined) headers["content-type"] = "application/json";

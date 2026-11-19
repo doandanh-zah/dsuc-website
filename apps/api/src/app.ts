@@ -1,9 +1,11 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { isAdmin, toMe, type AccountStore } from "./accounts.ts";
 import { IdentityServiceError, InvalidSessionError, type IdentityVerifier } from "./identity.ts";
-import { bearerToken, isAdminPath, isPublicGet } from "./security.ts";
+import { bearerToken, isAdminPath, isExpensiveOperation, isPublicGet } from "./security.ts";
 import { routeRegistry } from "./routes/index.ts";
 import type { RouteContext, RouteDatabase, RouteRegistry } from "./routes/types.ts";
+import { boundedRequest, ingressLimits, InvalidIngressError, operationDeadline, requestUrl, type IngressOptions } from "./ingress.ts";
+import { createRateLimiter, type RateGroup, type RateLimitOptions } from "./rate-limit.ts";
 
 export interface HealthDatabase { query(sql: string): Promise<unknown> }
 export interface AuthServices {
@@ -15,6 +17,7 @@ export interface AuthServices {
 export interface AppRoutingOptions {
   database?: RouteDatabase;
   routes?: RouteRegistry;
+  hardening?: { ingress?: IngressOptions; rateLimit?: RateLimitOptions };
 }
 
 const unavailableDatabase: RouteDatabase = {
@@ -50,6 +53,7 @@ function authorizeOrigin(req: IncomingMessage, res: ServerResponse, services: Au
   if (!origin) return true;
   res.setHeader("Vary", "Origin");
   if (!services?.corsOrigins.has(origin)) {
+    res.setHeader("Connection", "close");
     error(res, 403, "origin_not_allowed", "Origin not allowed");
     return false;
   }
@@ -60,95 +64,135 @@ function authorizeOrigin(req: IncomingMessage, res: ServerResponse, services: Au
 /** B2 installs one default-deny authentication boundary for future B3–B6 handlers. */
 export function createApp(db: HealthDatabase, services?: AuthServices, routing: AppRoutingOptions = {}): RequestListener {
   const routes = routing.routes ?? routeRegistry;
-  return (req, res) => {
+  const limits = ingressLimits(routing.hardening?.ingress);
+  const limiter = createRateLimiter(routing.hardening?.rateLimit);
+  let inFlight = 0, healthInFlight = 0;
+  return (incoming, res) => {
     let url: URL;
     let path: string;
     let adminPath: boolean;
     try {
-      url = new URL(req.url ?? "/", "http://localhost");
+      url = requestUrl(incoming);
       path = url.pathname;
       // Reject malformed escapes and classify encoded admin roots before dispatch.
       adminPath = isAdminPath(path);
     } catch {
+      res.setHeader("Connection", "close");
       error(res, 400, "invalid_request", "Invalid request");
       return;
     }
-    if (!authorizeOrigin(req, res, services)) return;
-
-    if (req.method === "OPTIONS") {
-      if (!req.headers.origin || !services?.corsOrigins.has(req.headers.origin)) {
-        error(res, 403, "origin_not_allowed", "Origin not allowed");
-        return;
-      }
-      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
-      res.setHeader("Access-Control-Max-Age", "600");
-      sendNoContent(res, 204);
+    if (!authorizeOrigin(incoming, res, services)) return;
+    if (path === "/health" && (Number(incoming.headers["content-length"] ?? 0) > 0 || incoming.headers["transfer-encoding"] !== undefined)) {
+      res.setHeader("Connection", "close");
+      error(res, 400, "invalid_request", "Invalid request");
       return;
     }
-
-    if (path === "/health") {
-      if (req.method !== "GET") {
-        res.setHeader("Allow", "GET");
-        error(res, 405, "method_not_allowed", "Method not allowed");
-        return;
-      }
-      void db.query("SELECT 1").then(() => {
-        json(res, 200, { status: "ok", service: "dsuc-api" });
-      }).catch(() => {
-        error(res, 503, "service_unavailable", "Service unavailable");
-      });
+    const health = path === "/health";
+    if (health ? healthInFlight >= limits.maxHealthInFlight : inFlight >= limits.maxInFlight) {
+      res.setHeader("Connection", "close");
+      res.setHeader("Retry-After", "1");
+      error(res, health ? 503 : 429, health ? "service_unavailable" : "rate_limited", health ? "Service unavailable" : "Too many requests");
       return;
     }
-
-    const routeContext: RouteContext = {
-      req, res, url, path, method: req.method ?? "GET", account: null,
-      db: routing.database ?? unavailableDatabase,
-      send: (status, body) => json(res, status, body),
-      fail: (status, code, message, field) => {
-        json(res, status, { error: { code, message, ...(field !== undefined ? { field } : {}) } });
-      },
-      empty: (status) => sendNoContent(res, status)
+    if (health) healthInFlight++; else inFlight++;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (health) healthInFlight--; else inFlight--;
     };
-    if (isPublicGet(path, req.method)) {
-      void routes.public(routeContext)
-        .then((handled) => {
-          if (!handled) error(res, 404, "not_found", "Resource not found");
-        })
-        .catch(() => error(res, 500, "service_unavailable", "Service unavailable"));
-      return;
-    }
-
-    if (!services) {
-      error(res, 503, "service_unavailable", "Service unavailable");
-      return;
-    }
-
-    const token = bearerToken(req.headers);
-    if (!token) {
-      error(res, 401, "unauthorized", "Authentication required");
-      return;
-    }
-
-    if (path === "/auth/session" && req.method === "POST") {
-      // Authentication is based solely on the signed bearer, not JSON body.
-      if (Number(req.headers["content-length"] ?? 0) > 16384) {
-        error(res, 400, "invalid_request", "Invalid request");
-        return;
-      }
-      req.resume();
-    }
+    res.once("finish", release); res.once("close", release);
+    const active = operationDeadline(res, path, limits, () => {
+      if (res.headersSent) { res.destroy(); return; }
+      res.setHeader("Connection", "close");
+      error(res, path === "/health" ? 503 : 500, "service_unavailable", "Service unavailable");
+    });
+    const limited = (group: RateGroup, subject: string) => {
+      const retry = limiter.take(group, subject);
+      if (retry === null) return false;
+      res.setHeader("Retry-After", String(retry));
+      res.setHeader("Connection", "close");
+      error(res, 429, "rate_limited", "Too many requests");
+      return true;
+    };
+    // Deliberately ignore Forwarded/XFF/CF headers. This is a coarse socket-peer
+    // budget shared behind proxy/NAT; verified account limits below are separate.
+    const publicRequest = isPublicGet(path, incoming.method);
+    const bootstrap = path === "/auth/session" && incoming.method === "POST";
+    if (path !== "/health" && limited(incoming.method === "OPTIONS" || publicRequest ? "public" : bootstrap ? "auth" : "protected", incoming.socket.remoteAddress ?? "unknown")) return;
 
     void (async () => {
+      const req = await boundedRequest(incoming, {
+        ...limits, bodyBytes: bootstrap ? Math.min(16384, limits.bodyBytes) : limits.bodyBytes
+      });
+      if (!active()) return;
+      // Ingress is complete. The explicit operation deadline now owns this
+      // response; a generic 10s idle timer must not cut off the 17s grader.
+      // Native keep-alive handling reinstates its shorter idle timeout later.
+      incoming.socket.setTimeout(0);
+      if (req.method === "OPTIONS") {
+        if (!req.headers.origin || !services?.corsOrigins.has(req.headers.origin)) {
+          error(res, 403, "origin_not_allowed", "Origin not allowed");
+          return;
+        }
+        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+        res.setHeader("Access-Control-Max-Age", "600");
+        sendNoContent(res, 204);
+        return;
+      }
+
+      if (path === "/health") {
+        if (req.method !== "GET") {
+          res.setHeader("Allow", "GET");
+          error(res, 405, "method_not_allowed", "Method not allowed");
+          return;
+        }
+        try {
+          await db.query("SELECT 1");
+          if (active()) json(res, 200, { status: "ok", service: "dsuc-api" });
+        } catch { if (active()) error(res, 503, "service_unavailable", "Service unavailable"); }
+        return;
+      }
+
+      const routeContext: RouteContext = {
+        req, res, url, path, method: req.method ?? "GET", account: null,
+        db: routing.database ?? unavailableDatabase,
+        send: (status, body) => json(res, status, body),
+        fail: (status, code, message, field) => {
+          json(res, status, { error: { code, message, ...(field !== undefined ? { field } : {}) } });
+        },
+        empty: (status) => sendNoContent(res, status)
+      };
+      if (publicRequest) {
+        try {
+          const handled = await routes.public(routeContext);
+          if (active() && !handled) error(res, 404, "not_found", "Resource not found");
+        } catch { if (active()) error(res, 500, "service_unavailable", "Service unavailable"); }
+        return;
+      }
+
+      if (!services) {
+        error(res, 503, "service_unavailable", "Service unavailable");
+        return;
+      }
+
+      const token = bearerToken(req.headers);
+      if (!token) {
+        error(res, 401, "unauthorized", "Authentication required");
+        return;
+      }
+
       const identity = await services.identity.verify(token);
+      if (!active()) return;
       if (identity.frozen) {
         error(res, 403, "account_locked", "Account locked");
         return;
       }
-      const bootstrap = path === "/auth/session" && req.method === "POST";
       const account = bootstrap ?
         await services.accounts.upsert(identity) :
         await services.accounts.find(identity.did);
+      if (!active()) return;
       if (!account) {
         error(res, 403, "account_not_initialized", "Account initialization required");
         return;
@@ -157,6 +201,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         error(res, 403, "account_locked", "Account locked");
         return;
       }
+      if (limited("account", account.id)) return;
       if (bootstrap) {
         json(res, 200, { user: toMe(account), isAdmin: isAdmin(account) });
         return;
@@ -165,10 +210,16 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         error(res, 403, "forbidden", "Admin access required");
         return;
       }
+      if (isExpensiveOperation(path, req.method) && limited("expensive", account.id)) return;
+      if (!active()) return;
       const handled = await routes.authenticated({ ...routeContext, account });
-      if (!handled) error(res, 404, "not_found", "Resource not found");
+      if (active() && !handled) error(res, 404, "not_found", "Resource not found");
     })().catch((cause: unknown) => {
-      if (cause instanceof InvalidSessionError) {
+      if (!active()) return;
+      if (cause instanceof InvalidIngressError) {
+        res.setHeader("Connection", "close");
+        error(res, 400, "invalid_request", "Invalid request");
+      } else if (cause instanceof InvalidSessionError) {
         error(res, 401, "unauthorized", "Authentication required");
       } else if (cause instanceof IdentityServiceError) {
         error(res, 500, "identity_unavailable", "Authentication service unavailable");
