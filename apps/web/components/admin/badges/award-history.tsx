@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { AlertCircleIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, DownloadIcon } from "@/components/ui/icons";
@@ -13,6 +13,7 @@ import {
   AWARD_TYPE_LABELS,
   actorLabel,
   awardsToCsv,
+  collectAwardPages,
   badgeAwardsApi,
   recipientsLabel,
   sinceFor,
@@ -87,9 +88,10 @@ export function AwardHistory() {
     };
   }, []);
 
+  const since = useMemo(() => sinceFor(filters.range), [filters.range]);
   const query = useCallback(
-    (cursor: string | null) => awardsApi.history({ cursor, type: filters.type, badge: filters.badge, since: sinceFor(filters.range) }),
-    [filters.type, filters.badge, filters.range],
+    (cursor: string | null) => awardsApi.history({ cursor, type: filters.type, badge: filters.badge, since }),
+    [filters.type, filters.badge, since],
   );
 
   useEffect(() => {
@@ -118,13 +120,13 @@ export function AwardHistory() {
   };
 
   const loadMore = async () => {
-    if (!current?.next) return;
+    if (!current || current.next === null) return;
     setPage({ ...current, loadingMore: true });
     try {
       const p = await query(current.next);
-      setPage({ key, items: [...current.items, ...p.items], next: p.next_cursor, loadingMore: false });
+      setPage((loaded) => loaded?.key === key ? { key, items: [...loaded.items, ...p.items], next: p.next_cursor, loadingMore: false } : loaded);
     } catch (e) {
-      setPage({ ...current, loadingMore: false });
+      setPage((loaded) => loaded?.key === key ? { ...loaded, loadingMore: false } : loaded);
       setExportError(`Không tải thêm được: ${message(e)}`);
     }
   };
@@ -133,13 +135,7 @@ export function AwardHistory() {
     setExporting(true);
     setExportError(null);
     try {
-      const rows: AwardEvent[] = [];
-      let cursor: string | null = null;
-      do {
-        const p = await query(cursor);
-        rows.push(...p.items);
-        cursor = p.next_cursor;
-      } while (cursor && rows.length < CSV_MAX_ROWS);
+      const rows = await collectAwardPages(query, CSV_MAX_ROWS);
       const blob = new Blob([awardsToCsv(rows.slice(0, CSV_MAX_ROWS), POSITION_LABELS)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -321,7 +317,7 @@ export function AwardHistory() {
             ))}
           </ul>
 
-          {current.next && (
+          {current.next !== null && (
             <Button variant="secondary" className="self-center" disabled={current.loadingMore} onClick={() => void loadMore()}>
               {current.loadingMore ? "Đang tải" : "Tải thêm"}
             </Button>

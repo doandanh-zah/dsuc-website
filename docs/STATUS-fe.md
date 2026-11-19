@@ -104,3 +104,10 @@ Contract hiện chưa có ví dụ `example`/`examples`; fixture được viết
 Cần kiểm chứng với `api.dsuc.website` thật: HTTPS/DNS/CORS cho production/preview, Privy OAuth + token thật/refresh/revoke, bootstrap lần đầu, tài khoản bị khoá, dữ liệu và cursor thật, quy tắc chấm/khóa bài/deadline, endpoint chứng chỉ công khai. Smoke dùng fixture kết quả cố định, không chứng minh Backend đã chấm đúng hoặc đã enforce phân quyền/transaction. Cần Backend chuẩn hoá mã lỗi từng ô hoặc bổ sung shape lỗi hợp lệ vào openapi. Không sửa Backend, contract, Figma, token/bố cục hay phần admin của các worker khác.
 
 Kiểm tra trước PR T2: frozen install, lint, typecheck và build với Privy App ID đều qua; 329 unit test qua; a11y 54 qua, 2 bài bàn phím mobile skip theo cấu hình; 12 smoke HTTP qua. Build bổ sung mock tắt + cờ test login bật cũng qua ở production; unit test xác nhận cờ không chọn login giả trong production. Regression cuối giữ địa chỉ ví null cả nhánh mock hồ sơ có danh sách dự án riêng khi `show_wallet=false`.
+
+## Review và tích hợp Frontend · 2026-11-19
+
+- #47 đã merge (đối chiếu hợp đồng học viên); #48 đã merge (bootstrap, transport, smoke HTTP). Không tạo commit merge.
+- #46 đã được đối chiếu Figma chỉ đọc và rebase cùng hai phần trên. Sửa ô tìm người nhận sang cursor; audit trao/thu hồi theo `AdminAudit` (`award`/`revoke`, bảng `user_badges`, snapshot trước/sau), giữ phần F6 hiện có. Giữ snapshot thời gian lọc khi phân trang lịch sử; chặn cursor lặp khi xuất CSV; không để request tải thêm cũ ghi đè bộ lọc mới.
+- Bản ghép kiểm tra: lint/typecheck qua, 343 unit test qua; a11y + flow 58 qua, 2 skip mobile theo cấu hình; 12 smoke HTTP qua; build có Privy App ID + mock bật qua. Flow mới kiểm tra trao → hồ sơ công khai có huy hiệu → thu hồi → hồ sơ mất huy hiệu → lịch sử → CSV chống công thức, trên 1440/390.
+- Ảnh tại `docs/qa/badge-awards/award-1440.png`, `award-390.png`, `history-1440.png`, `history-390.png`. API trao/thu hồi/lịch sử vẫn là hợp đồng tạm cần Backend triển khai; lần kiểm tra này dùng dữ liệu giả, không tạo tài khoản hoặc thử giao dịch ví thật.

@@ -44,7 +44,7 @@ export const AWARD_PATHS = {
   revoke: (awardId: string) => `/admin/badge-awards/${encodeURIComponent(awardId)}/revoke`,
   history: (q: { cursor?: string | null; type?: AwardEventType | null; badge?: string | null; since?: string | null }) => {
     const p = new URLSearchParams();
-    if (q.cursor) p.set("cursor", q.cursor);
+    if (q.cursor !== null && q.cursor !== undefined) p.set("cursor", q.cursor);
     if (q.type) p.set("type", q.type);
     if (q.badge) p.set("badge", q.badge);
     if (q.since) p.set("since", q.since);
@@ -109,7 +109,7 @@ export function parseAwardEvent(v: unknown): AwardEvent | null {
 
 export function parseAwardPage(v: unknown): AwardPage {
   if (!isRecord(v)) return { items: [], next_cursor: null };
-  return { items: parseList(v.items, parseAwardEvent), next_cursor: text(v.next_cursor) };
+  return { items: parseList(v.items, parseAwardEvent), next_cursor: typeof v.next_cursor === "string" ? v.next_cursor : null };
 }
 
 export function parseHolder(v: unknown): BadgeHolder | null {
@@ -209,4 +209,20 @@ export function badgeAwardsApi(fetcher: ApiFetch) {
     },
     history: async (q: Parameters<typeof AWARD_PATHS.history>[0]) => parseAwardPage(await fetcher<unknown>(AWARD_PATHS.history(q))),
   };
+}
+
+
+/** Bound CSV exports and reject cursor cycles instead of requesting the same page forever. */
+export async function collectAwardPages(load: (cursor: string | null) => Promise<AwardPage>, limit: number): Promise<AwardEvent[]> {
+  const rows: AwardEvent[] = [];
+  const visited = new Set<string | null>();
+  let cursor: string | null = null;
+  do {
+    if (visited.has(cursor) || visited.size >= limit) throw new Error("Máy chủ lặp lại trang hoặc trả quá nhiều trang rỗng. Vui lòng thử lại.");
+    visited.add(cursor);
+    const page = await load(cursor);
+    rows.push(...page.items.slice(0, limit - rows.length));
+    cursor = page.next_cursor;
+  } while (cursor !== null && rows.length < limit);
+  return rows;
 }

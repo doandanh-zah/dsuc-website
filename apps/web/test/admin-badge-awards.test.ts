@@ -5,6 +5,7 @@ import {
   awardsToCsv,
   badgeAwardsApi,
   csvCell,
+  collectAwardPages,
   parseAwardEvent,
   parseAwardPage,
   recipientsLabel,
@@ -62,6 +63,13 @@ describe("CSV export", () => {
 });
 
 describe("award contract", () => {
+  it("bounds exports and rejects a repeated cursor", async () => {
+    const load = vi.fn().mockResolvedValue({ items: [event()], next_cursor: "same" });
+    await expect(collectAwardPages(load, 5000)).rejects.toThrow(/lặp lại trang/);
+    expect(load).toHaveBeenCalledTimes(2);
+    await expect(collectAwardPages(async () => ({ items: [event(), event()], next_cursor: "more" }), 1)).resolves.toHaveLength(1);
+  });
+
   it("builds paths", () => {
     expect(AWARD_PATHS.history({})).toBe("/admin/badge-awards");
     expect(AWARD_PATHS.history({ type: "revoke", badge: "b/1", cursor: "20" })).toBe("/admin/badge-awards?cursor=20&type=revoke&badge=b%2F1");
