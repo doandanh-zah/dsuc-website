@@ -27,10 +27,10 @@ test("GET /health never reports healthy when DB is down", async () => {
   assert.equal(r.status, 503);
   assert.deepEqual(r.json, { error: { code: "service_unavailable", message: "Service unavailable" } });
 });
-test("unimplemented endpoints return standard 404 error envelope", async () => {
+test("protected endpoints fail closed when no auth services are configured", async () => {
   const r = await request(true, "/me");
-  assert.equal(r.status, 404);
-  assert.equal(r.json.error.code, "not_found");
+  assert.equal(r.status, 503);
+  assert.equal(r.json.error.code, "service_unavailable");
 });
 test("unsupported health methods return 405 without content", async () => {
   const r = await request(true, "/health", "POST");
