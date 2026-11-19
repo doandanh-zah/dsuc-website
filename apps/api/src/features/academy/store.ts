@@ -1,4 +1,10 @@
 import { randomBytes } from "node:crypto";
+import {
+  approvedBundle,
+  bundle,
+  devnetGenesis,
+  digest,
+} from "../playground/model.ts";
 import type { PoolClient } from "pg";
 import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
@@ -405,13 +411,48 @@ async function acceptedCode(
   userId: string,
   lessonId: string,
   q: PrivateQuestion,
+  course: Course,
 ): Promise<boolean> {
-  const proof = await db.query(
-    `SELECT 1 FROM exercise_submissions es JOIN exercises e ON e.id=es.exercise_id
-    WHERE es.user_id=$1 AND e.lesson_id=$2 AND e.public_config->>'question_id'=$3 AND es.exercise_id=$4 AND es.accepted=true LIMIT 1`,
-    [userId, lessonId, q.id, q.exercise_id],
+  const raw = (
+    course.published._academy as unknown as {
+      exercises?: Record<string, unknown>;
+    }
+  ).exercises?.[q.exercise_id ?? ""];
+  let exercise;
+  try {
+    exercise = bundle(raw);
+  } catch {
+    return false;
+  }
+  if (exercise.public_config.question_id !== q.id || !approvedBundle(exercise))
+    return false;
+  const bundleDigest = digest(exercise),
+    testDigest = digest(exercise.official_tests);
+  const proofs = await db.query<{ submitted_files: unknown; result: unknown }>(
+    `SELECT es.submitted_files,es.result FROM exercise_submissions es JOIN exercises e ON e.id=es.exercise_id
+    WHERE es.user_id=$1 AND e.lesson_id=$2 AND es.exercise_id=$3 AND es.accepted=true
+      AND es.result->>'bundle_digest'=$4`,
+    [userId, lessonId, q.exercise_id, bundleDigest],
   );
-  return !!proof.rowCount;
+  return proofs.rows.some(
+    ({ submitted_files, result: r }) =>
+      isObject(r) &&
+      r.version === 1 &&
+      r.status === "graded" &&
+      typeof r.nonce === "string" &&
+      uuid.test(r.nonce) &&
+      r.bundle_digest === bundleDigest &&
+      r.test_digest === testDigest &&
+      r.source_digest === digest(submitted_files) &&
+      r.program_id === exercise.program_id &&
+      r.genesis_hash === devnetGenesis &&
+      r.lesson_id === lessonId &&
+      r.question_id === q.id &&
+      Number.isInteger(r.total) &&
+      r.total === exercise.official_tests.length &&
+      r.total > 0 &&
+      r.passed === r.total,
+  );
 }
 export async function getLesson(db: RouteDatabase, user: Account, id: string) {
   return userTransaction(db, user.id, async (client, actual) => {
@@ -425,7 +466,7 @@ export async function getLesson(db: RouteDatabase, user: Account, id: string) {
     for (const q of body.questions) {
       const a = s.answers.get(q.id);
       if (q.type === "code") {
-        if (await acceptedCode(client, user.id, id, q))
+        if (await acceptedCode(client, user.id, id, q, course))
           answers.push({
             question_id: q.id,
             answer: "accepted",
@@ -599,7 +640,7 @@ export async function completeLesson(
     checkLock(course, s, item.chapterIndex);
     for (const q of course.published._academy.lessons[id]!.questions) {
       if (q.type === "code") {
-        if (!(await acceptedCode(client, user.id, id, q)))
+        if (!(await acceptedCode(client, user.id, id, q, course)))
           throw new AcademyError(
             409,
             "questions_incomplete",
@@ -803,13 +844,9 @@ async function finish(
         [a.id, JSON.stringify(result)],
       );
     }
-    // Both the pinned policy and current publication must permit issuance.
-    if (
-      policy.is_final &&
-      policy.certificate_enabled &&
-      course.published.certificate
-    )
-      await maybeCertificate(client, user, course, at);
+    // The final assessment may precede this test. The helper requires an
+    // authorized pinned final pass plus every current visible item complete.
+    await maybeCertificate(client, user, course, at);
   }
   return resultDto(result);
 }

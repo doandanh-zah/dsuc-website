@@ -13,6 +13,7 @@ import { createRouteRegistry } from "./routes/index.ts";
 import { handleAcademy } from "./routes/academy.ts";
 import { answerFold, publication } from "./features/academy/model.ts";
 import type { Publication } from "./features/academy/model.ts";
+import { bundle, digest, devnetGenesis } from "./features/playground/model.ts";
 import { revokeCertificate } from "./features/academy/revoke.ts";
 let academyDatabaseUrl: string | undefined;
 let administrative: ReturnType<typeof makePool> | undefined;
@@ -928,6 +929,106 @@ test("complete course issues exactly one public certificate with private identit
       404,
     );
   }));
+for (const enableAfterFinal of [false, true]) {
+  test(`passing the last nonfinal test ${enableAfterFinal ? "cannot enable an earlier unauthorized final" : "issues one certificate after an earlier authorized final"}`, async (t) =>
+    fixture(
+      t,
+      async (f) => {
+        f.p._academy.tests[f.t1]!.is_final = true;
+        f.p._academy.tests[f.tf]!.is_final = false;
+        await f.pool.query(
+          "UPDATE courses SET published=$2::jsonb WHERE id=$1",
+          [f.course, JSON.stringify(f.p)],
+        );
+        for (const [question_id, answer] of [
+          [f.q1, "Hà Nội"],
+          [f.q2, "a"],
+        ])
+          await f.request(`/lessons/${f.l1}/answers`, "POST", {
+            question_id,
+            answer,
+          });
+        assert.equal(
+          (await f.request(`/lessons/${f.l1}/complete`, "POST")).status,
+          200,
+        );
+        const earlyFinal = await f.pass(f.t1);
+        assert.equal(
+          (await f.request(`/lessons/${f.l2}/complete`, "POST")).status,
+          200,
+        );
+        assert.equal((await f.request("/me/certificates")).body.length, 0);
+        if (enableAfterFinal) {
+          f.p.certificate = true;
+          await f.pool.query(
+            "UPDATE courses SET published=$2::jsonb WHERE id=$1",
+            [f.course, JSON.stringify(f.p)],
+          );
+        }
+        assert.equal((await f.request(`/tests/${f.tf}`)).body.is_final, false);
+        const last = await f.start(f.tf);
+        assert.equal(
+          (
+            await f.request(`/tests/attempts/${last.id}`, "PATCH", {
+              answers: { [f.qfinal]: "done" },
+            })
+          ).status,
+          200,
+        );
+        const submissions = await Promise.all(
+          Array.from({ length: 3 }, () =>
+            f.request(`/tests/attempts/${last.id}/submit`, "POST"),
+          ),
+        );
+        for (const result of submissions) {
+          assert.equal(result.status, 200);
+          assert.equal(result.body.passed, true);
+        }
+        assert.equal(
+          (await f.request(`/courses/${f.slug}`)).body.progress,
+          100,
+        );
+        const certificates = await f.request("/me/certificates");
+        const expected = enableAfterFinal ? 0 : 1;
+        assert.equal(certificates.body.length, expected);
+        assert.equal(
+          (
+            await f.pool.query(
+              "SELECT count(*)::int AS n FROM certificates WHERE user_id=$1 AND course_id=$2",
+              [f.user, f.course],
+            )
+          ).rows[0].n,
+          expected,
+        );
+        const earlyPolicy = (
+          await f.pool.query(
+            "SELECT policy_snapshot FROM test_attempts WHERE id=$1",
+            [earlyFinal.attempt.id],
+          )
+        ).rows[0].policy_snapshot;
+        assert.equal(earlyPolicy.certificate_enabled, !enableAfterFinal);
+        if (!enableAfterFinal) {
+          const code = certificates.body[0].id;
+          assert.equal(
+            (await f.request(`/certificates/${code}`, "GET", undefined, null))
+              .body.status,
+            "valid",
+          );
+          assert.equal(
+            (
+              await f.pool.query(
+                "SELECT 1 FROM audit_log WHERE table_name='certificates' AND action='create' AND record_id=$1",
+                [code],
+              )
+            ).rowCount,
+            1,
+          );
+        }
+      },
+      { certificate: !enableAfterFinal },
+    ));
+}
+
 test("certificate-disabled courses never issue certificates or advertise a final assessment", async (t) =>
   fixture(
     t,
@@ -1033,18 +1134,161 @@ test("code questions accept only the exact published exercise with a trusted acc
       ).body.error.code,
       "grader_required",
     );
-    await f.pool.query(
-      "INSERT INTO exercise_submissions(exercise_id,user_id,submitted_files,accepted) VALUES($1,$2,'{}',true)",
-      [otherExercise, f.user],
+    const approved = bundle({
+      version: 1,
+      program_id: "11111111111111111111111111111111",
+      public_config: {
+        title: "Local proof fixture",
+        question_id: code,
+        description: "Local only",
+        program: { name: "fixture", idl: {} },
+        files: [
+          {
+            path: "client.ts",
+            content: "source",
+            readonly: false,
+            language: "typescript",
+          },
+          {
+            path: "test.ts",
+            content: "public",
+            readonly: true,
+            language: "typescript",
+          },
+        ],
+        entry: "client.ts",
+        test_files: ["test.ts"],
+        tests: [{ name: "official" }],
+        hints: [],
+      },
+      official_tests: [{ name: "official", source: "private" }],
+    });
+    const oldPrograms = process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST,
+      oldTests = process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST;
+    process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST = approved.program_id;
+    process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST = digest(
+      approved.official_tests,
     );
-    assert.equal(
-      (await f.request(`/lessons/${f.l1}/complete`, "POST")).body.error.code,
-      "questions_incomplete",
+    t.after(() => {
+      if (oldPrograms === undefined)
+        delete process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST;
+      else process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST = oldPrograms;
+      if (oldTests === undefined)
+        delete process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST;
+      else process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST = oldTests;
+    });
+    (
+      f.p._academy as unknown as { exercises: Record<string, unknown> }
+    ).exercises = { [exercise]: approved };
+    await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1", [
+      f.course,
+      JSON.stringify(f.p),
+    ]);
+    const files = { "client.ts": "source" };
+    const proof = {
+      version: 1,
+      status: "graded",
+      nonce: randomUUID(),
+      bundle_digest: digest(approved),
+      test_digest: digest(approved.official_tests),
+      source_digest: digest(files),
+      program_id: approved.program_id,
+      genesis_hash: devnetGenesis,
+      lesson_id: f.l1,
+      question_id: code,
+      passed: 1,
+      total: 1,
+    };
+    // An accepted bit alone, or a proof for another exercise, never grants completion.
+    await f.pool.query(
+      "INSERT INTO exercise_submissions(exercise_id,user_id,submitted_files,accepted,result) VALUES($1,$2,$3::jsonb,true,$4::jsonb)",
+      [otherExercise, f.user, JSON.stringify(files), JSON.stringify(proof)],
     );
     await f.pool.query(
       "INSERT INTO exercise_submissions(exercise_id,user_id,submitted_files,accepted) VALUES($1,$2,'{}',true)",
       [exercise, f.user],
     );
+    assert.equal(
+      (await f.request(`/lessons/${f.l1}/complete`, "POST")).body.error.code,
+      "questions_incomplete",
+    );
+    const submission = (
+      await f.pool.query(
+        "INSERT INTO exercise_submissions(exercise_id,user_id,submitted_files,accepted,result) VALUES($1,$2,$3::jsonb,true,$4::jsonb) RETURNING id",
+        [exercise, f.user, JSON.stringify(files), JSON.stringify(proof)],
+      )
+    ).rows[0].id;
+    for (const mutation of [
+      { version: 0 },
+      { total: 2, passed: 2 },
+      { bundle_digest: "stale" },
+      { source_digest: "forged" },
+      { test_digest: "forged" },
+      { program_id: "other" },
+      { genesis_hash: "mainnet" },
+      { lesson_id: f.l2 },
+      { question_id: f.q1 },
+      { passed: 0 },
+      { total: 0 },
+      { nonce: "invalid" },
+      { status: "pending" },
+    ]) {
+      await f.pool.query(
+        "UPDATE exercise_submissions SET result=$2::jsonb WHERE id=$1",
+        [submission, JSON.stringify({ ...proof, ...mutation })],
+      );
+      assert.equal(
+        (await f.request(`/lessons/${f.l1}/complete`, "POST")).status,
+        409,
+      );
+    }
+    await f.pool.query(
+      "UPDATE exercise_submissions SET result=$2::jsonb WHERE id=$1",
+      [submission, JSON.stringify(proof)],
+    );
+    for (const key of [
+      "DSUC_PLAYGROUND_PROGRAM_ALLOWLIST",
+      "DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST",
+    ] as const) {
+      const original = process.env[key];
+      try {
+        delete process.env[key];
+        assert.equal(
+          (await f.request(`/lessons/${f.l1}/complete`, "POST")).status,
+          409,
+        );
+        assert.equal(
+          (await f.request(`/lessons/${f.l1}`)).body.answers.length,
+          0,
+        );
+      } finally {
+        process.env[key] = original;
+      }
+    }
+    const changed = structuredClone(approved);
+    changed.public_config.description = "Republished";
+    (
+      f.p._academy as unknown as { exercises: Record<string, unknown> }
+    ).exercises[exercise] = changed;
+    await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1", [
+      f.course,
+      JSON.stringify(f.p),
+    ]);
+    assert.equal(
+      (await f.request(`/lessons/${f.l1}/complete`, "POST")).status,
+      409,
+    );
+    (
+      f.p._academy as unknown as { exercises: Record<string, unknown> }
+    ).exercises[exercise] = approved;
+    await f.pool.query("UPDATE courses SET published=$2::jsonb WHERE id=$1", [
+      f.course,
+      JSON.stringify(f.p),
+    ]);
+    // Mutable draft metadata cannot revoke or redirect the pinned publication proof.
+    await f.pool.query("UPDATE exercises SET public_config='{}' WHERE id=$1", [
+      exercise,
+    ]);
     assert.equal(
       (await f.request(`/lessons/${f.l1}/complete`, "POST")).status,
       200,
