@@ -6,11 +6,12 @@ export class ShutdownTimeoutError extends Error {
 
 /**
  * Drain HTTP before ending DB admissions: an active request may await a grader
- * before its second transaction. One 35s application grace covers the 30s
- * submission response budget. Providers can impose a shorter external deadline;
- * verify their configured termination grace separately before rollout.
+ * before its second transaction. The 25s default leaves headroom below Render
+ * Free's 30s termination window. It cannot guarantee a 30s submission completes
+ * during shutdown. Longer grader grace requires verified provider support and
+ * approval; see docs/BE-FREE-DEPLOYMENT.md before changing this default.
  */
-export async function drainServer(server: Server, pool: { end(): Promise<void> }, timeoutMs = 35_000): Promise<void> {
+export async function drainServer(server: Server, pool: { end(): Promise<void> }, timeoutMs = 25_000): Promise<void> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw new Error("Invalid shutdown deadline");
   let expired = false;
   let timer: ReturnType<typeof setTimeout>;
