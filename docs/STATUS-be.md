@@ -14,6 +14,7 @@ Cập nhật: 2026-11-19 (Asia/Ho_Chi_Minh)
 | B3 | Profile, Members, Projects, HOME, public stats/partners/departments | `be/profile-members` | B2 | Brief xong, chưa triển khai | Issue #51; FE Profile/Members/HOME/mock đã merge |
 | B4 | Academy, server-graded lesson/tests, chứng chỉ, public verify | `be/academy` | B2 | Brief xong, chưa triển khai | Issue #52; FE Academy/verify/mock đã merge, không tin chấm điểm client |
 | B5a | Admin users, duyệt role, ban, schema/CRUD và audit | `be/admin-users-audit` | B2 | Brief xong, chưa triển khai | Issue #53; quyền admin kiểm tra server và mọi ghi audit |\n| B5b | Admin badge điều kiện, trao/thu hồi, lịch sử | `be/admin-badges` | B3 + B5a | Brief xong, chưa triển khai | Issue #54; audit trong transaction, tính eligibility server-side |\n| B5c | Admin course draft/published, tracks | `be/admin-courses` | B4 | Brief xong, chưa triển khai | Issue #55; tách draft/published, chặn bài ẩn và stale_draft |
+| B6a | Playground server-authoritative devnet verification trong worker cách ly | `be/playground-grader` | B4 | Brief xong, chưa triển khai | Issue #56; cần program ID devnet thật và bộ test chính thức |
 | B6 | CORS, rate limit, validation, integration/security tests, docs local run | `be/hardening` | B3–B5 | Chưa bắt đầu | Chạy test/build toàn bộ sau khi feature PR merge |
 | B7 | Render service + PostgreSQL + migration staging + production DNS/backup | — | B6 | Chưa bắt đầu | Chỉ deploy khi chủ dự án duyệt các bước không thể đảo ngược |
 
