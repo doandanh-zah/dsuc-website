@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -49,7 +48,6 @@ function decodeCode(raw: string): string {
  * The code is normalized and its format checked before anything is sent to the API.
  */
 export function VerifyView({ rawCode }: { rawCode: string }) {
-  const router = useRouter();
   const typed = decodeCode(rawCode);
   const code = normalizeCertificateCode(typed);
   const wellFormed = isCertificateCode(code);
@@ -58,8 +56,8 @@ export function VerifyView({ rawCode }: { rawCode: string }) {
 
   // Lower case or spaces in the link: show the canonical address.
   useEffect(() => {
-    if (wellFormed && typed !== code) router.replace(verifyHref(code));
-  }, [wellFormed, typed, code, router]);
+    if (wellFormed && typed !== code) window.location.replace(verifyHref(code));
+  }, [wellFormed, typed, code]);
 
   useEffect(() => {
     if (!wellFormed) return;
@@ -251,7 +249,6 @@ function NotValid({ code, reason, revokedAt = null }: { code: string; reason: "f
 
 /** Code input: normalized (trim + upper case) and format-checked here; only a well-formed code is looked up. */
 function CodeForm({ initial }: { initial: string }) {
-  const router = useRouter();
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | undefined>();
 
@@ -263,7 +260,9 @@ function CodeForm({ initial }: { initial: string }) {
       return;
     }
     setError(undefined);
-    router.push(verifyHref(code));
+    // A public lookup needs a fresh document and matching share metadata. Avoid a
+    // streamed route transition competing with deferred login-provider updates.
+    window.location.assign(verifyHref(code));
   }
 
   return (
