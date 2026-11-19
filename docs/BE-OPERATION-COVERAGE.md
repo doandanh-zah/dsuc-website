@@ -1,90 +1,92 @@
 # Backend operation coverage
 
 This inventory is generated from `contracts/openapi.yaml` by `apps/api/scripts/audit-operations.py`.
-Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root after the API dependencies are installed. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Node 22 runs the local HTTP probe.
+Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Inventory `--check` and `--write` do not import or run the API, Node or a database.
 
-**2/77 operations have reviewed implementation declarations; 75 remain contract-only. No operation is claimed live-verified by this report.**
+**2/77 operations have reviewed implementation declarations; 75 await implementation review. No runtime or live-service success is claimed by this inventory.**
 
-The probe starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. It checks declared successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for every applicable operation. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
+The separate `--probe` mode needs Node 22 and frozen API dependencies. It starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. This baseline probe checks the two B1/B2 successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for applicable operations. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
 
-The implementation declarations in the audit script must be updated only after reviewing the handler and its domain tests. New routing modules, a `false` return, an auth denial, validation errors or a missing-record `404` do not establish a completed business endpoint. A new feature may need its own injected database fixtures before this probe can exercise its success path. Use `--write` to refresh this table after a reviewed contract or declaration change; the runtime probe must pass first. `--check` fails when the table is stale or a dispatch expectation changes.
+The implementation declarations in the audit script must be updated only after reviewing the handler and its domain tests, including a valid successful business request, persistence, ownership and failure cases. Evidence paths must exist; existence alone is not proof that tests passed. New routing modules, a `false` return, an auth denial, validation errors or a missing-record `404` do not establish a completed business endpoint. Entries awaiting review do not automatically mean the current code is a stub.
+
+Use `--write` to refresh this table after a reviewed contract or declaration change; `--check` rejects a stale inventory. Run the affected domain tests separately and record their exact results. The explicit `--probe` also checks inventory freshness, but remains a B1/B2 fixture lane: new domain handlers may need real PostgreSQL integration fixtures or a separately reviewed domain probe. A changed response must fail the baseline probe; never accept 500/422 as a successful implementation or label missing fixtures a passing test. This probe is not a feature-wide CI gate until those fixtures exist.
 
 | Method | Path | operationId | Access | Implementation | Evidence |
 |---|---|---|---|---|---|
-| GET | `/health` | `getHealth` | public | Implemented; local fixtures only | `apps/api/src/app.ts`; `apps/api/src/app.test.ts` |
-| POST | `/auth/session` | `upsertAuthSession` | signed in | Implemented; local fixtures only | `apps/api/src/app.ts`; `apps/api/src/auth.test.ts` |
-| GET | `/me` | `getMe` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/me` | `patchMe` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/me/badges` | `getMyBadges` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/me/learning` | `getMyLearning` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/me/certificates` | `getMyCertificates` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/me/projects` | `getMyProjects` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/me/projects` | `createMyProject` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/me/projects/{id}` | `updateMyProject` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/me/projects/{id}` | `deleteMyProject` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/members` | `listMembers` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/members/featured` | `listFeaturedMembers` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/members/{handle}` | `getMemberDetail` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/tracks` | `listTracks` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/courses` | `listCourses` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/courses/{slug}` | `getCourseDetail` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/lessons/{id}` | `getLessonDetail` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/lessons/{id}/answers` | `gradeLessonAnswer` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/lessons/{id}/complete` | `completeLesson` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/tests/{id}` | `getTestInfo` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/tests/{id}/attempts` | `startTestAttempt` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/tests/attempts/{id}` | `getTestAttempt` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/tests/attempts/{id}` | `saveTestAttempt` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/tests/attempts/{id}/submit` | `submitTestAttempt` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/exercises/{id}` | `getExercise` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/exercises/{id}/submissions` | `submitExercise` | signed in | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/public/stats` | `listPublicStats` | public | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/public/partners` | `listPublicPartners` | public | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/users` | `adminListUsers` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/users/{id}` | `adminUpdateUser` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/schema` | `adminGetSchema` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/tables/{table}` | `adminListTableRows` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/tables/{table}` | `adminCreateTableRow` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/tables/{table}/{id}` | `adminUpdateTableRow` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/tables/{table}/{id}` | `adminDeleteTableRow` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/audit-log` | `adminListAudit` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/site_stats` | `adminListStats` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/site_stats` | `adminCreateStats` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/site_stats/{id}` | `adminUpdateStats` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/site_stats/{id}` | `adminDeleteStats` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/partners` | `adminListPartners` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/partners` | `adminCreatePartners` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/partners/{id}` | `adminUpdatePartners` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/partners/{id}` | `adminDeletePartners` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/certificates/{code}` | `verifyCertificate` | public | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/departments` | `listDepartments` | public | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/role-requests` | `adminListRoleRequests` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/role-requests/{id}/approve` | `adminApproveRoleRequest` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/role-requests/{id}/reject` | `adminRejectRoleRequest` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/departments` | `adminListDepartments` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/departments` | `adminCreateDepartment` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/departments/{key}` | `adminUpdateDepartment` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/departments/{key}` | `adminDeleteDepartment` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/users/{id}/lock` | `adminLockUser` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/users/{id}/unlock` | `adminUnlockUser` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/badges` | `adminListBadges` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/badges` | `adminCreateBadge` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/badges/{id}` | `adminGetBadge` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/badges/{id}` | `adminUpdateBadge` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/badges/{id}` | `adminDeleteBadge` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/badges/{id}/holders` | `adminGetBadgeHolders` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/badges/{id}/awards` | `adminAwardBadge` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/badge-awards` | `adminListAwardHistory` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/badge-awards/{id}/revoke` | `adminRevokeBadgeAward` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/tracks` | `adminListTracks` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/tracks` | `adminCreateTrack` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/tracks/{key}` | `adminUpdateTrack` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/tracks/{key}` | `adminDeleteTrack` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PUT | `/admin/tracks/order` | `adminReorderTracks` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/courses` | `adminListCourses` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/courses` | `adminCreateCourse` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| GET | `/admin/courses/{id}` | `adminGetCourse` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| PATCH | `/admin/courses/{id}` | `adminSaveCourseDraft` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| DELETE | `/admin/courses/{id}` | `adminDeleteCourse` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/courses/{id}/publish` | `adminPublishCourse` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
-| POST | `/admin/courses/{id}/unpublish` | `adminUnpublishCourse` | admin | Contract-only; local dispatch 404 | Pending domain handler and tests |
+| GET | `/health` | `getHealth` | public | Declared implemented | `apps/api/src/app.ts`; `apps/api/src/app.test.ts` |
+| POST | `/auth/session` | `upsertAuthSession` | signed in | Declared implemented | `apps/api/src/app.ts`; `apps/api/src/auth.test.ts` |
+| GET | `/me` | `getMe` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/me` | `patchMe` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/me/badges` | `getMyBadges` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/me/learning` | `getMyLearning` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/me/certificates` | `getMyCertificates` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/me/projects` | `getMyProjects` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/me/projects` | `createMyProject` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/me/projects/{id}` | `updateMyProject` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/me/projects/{id}` | `deleteMyProject` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/members` | `listMembers` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/members/featured` | `listFeaturedMembers` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/members/{handle}` | `getMemberDetail` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/tracks` | `listTracks` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/courses` | `listCourses` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/courses/{slug}` | `getCourseDetail` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/lessons/{id}` | `getLessonDetail` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/lessons/{id}/answers` | `gradeLessonAnswer` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/lessons/{id}/complete` | `completeLesson` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/tests/{id}` | `getTestInfo` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/tests/{id}/attempts` | `startTestAttempt` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/tests/attempts/{id}` | `getTestAttempt` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/tests/attempts/{id}` | `saveTestAttempt` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/tests/attempts/{id}/submit` | `submitTestAttempt` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/exercises/{id}` | `getExercise` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/exercises/{id}/submissions` | `submitExercise` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/public/stats` | `listPublicStats` | public | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/public/partners` | `listPublicPartners` | public | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/users` | `adminListUsers` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/users/{id}` | `adminUpdateUser` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/schema` | `adminGetSchema` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/tables/{table}` | `adminListTableRows` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/tables/{table}` | `adminCreateTableRow` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/tables/{table}/{id}` | `adminUpdateTableRow` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/tables/{table}/{id}` | `adminDeleteTableRow` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/audit-log` | `adminListAudit` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/site_stats` | `adminListStats` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/site_stats` | `adminCreateStats` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/site_stats/{id}` | `adminUpdateStats` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/site_stats/{id}` | `adminDeleteStats` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/partners` | `adminListPartners` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/partners` | `adminCreatePartners` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/partners/{id}` | `adminUpdatePartners` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/partners/{id}` | `adminDeletePartners` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/certificates/{code}` | `verifyCertificate` | public | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/departments` | `listDepartments` | public | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/role-requests` | `adminListRoleRequests` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/role-requests/{id}/approve` | `adminApproveRoleRequest` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/role-requests/{id}/reject` | `adminRejectRoleRequest` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/departments` | `adminListDepartments` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/departments` | `adminCreateDepartment` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/departments/{key}` | `adminUpdateDepartment` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/departments/{key}` | `adminDeleteDepartment` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/users/{id}/lock` | `adminLockUser` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/users/{id}/unlock` | `adminUnlockUser` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/badges` | `adminListBadges` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/badges` | `adminCreateBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/badges/{id}` | `adminGetBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/badges/{id}` | `adminUpdateBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/badges/{id}` | `adminDeleteBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/badges/{id}/holders` | `adminGetBadgeHolders` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/badges/{id}/awards` | `adminAwardBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/badge-awards` | `adminListAwardHistory` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/badge-awards/{id}/revoke` | `adminRevokeBadgeAward` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/tracks` | `adminListTracks` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/tracks` | `adminCreateTrack` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/tracks/{key}` | `adminUpdateTrack` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/tracks/{key}` | `adminDeleteTrack` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PUT | `/admin/tracks/order` | `adminReorderTracks` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/courses` | `adminListCourses` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/courses` | `adminCreateCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/courses/{id}` | `adminGetCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| PATCH | `/admin/courses/{id}` | `adminSaveCourseDraft` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| DELETE | `/admin/courses/{id}` | `adminDeleteCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/courses/{id}/publish` | `adminPublishCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| POST | `/admin/courses/{id}/unpublish` | `adminUnpublishCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |

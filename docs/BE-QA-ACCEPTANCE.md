@@ -4,7 +4,7 @@ QA baseline: `580b1d96940e85f4e8dc6adbac005a546571eca5`, checked 20/11/2026 (Asi
 
 ## Evidence boundaries
 
-The [operation inventory](BE-OPERATION-COVERAGE.md) distinguishes reviewed handlers from contract-only routes. Its local probe uses the actual HTTP listener with injected identity, account and database doubles. A route registry entry or an authentication denial cannot promote an operation to implemented status. A valid business request and its persistence, ownership and failure tests must be reviewed before promotion.
+The [operation inventory](BE-OPERATION-COVERAGE.md) distinguishes reviewed implementation declarations from operations awaiting review. Inventory `--check`/`--write` do not execute application code. Its separate `--probe` uses the actual HTTP listener with injected identity, account and database doubles; this B1/B2 fixture lane must not be made a feature-wide CI gate before domain fixtures exist. A route registry entry or an authentication denial cannot promote an operation to implemented status. A valid business request and its persistence, ownership and failure tests must be reviewed before promotion.
 
 | Layer | Baseline evidence | Still required |
 |---|---|---|
@@ -15,7 +15,7 @@ The [operation inventory](BE-OPERATION-COVERAGE.md) distinguishes reviewed handl
 | Database | No live database acceptance performed by this QA task | Canonical CLI migrations, advisors, restricted grants, real API-to-PostgreSQL queries and persistence |
 | Deployment | No staging URL or live deployment verified by this QA task | Revision, TLS, origins, health and rollback evidence from deployment owner |
 
-Passing this audit says the inventory and expected local dispatch are consistent. It is not an endpoint completion percentage, a JWT verification result, a database test, a production check or a successful staging smoke.
+Passing inventory checks says the reviewed declarations match the table and contract. Passing the explicit baseline probe separately confirms only its injected local dispatch expectations. Neither is an endpoint completion percentage, a JWT verification result, a database test, a production check or a successful staging smoke.
 
 ## Domain acceptance matrix
 
@@ -27,7 +27,7 @@ Every row below is an acceptance requirement, not a claim it has passed. Tests u
 | Core / CORE-01 | Exact method/path dispatch after shared auth; public access limited to five GET operations; UTF-8 path/query handling | Wrong method, unknown path, encoded separators and malformed encoding cannot broaden public/admin access; account lock and role/position checked before handlers; exceptions return sanitized errors |
 | Profile and projects / BE-01 | Me whitelist, stable nullable fields, project CRUD and order persist across reload/API restart | Cross-user reads/mutations rejected; privilege/DID/wallet fields rejected; handle unique under concurrent claims; bad URL/tag/length and unknown fields rejected |
 | Members / BE-02 | Member/mentor directory search, filters, stable opaque cursor, curated featured members | Never include community or locked accounts; no email/DID/hidden badge leakage; wallet null when show_wallet false; cursor filters and tie-breaking do not leak or duplicate rows |
-| Public content / BE-03 | Visible ordered statistics/partners, maximum six stats, valid department options, empty arrays supported | Hidden rows absent; no staff/private data beyond reviewed public schema; invalid logo URLs/SVG rejected at write boundaries |
+| Public content / BE-03 | Visible ordered statistics/partners, maximum six stats, valid department options, empty arrays supported | Hidden rows absent; public `Department.lead.email` must be `null` (or `lead` itself `null`) even when the staff account has an email; no private staff contacts; invalid logo URLs/SVG rejected at write boundaries |
 | Academy / BE-04 | Published catalogue, lesson access, NFC/text normalization, server-side grading, progress and unique course certificate | Draft/hidden/members-only/locked content inaccessible through every direct ID path; correct answers, explanations and hidden tests absent before and after submission; forged correctness/progress/client_results ignored |
 | Attempts / BE-04 | Resume, autosave, reload, server deadline, cooldown, retry and idempotent submit | Other user's attempt inaccessible; concurrent start yields one open attempt; concurrent submit cannot double-count progress/certificate; expiry uses saved answers/server clock; exhaustion and Retry-After correct |
 | Certificates / BE-04 | Opaque unique code, valid/revoked/unknown cases, certificate.enabled=false honored | Public projection contains no email, wallet, Privy DID or internal user ID; repeated final pass cannot issue duplicates; revocation behavior and FE cache freshness documented |
@@ -46,7 +46,8 @@ Follow [FE-STAGING.md](FE-STAGING.md) without modifying its harness or weakening
 
 | Gate | Command / prerequisites | Acceptance scope |
 |---|---|---|
-| Inventory | `python3 apps/api/scripts/audit-operations.py --check` after frozen API install and PyYAML setup | Contract/table freshness and injected local dispatch only |
+| Inventory | `python3 apps/api/scripts/audit-operations.py --check` after PyYAML setup | Contract/table freshness and reviewed declaration evidence paths only; runtime NOT RUN |
+| Local baseline probe | `python3 apps/api/scripts/audit-operations.py --probe` after frozen API install, Node 22 and PyYAML setup | B1/B2 injected dispatch only; new domains require their own reviewed success/persistence/ownership tests and fixtures |
 | Harness self-check | `node --test apps/web/e2e/staging/harness.check.mjs apps/web/e2e/staging/origin-boundary.check.mjs` | Local preconditions and abort-before-network behavior only |
 | Health | `DSUC_STAGING_MODE=health pnpm --filter web test:staging`; `DSUC_STAGING_CONFIRM=staging`, approved API URL; FE URL and mock0 for browser CORS | Readiness 200 plus browser health/OPTIONS at 1440/390 when configured; does not prove authentication |
 | B2 auth | `DSUC_STAGING_MODE=auth pnpm --filter web test:staging`; approved FE/API URLs, dedicated existing account, backend user ID, private operator-created storageState | Real SDK Bearer bootstrap/schema/CORS/admin consistency and same account/role after reload on 1440/390 |

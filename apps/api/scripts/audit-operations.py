@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit contract inventory and local dispatch; never targets a deployed API."""
+"""Check reviewed operation inventory; explicitly probe local dispatch when requested."""
 
 import argparse
 import json
@@ -49,13 +49,15 @@ def render(operations):
     header = f"""# Backend operation coverage
 
 This inventory is generated from `contracts/openapi.yaml` by `apps/api/scripts/audit-operations.py`.
-Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root after the API dependencies are installed. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Node 22 runs the local HTTP probe.
+Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Inventory `--check` and `--write` do not import or run the API, Node or a database.
 
-**{implemented}/{len(operations)} operations have reviewed implementation declarations; {len(operations) - implemented} remain contract-only. No operation is claimed live-verified by this report.**
+**{implemented}/{len(operations)} operations have reviewed implementation declarations; {len(operations) - implemented} await implementation review. No runtime or live-service success is claimed by this inventory.**
 
-The probe starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. It checks declared successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for every applicable operation. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
+The separate `--probe` mode needs Node 22 and frozen API dependencies. It starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. This baseline probe checks the two B1/B2 successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for applicable operations. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
 
-The implementation declarations in the audit script must be updated only after reviewing the handler and its domain tests. New routing modules, a `false` return, an auth denial, validation errors or a missing-record `404` do not establish a completed business endpoint. A new feature may need its own injected database fixtures before this probe can exercise its success path. Use `--write` to refresh this table after a reviewed contract or declaration change; the runtime probe must pass first. `--check` fails when the table is stale or a dispatch expectation changes.
+The implementation declarations in the audit script must be updated only after reviewing the handler and its domain tests, including a valid successful business request, persistence, ownership and failure cases. Evidence paths must exist; existence alone is not proof that tests passed. New routing modules, a `false` return, an auth denial, validation errors or a missing-record `404` do not establish a completed business endpoint. Entries awaiting review do not automatically mean the current code is a stub.
+
+Use `--write` to refresh this table after a reviewed contract or declaration change; `--check` rejects a stale inventory. Run the affected domain tests separately and record their exact results. The explicit `--probe` also checks inventory freshness, but remains a B1/B2 fixture lane: new domain handlers may need real PostgreSQL integration fixtures or a separately reviewed domain probe. A changed response must fail the baseline probe; never accept 500/422 as a successful implementation or label missing fixtures a passing test. This probe is not a feature-wide CI gate until those fixtures exist.
 
 | Method | Path | operationId | Access | Implementation | Evidence |
 |---|---|---|---|---|---|
@@ -63,8 +65,8 @@ The implementation declarations in the audit script must be updated only after r
     rows = []
     for op in operations:
         evidence = IMPLEMENTED.get(op["id"])
-        refs = "; ".join(f"`{p}`" for p in evidence) if evidence else "Pending domain handler and tests"
-        status = "Implemented; local fixtures only" if evidence else "Contract-only; local dispatch 404"
+        refs = "; ".join(f"`{p}`" for p in evidence) if evidence else "No reviewed implementation declaration"
+        status = "Declared implemented" if evidence else "Awaiting implementation review"
         rows.append(f'| {op["method"]} | `{op["path"]}` | `{op["id"]}` | {op["access"]} | {status} | {refs} |')
     return header + "\n".join(rows) + "\n"
 
@@ -74,22 +76,25 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--write", action="store_true")
+    mode.add_argument("--probe", action="store_true")
     args = parser.parse_args()
     contract = yaml.safe_load((ROOT / "contracts/openapi.yaml").read_text())
     operations = inventory(contract)
-    subprocess.run(["node", "--experimental-strip-types", str(Path(__file__).with_name("probe-operations.mjs"))],
-                   input=json.dumps(operations), text=True, check=True, cwd=ROOT, timeout=60)
     expected = render(operations)
     if args.write:
         REPORT.write_text(expected)
     elif not REPORT.is_file() or REPORT.read_text() != expected:
         raise ValueError("Coverage report is stale; review declarations and run --write")
-    print(f"Coverage inventory: {sum(op['implemented'] for op in operations)}/{len(operations)} implemented; live verification NOT RUN")
+    if args.probe:
+        subprocess.run(["node", "--experimental-strip-types", str(Path(__file__).with_name("probe-operations.mjs"))],
+                       input=json.dumps(operations), text=True, check=True, cwd=ROOT, timeout=60)
+    runtime = "local probe PASS" if args.probe else "runtime NOT RUN"
+    print(f"Coverage inventory: {sum(op['implemented'] for op in operations)}/{len(operations)} declared implemented; {runtime}; live verification NOT RUN")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, subprocess.SubprocessError) as error:
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"Operation audit failed: {error}", file=sys.stderr)
         sys.exit(1)
