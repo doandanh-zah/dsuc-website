@@ -1,5 +1,8 @@
 # Backend → Frontend integration handoff — 19/11/2026
 
+> **Cập nhật ngày 20/11/2026:** B2 Auth/RBAC đã **merge** qua [PR #67](https://github.com/doandanh-zah/dsuc-website/pull/67), commit `4f57aa1`; cả API (15/15 tests), Web, OpenAPI và commit-hygiene đều đạt. Các mô tả “B2 chưa merge” bên dưới là *lịch sử của bản 19/11*. Đọc [checkpoint B2 mới nhất](BE-FE-B2-CHECKPOINT-2026-11-20.md) trước khi tích hợp. Staging #68 và OAuth thật vẫn chưa thực hiện; production giữ mock.
+
+
 Repository: `doandanh-zah/dsuc-website` · target UI: `apps/web` · target service: `apps/api`. **Use `contracts/openapi.yaml` and `docs/ENDPOINTS.md` as the canonical API contract**, not temporary mock comments.
 
 ## Verified implementation state
