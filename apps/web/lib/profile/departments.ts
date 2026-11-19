@@ -1,4 +1,4 @@
-/** Departments a user can pick on "Sửa hồ sơ". Edit this list to add or rename one. */
+/** Legacy mock seeds for admin fixtures. Public options come from GET /departments. */
 export const DEPARTMENTS = [
   { value: "Technical", label: "Technical" },
   { value: "Business", label: "Business" },
@@ -6,4 +6,4 @@ export const DEPARTMENTS = [
   { value: "Other", label: "Khác" },
 ] as const;
 
-export type Department = (typeof DEPARTMENTS)[number]["value"];
+export type Department = string;

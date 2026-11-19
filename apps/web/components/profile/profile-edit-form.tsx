@@ -17,7 +17,8 @@ import { apiFetch, ApiError } from "@/lib/api/client";
 import type { Me } from "@/lib/api/types";
 import { useMe } from "@/lib/api/use-me";
 import { useSession } from "@/lib/auth/session";
-import { DEPARTMENTS } from "@/lib/profile/departments";
+import { publicDepartmentOptions } from "@/lib/profile/public-departments";
+import { usePublicDepartments } from "@/lib/profile/use-public-departments";
 import {
   BIO_MAX,
   SOCIAL_FIELDS,
@@ -74,6 +75,7 @@ function useLeaveGuard(active: boolean) {
 
 function EditForm({ me }: { me: Me }) {
   const router = useRouter();
+  const departments = usePublicDepartments();
   const { refresh } = useMe();
   const session = useSession();
   const initial = useMemo(() => formFromMe(me), [me]);
@@ -82,17 +84,27 @@ function EditForm({ me }: { me: Me }) {
   const [serverErrors, setServerErrors] = useState<ProfileErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const validate = () => validateProfile(form, departments.departments, initial.department);
 
   const dirty = isDirty(form, initial);
-  const errors: ProfileErrors = { ...validateProfile(form), ...serverErrors };
-  const errorCount = Object.keys(errors).length;
+  const errors: ProfileErrors = { ...validate(), ...serverErrors };
+  const errorCount = Object.values(errors).filter(Boolean).length;
   const shown = (key: keyof ProfileErrors) => (touched || serverErrors[key] ? errors[key] : undefined);
   useLeaveGuard(dirty && !saving);
 
   const set = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
-    if (key === "handle") setServerErrors((e) => ({ ...e, handle: undefined }));
+    setServerErrors((errors) => {
+      const next = { ...errors };
+      if (key === "socials") {
+        delete next.socials;
+        for (const { key: social } of SOCIAL_FIELDS) {
+          if ((value as ProfileForm["socials"])[social] !== form.socials[social]) delete next[social];
+        }
+      } else delete next[key as keyof ProfileErrors];
+      return next;
+    });
   };
 
   const cancel = () => {
@@ -104,18 +116,21 @@ function EditForm({ me }: { me: Me }) {
     e.preventDefault();
     setTouched(true);
     setSaveError(null);
-    if (Object.keys(validateProfile(form)).length > 0 || Object.values(serverErrors).some(Boolean)) {
+    if (Object.keys(validate()).length > 0 || Object.values(serverErrors).some(Boolean)) {
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
     setSaving(true);
     try {
-      await apiFetch<Me>("/me", { method: "PATCH", body: JSON.stringify(patchBody(form)) });
+      const body = patchBody(form);
+      // An unchanged department may have been removed while the form was open.
+      if (form.department === initial.department) delete body.department;
+      await apiFetch<Me>("/me", { method: "PATCH", body: JSON.stringify(body) });
       refresh();
       router.push("/profile?saved=1");
     } catch (err) {
       setSaving(false);
-      const field = err instanceof ApiError && [409, 422].includes(err.status) ? profileErrorField(err.code) : null;
+      const field = err instanceof ApiError && [409, 422].includes(err.status) ? profileErrorField(err.code, "field" in err && typeof err.field === "string" ? err.field : null) : null;
       if (field && err instanceof ApiError) {
         setServerErrors({ [field]: err.message });
         requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
@@ -133,7 +148,7 @@ function EditForm({ me }: { me: Me }) {
       : "Chưa có thay đổi";
 
   return (
-    <div className="flex flex-col">
+    <div ref={formRef} className="flex flex-col">
       <div className="mx-auto flex w-full max-w-[800px] flex-col gap-6 px-4 pt-8 pb-12 md:gap-10 md:px-0 md:pt-10">
         <div className="flex flex-col gap-6 md:gap-10">
           <Link href="/profile" className="type-micro inline-flex w-fit items-center gap-2 text-soft hover:text-accent">
@@ -144,13 +159,16 @@ function EditForm({ me }: { me: Me }) {
         </div>
 
         {/* Projects save on their own (and have their own forms), so they sit outside this form. */}
-        <form id="profile-form" ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-6 md:gap-10">
+        <form id="profile-form" noValidate onSubmit={submit} className="flex flex-col gap-6 md:gap-10">
           <Group title="Thông tin công khai" note="Hiện trên thẻ member và trang hồ sơ.">
-            <AvatarUpload
-              name={form.display_name || form.handle}
-              url={form.avatar_url}
-              onChange={(url) => set("avatar_url", url)}
-            />
+            <div tabIndex={-1} aria-invalid={shown("avatar_url") ? true : undefined}>
+              <AvatarUpload
+                name={form.display_name || form.handle}
+                url={form.avatar_url}
+                onChange={(url) => set("avatar_url", url)}
+              />
+              {shown("avatar_url") && <p className="type-body-s text-danger">{shown("avatar_url")}</p>}
+            </div>
             <div className="grid gap-4 md:grid-cols-2">
               <Field
                 label="Họ và tên"
@@ -171,13 +189,20 @@ function EditForm({ me }: { me: Me }) {
             </div>
             <SelectField
               label="Ban"
-              options={DEPARTMENTS}
-              placeholder="Chưa chọn"
+              options={publicDepartmentOptions(departments.departments, form.department)}
+              placeholder={departments.loading ? "Đang tải danh sách ban…" : departments.error ? "Chưa tải được danh sách ban" : "Chưa chọn"}
+              aria-busy={departments.loading || undefined}
               value={form.department}
               onChange={(e) => set("department", e.target.value)}
               error={shown("department")}
               className="md:w-[calc(50%-8px)]"
             />
+            {departments.loading ? <p role="status" className="type-body-s text-dim">Đang tải danh sách ban…</p> : departments.error ? (
+              <div className="flex flex-col items-start gap-2">
+                <p role="alert" className="type-body-s text-danger">{departments.error}</p>
+                <Button variant="secondary" size="s" onClick={departments.retry}>Thử lại danh sách ban</Button>
+              </div>
+            ) : departments.departments?.length === 0 ? <p role="status" className="type-body-s text-dim">Chưa có ban để chọn.</p> : null}
             <TextareaField
               label="Giới thiệu ngắn"
               value={form.bio}
@@ -189,7 +214,7 @@ function EditForm({ me }: { me: Me }) {
           </Group>
 
           <Group title="Liên kết" note="Dán link hoặc chỉ gõ handle.">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div tabIndex={-1} aria-invalid={shown("socials") ? true : undefined} className="grid gap-4 md:grid-cols-2">
               {SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
                 <Field
                   key={key}
@@ -204,6 +229,7 @@ function EditForm({ me }: { me: Me }) {
                 />
               ))}
             </div>
+            {shown("socials") && <p className="type-body-s text-danger">{shown("socials")}</p>}
           </Group>
         </form>
 
@@ -211,11 +237,14 @@ function EditForm({ me }: { me: Me }) {
 
         <Group title="Ví Solana" note="Ví nhúng do dịch vụ đăng nhập tạo. DSUC không giữ khoá.">
           <WalletLine address={me.solana_address ?? session.solanaAddress} />
-          <Toggle
-            checked={form.show_wallet}
-            onChange={(v) => set("show_wallet", v)}
-            label="Hiện địa chỉ ví trên hồ sơ công khai"
-          />
+          <div tabIndex={-1} aria-invalid={shown("show_wallet") ? true : undefined}>
+            <Toggle
+              checked={form.show_wallet}
+              onChange={(v) => set("show_wallet", v)}
+              label="Hiện địa chỉ ví trên hồ sơ công khai"
+            />
+            {shown("show_wallet") && <p className="type-body-s text-danger">{shown("show_wallet")}</p>}
+          </div>
         </Group>
       </div>
 

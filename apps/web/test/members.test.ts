@@ -15,11 +15,11 @@ const me = { did: "did:privy:x" };
 const noStorage = () => vi.stubGlobal("localStorage", { getItem: () => null });
 
 describe("directory filters", () => {
-  it("round-trips the URL and ignores unknown values", () => {
+  it("round-trips the URL and ignores unknown roles", () => {
     const f = filtersFromParams(new URLSearchParams("q=%20rust%20&role=mentor&dept=Media"));
     expect(f).toEqual({ q: "rust", role: "mentor", dept: "Media" });
     expect(filtersToSearch(f)).toBe("?q=rust&role=mentor&dept=Media");
-    expect(filtersFromParams(new URLSearchParams("role=community&dept=Hacker"))).toEqual({ q: "", role: null, dept: null });
+    expect(filtersFromParams(new URLSearchParams("role=community&dept=Hacker"))).toEqual({ q: "", role: null, dept: "Hacker" });
     expect(filtersToSearch({ q: " ", role: null, dept: null })).toBe("");
   });
 

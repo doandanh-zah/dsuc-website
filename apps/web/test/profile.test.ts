@@ -48,8 +48,9 @@ describe("validateProfile", () => {
     expect(errors.website).toBeDefined();
   });
 
-  it("rejects a department outside the list", () => {
-    expect(validateProfile({ ...valid(), department: "Hacker" }).department).toBeDefined();
+  it("leaves department validation to the server until public options load", () => {
+    expect(validateProfile({ ...valid(), department: "Hacker" }).department).toBeUndefined();
+    expect(validateProfile({ ...valid(), department: "Hacker" }, [], "Technical").department).toBeDefined();
   });
 });
 
