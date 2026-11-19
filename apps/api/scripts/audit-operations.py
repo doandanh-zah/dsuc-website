@@ -14,6 +14,18 @@ REPORT = ROOT / "docs/BE-OPERATION-COVERAGE.md"
 METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 # Promotion is a reviewed declaration, not an inference from routing or HTTP errors.
 IMPLEMENTED = {
+    "getMe": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "patchMe": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "getMyProjects": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "createMyProject": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "updateMyProject": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "deleteMyProject": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "listMembers": ("apps/api/src/routes/members.ts", "apps/api/src/members.test.ts"),
+    "listFeaturedMembers": ("apps/api/src/routes/members.ts", "apps/api/src/members.test.ts"),
+    "getMemberDetail": ("apps/api/src/routes/members.ts", "apps/api/src/members.test.ts"),
+    "listPublicStats": ("apps/api/src/routes/public-content.ts", "apps/api/src/public-content.test.ts"),
+    "listPublicPartners": ("apps/api/src/routes/public-content.ts", "apps/api/src/public-content.test.ts"),
+    "listDepartments": ("apps/api/src/routes/public-content.ts", "apps/api/src/public-content.test.ts"),
     "getHealth": ("apps/api/src/app.ts", "apps/api/src/app.test.ts"),
     "upsertAuthSession": ("apps/api/src/app.ts", "apps/api/src/auth.test.ts"),
 }
