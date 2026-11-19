@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleAuthenticatedRoute, handlePublicRoute } from "./index.ts";
-import type { RouteContext } from "./types.ts";
+import { handleAuthenticatedRoute, handlePublicRoute } from "./routes/index.ts";
+import type { RouteContext } from "./routes/types.ts";
 
 function context(): RouteContext {
   return {
