@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import pg from "pg";
 import { makePool } from "./db.ts";
 import { createApp } from "./app.ts";
 import { createAccountStore } from "./accounts.ts";
@@ -66,8 +67,10 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
   );
   url.pathname = `/${databaseName}`;
   const db = makePool(url.toString());
+  let runtime: pg.Pool | undefined;
   t.after(async () => {
     try {
+      await runtime?.end();
       await db.end();
       await administrative.query(`DROP DATABASE ${databaseName}`);
     } finally {
@@ -95,6 +98,16 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
     0,
     "Canonical CLI must initialize this fixture database",
   );
+  runtime = new pg.Pool({
+    connectionString: url.toString(),
+    options: "-c role=dsuc_api -c search_path=dsuc,pg_catalog,pg_temp",
+    max: 10,
+    connectionTimeoutMillis: 5000,
+  });
+  assert.equal(
+    (await runtime.query("SELECT current_user AS name")).rows[0].name,
+    "dsuc_api",
+  );
   const actors = [randomUUID(), randomUUID()],
     viewer = randomUUID(),
     subject = randomUUID(),
@@ -121,10 +134,10 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
   const ignored: RouteHandler = async () => false;
   const server = createServer(
     createApp(
-      db,
+      runtime,
       {
         corsOrigins: new Set(),
-        accounts: createAccountStore(db),
+        accounts: createAccountStore(runtime),
         identity: {
           async verify(token) {
             if (![...actors, viewer].includes(token))
@@ -139,7 +152,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         },
       },
       {
-        database: db,
+        database: runtime,
         routes: createRouteRegistry({
           adminUsers: handleAdminUsers,
           profile: ignored,
@@ -950,7 +963,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
           await db.query("SELECT bio FROM users WHERE id=$1", [subject])
         ).rows[0].bio;
         await assert.rejects(
-          withAdminTransaction(db, actors[0]!, async (client) => {
+          withAdminTransaction(runtime!, actors[0]!, async (client) => {
             await client.query(
               "UPDATE users SET bio='Must roll back' WHERE id=$1",
               [subject],
