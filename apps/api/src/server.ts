@@ -4,6 +4,7 @@ import { createAccountStore } from "./accounts.ts";
 import { makePool } from "./db.ts";
 import { createPrivyIdentityVerifier } from "./identity.ts";
 import { configuredOrigins } from "./security.ts";
+import { drainServer } from "./shutdown.ts";
 
 const portValue = Number(process.env.PORT ?? "4000");
 if (!Number.isInteger(portValue) || portValue < 1 || portValue > 65535) {
@@ -34,20 +35,14 @@ let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  const deadline = setTimeout(() => {
-    server.closeAllConnections();
-    process.exit(1);
-  }, 10_000);
-  deadline.unref();
   try {
-    await Promise.all([
-      new Promise<void>((resolve, reject) => server.close(cause => cause ? reject(cause) : resolve())),
-      pool.end()
-    ]);
+    await drainServer(server, pool);
   } catch {
     process.stderr.write("API shutdown did not complete cleanly\n");
-    process.exitCode = 1;
-  } finally { clearTimeout(deadline); }
+    // A hung upstream/DB operation must not keep a terminated instance alive.
+    // Closing a socket is not a claim that an already-started transaction cancelled.
+    process.exit(1);
+  }
 }
 process.once("SIGTERM", () => { void stop(); });
 process.once("SIGINT", () => { void stop(); });

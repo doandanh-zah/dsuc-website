@@ -13,6 +13,7 @@ import type { RouteRegistry } from "./routes/types.ts";
 import { readProfileJson } from "./features/profile/validation.ts";
 import { readAcademyJson } from "./features/academy/body.ts";
 import { readAdminJson } from "./features/admin-users/common.ts";
+import { drainServer, ShutdownTimeoutError } from "./shutdown.ts";
 
 const origin = "https://staging.example.invalid";
 const account = (id = "verified-user"): Account => ({
@@ -53,7 +54,10 @@ async function listen(t: TestContext, fixture = fixtures(), routing: AppRoutingO
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  t.after(async () => { server.closeAllConnections(); server.close(); await once(server, "close"); });
+  t.after(async () => {
+    server.closeAllConnections();
+    if (server.listening) { server.close(); await once(server, "close"); }
+  });
   const send = async (path: string, options: { method?: string; token?: string | null; headers?: Record<string, string>; body?: string; agent?: Agent } = {}) => {
     const headers: Record<string, string> = { ...options.headers };
     if (options.token !== null) headers.authorization = "Bearer " + (options.token ?? "fixture");
@@ -301,4 +305,44 @@ test("unexpected SQL/identity exceptions stay sanitized after the ingress bounda
   assert.equal(response.status, 500);
   assert.deepEqual(response.body, { error: { code: "service_unavailable", message: "Service unavailable" } });
   assert.doesNotMatch(response.text, /SELECT|password|bearer-private|private_table|stack/);
+});
+
+test("shutdown drains an active two-phase HTTP handler before ending DB admissions", async t => {
+  const fixture = fixtures(), started = deferred<void>(), external = deferred<void>();
+  let ended = false, queries = 0;
+  const pool = {
+    async end() { ended = true; },
+    async query() { assert.equal(ended, false, "DB admissions must stay open until HTTP drains"); queries++; }
+  };
+  fixture.routes.authenticated = async ctx => {
+    started.resolve(); await external.promise;
+    await pool.query();
+    ctx.send(200, { ok: true });
+    return true;
+  };
+  const { server, send } = await listen(t, fixture);
+  const response = send("/exercises/id/submissions", { method: "POST" });
+  await started.promise;
+  const shutdown = drainServer(server, pool, 500);
+  assert.equal(ended, false);
+  external.resolve();
+  assert.equal((await response).status, 200);
+  await shutdown;
+  assert.equal(queries, 1);
+  assert.equal(ended, true);
+});
+
+test("shutdown has one bounded deadline for hung active HTTP work", async t => {
+  const fixture = fixtures(), started = deferred<void>(), blocked = deferred<void>();
+  let ended = false;
+  fixture.routes.authenticated = async ctx => {
+    started.resolve(); await blocked.promise; ctx.send(200, {}); return true;
+  };
+  const { server, send } = await listen(t, fixture);
+  const response = send("/me").catch(cause => cause);
+  await started.promise;
+  await assert.rejects(drainServer(server, { async end() { ended = true; } }, 40), ShutdownTimeoutError);
+  assert.equal(ended, false);
+  assert.ok(await response instanceof Error);
+  blocked.resolve();
 });
