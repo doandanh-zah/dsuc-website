@@ -14,6 +14,7 @@ import { createRouteRegistry } from "./routes/index.ts";
 import { createPlaygroundHandler } from "./routes/playground.ts";
 import { handleAcademy } from "./routes/academy.ts";
 import type { Grader } from "./features/playground/grader.ts";
+import { gradedProof, pendingProof } from "./features/playground/proof.ts";
 import { approvedBundle, bundle, digest, programAddress, safePath, validateSubmission } from "./features/playground/model.ts";
 import { configuredGrader, gradeRequest, signature, type GradeRequest } from "./features/playground/grader.ts";
 
@@ -391,4 +392,71 @@ test("malformed, oversized and non-JSON HTTP bodies fail before reservation or g
     assert.equal(calls,0);
     assert.equal((await f.db.query("SELECT count(*)::int AS n FROM exercise_submissions WHERE user_id=$1",[f.user])).rows[0].n,0);
   },async r=>{calls++;return allPass(r);});
+});
+
+
+test("cached graded proof requires complete current bindings, real source files and accepted-score consistency", () => {
+  const r = request(), lessonId = randomUUID(), questionId = r.exercise.public_config.question_id;
+  const context = { exercise: r.exercise, lessonId, questionId, sourceDigest: r.source_digest, nonce: r.nonce };
+  const proof = { ...result(r), status: "graded", lesson_id: lessonId, question_id: questionId };
+  const row = { accepted: true, submitted_files: r.files, result: proof };
+  assert.deepEqual(gradedProof(row, context), {accepted:true,passed:1,total:1});
+  for (const changed of [{version:undefined},{status:"pending"},{nonce:"invalid"},{bundle_digest:"stale"},{source_digest:undefined},
+    {test_digest:"stale"},{program_id:"other"},{genesis_hash:"mainnet"},{lesson_id:randomUUID()},{question_id:randomUUID()},
+    {passed:0},{passed:2},{passed:0.5},{total:0},{total:2}]) {
+    assert.equal(gradedProof({...row,result:{...proof,...changed}},context),null);
+  }
+  assert.equal(gradedProof({...row,accepted:false},context),null);
+  assert.deepEqual(gradedProof({...row,accepted:false,result:{...proof,passed:0}},context),{accepted:false,passed:0,total:1});
+  assert.equal(gradedProof({...row,submitted_files:{"client/index.ts":"tampered"}},context),null);
+  const illegalFiles = {"tests/public.ts":"changed test"};
+  assert.equal(gradedProof({...row,submitted_files:illegalFiles,result:{...proof,source_digest:digest(illegalFiles)}},{...context,sourceDigest:digest(illegalFiles)}),null);
+  assert.equal(gradedProof(row,{...context,nonce:randomUUID()}),null);
+  assert.equal(gradedProof(row,{...context,sourceDigest:"stale"}),null);
+  assert.equal(pendingProof({...row,accepted:false,result:{...proof,status:"pending"}},context),true);
+  assert.equal(pendingProof({...row,result:{...proof,status:"pending"}},context),false);
+  assert.equal(pendingProof({...row,accepted:false,result:{...proof,status:"pending",version:undefined}},context),false);
+});
+
+test("legacy or inconsistent graded rows never supply cached summaries or accepted retries", async t => {
+  let calls = 0;
+  await httpFixture(t,async f=>{
+    const first = await f.request(`/exercises/${f.exerciseId}/submissions`,"POST",{files});
+    assert.equal(first.status,201);
+    const original = (await f.db.query("SELECT result FROM exercise_submissions WHERE user_id=$1",[f.user])).rows[0].result;
+    const variants = [{version:undefined},{nonce:undefined},{source_digest:undefined},{passed:0}];
+    for (const change of variants) {
+      await f.db.query("DELETE FROM exercise_submissions WHERE user_id=$1",[f.user]);
+      const badProof = {...original,...change}, badId=randomUUID();
+      await f.db.query(`INSERT INTO exercise_submissions(id,exercise_id,user_id,submitted_files,result,accepted)
+        VALUES($1,$2,$3,$4::jsonb,$5::jsonb,true)`,[badId,f.exerciseId,f.user,JSON.stringify(files),JSON.stringify(badProof)]);
+      assert.equal((await f.request(`/exercises/${f.exerciseId}`)).body.submission,null);
+      assert.deepEqual((await f.request(`/lessons/${f.lesson}`)).body.answers,[]);
+      const before=calls;
+      const retry=await f.request(`/exercises/${f.exerciseId}/submissions`,"POST",{files});
+      assert.equal(retry.status,201);assert.equal(retry.body.accepted,true);assert.equal(calls,before+1);
+      assert.equal((await f.db.query("SELECT count(*)::int AS n FROM exercise_submissions WHERE user_id=$1",[f.user])).rows[0].n,2);
+      if (change.source_digest !== undefined || !Object.hasOwn(change,"source_digest")) {
+        const retired=(await f.db.query("SELECT accepted,result FROM exercise_submissions WHERE id=$1",[badId])).rows[0];
+        assert.equal(retired.accepted,false);assert.equal(retired.result.status,"unavailable");
+      }
+    }
+  },async r=>{calls++;return allPass(r);});
+});
+
+test("unpublished exercise metadata cannot change the published question or grading bundle", async t => {
+  await httpFixture(t,async f=>{
+    await f.db.query("UPDATE exercises SET public_config=$2::jsonb,official_tests='[]'::jsonb,program_id='unpublished-program' WHERE id=$1",
+      [f.exerciseId,JSON.stringify({...f.exercise.public_config,question_id:randomUUID(),title:"Unpublished title"})]);
+    const published=await f.request(`/exercises/${f.exerciseId}`);
+    assert.equal(published.status,200);assert.equal(published.body.question_id,f.question);assert.equal(published.body.program.id,program);
+    assert.equal(published.body.title,f.exercise.public_config.title);
+    const submitted=await f.request(`/exercises/${f.exerciseId}/submissions`,"POST",{files});
+    assert.equal(submitted.status,201);assert.equal(submitted.body.accepted,true);
+    assert.equal((await f.request(`/lessons/${f.lesson}`)).body.answers[0].correct,true);
+    f.snapshot._academy.exercises[f.exerciseId]!.public_config.description="Republished description";
+    await f.db.query("UPDATE courses SET published=$2::jsonb WHERE id=$1",[f.course,JSON.stringify(f.snapshot)]);
+    assert.equal((await f.request(`/exercises/${f.exerciseId}`)).body.submission,null);
+    assert.deepEqual((await f.request(`/lessons/${f.lesson}`)).body.answers,[]);
+  },allPass);
 });

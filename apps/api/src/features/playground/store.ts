@@ -6,13 +6,14 @@ import { AcademyError, isObject, missing, publication, uuid, visibleLessons } fr
 import { userTransaction } from "../academy/store.ts";
 import { approvedBundle, bundle, digest, limits, unavailable, validateSubmission } from "./model.ts";
 import { configuredGrader, gradeRequest, type GradeResult, type Grader } from "./grader.ts";
+import { gradedProof, pendingProof, type ProofContext } from "./proof.ts";
 
 type Identity = Pick<Account, "id" | "role" | "status">;
-type SubmissionRow = { id: string; result: unknown; accepted: boolean; submitted_at: Date };
+type SubmissionRow = { id: string; submitted_files: unknown; result: unknown; accepted: boolean; submitted_at: Date };
 async function accessible(client: PoolClient, user: Identity, id: string) {
   if (!uuid.test(id)) missing();
-  const relational = (await client.query<{ lesson_id: string; course_id: string; question_id: string }>(
-    `SELECT e.lesson_id,l.course_id,e.public_config->>'question_id' AS question_id
+  const relational = (await client.query<{ lesson_id: string; course_id: string }>(
+    `SELECT e.lesson_id,l.course_id
      FROM exercises e JOIN lessons l ON l.id=e.lesson_id WHERE e.id=$1`, [id])).rows[0];
   if (!relational) missing();
   const course = (await client.query<{ id: string; status: string; published: unknown }>(
@@ -26,7 +27,6 @@ async function accessible(client: PoolClient, user: Identity, id: string) {
   if (!item) missing();
   const q = p._academy.lessons[item.lesson.id]?.questions.find(q => q.type === "code" && q.exercise_id === id);
   if (!q) missing();
-  if (relational.question_id !== q.id) unavailable();
   if (p.sequential && item.chapterIndex > 0) {
     const preceding = p.chapters.slice(0, item.chapterIndex).flatMap(c => c.lessons.filter(l => l.visible && l.kind === "test").map(l => l.id));
     const passed = await client.query<{ test_id: string }>(
@@ -41,11 +41,10 @@ async function accessible(client: PoolClient, user: Identity, id: string) {
   if (exercise.public_config.question_id !== q.id || !approvedBundle(exercise)) unavailable();
   return { course, publication: p, item, question: q, exercise };
 }
-function dto(row: SubmissionRow) {
-  const r = row.result;
-  if (!isObject(r) || r.status !== "graded" || !Number.isInteger(r.passed) || !Number.isInteger(r.total) ||
-      Number(r.passed) < 0 || Number(r.total) <= 0 || Number(r.passed) > Number(r.total)) return null;
-  return { accepted: row.accepted, passed: Number(r.passed), total: Number(r.total), submitted_at: row.submitted_at.toISOString(), message: null };
+function dto(row: SubmissionRow, context: ProofContext) {
+  const proof = gradedProof(row, context);
+  if (!proof || !(row.submitted_at instanceof Date) || !Number.isFinite(row.submitted_at.getTime())) return null;
+  return { ...proof, submitted_at: row.submitted_at.toISOString(), message: null };
 }
 async function audit(client: PoolClient, userId: string, id: string, action: string, after: Record<string, unknown>) {
   await client.query(`INSERT INTO audit_log(actor_user_id,action,table_name,record_id,after)
@@ -55,10 +54,10 @@ async function now(client: PoolClient) { return (await client.query<{ now: Date 
 export async function getExercise(db: RouteDatabase, user: Account, id: string) {
   return userTransaction(db, user.id, async (client, actual) => {
     const a = await accessible(client, actual, id), p = a.exercise.public_config;
-    const last = (await client.query<SubmissionRow>(`SELECT id,result,accepted,submitted_at FROM exercise_submissions
+    const last = (await client.query<SubmissionRow>(`SELECT id,submitted_files,result,accepted,submitted_at FROM exercise_submissions
       WHERE user_id=$1 AND exercise_id=$2 AND result->>'status'='graded' AND result->>'bundle_digest'=$3
       ORDER BY submitted_at DESC,id DESC LIMIT 1`, [user.id, id, digest(a.exercise)])).rows[0];
-    const submission = last ? dto(last) : null;
+    const submission = last ? dto(last, { exercise: a.exercise, lessonId: a.item.lesson.id, questionId: a.question.id }) : null;
     return { id, title: p.title, description: p.description, course_slug: a.publication.slug, course_title: a.publication.title,
       chapter: { number: a.item.chapterIndex + 1, title: a.item.chapter.title }, lesson: { id: a.item.lesson.id, title: a.item.lesson.title },
       question_id: a.question.id, cluster: "devnet", program: { id: a.exercise.program_id, name: p.program.name, idl: p.program.idl },
@@ -71,16 +70,18 @@ export async function submitExercise(db: RouteDatabase, user: Account, id: strin
   const reserved = await userTransaction(db, user.id, async (client, actual) => {
     const a = await accessible(client, actual, id), files = validateSubmission(input, a.exercise), at = await now(client);
     const sourceDigest = digest(files), bundleDigest = digest(a.exercise);
-    const prior = (await client.query<SubmissionRow>(`SELECT id,result,accepted,submitted_at FROM exercise_submissions
+    const prior = (await client.query<SubmissionRow>(`SELECT id,submitted_files,result,accepted,submitted_at FROM exercise_submissions
       WHERE user_id=$1 AND exercise_id=$2 AND result->>'bundle_digest'=$3 AND result->>'source_digest'=$4
       AND result->>'status' IN ('pending','graded') AND submitted_at > $5::timestamptz - interval '5 minutes'
       ORDER BY submitted_at DESC,id DESC LIMIT 1`, [user.id, id, bundleDigest, sourceDigest, at])).rows[0];
     if (prior) {
-      const previous = dto(prior);
+      const context = { exercise: a.exercise, lessonId: a.item.lesson.id, questionId: a.question.id, sourceDigest };
+      const previous = dto(prior, context);
       if (previous) return { previous };
-      if (at.getTime() - prior.submitted_at.getTime() < 30000) throw new AcademyError(409, "grading_in_progress", "This submission is being graded");
-      await client.query("UPDATE exercise_submissions SET result=result || '{\"status\":\"unavailable\"}'::jsonb WHERE id=$1", [prior.id]);
-      await audit(client, user.id, prior.id, "update", { status: "unavailable", reason: "stale_pending", exercise_id: id });
+      const pending = pendingProof(prior, context);
+      if (pending && at.getTime() - prior.submitted_at.getTime() < 30000) throw new AcademyError(409, "grading_in_progress", "This submission is being graded");
+      await client.query("UPDATE exercise_submissions SET accepted=false,result=result || '{\"status\":\"unavailable\"}'::jsonb WHERE id=$1", [prior.id]);
+      await audit(client, user.id, prior.id, "update", { status: "unavailable", reason: pending ? "stale_pending" : "invalid_proof", exercise_id: id });
     }
     const counts = (await client.query<{ minute: number; hour: number }>(`SELECT count(*) FILTER(WHERE submitted_at > $2::timestamptz - interval '1 minute')::int AS minute,
       count(*)::int AS hour FROM exercise_submissions WHERE user_id=$1 AND submitted_at > $2::timestamptz - interval '1 hour'`, [user.id, at])).rows[0]!;
@@ -90,7 +91,7 @@ export async function submitExercise(db: RouteDatabase, user: Account, id: strin
       test_digest: request.test_digest, program_id: request.program_id, genesis_hash: request.genesis_hash,
       lesson_id: a.item.lesson.id, question_id: a.question.id };
     const row = (await client.query<SubmissionRow>(`INSERT INTO exercise_submissions(id,exercise_id,user_id,submitted_files,result,submitted_at)
-      VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6) RETURNING id,result,accepted,submitted_at`, [request.submission_id, id, user.id, JSON.stringify(files), JSON.stringify(metadata), at])).rows[0]!;
+      VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6) RETURNING id,submitted_files,result,accepted,submitted_at`, [request.submission_id, id, user.id, JSON.stringify(files), JSON.stringify(metadata), at])).rows[0]!;
     await audit(client, user.id, row.id, "create", { status: "pending", exercise_id: id, bundle_digest: bundleDigest });
     return { row, request, metadata };
   });
@@ -105,7 +106,7 @@ export async function submitExercise(db: RouteDatabase, user: Account, id: strin
   return userTransaction(db, user.id, async (client, actual) => {
     let current: Awaited<ReturnType<typeof accessible>> | null = null;
     try { current = await accessible(client, actual, id); } catch (e) { if (!(e instanceof AcademyError)) throw e; }
-    const row = (await client.query<SubmissionRow>("SELECT id,result,accepted,submitted_at FROM exercise_submissions WHERE id=$1 AND user_id=$2 FOR UPDATE", [reserved.row.id, user.id])).rows[0];
+    const row = (await client.query<SubmissionRow>("SELECT id,submitted_files,result,accepted,submitted_at FROM exercise_submissions WHERE id=$1 AND user_id=$2 FOR UPDATE", [reserved.row.id, user.id])).rows[0];
     if (!row || !isObject(row.result) || row.result.status !== "pending" || row.result.nonce !== reserved.request.nonce) throw new AcademyError(409, "submission_conflict", "Submission state changed");
     const changed = !current || digest(current.exercise) !== reserved.request.bundle_digest || current.question.id !== reserved.metadata.question_id || current.item.lesson.id !== reserved.metadata.lesson_id;
     if (changed || !graded) {
@@ -118,8 +119,11 @@ export async function submitExercise(db: RouteDatabase, user: Account, id: strin
         graded.passed < 0 || graded.passed > graded.total || graded.accepted !== (graded.passed === graded.total))
       throw new AcademyError(409, "grader_unavailable", "Trusted grading is unavailable");
     const at = await now(client), result = { ...reserved.metadata, status: "graded", passed: graded.passed, total: graded.total, graded_at: at.toISOString() };
-    const updated = (await client.query<SubmissionRow>("UPDATE exercise_submissions SET accepted=$2,result=$3::jsonb WHERE id=$1 RETURNING id,result,accepted,submitted_at", [row.id, graded.accepted, JSON.stringify(result)])).rows[0]!;
+    const updated = (await client.query<SubmissionRow>("UPDATE exercise_submissions SET accepted=$2,result=$3::jsonb WHERE id=$1 RETURNING id,submitted_files,result,accepted,submitted_at", [row.id, graded.accepted, JSON.stringify(result)])).rows[0]!;
     await audit(client, user.id, row.id, "update", { status: "graded", accepted: graded.accepted, passed: graded.passed, total: graded.total, exercise_id: id, bundle_digest: reserved.request.bundle_digest });
-    return dto(updated)!;
+    const response = dto(updated, { exercise: current!.exercise, lessonId: current!.item.lesson.id,
+      questionId: current!.question.id, sourceDigest: reserved.request.source_digest, nonce: reserved.request.nonce });
+    if (!response) throw new AcademyError(409, "submission_conflict", "Submission proof differs");
+    return response;
   });
 }
