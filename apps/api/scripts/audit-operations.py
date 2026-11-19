@@ -14,6 +14,9 @@ REPORT = ROOT / "docs/BE-OPERATION-COVERAGE.md"
 METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 # Promotion is a reviewed declaration, not an inference from routing or HTTP errors.
 IMPLEMENTED = {
+    "adminCreateTableRow": ("apps/api/src/routes/admin-users.ts", "apps/api/src/domain-integration.test.ts"),
+    "adminUpdateTableRow": ("apps/api/src/routes/admin-users.ts", "apps/api/src/domain-integration.test.ts"),
+    "adminDeleteTableRow": ("apps/api/src/routes/admin-users.ts", "apps/api/src/domain-integration.test.ts"),
     "getMyBadges": ("apps/api/src/routes/badges.ts", "apps/api/src/admin-badges.test.ts"),
     "adminListBadges": ("apps/api/src/routes/badges.ts", "apps/api/src/admin-badges.test.ts"),
     "adminCreateBadge": ("apps/api/src/routes/badges.ts", "apps/api/src/admin-badges.test.ts"),
