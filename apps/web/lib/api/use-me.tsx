@@ -55,7 +55,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
     me: key && current ? state.me : null,
     error: key && current ? state.error : null,
     // Loading while Privy initialises, or while /me for the current user has not resolved yet.
-    loading: !ready || (key !== null && !current),
+    loading: !ready || (authenticated && (!key || !current)),
     refresh,
   };
 

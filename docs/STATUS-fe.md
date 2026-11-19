@@ -107,6 +107,13 @@ Kiểm tra trước PR T2: frozen install, lint, typecheck và build với Privy
 
 ## Review và tích hợp Frontend · 2026-11-19
 
+### Sửa phiên đăng nhập khi chuyển trang
+
+- Ghi nhận production: SDK đã đăng nhập và có địa chỉ ví, nhưng request dữ liệu trả 401 `Chưa đăng nhập (mock)`. Đã tái hiện trong test DOM của provider thật với SDK thay thế: khi SDK đổi callback cùng lúc trang con mount, cleanup effect cũ xoá auth trước khi request của trang con chạy.
+- `PrivyBridge` gửi session và auth cùng một callback; root cài auth trước khi công bố session. Không xoá auth trong cleanup khi chỉ đổi callback; đăng xuất vẫn xoá auth. Guard chờ danh tính/hồ sơ, giữ các trang cần dữ liệu phía sau ô lỗi và cho thử lại nếu bootstrap thất bại.
+- Thêm test DOM chạy provider thực, thay SDK và ví bằng fixture, kiểm tra chuyển trang/cập nhật callback, đổi tài khoản, đăng xuất, Strict Mode và khôi phục bootstrap. Không thêm login giả vào production, không thay quyền, không chạm ví người dùng.
+- Backend vừa cập nhật hợp đồng trên main (`446c65f`): đã có `/certificates/{code}`, `/departments`, `Error.field`, `Me.status`/`lock_reason` và `CourseDetail.certificate.enabled`. Những ghi chú "thiếu trong contract" tương ứng phía trên là lịch sử; chưa xác nhận các endpoint trên API production. Snapshot/type học viên được đồng bộ lại từ nguồn chuẩn, không sửa contract.
+
 - #47 đã merge (đối chiếu hợp đồng học viên); #48 đã merge (bootstrap, transport, smoke HTTP). Không tạo commit merge.
 - #46 đã được đối chiếu Figma chỉ đọc và rebase cùng hai phần trên. Sửa ô tìm người nhận sang cursor; audit trao/thu hồi theo `AdminAudit` (`award`/`revoke`, bảng `user_badges`, snapshot trước/sau), giữ phần F6 hiện có. Giữ snapshot thời gian lọc khi phân trang lịch sử; chặn cursor lặp khi xuất CSV; không để request tải thêm cũ ghi đè bộ lọc mới.
 - Bản ghép kiểm tra: lint/typecheck qua, 343 unit test qua; a11y + flow 58 qua, 2 skip mobile theo cấu hình; 12 smoke HTTP qua; build có Privy App ID + mock bật qua. Flow mới kiểm tra trao → hồ sơ công khai có huy hiệu → thu hồi → hồ sơ mất huy hiệu → lịch sử → CSV chống công thức, trên 1440/390.

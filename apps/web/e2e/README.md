@@ -13,4 +13,10 @@ API fixture nhận đúng token mẫu, ghi nhận đường dẫn/phương thứ
 
 Hai cấu hình Playwright không chạy đồng thời trên cùng worktree: chúng dùng chung `.next`. `DSUC_TEST_NO_CACHE=1` chỉ tắt cache Turbopack trên đĩa trong các server test; dev bình thường giữ mặc định.
 
-Cần kiểm tra tiếp với API thật: CORS cho domain production/preview; HTTPS/DNS; token Privy thật, refresh/revoke và tài khoản bị khoá; bootstrap user lần đầu; dữ liệu/phân trang thực tế; quy tắc chấm/khóa bài và deadline; endpoint xác minh chứng chỉ công khai còn thiếu trong contract. Contract lỗi hiện chỉ có `code`/`message`: web ánh xạ một số code sang ô hồ sơ, mã không nhận biết hiển thị ở lỗi chung của form, cần Backend chuẩn hoá mã lỗi từng ô.
+Cần kiểm tra tiếp với API thật: CORS cho domain production/preview; HTTPS/DNS; token Privy thật, refresh/revoke và tài khoản bị khoá; bootstrap user lần đầu; dữ liệu/phân trang thực tế; quy tắc chấm/khóa bài và deadline; endpoint xác minh chứng chỉ công khai. Contract mới đã bổ sung endpoint này và `Error.field`; việc triển khai trên API production chưa được xác nhận. Web hiện ánh xạ một số code sang ô hồ sơ, mã không nhận biết hiển thị ở lỗi chung của form.
+
+## Phiên đăng nhập và thao tác học viên
+
+`pnpm --filter web test` chạy thêm `test/session-provider.test.tsx` trong DOM jsdom. Test mount provider thật, thay SDK đăng nhập và ví bằng fixture; kiểm tra bootstrap, cập nhật callback lúc chuyển trang, đổi tài khoản, đăng xuất, Strict Mode và thử lại sau lỗi. Dev login không đi qua bridge SDK nên các bài Playwright mock trước đây không bắt được việc cleanup làm mất auth. jsdom chỉ là dependency kiểm thử, không được nạp vào ứng dụng.
+
+`pnpm --filter web test:a11y` bao gồm `learner-flows.spec.ts` trên 1440/390: bấm từ HOME tới Academy (mobile qua Menu sau hero), mở khoá và bài, đánh dấu đã học rồi reload; Members tìm kiếm và mở hồ sơ; Profile lưu thay đổi, thêm/sửa/xoá dự án. Có ảnh trong output của từng test. Đây là thao tác với API mock trên local, không thay thế xác minh OAuth và API production.
