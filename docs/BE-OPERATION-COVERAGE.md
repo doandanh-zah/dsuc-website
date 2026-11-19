@@ -3,7 +3,7 @@
 This inventory is generated from `contracts/openapi.yaml` by `apps/api/scripts/audit-operations.py`.
 Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Inventory `--check` and `--write` do not import or run the API, Node or a database.
 
-**50/77 operations have reviewed implementation declarations; 27 await implementation review. No runtime or live-service success is claimed by this inventory.**
+**72/77 operations have reviewed implementation declarations; 5 await implementation review. No runtime or live-service success is claimed by this inventory.**
 
 The separate `--probe` mode needs Node 22 and frozen API dependencies. It starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. This baseline probe checks the two B1/B2 successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for applicable operations. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
 
@@ -17,7 +17,7 @@ Use `--write` to refresh this table after a reviewed contract or declaration cha
 | POST | `/auth/session` | `upsertAuthSession` | signed in | Declared implemented | `apps/api/src/app.ts`; `apps/api/src/auth.test.ts` |
 | GET | `/me` | `getMe` | signed in | Declared implemented | `apps/api/src/routes/profile.ts`; `apps/api/src/profile.test.ts` |
 | PATCH | `/me` | `patchMe` | signed in | Declared implemented | `apps/api/src/routes/profile.ts`; `apps/api/src/profile.test.ts` |
-| GET | `/me/badges` | `getMyBadges` | signed in | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/me/badges` | `getMyBadges` | signed in | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
 | GET | `/me/learning` | `getMyLearning` | signed in | Declared implemented | `apps/api/src/routes/academy.ts`; `apps/api/src/academy.test.ts` |
 | GET | `/me/certificates` | `getMyCertificates` | signed in | Declared implemented | `apps/api/src/routes/academy.ts`; `apps/api/src/academy.test.ts` |
 | GET | `/me/projects` | `getMyProjects` | signed in | Declared implemented | `apps/api/src/routes/profile.ts`; `apps/api/src/profile.test.ts` |
@@ -69,24 +69,24 @@ Use `--write` to refresh this table after a reviewed contract or declaration cha
 | DELETE | `/admin/departments/{key}` | `adminDeleteDepartment` | admin | Declared implemented | `apps/api/src/routes/admin-users.ts`; `apps/api/src/admin-users.test.ts` |
 | POST | `/admin/users/{id}/lock` | `adminLockUser` | admin | Declared implemented | `apps/api/src/routes/admin-users.ts`; `apps/api/src/admin-users.test.ts` |
 | POST | `/admin/users/{id}/unlock` | `adminUnlockUser` | admin | Declared implemented | `apps/api/src/routes/admin-users.ts`; `apps/api/src/admin-users.test.ts` |
-| GET | `/admin/badges` | `adminListBadges` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/badges` | `adminCreateBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| GET | `/admin/badges/{id}` | `adminGetBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| PATCH | `/admin/badges/{id}` | `adminUpdateBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| DELETE | `/admin/badges/{id}` | `adminDeleteBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| GET | `/admin/badges/{id}/holders` | `adminGetBadgeHolders` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/badges/{id}/awards` | `adminAwardBadge` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| GET | `/admin/badge-awards` | `adminListAwardHistory` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/badge-awards/{id}/revoke` | `adminRevokeBadgeAward` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| GET | `/admin/tracks` | `adminListTracks` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/tracks` | `adminCreateTrack` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| PATCH | `/admin/tracks/{key}` | `adminUpdateTrack` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| DELETE | `/admin/tracks/{key}` | `adminDeleteTrack` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| PUT | `/admin/tracks/order` | `adminReorderTracks` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| GET | `/admin/courses` | `adminListCourses` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/courses` | `adminCreateCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| GET | `/admin/courses/{id}` | `adminGetCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| PATCH | `/admin/courses/{id}` | `adminSaveCourseDraft` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| DELETE | `/admin/courses/{id}` | `adminDeleteCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/courses/{id}/publish` | `adminPublishCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
-| POST | `/admin/courses/{id}/unpublish` | `adminUnpublishCourse` | admin | Awaiting implementation review | No reviewed implementation declaration |
+| GET | `/admin/badges` | `adminListBadges` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| POST | `/admin/badges` | `adminCreateBadge` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| GET | `/admin/badges/{id}` | `adminGetBadge` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| PATCH | `/admin/badges/{id}` | `adminUpdateBadge` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| DELETE | `/admin/badges/{id}` | `adminDeleteBadge` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| GET | `/admin/badges/{id}/holders` | `adminGetBadgeHolders` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| POST | `/admin/badges/{id}/awards` | `adminAwardBadge` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| GET | `/admin/badge-awards` | `adminListAwardHistory` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| POST | `/admin/badge-awards/{id}/revoke` | `adminRevokeBadgeAward` | admin | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
+| GET | `/admin/tracks` | `adminListTracks` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| POST | `/admin/tracks` | `adminCreateTrack` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| PATCH | `/admin/tracks/{key}` | `adminUpdateTrack` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| DELETE | `/admin/tracks/{key}` | `adminDeleteTrack` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| PUT | `/admin/tracks/order` | `adminReorderTracks` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| GET | `/admin/courses` | `adminListCourses` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| POST | `/admin/courses` | `adminCreateCourse` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| GET | `/admin/courses/{id}` | `adminGetCourse` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| PATCH | `/admin/courses/{id}` | `adminSaveCourseDraft` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| DELETE | `/admin/courses/{id}` | `adminDeleteCourse` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| POST | `/admin/courses/{id}/publish` | `adminPublishCourse` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
+| POST | `/admin/courses/{id}/unpublish` | `adminUnpublishCourse` | admin | Declared implemented | `apps/api/src/routes/admin-courses.ts`; `apps/api/src/admin-courses.test.ts` |
