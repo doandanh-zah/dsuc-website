@@ -317,12 +317,12 @@ async function mockFetchRaw(
       if (!row) throw new ApiError(404, "not_found", "Không tìm thấy member (mock).");
       // Badges awarded in Admin · Huy hiệu show up here for people the admin mock knows.
       const awarded = mockMemberBadges(handle, identity ? mockMe(identity) : null);
-      const found = awarded ? { ...row, badges: awarded } : row;
+      const found = { ...(awarded ? { ...row, badges: awarded } : row), solana_address: row.show_wallet === true ? row.solana_address : null };
       // The signed-in user's own page shows the projects they manage in /profile/edit.
       if (handle === readMockOverrides().handle && hasMockKey(MOCK_PROJECTS_STORAGE_KEY)) {
         return { ...found, projects: readMockList(MOCK_PROJECTS_STORAGE_KEY) };
       }
-      return { ...found, solana_address: found.show_wallet === true ? found.solana_address : null };
+      return found;
     }
     const params = new URLSearchParams(path.split("?")[1] ?? "");
     const q = fold(params.get("q") ?? "").trim();

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { AuthGuard } from "@/components/auth/auth-guard";
 import { SignedInHome } from "@/components/home/signed-in-home";
 import { useSession } from "@/lib/auth/session";
 
@@ -26,5 +27,5 @@ export function HomeGate({ guest }: { guest: ReactNode }) {
     if (ready) document.getElementById(GUEST_LANDING_ID)?.removeAttribute("data-auth-hint");
   }, [ready, signedIn]);
 
-  return signedIn ? <SignedInHome /> : guest;
+  return signedIn ? <AuthGuard><SignedInHome /></AuthGuard> : guest;
 }

@@ -27,6 +27,14 @@ describe("directory filters", () => {
     expect(membersPath({ q: "", role: "member", dept: null }, "8", 8)).toBe("/members?role=member&cursor=8&limit=8");
   });
 
+  it("preserves opaque cursor bytes, including whitespace and empty tokens", () => {
+    for (const cursor of [" token +/== ", ""]) {
+      const page = parseMembersPage({ items: [], next_cursor: cursor, total: null });
+      expect(page.next_cursor).toBe(cursor);
+      expect(new URL(membersPath({ q: "", role: null, dept: null }, page.next_cursor), "https://api.example.test").searchParams.get("cursor")).toBe(cursor);
+    }
+  });
+
   it("folds Vietnamese for search", () => {
     expect(fold("Đặng Quỳnh Anh")).toBe("dang quynh anh");
   });
@@ -71,6 +79,12 @@ describe("parsers", () => {
 });
 
 describe("mock /members", () => {
+  it("keeps a hidden wallet out of the own-projects mock response", async () => {
+    const data = new Map([["dsuc.mockMe", JSON.stringify({ handle: "minhkhoa", role: "member" })], ["dsuc.mockProjects", "[]"]]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => data.get(key) ?? null });
+    await expect(mockFetch("/members/minhkhoa", undefined, me)).resolves.toMatchObject({ show_wallet: false, solana_address: null, projects: [] });
+  });
+
   it("filters, searches without diacritics and pages with a cursor", async () => {
     noStorage();
     const first = parseMembersPage(await mockFetch("/members?limit=5", undefined, me));

@@ -16,6 +16,7 @@ import {
   trackStats,
   type CatalogFilters,
 } from "@/lib/academy/catalog";
+import { ApiError } from "@/lib/api/client";
 import { useApiData } from "@/lib/api/use-api-data";
 
 const STATUS_CHIPS = [
@@ -128,8 +129,8 @@ export function AcademyCatalog() {
             ))}
           </div>
         ) : coursesData.error ? (
-          <Notice title="Không tải được khoá học">
-            <p className="type-body-s text-soft">Kiểm tra kết nối rồi thử lại.</p>
+          <Notice title={coursesData.error instanceof ApiError && coursesData.error.status === 403 ? "Không đủ quyền" : "Không tải được khoá học"}>
+            <p className="type-body-s text-soft">{coursesData.error.message}</p>
             <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
               Thử lại
             </Button>

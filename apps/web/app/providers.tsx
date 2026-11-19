@@ -8,7 +8,8 @@ import { WalletProvider } from "@/components/wallet/wallet-provider";
 import { MeProvider } from "@/lib/api/use-me";
 import { DevSessionProvider, SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
 import { privyLoadPlan } from "@/lib/auth/privy-loading";
-import { DEV_LOGIN, PRIVY_APP_ID } from "@/lib/env";
+import { TestSessionProvider } from "@/lib/auth/test-session";
+import { DEV_LOGIN, TEST_AUTH, PRIVY_APP_ID } from "@/lib/env";
 import type { WalletBackend } from "@/lib/wallet/backend";
 
 // The login SDK (and the Solana libraries it brings) is about two thirds of the JavaScript of
@@ -16,6 +17,10 @@ import type { WalletBackend } from "@/lib/wallet/backend";
 const PrivyBridge = dynamic(() => import("@/components/auth/privy-bridge"), { ssr: false });
 
 export function Providers({ children }: { children: ReactNode }) {
+  if (TEST_AUTH) {
+    return <TestSessionProvider><MeProvider>{children}</MeProvider></TestSessionProvider>;
+  }
+
   if (DEV_LOGIN) {
     return (
       <DevSessionProvider>

@@ -118,3 +118,13 @@ export function patchBody(form: ProfileForm): MePatch {
 export function isDirty(form: ProfileForm, initial: ProfileForm): boolean {
   return JSON.stringify(patchBody(form)) !== JSON.stringify(patchBody(initial));
 }
+
+
+/** Error codes are the only machine-readable field information in ErrorEnvelope. */
+export function profileErrorField(code: string): keyof ProfileErrors | null {
+  const fields: Record<string, keyof ProfileErrors> = {
+    handle_taken: "handle", invalid_handle: "handle", invalid_display_name: "display_name",
+    bio_too_long: "bio", skills_too_many: "skills",
+  };
+  return fields[code] ?? null;
+}

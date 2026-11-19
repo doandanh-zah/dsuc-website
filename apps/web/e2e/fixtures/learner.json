@@ -1,0 +1,213 @@
+{
+  "me": {
+    "id": "http-user",
+    "privy_did": "did:privy:e2e",
+    "email": null,
+    "handle": "minhkhoa",
+    "display_name": "Trần Minh Khoa",
+    "avatar_url": null,
+    "socials": null,
+    "solana_address": null,
+    "role": "member",
+    "position": "president",
+    "department": "Technical",
+    "title": null,
+    "bio": "Học Solana cùng DSUC.",
+    "skills": [
+      "TypeScript"
+    ],
+    "show_wallet": false,
+    "member_number": 2,
+    "created_at": "2026-11-19T05:00:00.000Z"
+  },
+  "course": {
+    "id": "http-course",
+    "slug": "http-solana",
+    "title": "Solana qua HTTP",
+    "track": "Solana Developer",
+    "cover_url": null,
+    "lesson_count": 2,
+    "duration_minutes": 20,
+    "level": "beginner",
+    "track_key": "developer",
+    "description": "Dữ liệu kiểm tra HTTP theo hợp đồng.",
+    "progress": 50
+  },
+  "detail": {
+    "id": "http-course",
+    "slug": "http-solana",
+    "title": "Solana qua HTTP",
+    "track": "Solana Developer",
+    "cover_url": null,
+    "lesson_count": 2,
+    "duration_minutes": 20,
+    "level": "beginner",
+    "track_key": "developer",
+    "description": "Dữ liệu kiểm tra HTTP theo hợp đồng.",
+    "progress": 50,
+    "mentor": null,
+    "track_position": {
+      "index": 1,
+      "total": 1
+    },
+    "tags": [
+      "Solana"
+    ],
+    "prerequisites": [],
+    "certificate": {
+      "requirement": "Đạt bài test cuối khoá.",
+      "earned_at": null
+    },
+    "chapters": [
+      {
+        "id": "http-chapter",
+        "number": 1,
+        "title": "Bắt đầu",
+        "status": "in_progress",
+        "lock_reason": null,
+        "test_result": null,
+        "lessons": [
+          {
+            "id": "http-lesson",
+            "number": "1.1",
+            "title": "Bài đọc HTTP",
+            "kind": "reading",
+            "duration_minutes": 10,
+            "question_count": 0,
+            "completed": false
+          },
+          {
+            "id": "http-test",
+            "number": "1.2",
+            "title": "Bài test HTTP",
+            "kind": "test",
+            "duration_minutes": 10,
+            "question_count": 2,
+            "completed": false
+          }
+        ]
+      }
+    ]
+  },
+  "member": {
+    "id": "http-user",
+    "handle": "minhkhoa",
+    "display_name": "Trần Minh Khoa",
+    "avatar_url": null,
+    "role": "member",
+    "position": "president",
+    "department": "Technical",
+    "member_number": 2,
+    "socials": null,
+    "skills": [
+      "TypeScript"
+    ]
+  },
+  "memberDetail": {
+    "id": "http-user",
+    "handle": "minhkhoa",
+    "display_name": "Trần Minh Khoa",
+    "avatar_url": null,
+    "role": "member",
+    "position": "president",
+    "department": "Technical",
+    "member_number": 2,
+    "socials": null,
+    "skills": [
+      "TypeScript"
+    ],
+    "title": null,
+    "bio": "Học Solana cùng DSUC.",
+    "show_wallet": false,
+    "solana_address": null,
+    "projects": [],
+    "badges": []
+  },
+  "lesson": {
+    "id": "http-lesson",
+    "course_slug": "http-solana",
+    "course_title": "Solana qua HTTP",
+    "number": "1.1",
+    "title": "Bài đọc HTTP",
+    "kind": "reading",
+    "duration_minutes": 10,
+    "chapter": {
+      "number": 1,
+      "title": "Bắt đầu"
+    },
+    "completed": false,
+    "prev": null,
+    "next": {
+      "id": "http-test",
+      "number": "1.2",
+      "title": "Bài test HTTP",
+      "kind": "test",
+      "duration_minutes": 10
+    },
+    "content": {
+      "type": "reading",
+      "markdown": "## Đọc qua API\n\nNội dung bài học được tải bằng HTTP.",
+      "files": []
+    },
+    "questions": [],
+    "answers": []
+  },
+  "test": {
+    "id": "http-test",
+    "course_slug": "http-solana",
+    "course_title": "Solana qua HTTP",
+    "chapter": {
+      "number": 1,
+      "title": "Bắt đầu"
+    },
+    "title": "Bài test HTTP",
+    "description": "Bài kiểm tra dữ liệu mẫu qua HTTP.",
+    "question_count": 2,
+    "time_limit_minutes": 10,
+    "pass_percent": 80,
+    "max_attempts": 3,
+    "attempts_used": 0,
+    "cooldown_minutes": 0,
+    "next_attempt_at": null,
+    "passed": false,
+    "is_final": true,
+    "open_attempt_id": null,
+    "last_result": null
+  },
+  "questions": [
+    {
+      "id": "http-q1",
+      "type": "choice",
+      "prompt": "Mạng thực hành của Playground?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Devnet"
+        },
+        {
+          "id": "b",
+          "text": "Mainnet"
+        }
+      ]
+    },
+    {
+      "id": "http-q2",
+      "type": "text",
+      "prompt": "Tên viết tắt của câu lạc bộ?"
+    }
+  ],
+  "certificate": {
+    "id": "DSUC-RA-7K2Q9F",
+    "course_slug": "http-solana",
+    "course_title": "Solana qua HTTP",
+    "issued_at": "2026-11-19T05:00:00.000Z",
+    "certificate_url": "https://dsuc.website/verify/DSUC-RA-7K2Q9F"
+  },
+  "tracks": [
+    {
+      "key": "developer",
+      "title": "Solana Developer",
+      "description": null
+    }
+  ]
+}

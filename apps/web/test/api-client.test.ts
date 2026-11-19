@@ -49,7 +49,7 @@ describe("apiFetch", () => {
     const t = setup([json(401, {}), json(401, { error: { code: "invalid_token", message: "expired" } })], ["a", "b"]);
     const err = await t.apiFetch("/me").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 401, code: "session_expired", message: "expired" });
+    expect(err).toMatchObject({ status: 401, code: "session_expired", message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." });
     expect(t.fetchMock).toHaveBeenCalledTimes(2);
     expect(t.onSessionExpired).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +65,7 @@ describe("apiFetch", () => {
     const t = setup([json(403, { error: { code: "not_admin", message: "Admins only" } })]);
     const err = await t.apiFetch("/admin/users").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 403, code: "not_admin", message: "Admins only" });
+    expect(err).toMatchObject({ status: 403, code: "not_admin", message: "Bạn không đủ quyền thực hiện thao tác này." });
     expect(t.fetchMock).toHaveBeenCalledTimes(1);
     expect(t.onSessionExpired).not.toHaveBeenCalled();
   });

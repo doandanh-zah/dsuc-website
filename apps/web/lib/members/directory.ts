@@ -42,7 +42,7 @@ export function parseMembersPage(v: unknown): MembersPage {
   const items = Array.isArray(body.items) ? body.items.map(parseSummary).filter((m): m is MemberSummary => m !== null) : [];
   return {
     items,
-    next_cursor: text(body.next_cursor),
+    next_cursor: typeof body.next_cursor === "string" ? body.next_cursor : null,
     total: typeof body.total === "number" && body.total >= 0 ? Math.floor(body.total) : null,
   };
 }
@@ -121,7 +121,7 @@ export function membersPath(f: MemberFilters, cursor: string | null = null, limi
   if (f.q.trim()) p.set("q", f.q.trim());
   if (f.role) p.set("role", f.role);
   if (f.dept) p.set("dept", f.dept);
-  if (cursor) p.set("cursor", cursor);
+  if (cursor !== null) p.set("cursor", cursor);
   p.set("limit", String(limit));
   return `/members?${p.toString()}`;
 }

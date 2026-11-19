@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: { turbopackFileSystemCacheForDev: process.env.DSUC_TEST_NO_CACHE !== "1" },
   // Repo-wide rules live in the root AGENTS.md; do not let `next dev` write its own copy here.
   agentRules: false,
   // Pages with a slug in the URL are static pages that read it in the browser
