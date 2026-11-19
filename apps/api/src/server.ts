@@ -36,6 +36,7 @@ async function stop() {
   if (stopping) return;
   stopping = true;
   try {
+    // Use the Free-compatible 25s default; no unverified provider/env override.
     await drainServer(server, pool);
   } catch {
     process.stderr.write("API shutdown did not complete cleanly\n");

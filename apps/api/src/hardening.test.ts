@@ -346,3 +346,29 @@ test("shutdown has one bounded deadline for hung active HTTP work", async t => {
   assert.ok(await response instanceof Error);
   blocked.resolve();
 });
+
+test("the server's default drain budget expires at 25s below the Free provider window", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let forced = false, ended = false;
+  const server = {
+    close() { return this; },
+    closeAllConnections() { forced = true; }
+  } as unknown as import("node:http").Server;
+  const failure = assert.rejects(drainServer(server, { async end() { ended = true; } }), ShutdownTimeoutError);
+  t.mock.timers.tick(24_999);
+  assert.equal(forced, false);
+  t.mock.timers.tick(1);
+  await failure;
+  assert.equal(forced, true);
+  assert.equal(ended, false);
+});
+
+test("invalid drain configuration fails before closing HTTP or DB admissions", async () => {
+  let closes = 0, ends = 0;
+  const server = { close() { closes++; return this; } } as unknown as import("node:http").Server;
+  for (const value of [0, -1, 1.5, NaN, Infinity]) {
+    await assert.rejects(drainServer(server, { async end() { ends++; } }, value), /Invalid shutdown deadline/);
+  }
+  assert.equal(closes, 0);
+  assert.equal(ends, 0);
+});
