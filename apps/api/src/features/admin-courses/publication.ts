@@ -2,13 +2,19 @@ import type { PoolClient } from "pg";
 import { AdminInputError } from "../admin-users/common.ts";
 import {
   publication,
+  AcademyError,
   type PrivateQuestion,
   type Publication,
 } from "../academy/model.ts";
+import {
+  bundle,
+  approvedBundle,
+  type ExerciseBundle,
+} from "../playground/model.ts";
 import type { CourseDraft } from "./model.ts";
 
-function invalidCourse(reason: string): never {
-  throw new AdminInputError(422, "invalid_course", reason);
+function invalidCourse(reason: string, field?: string): never {
+  throw new AdminInputError(422, "invalid_course", reason, field);
 }
 /** Publish only validated relational content, under the owning course write lock. */
 export async function buildPublication(
@@ -21,7 +27,10 @@ export async function buildPublication(
   if (!draft.chapters.some((c) => c.lessons.some((l) => l.visible)))
     invalidCourse("At least one visible lesson is required");
   const snapshot: Publication & {
-    _academy: Publication["_academy"] & { authoring_revision: number };
+    _academy: Publication["_academy"] & {
+      authoring_revision: number;
+      exercises: Record<string, ExerciseBundle>;
+    };
   } = {
     ...structuredClone(draft),
     _academy: {
@@ -33,6 +42,7 @@ export async function buildPublication(
       prerequisites: [],
       lessons: {},
       tests: {},
+      exercises: {},
     },
   };
   let finals = 0;
@@ -80,7 +90,7 @@ export async function buildPublication(
         else {
           const exercises = (
             await client.query(
-              "SELECT id,lesson_id,public_config FROM exercises WHERE lesson_id=$1 AND public_config->>'question_id'=$2 ORDER BY id",
+              "SELECT id,lesson_id,title,program_id,public_config,official_tests FROM exercises WHERE lesson_id=$1 AND public_config->>'question_id'=$2 ORDER BY id",
               [lesson.id, q.id],
             )
           ).rows;
@@ -89,10 +99,32 @@ export async function buildPublication(
               "Code questions require exactly one matching exercise",
             );
           const e = exercises[0]!;
+          let exercise: ExerciseBundle;
+          try {
+            exercise = bundle({
+              version: 1,
+              program_id: e.program_id,
+              public_config: { ...e.public_config, title: e.title },
+              official_tests: e.official_tests,
+            });
+          } catch (error) {
+            if (error instanceof AcademyError)
+              invalidCourse(
+                "Code exercise content is incomplete or invalid",
+                `lessons.${lesson.id}`,
+              );
+            throw error;
+          }
+          if (!approvedBundle(exercise))
+            invalidCourse(
+              "Code exercise program and official tests require operator approval",
+              `lessons.${lesson.id}`,
+            );
+          snapshot._academy.exercises[e.id] = exercise;
           privateQuestion.exercise_id = e.id;
           privateQuestion.playground_url =
             e.public_config.playground_url ?? null;
-          privateQuestion.test_count = e.public_config.test_count ?? null;
+          privateQuestion.test_count = exercise.official_tests.length;
         }
         qs.push(privateQuestion);
       }

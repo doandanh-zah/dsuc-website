@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { programAddress } from "../playground/model.ts";
 import type { PoolClient } from "pg";
 import type {
   AdminField,
@@ -496,10 +497,7 @@ async function mutateContent(
           const title = text(v.title, "title", 120, false, true)!;
           const program =
             v.program_id == null ? null : text(v.program_id, "program_id", 44)!;
-          if (
-            program !== null &&
-            !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(program)
-          )
+          if (program !== null && !programAddress(program))
             invalid("program_id");
           const config = boundedJson(v.public_config ?? {}, "public_config");
           if (!config || typeof config !== "object" || Array.isArray(config))

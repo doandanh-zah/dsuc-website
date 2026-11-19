@@ -20,6 +20,7 @@ import {
   projectCourseTableRow,
 } from "./features/admin-courses/table-adapter.ts";
 import { publication } from "./features/academy/model.ts";
+import { digest } from "./features/playground/model.ts";
 import type { CourseDraft } from "./features/admin-courses/model.ts";
 import { countChanges } from "./features/admin-courses/model.ts";
 
@@ -810,6 +811,168 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
         id,
         input: null,
       });
+    },
+  );
+  await t.test(
+    "code publication pins the approved immutable exercise bundle and rejects missing or stale operator manifests",
+    async () => {
+      const chapterId = randomUUID(),
+        lessonId = randomUUID(),
+        qid = randomUUID(),
+        eid = randomUUID();
+      const created = await courseTableAdapter.mutate({
+        db: runtime,
+        actorId: actor,
+        operation: "create",
+        id: null,
+        input: {
+          title: "Code course",
+          slug: "code-course",
+          track_key: track,
+          certificate: false,
+          chapters: [
+            {
+              id: chapterId,
+              title: "Code",
+              lessons: [
+                {
+                  id: lessonId,
+                  title: "Practice",
+                  kind: "quiz",
+                  visible: true,
+                  duration_minutes: null,
+                  question_count: null,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const id = created!.id as string;
+      await adapt("lessons", "update", lessonId, {
+        content: { type: "quiz", intro: "Practice" },
+      });
+      await adapt("questions", "create", null, {
+        id: qid,
+        lesson_id: lessonId,
+        prompt: "Run official checks",
+        kind: "code",
+      });
+      await adapt("exercises", "create", null, {
+        id: eid,
+        lesson_id: lessonId,
+        title: "Pinned exercise",
+        public_config: { question_id: qid },
+        official_tests: [],
+      });
+      const missing = await call(`/admin/courses/${id}/publish`, "POST");
+      assert.equal(missing.status, 422);
+      assert.equal(missing.body.error.code, "invalid_course");
+      assert.equal(missing.body.error.field, `lessons.${lessonId}`);
+      const official = [
+        {
+          name: "Fixture hidden test",
+          expected: "PRIVATE_OFFICIAL_TEST_VALUE",
+        },
+      ];
+      const program = "11111111111111111111111111111111";
+      const config = {
+        question_id: qid,
+        title: "Ignored mutable title",
+        description: "Local fixture only",
+        program: { name: "System fixture", idl: {} },
+        files: [
+          {
+            path: "client.ts",
+            content: "export const fixture = 1",
+            readonly: false,
+            language: "typescript",
+          },
+          {
+            path: "tests.spec.ts",
+            content: "// public fixture tests",
+            readonly: true,
+            language: "typescript",
+          },
+        ],
+        entry: "client.ts",
+        test_files: ["tests.spec.ts"],
+        tests: [{ name: "Fixture check" }],
+        hints: [],
+      };
+      await adapt("exercises", "update", eid, {
+        program_id: program,
+        public_config: config,
+        official_tests: official,
+      });
+      const programKey = "DSUC_PLAYGROUND_PROGRAM_ALLOWLIST",
+        testKey = "DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST";
+      const oldProgram = process.env[programKey],
+        oldTests = process.env[testKey];
+      try {
+        delete process.env[programKey];
+        delete process.env[testKey];
+        assert.equal(
+          (await call(`/admin/courses/${id}/publish`, "POST")).status,
+          422,
+        );
+        process.env[programKey] = program;
+        process.env[testKey] = "0".repeat(64);
+        assert.equal(
+          (await call(`/admin/courses/${id}/publish`, "POST")).status,
+          422,
+        );
+        process.env[testKey] = digest(official);
+        const published = await call(`/admin/courses/${id}/publish`, "POST");
+        assert.equal(published.status, 200);
+        assert.equal(
+          JSON.stringify(published.body).includes(
+            "PRIVATE_OFFICIAL_TEST_VALUE",
+          ),
+          false,
+        );
+        const snapshot = (
+          await admin.query("SELECT published FROM courses WHERE id=$1", [id])
+        ).rows[0].published;
+        const pinned = snapshot._academy.exercises[eid];
+        assert.deepEqual(pinned.official_tests, official);
+        assert.equal(pinned.public_config.title, "Pinned exercise");
+        assert.equal(pinned.public_config.question_id, qid);
+        assert.equal(
+          snapshot._academy.lessons[lessonId].questions[0].test_count,
+          1,
+        );
+        const learnerRead = await call(
+          `/lessons/${lessonId}`,
+          "GET",
+          undefined,
+          learner,
+        );
+        assert.equal(learnerRead.status, 200);
+        assert.equal(
+          JSON.stringify(learnerRead.body).includes(
+            "PRIVATE_OFFICIAL_TEST_VALUE",
+          ),
+          false,
+        );
+        await adapt("exercises", "update", eid, {
+          title: "Unpublished exercise title",
+          official_tests: [{ name: "Changed private test" }],
+        });
+        assert.equal(
+          (await call(`/admin/courses/${id}/publish`, "POST")).status,
+          422,
+        );
+        const retained = (
+          await admin.query("SELECT published FROM courses WHERE id=$1", [id])
+        ).rows[0].published;
+        assert.deepEqual(retained._academy.exercises[eid], pinned);
+      } finally {
+        if (oldProgram === undefined) delete process.env[programKey];
+        else process.env[programKey] = oldProgram;
+        if (oldTests === undefined) delete process.env[testKey];
+        else process.env[testKey] = oldTests;
+      }
     },
   );
   await t.test(
