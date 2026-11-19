@@ -42,3 +42,9 @@ Certificates require an enabled current publication, all visible lessons/tests c
 ## Verification
 
 Apply canonical Supabase CLI migrations to a fresh disposable UTF-8 PostgreSQL database, then run the API test suite with its `DATABASE_URL`. The Academy tests cover published reads, private answer absence, locks and membership, real grading and progress, IDOR, concurrent start/submit, frozen policy, expiration/cooldown/exhaustion, code proof, disabled/final certification, issuance/revocation and invalid payloads. No hosted user fixtures are inserted by these tests.
+
+## Controlled certificate revocation
+
+The current HTTP contract has no Admin certificate-revoke operation. A trusted operator can run `node --experimental-strip-types apps/api/src/features/academy/revoke.ts` (or the built JS file) with server-only database configuration and the preconfigured environment keys `DSUC_CERTIFICATE_REVOKE_CONFIRM=operator-approved`, `DSUC_OPERATOR_USER_ID`, `DSUC_CERTIFICATE_CODE` and `DSUC_CERTIFICATE_REASON`. This is an explicit operator procedure, not an interactive Admin UI or public endpoint.
+
+The utility exits before database access when required configuration/confirmation is absent. It verifies an existing active administrator from PostgreSQL, takes the shared membership lock before actor/certificate row locks, and commits revocation plus its reason/audit atomically. A repeated revoke returns `already_revoked` without changing the timestamp or adding another audit event. No credential or private holder data is printed. No hosted revocation is executed by the test task.
