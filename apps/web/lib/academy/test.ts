@@ -65,7 +65,7 @@ export function parseTestQuestion(v: unknown): TestQuestion | null {
     const oid = isRecord(o) ? id(o.id) : null;
     const t = isRecord(o) ? text(o.text) : null;
     return oid && t ? { id: oid, text: t } : null;
-  }).slice(0, 6);
+  });
   return options.length >= 2 ? { id: qid, type: "choice", prompt, options } : null;
 }
 
@@ -225,4 +225,4 @@ export function startState(info: Pick<TestInfo, "open_attempt_id" | "attempts_us
   return { kind: "ready" };
 }
 
-export const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F"];
+export const OPTION_LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));

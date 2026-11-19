@@ -91,12 +91,12 @@ export function TestResultView({
           ) : null}
           <div className={`flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-5 ${result.unlocked ? "" : "md:col-span-2"}`}>
             <AwardIcon size={20} className="text-accent" />
-            <h2 className="type-h4 text-fg">{info.is_final ? "Đã đủ điều kiện nhận chứng chỉ" : "Chứng chỉ (khi đạt test cuối khoá)"}</h2>
+            <h2 className="type-h4 text-fg">Thông tin chứng chỉ</h2>
             <p className="type-body-s text-soft">
-              {info.is_final ? "Chứng chỉ hiện trên trang khoá và hồ sơ của bạn." : "Tiếp tục các chương sau để hoàn thành khoá."}
+              Xem trang khoá để kiểm tra điều kiện và trạng thái chứng chỉ.
             </p>
-            <Link href={`${courseHref}#chung-chi`} className={buttonClass("secondary", "s")}>
-              {info.is_final ? "Xem chứng chỉ" : "Xem lộ trình"}
+            <Link href={courseHref} className={buttonClass("secondary", "s")}>
+              Về trang khoá
               <ArrowRightIcon size={14} />
             </Link>
           </div>

@@ -197,7 +197,7 @@ export function parseLessonDetail(v: unknown): LessonDetail | null {
     prev: parseLink(v.prev),
     next: parseLink(v.next),
     content,
-    questions: list(v.questions, parseQuestion).slice(0, 20),
+    questions: list(v.questions, parseQuestion),
     answers: list(v.answers, parseAnswerResult),
   };
 }
