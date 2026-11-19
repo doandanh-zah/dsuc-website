@@ -12,7 +12,7 @@
     "start": "node dist/server.js",
     "lint": "tsc -p tsconfig.json --noEmit --pretty false",
     "typecheck": "tsc -p tsconfig.json --noEmit --pretty false",
-    "test": "node --experimental-strip-types --test src/*.test.ts",
+    "test": "node scripts/test.mjs",
     "db:migrate": "node ../../supabase/scripts/migrate.mjs apply",
     "bootstrap:admin": "node --experimental-strip-types src/bootstrap-admin.ts",
     "db:dry-run": "node ../../supabase/scripts/migrate.mjs dry-run",

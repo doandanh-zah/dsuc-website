@@ -47,6 +47,12 @@ The second push must report up to date. Tests cover all 24 tables/RLS, absence o
 
 Create migrations with `supabase migration new descriptive_name`, never invent timestamps. One database owner reserves migration names. After remote application, never edit a version: add a forward migration. Rollback means reverting the API deployment to a prior compatible version; database changes need reviewed forward corrective SQL and backups. This baseline targets the new empty project only, never a populated legacy database.
 
+## Safe API test entry point
+
+Run `pnpm --filter api test` against a fresh disposable PostgreSQL database on `localhost`, `127.0.0.1` or `[::1]`. This standard command validates `DATABASE_URL` before discovering or starting tests, rejects non-PostgreSQL URLs and `host`/`hostaddr` query overrides (including encoded names), and prints no connection credentials on refusal. Test filters can be forwarded, for example `pnpm --filter api test --test-name-pattern=shutdown`.
+
+With `DATABASE_URL` absent, unit tests may run and database tests may skip; that is not database acceptance. The guard covers this standard command only: manually invoking `node --test` bypasses it. It does not establish that a loopback database is disposable or protect a local tunnel to a remote database. Always choose a fresh disposable target before migration and tests.
+
 ## Attempt policy forward migration
 
 `20261119182755_freeze_attempt_policy.sql` adds the private `test_attempts.policy_snapshot` JSON object. The server records a versioned copy of the grading policy when an attempt starts, alongside its existing question snapshot. Current course edits must not determine the grading or certificate policy of an already started attempt.
