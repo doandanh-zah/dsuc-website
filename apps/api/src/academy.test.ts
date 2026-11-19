@@ -1,8 +1,10 @@
-import { test, type TestContext } from "node:test";
+import { before, after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { makePool } from "./db.ts";
 import { createApp } from "./app.ts";
 import { createAccountStore } from "./accounts.ts";
@@ -11,6 +13,25 @@ import { createRouteRegistry } from "./routes/index.ts";
 import { handleAcademy } from "./routes/academy.ts";
 import { answerFold, publication } from "./features/academy/model.ts";
 import type { Publication } from "./features/academy/model.ts";
+let academyDatabaseUrl: string | undefined;
+let administrative: ReturnType<typeof makePool> | undefined;
+let databaseName: string | undefined;
+before(async()=>{
+  if(!process.env.DATABASE_URL)return;
+  const target=new URL(process.env.DATABASE_URL);
+  assert.ok(["localhost","127.0.0.1","[::1]"].includes(target.hostname),"Academy setup permits disposable loopback databases only");
+  administrative=makePool();databaseName=`academy_test_${randomUUID().replaceAll("-","")}`;
+  await administrative.query(`CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'`);
+  target.pathname=`/${databaseName}`;academyDatabaseUrl=target.toString();
+  const migration=spawnSync(process.env.SUPABASE_CLI_PATH??"supabase",["db","push",`--remote=${academyDatabaseUrl}`,"--skip-vault","--yes"],{
+    cwd:fileURLToPath(new URL("../../../",import.meta.url)),stdio:["ignore","pipe","pipe"],timeout:90000,
+    env:{...process.env,SUPABASE_ACCESS_TOKEN:"",SUPABASE_DB_PASSWORD:"",SUPABASE_PROJECT_REF:"",PGSSLMODE:"disable"}
+  });
+  assert.equal(migration.status,0,"Canonical CLI migration must initialize the isolated Academy database");
+});
+after(async()=>{
+  if(administrative){try{if(databaseName)await administrative.query(`DROP DATABASE ${databaseName}`);}finally{await administrative.end();}}
+});
 const ignore=async()=>false;
 const snapshotSecret="PRIVATE_ANSWER_DO_NOT_EXPOSE";
 async function fixture(t: TestContext, run:(f:Awaited<ReturnType<typeof setup>>)=>Promise<void>, options:{certificate?:boolean;sequential?:boolean;membersOnly?:boolean}={}) {
@@ -19,7 +40,7 @@ async function fixture(t: TestContext, run:(f:Awaited<ReturnType<typeof setup>>)
   try{await run(f);}finally{f.server.closeAllConnections();f.server.close();await once(f.server,"close");await f.pool.end();}
 }
 async function setup(options:{certificate?:boolean;sequential?:boolean;membersOnly?:boolean}={}) {
-  const pool=makePool();const user=randomUUID(),other=randomUUID(),course=randomUUID(),track=`track-${randomUUID()}`;
+  const pool=makePool(academyDatabaseUrl);const user=randomUUID(),other=randomUUID(),course=randomUUID(),track=`track-${randomUUID()}`;
   const ch1=randomUUID(),ch2=randomUUID(),l1=randomUUID(),l2=randomUUID(),t1=randomUUID(),tf=randomUUID(),hidden=randomUUID(),draft=randomUUID();
   const q1=randomUUID(),q2=randomUUID(),qt1=randomUUID(),qt2=randomUUID(),qfinal=randomUUID();
   const slug=`course-${course}`;
