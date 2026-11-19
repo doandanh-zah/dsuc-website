@@ -110,6 +110,22 @@ Learner chạy public suite và hai viewport với session đã lưu: Privy SDK 
 
 Mặc định chỉ đọc/điều hướng, ngoài bootstrap bắt buộc. Bộ test không bấm lưu hồ sơ, hoàn thành bài, trả lời câu hỏi hoặc bắt đầu/nộp bài test. Lớp kiểm soát request chặn các mutation còn lại, mọi route admin, fixture control và mock API. Khi một request bị chặn, test thất bại, không thay phản hồi bằng fixture. Không chụp trace, video hoặc screenshot tự động khi lỗi; ảnh chỉ chụp ở checkpoint UI thành công, có thể chứa tên công khai của tài khoản test nên cần duyệt trước khi chia sẻ.
 
+## Ranh giới request và allowlist đăng nhập
+
+`request-boundary.cjs` là interceptor dùng chung cho smoke và manual login. Mỗi request nghiệp vụ phải khớp **origin và base path** của API staging đã xác nhận trước khi cho gửi; production, host/port khác, prefix tương tự và đường dẫn thoát base đều bị abort. Request có tên header Authorization ngoài API được chặn, ngoại trừ các route SDK xác định dưới đây. Chỉ kiểm tra tên header và metadata, không lấy giá trị token hoặc ghi URL/query/body vào lỗi. Auth/manual-login đang chờ sẽ FAIL ngay với lý do policy đã rút gọn; helper không lưu state sau vi phạm.
+
+Trong browser context test, fetch tới đúng API base dùng `redirect: error`, giữ nguyên body/header/signal và phản hồi từ native fetch. Đây là hạn chế egress của harness; không sửa app client hoặc giả phản hồi API. API XHR/document chưa được hỗ trợ và bị chặn. Lý do: [tài liệu network của Playwright](https://playwright.dev/docs/network#redirects) xác nhận route handler chỉ chạy ở URL đầu của chuỗi redirect. Các request đọc API trực tiếp của runner vốn dùng `maxRedirects: 0`.
+
+Allowlist được đối chiếu primary sources, không mở wildcard cho mọi endpoint cùng thương hiệu:
+
+- SDK pin hiện có: `@privy-io/react-auth` 3.51.0, `@privy-io/js-sdk-core` 0.79.1 (`dist/cjs/index.js`: default base `https://auth.privy.io`, embedded iframe `/apps/<id>/embedded-wallets`) và `@privy-io/routes` 0.4.5 (`dist/cjs/index.js`: path/method của oauth init/authenticate, sessions, app config, user và MFA). Chỉ cho route/method đăng nhập, refresh, config, analytics và iframe đã liệt kê trong policy; không cho wallet RPC/sign hoặc CRUD tuỳ ý.
+- [CSP chính thức của Privy](https://docs.privy.io/security/implementation-guide/content-security-policy) liệt kê `auth.privy.io` cho connect/frame và `challenges.cloudflare.com` cho script/frame. Policy giữ HTTPS origin chính xác; challenge chỉ dưới `/cdn-cgi/challenge-platform/`, không Authorization, POST chỉ từ chính challenge frame. Không mở relay/RPC ví vì không thuộc smoke này.
+- [Cấu hình OAuth chính thức](https://docs.privy.io/basics/get-started/dashboard/configure-login-methods#configure-your-oauth-credentials) xác nhận callback `https://auth.privy.io/api/v1/oauth/callback`; policy chỉ cho GET/HEAD document không Authorization tại path này. Google/GitHub/X/Twitter chỉ được mở document hoặc dùng request từ chính provider frame, không được dùng ngoại lệ này cho FE-origin business request. Authorization trên provider self-frame vẫn bị chặn: chưa có bằng chứng primary cụ thể để phân biệt và cho phép thêm credential đó mà không mở rộng egress. Không giải mã token để phân loại.
+- Cần operator cấu hình [OAuth redirect URL chính xác](https://docs.privy.io/recipes/react/allowed-oauth-redirects) trong dashboard; harness không thay dashboard hoặc production. OAuth thật vẫn **chưa chạy**; endpoint SDK/provider phát sinh ngoài allowlist cần được đối chiếu và review trước khi thêm, không tự nới để làm test xanh.
+- Video theo `videoEmbed` trong `apps/web/lib/academy/lesson.ts`: `https://www.youtube-nocookie.com/embed/<id>` (6–20 ký tự ASCII hợp lệ) và `https://player.vimeo.com/video/<digits>`, chỉ GET/HEAD document không Authorization. Không cho generic fetch/document tới provider. Chính sách này không chứng minh playback hoặc các subrequest của player đã được nghiệm thu.
+
+Regression ở `origin-boundary.check.mjs` dùng Context/Route giả và renderer fetch giả trong VM, không có network, tài khoản, token thật hay token giả. Chúng kiểm tra abort-before-send cho production/wrong host/base, SDK exceptions, provider isolation, embed read-only và redirect mode. Không diễn giải kết quả này thành nghiệm thu Backend/CORS/OAuth thật.
+
 ## Submit: chỉ bật khi được xác nhận riêng
 
 Không chạy scope này trong quá trình chuẩn bị harness. Backend và chủ dự án phải xác nhận đây là staging, tài khoản test dành riêng và cho phép tiêu thụ một lượt thi. Cấp một **test không phải cuối khoá**, chưa đạt, không có attempt đang mở, có câu hỏi, điểm đạt > 0 và còn lượt; `course_slug` phải cùng khoá fixture. Test ID phải khác bài dùng cho navigation. Không dùng scope này để cấp chứng chỉ hoặc thử mint.
@@ -143,6 +159,7 @@ Smoke cung cấp scope health, auth B2 độc lập, CORS, happy-path feature re
 
 ```bash
 node --test apps/web/e2e/staging/harness.check.mjs
+node --test apps/web/e2e/staging/origin-boundary.check.mjs
 pnpm --filter web test:staging --list
 ```
 

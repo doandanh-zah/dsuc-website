@@ -66,19 +66,19 @@ if (process.env.DSUC_STAGING_ACTIVE_CONFIG === "1") {
       const checks: Record<Check, string> = { bootstrap: "NOT RUN", reload: "NOT RUN", requestPolicy: "NOT RUN" };
       let active: Check = "bootstrap";
       try {
-        const first = await test.step("B2 real Bearer, exact CORS origin, AuthSession schema and derived RBAC", async () => {
+        const first = await safety.guard(test.step("B2 real Bearer, exact CORS origin, AuthSession schema and derived RBAC", async () => {
           const response = waitForApi(page, staging, "/auth/session", "POST");
           await page.goto("/profile", { waitUntil: "domcontentloaded" });
           return bootstrap(await response, staging);
-        });
+        }));
         checks.bootstrap = "PASS";
         active = "reload";
-        await test.step("B2 reload restores the same account with stable role, position and admin flag", async () => {
+        await safety.guard(test.step("B2 reload restores the same account with stable role, position and admin flag", async () => {
           const response = waitForApi(page, staging, "/auth/session", "POST");
           await page.reload({ waitUntil: "domcontentloaded" });
           const restored = await bootstrap(await response, staging);
           expect(JSON.stringify(restored) === JSON.stringify(first), "Role, position and derived admin flag must survive reload").toBe(true);
-        });
+        }));
         checks.reload = "PASS";
         active = "requestPolicy";
         safety.assertPolicyClean();
