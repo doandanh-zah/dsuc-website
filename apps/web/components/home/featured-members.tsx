@@ -64,11 +64,11 @@ export function FeaturedMembers({ id }: { id: string }) {
         className="flex flex-col items-center gap-8 overflow-hidden rounded-xl border border-line-subtle py-12 md:gap-10 md:rounded-2xl md:py-20"
         style={{ background: SPOTLIGHT_BG }}
       >
-        <div className="flex flex-col items-center gap-4 px-4 text-center md:gap-10">
-          <h2 id="home-members-title" className="type-display-l text-fg">
+        <div className="flex w-full min-w-0 flex-col items-center gap-4 text-center md:w-auto md:gap-10 md:px-4">
+          <h2 id="home-members-title" className="type-display-l max-w-full break-words text-fg">
             Member nổi bật
           </h2>
-          <p className="type-body-l max-w-[640px] text-soft">Những builder đang làm DSUC sáng lên. Thẻ trôi ngang, dừng khi rê chuột.</p>
+          <p className="type-body-l max-w-[640px] px-4 text-soft md:px-0">Những builder đang làm DSUC sáng lên. Thẻ trôi ngang, dừng khi rê chuột.</p>
         </div>
 
         {loading ? (
