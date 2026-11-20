@@ -16,7 +16,7 @@ Chuẩn thiết kế cho mọi task giao diện của `apps/web`. Frontend sở 
 | `1:5` Screens · Member | HOME đã đăng nhập, Profile, Members (chưa thiết kế) |
 | `1:6` Screens · Academy | Academy: danh sách, chi tiết khoá, học bài (video, đọc, slide), bài test, Playground |
 | `1:7` Screens · Admin | Admin · Nội dung trang chủ |
-| `1:8` Screens · System | 403/404 (chưa thiết kế) |
+| `1:8` Screens · System | 403: `77:2` desktop / `77:49` mobile; 404: `77:78` desktop / `77:121` mobile |
 | `16:2` Archive | Bản cũ, không dùng làm chuẩn |
 
 - **Figma trước, code sau.** Màn chưa có trong Figma thì chưa code UI (trừ trang giữ chỗ).
@@ -327,3 +327,11 @@ Khi thêm màn mới: thêm frame vào page tương ứng, chủ dự án duyệ
 | Minh hoạ Đà Nẵng ở footer (`public/images/danang-placeholder.jpg`) | Ảnh giữ chỗ, cần thay bằng tranh thật |
 | Câu hero, đoạn sứ mệnh, nội dung FAQ | Bản nháp, chờ chủ dự án duyệt câu chữ |
 | Link GitHub, Telegram của CLB | Chưa có; hiện chỉ có Fanpage và X (`SOCIAL_LINKS` trong `lib/links.ts`) |
+
+
+## System 404 và host Admin
+
+- Đã đọc lại page System `1:8`: 404 desktop `77:78` (1440×900), mobile `77:121` (390×844). `app/not-found.tsx` dùng `components/system/not-found-screen.tsx`: biển tĩnh/halo đúng asset frame, 404 gradient (160px desktop, 64px mobile), tiêu đề 40px/30px, mô tả rộng 600px/340px, hai CTA Về trang chủ / Vào Academy. Mobile giữ logo trái, avatar và menu phải theo frame. Trạng thái khách dùng nút đăng nhập thật, không giả tài khoản.
+- Asset: `/system/sea-desktop.jpg`, `/system/sea-mobile.jpg`, `/system/halo-desktop.svg`, `/system/halo-mobile.svg`; logo, icon, button và font dùng component/token hiện có. 403 đã có frame nhưng không đổi UI trong task này.
+- Cùng Next app: `admin.dsuc.website/` mở Nội dung trang chủ; `/users`, `/courses`, `/courses/:id`, `/badges`… rewrite nội bộ vào `/admin/*`. `dsuc.website/admin/*` và alias `/admin/*` trên admin host chuyển canonical, giữ query; đích cross-origin cố định, không dùng Host/forwarded header hay query làm origin. API `/admin/*` và RBAC không đổi.
+- Host preview/local vẫn hỗ trợ đường dẫn cũ `/admin/*`, menu giữ link tương đối để không thoát sang production; chỉ public host chính thức dẫn sang origin Admin cố định, chỉ admin host chính thức dẫn ngược về public. `admin.localhost` dùng đường dẫn sạch để kiểm thử và link thoát về `localhost` cùng port. Khách trên admin host đăng nhập ngay tại URL hiện tại để giữ host/path qua OAuth. Không chuyển token, email hay thông tin phiên sang query. Domain, callback allowlist, CORS/CSP và môi trường production do điều phối cấu hình sau review; test mock không chứng minh đăng nhập thật giữa hai origin.

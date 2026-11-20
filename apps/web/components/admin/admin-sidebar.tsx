@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link } from "@/components/admin/admin-link";
+import { publicSiteHref, adminInternalPath } from "@/lib/admin-url";
 import { usePathname } from "next/navigation";
+import { useDomainHost, useDomainPort } from "@/components/site/use-domain-host";
 import { Logo } from "@/components/site/logo";
 import {
   ArrowLeftIcon,
@@ -30,7 +32,9 @@ const ICONS: Record<AdminNavItem["icon"], (props: IconProps) => React.ReactNode>
 
 /** Admin navigation (Figma "Admin/Sidebar"). `onNavigate` lets the mobile panel close itself. */
 export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
+  const hostname = useDomainHost();
+  const port = useDomainPort();
+  const pathname = adminInternalPath(usePathname());
   const { me } = useMe();
   const session = useSession();
 
@@ -61,7 +65,7 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div className="min-h-4 flex-1" />
 
       <Link
-        href="/"
+        href={publicSiteHref("/", hostname, port)}
         onClick={onNavigate}
         className="type-label-s flex items-center gap-[10px] rounded-md px-3 py-[10px] text-dim transition-colors hover:text-fg"
       >

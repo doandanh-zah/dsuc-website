@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link, useAdminHref } from "@/components/admin/admin-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -138,6 +138,7 @@ function EditorShell({ crumb, title, actions, children }: { crumb: string; title
 }
 
 function BadgeEditor({ badge, initialMode = "manual", createdToast = false }: { badge: AdminBadge | null; initialMode?: BadgeMode; createdToast?: boolean }) {
+  const adminHref = useAdminHref();
   const router = useRouter();
   const [saved, setSaved] = useState<AdminBadge | null>(badge);
   const [draft, setDraft] = useState<BadgeDraft>(() => (badge ? draftFromBadge(badge) : emptyDraft(initialMode)));
@@ -184,7 +185,7 @@ function BadgeEditor({ badge, initialMode = "manual", createdToast = false }: { 
     try {
       if (isNew) {
         const created = await api.create(toBadgeInput(draft));
-        router.push(`${editHref(created)}&created=1`);
+        router.push(adminHref(`${editHref(created)}&created=1`));
         return;
       }
       const next = await api.update(saved.id, toBadgeInput(draft));
@@ -205,7 +206,7 @@ function BadgeEditor({ badge, initialMode = "manual", createdToast = false }: { 
     setSaveError(null);
     try {
       await api.remove(saved.id);
-      router.push("/admin/badges");
+      router.push(adminHref("/admin/badges"));
     } catch (e) {
       setSaveError(
         e instanceof ApiError && e.code === "badge_has_holders" ? "Huy hiệu đã có người nhận: không xoá được. Bật “Ẩn huy hiệu” thay vì xoá." : errorMessage(e),

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link, useAdminHref } from "@/components/admin/admin-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChapterEditor } from "@/components/admin/courses/chapter-editor";
@@ -32,9 +32,9 @@ import { ACCEPTED_TYPES } from "@/lib/upload/rules";
 
 const api = adminCoursesApi(apiFetch);
 
-/** "/admin/courses/<id>" → id. */
+/** Admin-host "/courses/<id>" or legacy "/admin/courses/<id>" → id. */
 export function courseIdFromPath(pathname: string): string | null {
-  const m = /^\/admin\/courses\/([^/]+)\/?$/.exec(pathname);
+  const m = /^(?:\/admin)?\/courses\/([^/]+)\/?$/.exec(pathname);
   if (!m) return null;
   try {
     return decodeURIComponent(m[1]);
@@ -53,6 +53,7 @@ type Tab = "content" | "info" | "settings";
  * "Lưu nháp"; "Xuất bản" saves and publishes. Learners keep seeing the published version until then.
  */
 export function CourseEditor() {
+  const adminHref = useAdminHref();
   const courseId = courseIdFromPath(usePathname());
   const router = useRouter();
   const [course, setCourse] = useState<AdminCourse | null>(null);
@@ -408,7 +409,7 @@ export function CourseEditor() {
                   try {
                     if (kind === "delete") {
                       await api.remove(course.id);
-                      router.push("/admin/courses");
+                      router.push(adminHref("/admin/courses"));
                     } else {
                       const hidden = await api.unpublish(course.id);
                       setCourse(hidden);
