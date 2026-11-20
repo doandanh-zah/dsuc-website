@@ -118,7 +118,8 @@ function parseContent(v: unknown): LessonContent | null {
   if (!isRecord(v)) return null;
   switch (v.type) {
     case "video": {
-      const url = safeUrl(v.video_url);
+      // The mock uses the standard blank URI for media that has not been supplied.
+      const url = v.video_url === "about:blank" ? v.video_url : safeUrl(v.video_url);
       return url
         ? { type: "video", video_url: url, poster_url: safeUrl(v.poster_url), summary: text(v.summary), resources: list(v.resources, parseResource) }
         : null;
@@ -132,7 +133,9 @@ function parseContent(v: unknown): LessonContent | null {
         const url = isRecord(p) ? safeUrl(p.image_url) : null;
         return url && isRecord(p) ? { image_url: url, alt: text(p.alt) ?? "" } : null;
       });
-      return pages.length ? { type: "slide", pages, pdf_url: safeUrl(v.pdf_url) } : null;
+      return Array.isArray(v.pages) && (v.pages.length === 0 || pages.length > 0)
+        ? { type: "slide", pages, pdf_url: safeUrl(v.pdf_url) }
+        : null;
     }
     case "quiz":
       return { type: "quiz", intro: text(v.intro) };
