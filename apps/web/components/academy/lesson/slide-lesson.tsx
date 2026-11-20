@@ -34,13 +34,15 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
   }, []);
 
   useEffect(() => {
+    if (!total) return;
     const onChange = () => setFullscreen(document.fullscreenElement === frameRef.current);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
+  }, [total]);
 
   // Page keys work anywhere on the lesson except while typing an answer.
   useEffect(() => {
+    if (!total) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
       if (e.key === "ArrowRight" || e.key === "PageDown") {
@@ -63,6 +65,24 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
   }, [index]);
 
   const page = pages[index];
+
+  if (!total) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-line bg-surface shadow-glow-blue-m">
+          <p role="status" className="type-body-s absolute inset-0 flex items-center justify-center p-6 text-center text-soft">
+            Chưa có slide bài học được duyệt.
+          </p>
+        </div>
+        {content.pdf_url && (
+          <a href={content.pdf_url} download className={`${toolButton} self-start`} aria-label={`Tải PDF: ${title}`}>
+            <DownloadIcon size={14} />
+            Tải PDF
+          </a>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">

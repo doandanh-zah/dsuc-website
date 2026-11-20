@@ -18,6 +18,16 @@ function Player({ content, title }: { content: VideoContent; title: string }) {
   const poster = content.poster_url ?? (embed.kind === "iframe" ? embed.thumbnail : null);
   const frame = "relative aspect-video w-full overflow-hidden rounded-xl border border-line bg-surface shadow-glow-blue-m";
 
+  if (content.video_url === "about:blank") {
+    return (
+      <div className={frame}>
+        <p role="status" className="type-body-s absolute inset-0 flex items-center justify-center p-6 text-center text-soft">
+          Chưa có video bài học được duyệt.
+        </p>
+      </div>
+    );
+  }
+
   if (playing && embed.kind === "iframe") {
     return (
       <div className={frame}>
@@ -89,7 +99,7 @@ export function VideoLesson({ content, title }: { content: VideoContent; title: 
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <Player content={content} title={title} />
+      <Player key={content.video_url} content={content} title={title} />
       {(content.summary || content.resources.length > 0) && (
         <div className="flex flex-col gap-5">
           <div role="tablist" aria-label="Nội dung kèm video" className="flex gap-7 border-b border-line-subtle">

@@ -152,9 +152,9 @@ Bài test ở [tests/dsuc.ts dòng 8–13](#tests/dsuc.ts:L8-13) mint 1.000 toke
     "l-2-3": {
         content: {
             type: "video",
-            video_url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-            poster_url: "/images/mock/course-1.jpg",
-            summary: "Trong bài này bạn tạo một mint mới bằng Anchor, đặt 6 chữ số thập phân và mint 1.000 token vào ví nhúng của mình trên devnet. Xem hết video rồi làm bài test chương 2.",
+            video_url: "about:blank",
+            poster_url: null,
+            summary: "Chưa có video được duyệt cho bài này. Bạn có thể tham khảo tài liệu đi kèm; nội dung video vẫn còn thiếu.",
             resources: [
                 { title: "Slide bài giảng (PDF)", url: "/images/mock/slides/token-account.pdf", kind: "pdf" },
                 { title: "Mã nguồn mẫu trên GitHub", url: "https://github.com/solana-developers/program-examples", kind: "github" },
@@ -223,9 +223,9 @@ function genericBody(title: string, kind: "video" | "reading" | "slide" | "quiz"
             return {
                 content: {
                     type: "video",
-                    video_url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-                    poster_url: "/images/act-01.jpg",
-                    summary: `Video ngắn về “${title}”. Ghi chú lại một câu hỏi để hỏi mentor ở buổi sinh hoạt.`,
+                    video_url: "about:blank",
+                    poster_url: null,
+                    summary: `Chưa có video được duyệt cho bài “${title}”.`,
                     resources: [],
                 },
                 questions: [question],
@@ -234,8 +234,8 @@ function genericBody(title: string, kind: "video" | "reading" | "slide" | "quiz"
             return {
                 content: {
                     type: "slide",
-                    pdf_url: "/images/mock/slides/token-account.pdf",
-                    pages: [1, 2, 3].map((n) => ({ image_url: `/images/mock/slides/token-account-0${n}.png`, alt: `Trang ${n}` })),
+                    pdf_url: null,
+                    pages: [],
                 },
                 questions: [question],
             };

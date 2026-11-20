@@ -1,0 +1,91 @@
+{
+  "mode": "local mock API with development session",
+  "results": [
+    {
+      "width": 1440,
+      "scenario": "affected-video",
+      "missingState": true,
+      "playbackControls": false,
+      "pdf": {
+        "status": 200,
+        "bytes": 232203,
+        "sha256": "6b5ae84ab0f8694838c9059b6d7be6c23089ba1176e554e7df039bff455634fc",
+        "pages": 6
+      },
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "generic-video",
+      "missingState": true,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "specific-slides",
+      "pages": 6,
+      "navigation": "buttons and arrows",
+      "pdf": "retained",
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "generic-slides",
+      "missingState": true,
+      "unrelatedPdf": false,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "browser-health",
+      "pageErrors": [],
+      "mediaRequests": [],
+      "blockedExternal": [],
+      "overflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "affected-video",
+      "missingState": true,
+      "playbackControls": false,
+      "pdf": {
+        "status": 200,
+        "bytes": 232203,
+        "sha256": "6b5ae84ab0f8694838c9059b6d7be6c23089ba1176e554e7df039bff455634fc",
+        "pages": 6
+      },
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "generic-video",
+      "missingState": true,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "specific-slides",
+      "pages": 6,
+      "navigation": "buttons and arrows",
+      "pdf": "retained",
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "generic-slides",
+      "missingState": true,
+      "unrelatedPdf": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "browser-health",
+      "pageErrors": [],
+      "mediaRequests": [],
+      "blockedExternal": [],
+      "overflow": false,
+      "status": "passed"
+    }
+  ]
+}
