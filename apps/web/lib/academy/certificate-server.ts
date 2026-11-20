@@ -1,6 +1,5 @@
 import { cacheLife } from "next/cache";
 import { API_MOCK, API_URL } from "@/lib/env";
-import { mockSampleCertificate } from "@/lib/api/mock-certificates";
 import { certificatePath, isCertificateCode, normalizeCertificateCode, parseCertificate, type Certificate } from "./certificate";
 
 /**
@@ -14,7 +13,10 @@ export async function loadCertificate(rawCode: string): Promise<Certificate | nu
   cacheLife("minutes");
   const code = normalizeCertificateCode(rawCode);
   if (!isCertificateCode(code)) return null;
-  if (API_MOCK) return parseCertificate(mockSampleCertificate(code));
+  if (process.env.NODE_ENV !== "production" && API_MOCK) {
+    const { mockSampleCertificate } = await import("@/lib/api/mock-certificates");
+    return parseCertificate(mockSampleCertificate(code));
+  }
   if (!API_URL) return null;
   try {
     const res = await fetch(`${API_URL}${certificatePath(code)}`, {

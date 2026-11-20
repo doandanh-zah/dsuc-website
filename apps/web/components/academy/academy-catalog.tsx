@@ -65,7 +65,7 @@ export function AcademyCatalog() {
 
   return (
     <div className="flex flex-col gap-12 md:gap-16">
-      {(loading || tracks.length > 0) && (
+      {(loading || tracks.length > 0 || tracksData.error) && (
         <section aria-labelledby="academy-tracks" className="flex flex-col gap-4 md:gap-4">
           <h2 id="academy-tracks" className="type-h2 text-fg">
             Lộ trình
@@ -76,6 +76,13 @@ export function AcademyCatalog() {
                 <Skeleton key={i} className="h-[160px] md:h-[209px]" />
               ))}
             </div>
+          ) : tracksData.error ? (
+            <Notice title="Không tải được lộ trình">
+              <p className="type-body-s text-soft">{tracksData.error.message}</p>
+              <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
+                Thử lại
+              </Button>
+            </Notice>
           ) : (
             <ul className="grid gap-3 md:grid-cols-3 md:gap-6">
               {tracks.map((t, i) => (
@@ -137,7 +144,7 @@ export function AcademyCatalog() {
           </Notice>
         ) : courses.length === 0 ? (
           <Notice title="Chưa có khoá học nào">
-            <p className="type-body-s text-soft">Mentor đang soạn bài. Khoá học mới sẽ xuất hiện ở đây.</p>
+            <p className="type-body-s text-soft">Khoá học sẽ xuất hiện tại đây khi được xuất bản.</p>
           </Notice>
         ) : visible.length === 0 ? (
           <Notice title="Không có khoá học khớp bộ lọc">

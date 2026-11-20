@@ -85,7 +85,7 @@ function parseFile(v: unknown): ExerciseFile | null {
 }
 
 export function parseExercise(v: unknown): Exercise | null {
-  if (!isRecord(v) || !isRecord(v.program)) return null;
+  if (!isRecord(v) || !isRecord(v.program) || v.cluster !== "devnet") return null;
   const id = text(v.id);
   const title = text(v.title);
   const programId = text(v.program.id);
@@ -137,11 +137,17 @@ export function parseExercise(v: unknown): Exercise | null {
 
 export function parseSubmissionResult(v: unknown): SubmissionResult | null {
   if (!isRecord(v) || typeof v.accepted !== "boolean") return null;
+  const { passed, total } = v;
+  const submittedAt = text(v.submitted_at);
+  if (typeof passed !== "number" || !Number.isSafeInteger(passed) || passed < 0 ||
+      typeof total !== "number" || !Number.isSafeInteger(total) || total < passed ||
+      !submittedAt || !Number.isFinite(Date.parse(submittedAt))) return null;
+  if (v.accepted && (total === 0 || passed !== total)) return null;
   return {
     accepted: v.accepted,
-    passed: typeof v.passed === "number" ? v.passed : 0,
-    total: typeof v.total === "number" ? v.total : 0,
-    submitted_at: text(v.submitted_at) ?? new Date().toISOString(),
+    passed,
+    total,
+    submitted_at: submittedAt,
     message: text(v.message),
   };
 }

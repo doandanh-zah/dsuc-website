@@ -80,8 +80,8 @@ function parseReview(v: unknown): ReviewItem | null {
     prompt,
     correct: v.correct === true,
     your_answer: text(v.your_answer),
-    correct_answer: text(v.correct_answer),
-    explanation: text(v.explanation),
+    correct_answer: null,
+    explanation: null,
     lesson: parseLessonRef(v.lesson),
   };
 }
