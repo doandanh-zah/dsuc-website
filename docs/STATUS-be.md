@@ -62,3 +62,11 @@ Chủ dự án cho phép phối hợp chat “Bàn giao frontend dsuc.website”
 - Production DNS/TLS, backup/restore, rollback và authenticated E2E còn chờ. Không chuyển production mock=0.
 
 Checkpoint tiếp tục và báo giá: [BE-STAGING-ACCEPTANCE-2026-11-20.md](BE-STAGING-ACCEPTANCE-2026-11-20.md). Các checkpoint #97/#114 giữ nguyên như bằng chứng lịch sử.
+
+## Real-data cutover tiếp tục
+
+Chủ dự án yêu cầu phối hợp FE để dùng dữ liệu thật, bỏ demo và cấp Admin cho tài khoản Google đã chỉ định. PR #133 đã merge kiểm kê chỉ đọc: 23 bảng nghiệp vụ rỗng tại snapshot, không seed/xoá/reset. Target Google đã được Privy server xác minh riêng; chưa có API user row nên chưa chạy bootstrap, chờ real `/auth/session` từ browser.
+
+CORS đã cập nhật giữ staging và thêm exact `https://dsuc.website`, `https://admin.dsuc.website`, bằng connector merge-only. Deployment mới **LIVE `dep-dc07n8mtlv9c739d05rg` / `4fb7930c5244db54af15bfb49c11b40933023387`**; ba preflight204 khớp origin, origin lạ403 và onrender health200. Không gán smoke21 cũ cho deployment mới. `api.dsuc.website` còn DNS về Vercel/TLS reset, chưa được công bố hoạt động. Giữ Free, không sửa production mock hoặc frontend environment.
+
+Chi tiết readiness/cost/rollback: [BE-API-DOMAIN-READINESS-2026-11-20.md](BE-API-DOMAIN-READINESS-2026-11-20.md), issue #134. Worker DB đã bàn giao PR133; worker domain bị gián đoạn trước khi viết report, orchestrator hoàn thiện từ bằng chứng chỉ đọc. FE giữ browser và source/domain/env frontend; Backend giữ API/Supabase/bootstrap. Không có schema change trong đợt này.
