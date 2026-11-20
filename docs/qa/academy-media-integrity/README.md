@@ -26,6 +26,19 @@ The canonical source is `apps/web/lib/mock-server/academy-content.ts`. Only medi
 
 Only isolated local learner progress is seeded to open the relevant chapters. The runner does not edit the shared mock course catalog, answer questions, submit tests or change accounts. Browser evidence describes local mock behavior, not authenticated staging acceptance or the user's browser.
 
+## Validation checkpoint
+
+All runtime checks use code commit `2a274dd456c8f76d35e241512bea18bf4c0ceb2f` on base `453bc8bab83a36d2c3d29a8a20646f11a84d54f8`:
+
+- Frozen install, workspace lint and typecheck: passed; lockfile unchanged.
+- Web unit suite: 500 passed, including nine new media regressions.
+- Accessibility and existing flows: completed successfully. The retained `a11y-last-run.json` reports `passed` and no failed tests. The suite lists 64 cases with two existing mobile keyboard skips. The final console output was unavailable after the interrupted session; the completed result was retained without rerunning it.
+- Existing HTTP smoke suite: 12 passed; retained `http-smoke-last-run.json` also reports success.
+- Production build with the supplied public app ID and `NEXT_PUBLIC_API_MOCK=1`: passed, including all 35 static pages.
+- Separate media browser checks: passed at 1440 and 390. The PDF returned HTTP 200, `application/pdf`, 232,203 bytes and SHA-256 `6b5ae84ab0f8694838c9059b6d7be6c23089ba1176e554e7df039bff455634fc`. There were no JavaScript errors, external media requests or horizontal page overflow.
+
+The six screenshots were visually inspected against the existing video/slide frames. No new layout, token, media asset or Figma edit was introduced. All local servers were stopped; only this worktree's generated `.next` caches were removed and the shared check mutex was released.
+
 ## Acceptance boundary
 
 The course still needs approved lesson video content. Showing a clear missing-content state resolves misleading media presentation; it does not complete the learning material. No arbitrary replacement video was selected. Production behavior remains subject to integration, release and the separate Cốc Cốc acceptance owned by the coordinator. No merge, deployment, hosted mutation, secret or personal browser state is part of this change.
