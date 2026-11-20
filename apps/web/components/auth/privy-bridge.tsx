@@ -74,17 +74,21 @@ function Bridge({ onSession, onWallet, loginRequested, onLoginHandled }: PrivyBr
   // SDK actions can get new identities on every provider render. Publish only
   // session changes, while stable forwarding callbacks use the latest actions.
   const actions = useRef({ login, logout, getAccessToken });
+  const identity = useRef({ email, solanaAddress });
   useLayoutEffect(() => {
     actions.current = { login, logout, getAccessToken };
+    identity.current = { email, solanaAddress };
   });
 
   const auth = useMemo<ApiAuth | null>(
     () => authenticated && privyDid ? {
       getAccessToken: () => actions.current.getAccessToken(),
       onSessionExpired: () => actions.current.logout(),
-      identity: () => ({ did: privyDid, email, solanaAddress }),
+      identity: () => ({ did: privyDid, ...identity.current }),
     } : null,
-    [authenticated, privyDid, email, solanaAddress],
+    // Email / wallet updates belong to the same login. Only a different DID or
+    // logout invalidates transport work already in flight.
+    [authenticated, privyDid],
   );
 
   const session = useMemo<Session>(
