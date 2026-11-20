@@ -13,6 +13,7 @@ import {
 import { shortAddress } from "@/lib/auth/wallet";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { SOLSCAN_ACCOUNT_URL, SOLSCAN_TX_URL, TOKEN_NAMES, type TokenSymbol } from "@/lib/wallet/constants";
+import { describeWalletReadError } from "@/lib/wallet/errors";
 import { formatShortDate, formatToken, formatUsd, usdValue } from "@/lib/wallet/format";
 import type { Activity } from "@/lib/wallet/rpc";
 import { cannotWithdraw, isEmptyWallet } from "@/lib/wallet/withdraw";
@@ -47,7 +48,7 @@ export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet
         <p className={sectionLabel}>Tổng số dư</p>
         {data.status === "error" && !balances ? (
           <div className="flex flex-col items-start gap-2 py-2">
-            <p className="type-body-s text-danger">Không tải được số dư. Kiểm tra kết nối rồi thử lại.</p>
+            <p role="alert" className="type-body-s text-danger">Không tải được số dư. Dịch vụ dữ liệu Solana có thể chưa sẵn sàng; thử lại sau ít phút.</p>
             <Button variant="secondary" size="s" onClick={() => void refresh()}>
               Thử lại
             </Button>
@@ -179,7 +180,7 @@ function activityTitle(a: Activity): string {
 
 function ActivitySection({ wallet }: { wallet: Wallet }) {
   const { backend } = wallet;
-  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; items: Activity[] }>({
+  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; items: Activity[]; error?: string }>({
     status: "loading",
     items: [],
   });
@@ -188,7 +189,7 @@ function ActivitySection({ wallet }: { wallet: Wallet }) {
     setState((s) => ({ ...s, status: "loading" }));
     backend.activity().then(
       (items) => setState({ status: "ready", items }),
-      () => setState({ status: "error", items: [] }),
+      (error) => setState({ status: "error", items: [], error: describeWalletReadError(error) }),
     );
   }, [backend]);
 
@@ -196,7 +197,7 @@ function ActivitySection({ wallet }: { wallet: Wallet }) {
     let cancelled = false;
     backend.activity().then(
       (items) => !cancelled && setState({ status: "ready", items }),
-      () => !cancelled && setState({ status: "error", items: [] }),
+      (error) => !cancelled && setState({ status: "error", items: [], error: describeWalletReadError(error) }),
     );
     return () => {
       cancelled = true;
@@ -227,7 +228,7 @@ function ActivitySection({ wallet }: { wallet: Wallet }) {
         </ul>
       ) : state.status === "error" ? (
         <div className="flex items-center justify-between gap-3 py-2">
-          <p className="type-body-s text-dim">Không tải được lịch sử giao dịch.</p>
+          <p role="alert" className="type-body-s text-dim">Không tải được lịch sử giao dịch. {state.error}</p>
           <button type="button" onClick={load} className="type-micro rounded-sm text-link hover:text-accent">
             Thử lại
           </button>

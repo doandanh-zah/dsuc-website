@@ -85,3 +85,20 @@ export function describeWithdrawError(e: unknown, signature?: string): WithdrawF
     signature,
   };
 }
+
+/** Only known read failures are safe to show; never render a provider's raw response. */
+export function describeWalletReadError(error: unknown): string {
+  if (error instanceof RpcError) {
+    switch (error.code) {
+      case "AccessDenied":
+        return "Dịch vụ dữ liệu Solana đang từ chối truy cập. Vui lòng thử lại sau hoặc xem trên Explorer.";
+      case "RateLimited":
+        return "Dịch vụ dữ liệu Solana đang giới hạn truy cập. Chờ ít phút rồi thử lại.";
+      case "Timeout":
+        return "Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.";
+      case "NetworkError":
+        return "Không kết nối được mạng Solana. Kiểm tra kết nối rồi thử lại.";
+    }
+  }
+  return "Dịch vụ dữ liệu Solana chưa sẵn sàng. Thử lại sau ít phút hoặc xem trên Explorer.";
+}
