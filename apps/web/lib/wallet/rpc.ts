@@ -71,6 +71,9 @@ export async function rpcCall<T>(
     if (body?.error) throw new RpcError("Dịch vụ dữ liệu Solana chưa xử lý được yêu cầu. Thử lại sau ít phút.", `Rpc${body.error.code}`);
     if (!body || typeof body !== "object" || !("result" in body)) throw new RpcError("Dữ liệu Solana trả về không hợp lệ. Thử lại sau ít phút.", "InvalidResponse");
     return body.result as T;
+  } catch (error) {
+    controller.abort();
+    throw error;
   } finally {
     clearTimeout(timer);
   }

@@ -76,6 +76,74 @@ describe("wallet RPC recovery", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("aborts an unfinished HTTP503 body before the balance retry succeeds", async () => {
+    vi.useFakeTimers();
+    let firstSignal: AbortSignal | null | undefined;
+    let abortedBeforeRetry = false;
+    let cancelledBeforeRetry = false;
+    let balanceCalls = 0;
+    const cancel = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (_url, init: RequestInit) => {
+      if (request(init).method !== "getBalance") return result({ value: [] });
+      if (++balanceCalls === 1) {
+        firstSignal = init.signal;
+        const body = new ReadableStream<Uint8Array>({ cancel }); // Headers arrived; the body never ends.
+        init.signal!.addEventListener("abort", () => { void body.cancel(); }, { once: true });
+        return new Response(body, { status: 503 });
+      }
+      abortedBeforeRetry = firstSignal?.aborted === true;
+      cancelledBeforeRetry = cancel.mock.calls.length === 1;
+      return result({ value: 52_000_000 });
+    }));
+    const pending = fetchBalances(owner);
+    await vi.runAllTimersAsync();
+    await expect(pending).resolves.toEqual({ sol: 52_000_000n, usdc: 0n });
+    expect(balanceCalls).toBe(2);
+    expect(abortedBeforeRetry).toBe(true);
+    expect(cancelledBeforeRetry).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([403, 429, 500])("aborts the unread body on HTTP%s without losing the error code", async (status) => {
+    let signal: AbortSignal | null | undefined;
+    const cancel = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (_url, init: RequestInit) => {
+      signal = init.signal;
+      const body = new ReadableStream<Uint8Array>({ cancel });
+      signal!.addEventListener("abort", () => { void body.cancel(); }, { once: true });
+      return new Response(body, { status });
+    }));
+    await expect(rpcCall("getBalance", [])).rejects.toMatchObject({ code: status === 403 ? "AccessDenied" : status === 429 ? "RateLimited" : "Http500" });
+    expect(signal?.aborted).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("aborts the request when reading the response body fails", async () => {
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (_url, init: RequestInit) => {
+      signal = init.signal;
+      return { ok: true, status: 200, json: async () => { throw new Error("body read failed"); } };
+    }));
+    await expect(rpcCall("getBalance", [])).rejects.toMatchObject({ code: "InvalidResponse" });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("reads a successful body without aborting its request", async () => {
+    let signal: AbortSignal | null | undefined;
+    let abortedWhileReading = true;
+    vi.stubGlobal("fetch", vi.fn(async (_url, init: RequestInit) => {
+      signal = init.signal;
+      return { ok: true, status: 200, json: async () => {
+        abortedWhileReading = signal!.aborted;
+        return { result: { value: 52_000_000 } };
+      } };
+    }));
+    await expect(rpcCall("getBalance", [])).resolves.toEqual({ value: 52_000_000 });
+    expect(abortedWhileReading).toBe(false);
+    expect(signal?.aborted).toBe(false);
+  });
+
   it.each(["negative SOL", "unsafe SOL", "missing ATA amount"])("fails closed on malformed %s", async (invalid) => {
     const ata = await usdcAccountOf(owner);
     vi.stubGlobal("fetch", vi.fn(async (_url, init: RequestInit) => {
