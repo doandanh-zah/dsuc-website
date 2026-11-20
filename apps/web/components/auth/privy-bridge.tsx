@@ -3,7 +3,7 @@
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { usePrivyWalletBackend } from "@/components/wallet/privy-wallet-backend";
 import type { ApiAuth } from "@/lib/api/client";
 import type { Session } from "@/lib/auth/session";
@@ -71,18 +71,25 @@ function Bridge({ onSession, onWallet, loginRequested, onLoginHandled }: PrivyBr
   const solanaAddress = embeddedSolanaAddress(user);
   const backend = usePrivyWalletBackend(solanaAddress);
 
+  // SDK actions can get new identities on every provider render. Publish only
+  // session changes, while stable forwarding callbacks use the latest actions.
+  const actions = useRef({ login, logout, getAccessToken });
+  useLayoutEffect(() => {
+    actions.current = { login, logout, getAccessToken };
+  });
+
   const auth = useMemo<ApiAuth | null>(
     () => authenticated && privyDid ? {
-      getAccessToken,
-      onSessionExpired: logout,
+      getAccessToken: () => actions.current.getAccessToken(),
+      onSessionExpired: () => actions.current.logout(),
       identity: () => ({ did: privyDid, email, solanaAddress }),
     } : null,
-    [authenticated, getAccessToken, logout, privyDid, email, solanaAddress],
+    [authenticated, privyDid, email, solanaAddress],
   );
 
   const session = useMemo<Session>(
-    () => ({ configured: true, ready, authenticated, privyDid, email, solanaAddress, login: () => login(), logout }),
-    [ready, authenticated, privyDid, email, solanaAddress, login, logout],
+    () => ({ configured: true, ready, authenticated, privyDid, email, solanaAddress, login: () => actions.current.login(), logout: () => actions.current.logout() }),
+    [ready, authenticated, privyDid, email, solanaAddress],
   );
 
   useEffect(() => {
