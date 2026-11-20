@@ -3,13 +3,11 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { startTransition, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { MockWalletProvider } from "@/components/wallet/wallet-backends";
 import { WalletProvider } from "@/components/wallet/wallet-provider";
 import { MeProvider } from "@/lib/api/use-me";
 import { setApiAuth, type ApiAuth } from "@/lib/api/client";
-import { DevSessionProvider, SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
+import { SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
 import { privyLoadPlan } from "@/lib/auth/privy-loading";
-import { TestSessionProvider } from "@/lib/auth/test-session";
 import { DEV_LOGIN, TEST_AUTH, PRIVY_APP_ID } from "@/lib/env";
 import type { WalletBackend } from "@/lib/wallet/backend";
 
@@ -17,19 +15,20 @@ import type { WalletBackend } from "@/lib/wallet/backend";
 // the landing page, so it is loaded on demand. See docs/DECISIONS.md (2026-11-18, hiệu năng).
 const PrivyBridge = dynamic(() => import("@/components/auth/privy-bridge"), { ssr: false });
 
+// Keep these imports behind a literal environment guard so production builds omit
+// test credentials and the development wallet, even if a test flag is set by mistake.
+const DevProviders = process.env.NODE_ENV !== "production"
+  ? dynamic(() => import("@/lib/auth/dev-session")) : null;
+const TestSessionProvider = process.env.NODE_ENV !== "production"
+  ? dynamic(() => import("@/lib/auth/test-session").then((m) => m.TestSessionProvider)) : null;
+
 export function Providers({ children }: { children: ReactNode }) {
-  if (TEST_AUTH) {
+  if (TEST_AUTH && TestSessionProvider) {
     return <TestSessionProvider><MeProvider>{children}</MeProvider></TestSessionProvider>;
   }
 
-  if (DEV_LOGIN) {
-    return (
-      <DevSessionProvider>
-        <MeProvider>
-          <MockWalletProvider>{children}</MockWalletProvider>
-        </MeProvider>
-      </DevSessionProvider>
-    );
+  if (DEV_LOGIN && DevProviders) {
+    return <DevProviders>{children}</DevProviders>;
   }
 
   if (!PRIVY_APP_ID) {
