@@ -12,13 +12,22 @@ const sdk = vi.hoisted(() => ({
   },
   listeners: new Set<() => void>(),
   replace: vi.fn(),
+  churn: false,
+  renders: 0,
 }));
 
 vi.mock("@privy-io/react-auth", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
-    PrivyProvider: ({ children }: { children: ReactNode }) => children,
-    usePrivy: () => useSyncExternalStore((notify) => { sdk.listeners.add(notify); return () => sdk.listeners.delete(notify); }, () => sdk.value),
+    PrivyProvider: ({ children }: { children: ReactNode }) => {
+      sdk.renders++;
+      if (sdk.churn && sdk.renders > 80) throw new Error("Session bridge did not settle after 80 provider renders");
+      return children;
+    },
+    usePrivy: () => {
+      const value = useSyncExternalStore((notify) => { sdk.listeners.add(notify); return () => sdk.listeners.delete(notify); }, () => sdk.value);
+      return sdk.churn ? { ...value, login: () => value.login(), logout: () => value.logout(), getAccessToken: () => value.getAccessToken() } : value;
+    },
   };
 });
 vi.mock("@privy-io/react-auth/solana", () => ({ toSolanaWalletConnectors: () => [] }));
@@ -35,7 +44,7 @@ vi.mock("next/dynamic", () => ({
 
 import { Providers } from "@/app/providers";
 import { AuthGuard } from "@/components/auth/auth-guard";
-import { apiFetch, setApiAuth } from "@/lib/api/client";
+import { apiFetch, currentAccessToken, setApiAuth } from "@/lib/api/client";
 import * as client from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
 import { useSession } from "@/lib/auth/session";
@@ -53,7 +62,7 @@ function Probe({ path }: { path: string }) {
 function Page({ path }: { path: string }) {
   const { me, error } = useMe();
   const session = useSession();
-  return <><p data-user>{me?.privy_did ?? error?.message ?? "loading"}</p><p data-session>{String(session.authenticated)}</p><AuthGuard><Probe key={path} path={path} /></AuthGuard></>;
+  return <><p data-user>{me?.privy_did ?? error?.message ?? "loading"}</p><p data-session>{String(session.authenticated)}</p><AuthGuard><Probe key={path} path={path} /></AuthGuard><button data-login onClick={session.login}>Login</button><button data-logout onClick={() => void session.logout()}>Logout</button></>;
 }
 async function render(path: string) {
   await act(async () => { root.render(<Providers><Page path={path} /></Providers>); });
@@ -67,13 +76,55 @@ async function settled(selector: string, text: string) {
 beforeAll(async () => { await import("@/components/auth/privy-bridge"); });
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  localStorage.clear(); setApiAuth(null); sdk.replace.mockClear();
-  sdk.value = { ...sdk.value, ready: true, authenticated: true, user: { id: "did:privy:first", email: { address: "first@example.test" }, linkedAccounts: [] }, getAccessToken: async () => "first-token" };
+  localStorage.clear(); setApiAuth(null); sdk.replace.mockClear(); sdk.churn = true; sdk.renders = 0;
+  sdk.value = { ...sdk.value, ready: true, authenticated: true, user: { id: "did:privy:first", email: { address: "first@example.test" }, linkedAccounts: [] }, getAccessToken: async () => "first-token", login: () => {}, logout: async () => {} };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); setApiAuth(null); vi.restoreAllMocks(); });
 
 describe("deferred login session and API stay synchronized", () => {
+  it("settles when the SDK returns fresh login/logout/token callbacks on every provider render", async () => {
+    sdk.churn = true;
+    await render("/me/projects");
+    await settled("[data-user]", "did:privy:first");
+    await settled("[data-result]", "loaded");
+    expect(sdk.renders).toBeLessThan(12);
+  });
+
+  it("keeps forwarding token/login/logout to the latest SDK actions without another session publication", async () => {
+    await render("/me/projects");
+    await settled("[data-result]", "loaded");
+    const login = vi.fn();
+    const logout = vi.fn(async () => {});
+    await act(async () => {
+      sdk.value = { ...sdk.value, getAccessToken: async () => "new-token", login, logout };
+      sdk.listeners.forEach((notify) => notify());
+    });
+    await expect(currentAccessToken()).resolves.toBe("new-token");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>("[data-login]")!.click();
+      host.querySelector<HTMLButtonElement>("[data-logout]")!.click();
+    });
+    expect(login).toHaveBeenCalledOnce();
+    expect(logout).toHaveBeenCalledOnce();
+    expect(sdk.renders).toBeLessThan(12);
+  });
+
+  it("stays bounded across repeated callback changes and protected page mounts", async () => {
+    await render("/me/projects");
+    await settled("[data-result]", "loaded");
+    for (let index = 0; index < 20; index++) {
+      await act(async () => {
+        sdk.value = { ...sdk.value, getAccessToken: async () => `fresh-${index}`, logout: async () => {} };
+        sdk.listeners.forEach((notify) => notify());
+        root.render(<Providers><Page path={index % 2 ? "/members" : "/me/projects"} /></Providers>);
+      });
+      await settled("[data-result]", "loaded");
+      await expect(currentAccessToken()).resolves.toBe(`fresh-${index}`);
+    }
+    expect(sdk.renders).toBeLessThan(50);
+  });
+
   it("loads the profile before rendering protected requests", async () => {
     await render("/me/projects");
     await settled("[data-user]", "did:privy:first");
