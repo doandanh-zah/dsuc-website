@@ -1,0 +1,57 @@
+{
+  "codeCommit": "f22dfd4f78981fcf9fa607270a086ba3b376cbc4",
+  "base": "453bc8bab83a36d2c3d29a8a20646f11a84d54f8",
+  "frozenInstall": "PASS; canonical local dependencies restored",
+  "lint": "PASS",
+  "typecheck": "PASS",
+  "unit": {
+    "passed": 521,
+    "newWalletTests": 30
+  },
+  "a11y": {
+    "allMobileCases": 32,
+    "guestCases": 10,
+    "memberCases": 22,
+    "disjointAndComplete": true,
+    "desktopCasesRetained": 32,
+    "sourceTestsAndAssertions": "unchanged",
+    "uniquePassed": 62,
+    "uniqueSkipped": 2,
+    "assertionFailures": 0,
+    "initialFullInvocation": "interrupted after 43 passes, no summary; retained desktop32 only",
+    "mobileGuest": "8 passed, 2 pre-existing mobile keyboard skips",
+    "mobileMember": "22 passed",
+    "singleFullInvocationPass": false,
+    "dependencySetup": "Final checks use canonical local frozen install; external virtual-store link experiment removed"
+  },
+  "walletBrowser": {
+    "passedViewports": [
+      1440,
+      390
+    ],
+    "scope": "local read-only RPC fixture; no real account or transaction"
+  },
+  "productionBuild": {
+    "status": "PASS",
+    "publicAppId": "cmu6mjv3n02cn0djsqaw1tgw6",
+    "apiMock": true
+  },
+  "liveRpc": {
+    "at": "2026-11-20T10:43:37.054048+00:00",
+    "service": "https://api.mainnet-beta.solana.com",
+    "origin": "https://dsuc.website",
+    "method": "getBalance",
+    "status": 403,
+    "allowOrigin": "*",
+    "retryAfter": null,
+    "body": " {\"jsonrpc\":\"2.0\",\"error\":{\"code\": 403,\"message\":\"Access forbidden\"}, \"id\": 1 } \r\n",
+    "scope": "read-only system address, not a user wallet or browser-session trace"
+  },
+  "notRun": [
+    "Personal browser / real OAuth wallet acceptance",
+    "Real user balances/history and mainnet signing/withdrawal",
+    "Authenticated staging API / PostgreSQL persistence",
+    "Separate backend HTTP fixture smoke; API/session transport unchanged"
+  ],
+  "mutexReleased": true
+}

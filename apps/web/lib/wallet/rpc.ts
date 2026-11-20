@@ -18,22 +18,82 @@ export class RpcError extends Error {
 
 let nextId = 1;
 
-export async function rpcCall<T>(method: string, params: unknown[], url: string = SOLANA_RPC_URL): Promise<T> {
-  let res: Response;
+export const RPC_TIMEOUT_MS = 8_000;
+const READ_DEADLINE_MS = 15_000;
+
+/** Bounds both the HTTP response and its body. Only read-only RPC is used here. */
+export async function rpcCall<T>(
+  method: string,
+  params: unknown[],
+  url: string = SOLANA_RPC_URL,
+  timeoutMs = RPC_TIMEOUT_MS,
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new RpcError("Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.", "Timeout"));
+    }, timeoutMs);
+  });
   try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
-    });
-  } catch {
-    throw new RpcError("Không kết nối được mạng Solana.", "NetworkError");
+    let res: Response;
+    try {
+      res = await Promise.race([
+        fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+          signal: controller.signal,
+        }),
+        timeout,
+      ]);
+    } catch (error) {
+      if (error instanceof RpcError) throw error;
+      if (controller.signal.aborted) throw new RpcError("Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.", "Timeout");
+      throw new RpcError("Không kết nối được mạng Solana. Kiểm tra kết nối rồi thử lại.", "NetworkError");
+    }
+    if (res.status === 403) {
+      throw new RpcError("Dịch vụ dữ liệu Solana đang từ chối truy cập. Vui lòng thử lại sau hoặc xem trên Explorer.", "AccessDenied");
+    }
+    if (res.status === 429) {
+      throw new RpcError("Dịch vụ dữ liệu Solana đang giới hạn truy cập. Chờ ít phút rồi thử lại.", "RateLimited");
+    }
+    if (!res.ok) throw new RpcError("Dịch vụ dữ liệu Solana đang gặp lỗi. Thử lại sau ít phút.", `Http${res.status}`);
+    let body: { result?: T; error?: { code: number; message: string } } | null;
+    try {
+      body = await Promise.race([res.json(), timeout]);
+    } catch (error) {
+      if (error instanceof RpcError) throw error;
+      if (controller.signal.aborted) throw new RpcError("Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.", "Timeout");
+      throw new RpcError("Dữ liệu Solana trả về không hợp lệ. Thử lại sau ít phút.", "InvalidResponse");
+    }
+    if (body?.error) throw new RpcError("Dịch vụ dữ liệu Solana chưa xử lý được yêu cầu. Thử lại sau ít phút.", `Rpc${body.error.code}`);
+    if (!body || typeof body !== "object" || !("result" in body)) throw new RpcError("Dữ liệu Solana trả về không hợp lệ. Thử lại sau ít phút.", "InvalidResponse");
+    return body.result as T;
+  } catch (error) {
+    controller.abort();
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 429) throw new RpcError("Mạng Solana đang giới hạn truy cập, thử lại sau ít phút.", "RateLimited");
-  if (!res.ok) throw new RpcError(`RPC trả về lỗi ${res.status}.`, `Http${res.status}`);
-  const body = (await res.json()) as { result?: T; error?: { code: number; message: string } };
-  if (body.error) throw new RpcError(body.error.message, `Rpc${body.error.code}`);
-  return body.result as T;
+}
+
+/** One retry for a transient read failure, sharing the resource's total deadline.
+ * Access denials and quota responses need upstream recovery, not automatic retries.
+ */
+async function readCall<T>(method: string, params: unknown[], deadline: number): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new RpcError("Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.", "Timeout");
+    try {
+      return await rpcCall<T>(method, params, SOLANA_RPC_URL, Math.min(RPC_TIMEOUT_MS, remaining));
+    } catch (error) {
+      const transient = error instanceof RpcError && ["NetworkError", "Http502", "Http503", "Http504"].includes(error.code);
+      if (attempt > 0 || !transient || deadline - Date.now() <= 250) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
 }
 
 type Ctx<T> = { context: { slot: number }; value: T };
@@ -44,17 +104,25 @@ type ParsedTokenAccount = {
 };
 
 export async function fetchBalances(owner: string): Promise<Balances> {
+  const deadline = Date.now() + READ_DEADLINE_MS;
   const [sol, tokens, ata] = await Promise.all([
-    rpcCall<Ctx<number>>("getBalance", [owner, { commitment: "confirmed" }]),
-    rpcCall<Ctx<ParsedTokenAccount[]>>("getTokenAccountsByOwner", [
+    readCall<Ctx<number>>("getBalance", [owner, { commitment: "confirmed" }], deadline),
+    readCall<Ctx<ParsedTokenAccount[]>>("getTokenAccountsByOwner", [
       owner,
       { mint: USDC_MINT },
       { encoding: "jsonParsed", commitment: "confirmed" },
-    ]),
+    ], deadline),
     usdcAccountOf(owner),
   ]);
   // Only the associated token account counts: that is the account a withdrawal sends from.
-  const usdc = tokens.value.find((t) => t.pubkey === ata)?.account.data.parsed.info.tokenAmount.amount ?? "0";
+  if (!Number.isSafeInteger(sol?.value) || sol.value < 0 || !Array.isArray(tokens?.value)) {
+    throw new RpcError("Dữ liệu số dư Solana không hợp lệ.", "InvalidResponse");
+  }
+  const account = tokens.value.find((t) => t.pubkey === ata);
+  const usdc = account ? account.account?.data?.parsed?.info?.tokenAmount?.amount : "0";
+  if (typeof usdc !== "string" || !/^\d+$/.test(usdc)) {
+    throw new RpcError("Dữ liệu số dư Solana không hợp lệ.", "InvalidResponse");
+  }
   return { sol: BigInt(sol.value), usdc: BigInt(usdc) };
 }
 
@@ -228,11 +296,14 @@ export function parseActivity(signature: string, tx: ParsedTx, owner: string): A
 
 /** Last `limit` transactions touching the wallet or its USDC account, newest first. */
 export async function fetchActivity(owner: string, limit = 10): Promise<Activity[]> {
+  const deadline = Date.now() + READ_DEADLINE_MS;
+  // Bound callers as well as transaction hydration to the drawer's ten recent rows.
+  limit = Math.max(1, Math.min(10, Math.trunc(limit) || 10));
   type Sig = { signature: string; blockTime: number | null; slot: number };
   const ata = await usdcAccountOf(owner);
   const [own, tokens] = await Promise.all([
-    rpcCall<Sig[]>("getSignaturesForAddress", [owner, { limit, commitment: "confirmed" }]),
-    rpcCall<Sig[]>("getSignaturesForAddress", [ata, { limit, commitment: "confirmed" }]).catch(() => [] as Sig[]),
+    readCall<Sig[]>("getSignaturesForAddress", [owner, { limit, commitment: "confirmed" }], deadline),
+    readCall<Sig[]>("getSignaturesForAddress", [ata, { limit, commitment: "confirmed" }], deadline),
   ]);
   const seen = new Set<string>();
   const sigs = [...own, ...tokens]
@@ -240,14 +311,27 @@ export async function fetchActivity(owner: string, limit = 10): Promise<Activity
     .sort((a, b) => b.slot - a.slot)
     .slice(0, limit);
 
-  const txs = await Promise.all(
-    sigs.map((s) =>
-      rpcCall<ParsedTx | null>("getTransaction", [
-        s.signature,
-        { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" },
-      ]).catch(() => null),
-    ),
-  );
+  // Two workers avoid a burst of ten getTransaction calls on a shared RPC.
+  const txs: (ParsedTx | null)[] = new Array(sigs.length);
+  let cursor = 0;
+  let failure: unknown;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(2, sigs.length) }, async () => {
+    while (!failed && cursor < sigs.length) {
+      const i = cursor++;
+      try {
+        txs[i] = await readCall<ParsedTx | null>("getTransaction", [
+          sigs[i].signature,
+          { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" },
+        ], deadline);
+      } catch (error) {
+        failed = true;
+        failure = error;
+      }
+    }
+  }));
+  // A failed lookup is not an empty history or an unrelated successful transaction.
+  if (failed) throw failure;
   return sigs.map((s, i) => {
     const tx = txs[i];
     return tx
