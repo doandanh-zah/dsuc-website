@@ -145,7 +145,6 @@ export function ProfileView() {
               ))}
             </ul>
           )}
-          <WalletLine address={me.solana_address ?? session.solanaAddress} />
           <div className="flex flex-wrap gap-3 pt-1">
             <Link href="/profile/edit" className={buttonClass("primary", "m")}>
               Sửa hồ sơ
@@ -158,6 +157,7 @@ export function ProfileView() {
               </Link>
             )}
           </div>
+          <WalletLine address={me.solana_address ?? session.solanaAddress} />
         </div>
       </section>
 
