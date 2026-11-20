@@ -1,0 +1,68 @@
+[
+  {
+    "width": 1440,
+    "status": "PASS",
+    "cta": {
+      "x": 475,
+      "y": 423.359375,
+      "width": 155.5625,
+      "height": 48
+    },
+    "wallet": {
+      "x": 1208.1875,
+      "y": 500.359375,
+      "width": 98.8125,
+      "height": 34.796875
+    },
+    "heading": {
+      "height": 83.1875,
+      "lineHeight": 83.2,
+      "width": 885.921875,
+      "scroll": 1440
+    }
+  },
+  {
+    "width": 390,
+    "status": "PASS",
+    "cta": {
+      "x": 16,
+      "y": 801.046875,
+      "width": 155.5625,
+      "height": 48
+    },
+    "wallet": {
+      "x": 262.1875,
+      "y": 878.046875,
+      "width": 98.8125,
+      "height": 34.796875
+    },
+    "heading": {
+      "height": 34.1875,
+      "lineHeight": 34.2,
+      "width": 332.234375,
+      "scroll": 390
+    }
+  },
+  {
+    "width": 320,
+    "status": "PASS",
+    "cta": {
+      "x": 16,
+      "y": 801.046875,
+      "width": 155.5625,
+      "height": 48
+    },
+    "wallet": {
+      "x": 192.1875,
+      "y": 878.046875,
+      "width": 98.8125,
+      "height": 34.796875
+    },
+    "heading": {
+      "height": 68.375,
+      "lineHeight": 34.2,
+      "width": 286,
+      "scroll": 320
+    }
+  }
+]
