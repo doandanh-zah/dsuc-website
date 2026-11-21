@@ -80,3 +80,5 @@ Chủ dự án không duyệt $7 always-on; giữ Free và nghiên cứu Vercel 
 Kiểm tra tiếp theo: normal DNS đã trả địa chỉ Render và canonical HTTPS health200, lượt cold request mất43.492s. Bộ10 kiểm tra strict TLS/public/CORS/401 bằng normal DNS đạt; không thay thế auth/persistence. Transaction pooler6543 đã kiểm chỉ đọc với runtime role: TLS/private search_path, noCREATE và transaction advisory lock giữa hai clients đạt;0 persistent writes, chưa đổi runtime environment.
 
 Sau real staging login, Backend đã reverify đúng Google target và existing active Community row, xác nhận0admin trước grant, rồi chạy first-admin CLI thành công. Post-check: member/president, member_number dương, đúng1system bootstrap audit; không placeholder/import hoặc email authorization rule. FE đang reload để kiểm Admin HTTP bằng token thật; chưa nhận nghiệm thu browser Admin. Không chạy lại bootstrap.
+
+FE đã reload phiên Google thật trên staging8c03167: Profile thành viên, menu/Admin shell đúng quyền và users list1/1 là owner Member/PRESIDENT, reload giữ role. Browser Admin/users read và membership persistence đạt; Audit route còn placeholder, không nhận Audit UI hoặc toàn bộ CRUD/E2E đã đạt.
