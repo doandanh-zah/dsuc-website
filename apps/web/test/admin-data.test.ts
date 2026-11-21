@@ -102,6 +102,22 @@ describe("generated form", () => {
     expect(formRecord(fields, { ...form, slug: " " }, row)).toEqual({ slug: null });
   });
 
+  it("keeps the original course baseline on PATCH, including when it is unchanged or edited", async () => {
+    const baseline = "2026-11-18T00:00:00.123Z";
+    const courseFields = [field("title", "text"), field("base_updated_at", "text")];
+    const course = { id: "course-1", title: "Original", base_updated_at: baseline };
+    const form = initialForm(courseFields, course);
+    expect(formRecord(courseFields, form, course)).toEqual({});
+    expect(formRecord(courseFields, { ...form, base_updated_at: "newer" }, course)).toEqual({});
+    const patch = formRecord(courseFields, { ...form, title: "Changed", base_updated_at: "newer" }, course);
+    expect(patch).toEqual({ title: "Changed", base_updated_at: baseline });
+    const fetcher = vi.fn<ApiFetch>().mockRejectedValue({ status: 409, code: "conflict" });
+    await expect(dataApi(fetcher as ApiFetch).update("courses", course.id, patch)).rejects.toMatchObject({ status: 409 });
+    expect(JSON.parse(fetcher.mock.calls[0][1]!.body as string)).toEqual(patch);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(formRecord(courseFields, { title: "New", base_updated_at: "forged" }, null)).toEqual({ title: "New" });
+  });
+
   it("creates with every filled editable field, never read-only ones", () => {
     const form = { ...initialForm(fields, null), title: "Mới", metadata: '{"a":[1]}' };
     expect(formRecord(fields, form, null)).toEqual({ title: "Mới", published: false, metadata: { a: [1] } });

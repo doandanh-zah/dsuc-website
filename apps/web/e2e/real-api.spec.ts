@@ -75,7 +75,7 @@ test("an endpoint-level 403 keeps the session and explains the denied course", a
   expect(await page.evaluate(() => sessionStorage.getItem("dsuc.e2e.token"))).toBe("dsuc-e2e-token");
 });
 
-test("409 and 422 mark the handle field and a later edit can save", async ({ page }) => {
+test("409 and 422 mark the handle field; a corrected save refreshes /me and survives reload", async ({ page, request }) => {
   await login(page);
   await page.goto("/profile/edit");
   const handle = page.getByLabel("Handle", { exact: true });
@@ -87,8 +87,18 @@ test("409 and 422 mark the handle field and a later edit can save", async ({ pag
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(handle).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText(/Handle cần 3–20 ký tự/)).toBeVisible();
+  const sessionCount = async () => {
+    const calls = await (await request.get(`${API}/__test/calls`)).json() as { path: string }[];
+    return calls.filter((call) => call.path === "/auth/session").length;
+  };
+  const beforeSave = await sessionCount();
   await handle.fill("validhandle");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page).toHaveURL(/\/profile\?saved=1$/);
   await expect(page.locator("#profile-title")).toContainText("Trần Minh Khoa");
+  await expect(page.getByText("@validhandle", { exact: true })).toBeVisible();
+  expect(await sessionCount()).toBe(beforeSave);
+  await page.reload();
+  await expect(page.getByText("@validhandle", { exact: true })).toBeVisible();
+  expect(await sessionCount()).toBe(beforeSave + 1);
 });

@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/auth/session";
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 import { API_MOCK } from "@/lib/env";
-import type { AuthSession, Me } from "./types";
+import type { Me } from "./types";
 
 export type MeState = {
   me: Me | null;
@@ -34,15 +34,31 @@ export function MeProvider({ children }: { children: ReactNode }) {
 
   // Bumped by refresh() to refetch for the same user.
   const [nonce, setNonce] = useState(0);
+  const bootstrapped = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!key) return;
+    if (!key) {
+      bootstrapped.current = null;
+      return;
+    }
+    if (bootstrapped.current !== key) bootstrapped.current = null;
     let cancelled = false;
-    const request = API_MOCK ? apiFetch<Me>("/me")
-      : apiFetch<AuthSession>("/auth/session", { method: "POST" }).then((session) => session.user);
-    request.then(
+    const controller = new AbortController();
+    async function load() {
+      if (!API_MOCK && bootstrapped.current !== key) {
+        await apiFetch("/auth/session", { method: "POST", signal: controller.signal });
+        if (cancelled) return;
+        bootstrapped.current = key;
+      }
+      // Re-read persisted state after bootstrap and after saves. A refresh must not
+      // create another session or substitute the login service's profile for /me.
+      const me = await apiFetch<Me>("/me", { signal: controller.signal });
+      if (me.privy_did !== key) throw new ApiError(200, "invalid_response", "Dữ liệu tài khoản từ máy chủ không hợp lệ.");
+      return me;
+    }
+    load().then(
       (me) => {
-        if (!cancelled) setState({ key, me, error: null });
+        if (!cancelled && me) setState({ key, me, error: null });
       },
       (e: unknown) => {
         if (!cancelled) setState({ key, me: null, error: e instanceof Error ? e : new Error(String(e)) });
@@ -50,6 +66,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
     );
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [key, nonce]);
 

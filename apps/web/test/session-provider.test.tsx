@@ -125,6 +125,21 @@ describe("deferred login session and API stay synchronized", () => {
     expect(sdk.renders).toBeLessThan(50);
   });
 
+  it("keeps transport auth stable when identity metadata changes within the same login", async () => {
+    const installs = vi.spyOn(client, "setApiAuth");
+    await render("/me/projects");
+    await settled("[data-result]", "loaded");
+    const auth = installs.mock.calls.at(-1)?.[0];
+    expect(auth).toBeTruthy();
+    await act(async () => {
+      sdk.value = { ...sdk.value, user: { ...sdk.value.user, email: { address: "updated@example.test" } } };
+      sdk.listeners.forEach((notify) => notify());
+    });
+    // Metadata updates must not look like an account switch to in-flight requests.
+    expect(installs.mock.calls.at(-1)?.[0]).toBe(auth);
+    await expect(apiFetch("/me")).resolves.toMatchObject({ email: "updated@example.test" });
+  });
+
   it("loads the profile before rendering protected requests", async () => {
     await render("/me/projects");
     await settled("[data-user]", "did:privy:first");

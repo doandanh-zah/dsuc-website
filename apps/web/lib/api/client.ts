@@ -53,8 +53,13 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
   return async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const auth = options.getAuth();
     if (options.mock) {
-      const { mockFetch } = await import("./mock");
-      return mockFetch(path, init, auth?.identity?.() ?? null) as Promise<T>;
+      // Keep fixture code out of builds configured for the real API. Tests and local
+      // development can still select a mock client explicitly.
+      if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_API_MOCK === "1") {
+        const { mockFetch } = await import("./mock");
+        return mockFetch(path, init, auth?.identity?.() ?? null) as Promise<T>;
+      }
+      throw new ApiError(0, "mock_disabled", "Dữ liệu mẫu không được bật trong bản phát hành này.");
     }
     checkLearnerRequest(path, init);
     const url = joinUrl(options.baseUrl, path);
@@ -68,21 +73,29 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
       if (signal.aborted) onAbort();
       else signal.addEventListener("abort", onAbort, { once: true });
     });
-    async function send(token: string | null) {
+    function checkSession() {
       signal.throwIfAborted();
+      if (auth && options.getAuth() !== auth) {
+        throw new ApiError(0, "session_changed", "Tài khoản đã thay đổi. Vui lòng thử lại.");
+      }
+    }
+    async function send(token: string | null) {
+      checkSession();
       const headers = new Headers(init?.headers);
       headers.set("Accept", "application/json");
       headers.delete("Authorization");
       if (token) headers.set("Authorization", `Bearer ${token}`);
       if (typeof init?.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-      return doFetch(url, { ...init, headers, signal });
+      return doFetch(url, { ...init, cache: "no-store", headers, signal });
     }
     async function run(): Promise<T> {
       let res = await send(auth ? await auth.getAccessToken() : null);
+      checkSession();
       if (res.status === 401 && auth) {
         const fresh = await freshToken(auth);
         signal.throwIfAborted();
         if (fresh) res = await send(fresh);
+        checkSession();
         if (res.status === 401) {
           await expire(auth);
           throw await toApiError(res, "session_expired");
@@ -91,6 +104,7 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
       if (!res.ok) throw await toApiError(res);
       if (res.status === 204) return undefined as T;
       const text = await res.text();
+      checkSession();
       let value: unknown;
       try { value = text ? JSON.parse(text) : undefined; }
       catch { throw new ApiError(res.status, "invalid_json", "Phản hồi từ máy chủ không hợp lệ."); }

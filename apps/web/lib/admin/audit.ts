@@ -13,7 +13,8 @@ import { isRecord, text, timestamp } from "./parse";
 
 export type AdminAudit = {
   id: string;
-  actor_user_id: string;
+  /** Null identifies a system action; the field is still required. */
+  actor_user_id: string | null;
   action: string;
   table_name: string;
   record_id: string;
@@ -51,7 +52,7 @@ export function parseAudit(v: unknown): AdminAudit | null {
   const table = text(v.table_name);
   const record = typeof v.record_id === "number" ? String(v.record_id) : text(v.record_id);
   const at = timestamp(v.created_at);
-  if (!id || !actor || !action || !table || !record || !at) return null;
+  if (!id || (!actor && v.actor_user_id !== null) || !action || !table || !record || !at) return null;
   return { id, actor_user_id: actor, action, table_name: table, record_id: record, before: snapshot(v.before), after: snapshot(v.after), created_at: at };
 }
 

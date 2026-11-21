@@ -271,11 +271,13 @@ function toValue(f: AdminField, raw: string | boolean): unknown {
   return value;
 }
 
-/** The record to POST (every editable field) or PATCH (only fields that changed). */
+/** POST editable fields; PATCH changed fields together with the original concurrency token. */
 export function formRecord(fields: readonly AdminField[], form: RowForm, row: AdminRow | null): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
     if (!f.editable) continue;
+    // A baseline describes the loaded row, never an admin's edited form value.
+    if (f.name === "base_updated_at") continue;
     const next = toValue(f, form[f.name]);
     if (!row) {
       if (next !== null) out[f.name] = next;
@@ -283,6 +285,11 @@ export function formRecord(fields: readonly AdminField[], form: RowForm, row: Ad
     }
     const before = row[f.name] ?? null;
     if (JSON.stringify(before) !== JSON.stringify(next)) out[f.name] = next;
+  }
+  // Keep an untouched form clean. A real change must carry the timestamp from the
+  // original row so a stale edit still receives the backend's 409 conflict.
+  if (row && Object.keys(out).length > 0 && fields.some((f) => f.name === "base_updated_at")) {
+    out.base_updated_at = row.base_updated_at ?? null;
   }
   return out;
 }
