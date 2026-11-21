@@ -97,6 +97,11 @@ try {
     assert.equal(unknown.status(), 404);
     await expect(page.getByRole("heading", { level: 1, name: "Không tìm thấy trang này" })).toBeVisible();
     await ready();
+    const recovery = `http://localhost:${port}/`;
+    await expect(page.getByRole("link", { name: "DSUC, về trang chủ", exact: true })).toHaveAttribute("href", recovery);
+    await expect(page.getByRole("link", { name: "Về trang chủ", exact: true })).toHaveAttribute("href", recovery);
+    await page.getByRole("link", { name: "DSUC, về trang chủ", exact: true }).click();
+    await expect(page).toHaveURL(recovery);
     assert.deepEqual(errors, []);
     assert.deepEqual(consoleErrors.filter((text) => /hydration|hydrated|mismatch|Minified React|React error/i.test(text)), []);
     const legacy = await context.request.get(`http://127.0.0.1:${port}/admin/users?page=2`, { headers: { host: `admin.localhost:${port}` }, maxRedirects: 0 });

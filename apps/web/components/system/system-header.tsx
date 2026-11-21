@@ -38,7 +38,7 @@ export function SystemHeader() {
             ))}
           </ul>
         </nav>
-        <div className="col-start-1 row-start-1 lg:col-start-2"><Logo /></div>
+        <div className="col-start-1 row-start-1 lg:col-start-2"><Logo href={publicSiteHref("/", hostname, port)} /></div>
         <div className="col-start-3 row-start-1 justify-self-end">
           {session.authenticated ? <UserChip active showRole={false} className="max-lg:[&>button]:border-0 max-lg:[&>button]:bg-transparent max-lg:[&>button]:p-0 max-lg:[&>button>svg]:hidden" /> : <LoginControl compact size="s" />}
         </div>

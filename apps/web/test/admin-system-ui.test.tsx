@@ -13,6 +13,7 @@ vi.mock("@/components/system/system-header", () => ({ SystemHeader: () => <heade
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { AdminGuard } from "@/components/auth/admin-guard";
 import { AdminLink } from "@/components/admin/admin-link";
+import { Logo } from "@/components/site/logo";
 import { NotFoundScreen } from "@/components/system/not-found-screen";
 let cleanup: (() => Promise<void>) | undefined;
 beforeEach(() => {
@@ -60,4 +61,10 @@ describe("System 404", () => {
     expect(host.querySelectorAll("picture source")).toHaveLength(2);
     expect(host.textContent).not.toContain("next=");
   });
+});
+
+
+it("keeps the site's default logo destination while allowing System recovery to public home", () => {
+  expect(renderToStaticMarkup(<Logo />)).toContain('href="/"');
+  expect(renderToStaticMarkup(<Logo href="https://dsuc.website/" />)).toContain('href="https://dsuc.website/"');
 });
