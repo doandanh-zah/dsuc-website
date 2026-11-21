@@ -35,14 +35,16 @@ try {
     await course.click(); await expect(page).toHaveURL(`${adminBase}${courseHref}`);
 
     await page.goto(`${adminBase}/badges`);
-    await menuButton().click();
-    const badge = page.getByRole("link", { name: "Sửa", exact: true });
-    await expect(badge).toHaveAttribute("href", /^\/badges\/edit\?id=/);
+    // Existing mobile cards hide their action menu; inspect its link and use the visible card.
+    if (width === 1440) await menuButton().click();
+    const badgeMenu = page.locator("a").filter({ hasText: /^Sửa$/ }).first();
+    await expect(badgeMenu).toHaveAttribute("href", /^\/badges\/edit\?id=/);
+    const badge = width === 1440 ? badgeMenu : page.locator('a[href^="/badges/edit?id="]:visible').first();
     const badgeHref = await badge.getAttribute("href");
     await badge.click(); await expect(page).toHaveURL(`${adminBase}${badgeHref}`);
     assert.equal(new URL(page.url()).hostname, "admin.localhost");
     assert.deepEqual(errors, []);
-    results.push({ width, status: "PASS", profileHref, courseHref, badgeHref, profileNavigationHost: "localhost", adminEditNavigationHost: "admin.localhost" });
+    results.push({ width, status: "PASS", profileHref, courseHref, badgeHref, badgeMenu: width === 1440 ? "visible action menu" : "hidden action menu link checked; visible card used", profileNavigationHost: "localhost", adminEditNavigationHost: "admin.localhost" });
     await context.close();
   }
   fs.writeFileSync(new URL("../../../docs/qa/admin-domain-system-pages/row-menu-link-results.json", import.meta.url), JSON.stringify({ mode: "isolated local mock; link destinations and navigation only; no business mutations or screenshots", results }, null, 2));
