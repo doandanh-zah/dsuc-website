@@ -35,3 +35,26 @@ After a clean production API=0 build, run `node test/academy-release.check.mjs` 
 The existing Academy (`57:2`) and HOME Academy (`45:765`) Figma frames were read before UI edits. The recorded Playground node `94:1618` could not be found through design context or screenshot tools; its existing message component is reused without a new design or asset change.
 
 Hosted authenticated API/DB acceptance, actual worker execution and personal-browser acceptance are separate from local fixtures and remain outside this patch's evidence.
+
+## Validation checkpoint
+
+The clean release build and artifact/HTTP evidence use code commit `31def932e928b23346693c7008f47be17c8e969d` on base `bc13121398fd9b9790e4963e86b9645714e15d1c`, including transport cutover #137. The build ID is `HrMFbnKXBEx9bOiNBE6Pa`. Later evidence-only commits do not change runtime code.
+
+- Frozen install, workspace lint/typecheck and all 591 web unit tests passed. The subsequent harness/scanner files passed focused lint; the final production build also passed TypeScript. The rebase from main #137 onto the later backend documentation-only commit preserved every patch.
+- API=0 browser checks passed at 1440/390. Ten screenshots were visually inspected. There were no page errors, unexpected business mutations, mock asset/RPC requests, undocumented refresh queries, serious/critical axe violations or horizontal overflow.
+- The existing 12-case HTTP smoke run completed successfully. Its retained last-run result reports no failed tests; the process handle/final console were unavailable after the session interruption, so the successful run was not repeated.
+- The initial 64-case accessibility run had 58 passes, two existing mobile keyboard skips and four certificate metadata failures. Those failures exposed the old production harness's reliance on sample certificate imports. The harness now runs its guest build with API=0 against a separate public loopback certificate fixture, including SSR metadata and browser reads. No runtime guard was relaxed and no test was removed. All 20 affected guest cases were rerun: 18 passed, two existing skips. The other 44 unchanged cases passed in the original run, giving coverage of all 64 cases across the runs.
+- A clean production build with API=0, the verified onrender API URL and supplied public app ID passed, including all 35 static pages. The artifact scan inspected 554 emitted JavaScript files and 38 NFT traces with no targeted demo/grader markers or fixture traces. `public/images/mock` is absent. This is a bounded inspection of the emitted artifacts, not a claim about hosted release acceptance.
+- The same compiled app ran only on loopback port 3521. All eleven legacy media URLs and POST `/api/mock-academy` returned 404. Build/source IDs and exact statuses are retained in the release JSON reports.
+
+The production guest test harness uses `e2e/certificate-api.mjs` and `e2e/fixtures/certificates.json`; these are test-only API responses, not production seed data or runtime imports. Existing signed-in development fixtures remain development-only.
+
+All local validation servers were stopped, this worktree's generated `.next` cache was removed and the shared mutex was released. Source, fixtures, images and validation reports were retained; no other worktree's cache or data was removed.
+
+| Case | Desktop 1440 | Mobile 390 |
+| --- | --- | --- |
+| Empty catalog | [Image](catalog-empty-1440.png) | [Image](catalog-empty-390.png) |
+| Catalog errors | [Image](catalog-error-1440.png) | [Image](catalog-error-390.png) |
+| Empty HOME Academy | [Image](home-empty-1440.png) | [Image](home-empty-390.png) |
+| HOME Academy error | [Image](home-error-1440.png) | [Image](home-error-390.png) |
+| Unavailable real Playground | [Image](playground-unavailable-1440.png) | [Image](playground-unavailable-390.png) |
