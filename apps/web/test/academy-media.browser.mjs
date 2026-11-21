@@ -6,7 +6,7 @@ import { chromium, expect } from "@playwright/test";
 const WEB = "http://127.0.0.1:3511";
 const output = new URL("../../../docs/qa/academy-media-integrity/", import.meta.url);
 const results = [];
-const expectedPdf = fs.readFileSync("public/images/mock/slides/token-account.pdf");
+const expectedPdf = fs.readFileSync("test/fixtures/media/mock/slides/token-account.pdf");
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 fs.mkdirSync(output, { recursive: true });
 

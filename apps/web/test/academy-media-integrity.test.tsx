@@ -83,10 +83,10 @@ describe("learner media mappings", () => {
     expect(content.pages[0].alt).toBe("Token account và ATA");
     expect(content.pdf_url).toBe("/images/mock/slides/token-account.pdf");
     for (const p of content.pages) {
-      const bytes = fs.readFileSync(`public${p.image_url}`);
+      const bytes = fs.readFileSync(`test/fixtures/media/mock/${p.image_url.replace("/images/mock/", "")}`);
       expect(bytes.subarray(1, 4).toString()).toBe("PNG");
     }
-    const pdf = fs.readFileSync("public/images/mock/slides/token-account.pdf");
+    const pdf = fs.readFileSync("test/fixtures/media/mock/slides/token-account.pdf");
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
     expect((pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? [])).toHaveLength(6);
     await render(<SlideLesson content={content} title="Token account và ATA" />);

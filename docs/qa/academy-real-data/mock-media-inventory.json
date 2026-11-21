@@ -1,0 +1,82 @@
+{
+  "assets": [
+    {
+      "url": "/images/mock/course-1.jpg",
+      "fixture": "test/fixtures/media/mock/course-1.jpg",
+      "bytes": 72456,
+      "sha256": "b202115778f802187b7cd2e04b09f6b64ca3fdd7d2c8e26834b314ce8311aa81",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/course-2.jpg",
+      "fixture": "test/fixtures/media/mock/course-2.jpg",
+      "bytes": 97440,
+      "sha256": "4fdd43ddb77a8d450d901e268ba24924bd9100dc6bf6038a7866a891aaf63e1a",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/course-3.jpg",
+      "fixture": "test/fixtures/media/mock/course-3.jpg",
+      "bytes": 138330,
+      "sha256": "ee35a770c63b27cc45f4e320c284061b749332191344a812367eea3909855795",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/project-1.jpg",
+      "fixture": "test/fixtures/media/mock/project-1.jpg",
+      "bytes": 108364,
+      "sha256": "c6ba98ea58735dd22ea03991abbb9f4eabe45818bdefd7643d95c11b39876dcb",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account-01.png",
+      "fixture": "test/fixtures/media/mock/slides/token-account-01.png",
+      "bytes": 55061,
+      "sha256": "3be1da644152f9136eb068f51148570a13b650acf08df8b9e4211914bbeff406",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account-02.png",
+      "fixture": "test/fixtures/media/mock/slides/token-account-02.png",
+      "bytes": 59751,
+      "sha256": "e658760f16d8d1993b0025fe19a828b978a3f9287dffa7a37ece132246bbd2ce",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account-03.png",
+      "fixture": "test/fixtures/media/mock/slides/token-account-03.png",
+      "bytes": 60516,
+      "sha256": "827b46d7c1f53333f01283b853524aa511c5e4a3313189e52204208baa2ec531",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account-04.png",
+      "fixture": "test/fixtures/media/mock/slides/token-account-04.png",
+      "bytes": 65999,
+      "sha256": "29434837c26c114224a2b83a9abb35c3814a5a028d8cda71937874e7937cd05a",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account-05.png",
+      "fixture": "test/fixtures/media/mock/slides/token-account-05.png",
+      "bytes": 53588,
+      "sha256": "2fb7b9a11911c810e952f0ec2a465f873213b5ea8384a8832d3eccd1d73ae96d",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account-06.png",
+      "fixture": "test/fixtures/media/mock/slides/token-account-06.png",
+      "bytes": 50982,
+      "sha256": "f5d3e9227cb98a97769a5b7eefe47dbf5dfbf6b8875a7599cfbb422e510de41b",
+      "unchanged": true
+    },
+    {
+      "url": "/images/mock/slides/token-account.pdf",
+      "fixture": "test/fixtures/media/mock/slides/token-account.pdf",
+      "bytes": 232203,
+      "sha256": "6b5ae84ab0f8694838c9059b6d7be6c23089ba1176e554e7df039bff455634fc",
+      "unchanged": true
+    }
+  ],
+  "landingAssetsChanged": false
+}
