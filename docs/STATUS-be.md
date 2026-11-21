@@ -30,7 +30,7 @@ Transaction pooler6543 đã kiểm chỉ đọc: strictTLS, runtime role/search_
 |---|---|
 | [Canonical API](https://api.dsuc.website), [Render fallback](https://dsuc-website-api-staging.onrender.com) | LIVE `dep-dc07n8mtlv9c739d05rg` / `4fb7930c5244db54af15bfb49c11b40933023387` |
 | [API pilot](https://dsuc-website-api-pilot.vercel.app) | READY `dpl_5mWjNqvN3zJ9bJPiUvxDiwNKanrz` / `a13962d49e6fca690fe9d7eae5cee6b79112e96a` |
-| [FE staging](https://dsuc-website-staging.vercel.app) | FE xác nhận real-browser pair `dpl_EHyqFyVWTfrSQsfiGtb5DkSbV8tv` / `1ec96db`, mock0, API_URL pilot |
+| [FE staging](https://dsuc-website-staging.vercel.app) | Fresh authenticated read pair `dpl_6jYx1dZ7YKWAK5vj5swnBjvJv1Ts` / `a13962d`, mock0, API_URL pilot |
 
 Render Free Singapore service `srv-dbvjvnf40ujc73dvkov0`, workspace gimmeidea-test, autoDeploy off. Domain Verified/CertificateIssued. Chỉ thêm api CNAME TTL60 tới service hiện hữu; normal DNS/strictTLS/public/CORS/401 đạt10checks. Lượt cold health thực tế43.492s là giới hạn còn tồn tại của Free Render. Ba exact staging/public/Admin origins được phép trên Render; không sửa DNS zone khác.
 
@@ -44,7 +44,7 @@ Chủ dự án đã đăng nhập Google thật qua FE. Backend xác minh lại 
 
 Owner chọn handle underscore theo contract hiện hành. FE đã save tên/handle thật và reload Profile, member detail/directory#001; Backend chỉ đọc xác nhận persistence. Không seed demo. Snapshot23bảng rỗng #133 là lịch sử: hiện đã có owner/audit thật.
 
-Trong cửa sổ QA do owner duyệt, FE kiểm đúng cặp source1ec/API366 không đổi: real Privy Profile read → save thay đổi spacing tên → đọc lại → restore exact owner name/handle → full reload giữ dữ liệu/quyền; Admin users đọc owner. Backend SELECT transaction READ ONLY độc lập xác nhận name/handle khớp, active member/president#1, `updated_at=2026-11-21T20:21:15.434Z`, bootstrap audit1. Normal profile name/handle update hiện không tạo audit-update row; không backfill. Tab Members cũ bị blank nhưng tab mới/Profile reload chạy; FE đang theo dõi, chưa kết luận nguyên nhân.
+Trong cửa sổ QA do owner duyệt, FE kiểm đúng cặp source1ec/API366 không đổi: real Privy Profile read → save thay đổi spacing tên → đọc lại → restore exact owner name/handle → full reload giữ dữ liệu/quyền; Admin users đọc owner. Backend SELECT transaction READ ONLY độc lập xác nhận name/handle khớp, active member/president#1, `updated_at=2026-11-21T20:21:15.434Z`, bootstrap audit1. Sau header fix, FE full reload Admin users trên fresh pair API5mWj/a139 và FE6jYx/a139 vẫn đọc đúng owner member/president#1, tên/handle; alias giữ trước/sau. Backend đối chiếu provider xác nhận FE deployment6jYx READY/sourcea139 đúng project staging. Đây là positive authenticated read trên source mới; không có write mới hoặc Network/access-log status capture. Normal profile name/handle update hiện không tạo audit-update row; không backfill. Tab Members cũ bị blank nhưng tab mới/Profile reload chạy; FE đang theo dõi, chưa kết luận nguyên nhân.
 
 Không xuất token khỏi browser. Chưa nghiệm thu toàn bộ Admin mutations/Audit UI, Academy hoặc77operations bằng JWT thật. Những flow cụ thể trên không thay thế remaining hosted pooling/lifecycle/security và combined FE gates.
 
@@ -68,7 +68,7 @@ BE-05 đang làm local restore drill #146; QA-01 đã bàn giao fresh hosted4-ca
 
 ## Blocker và bước tiếp theo
 
-1. Review/CI/merge145 và pilot deploy/retest đã đạt;143đóng. Real-token Profile/Admin read/save trên source366 vẫn là bằng chứng riêng; chưa gán các kết quả JWT cũ cho sourcea139.
+1. Review/CI/merge145 và pilot deploy/retest đã đạt;143đóng. Real-token write/save/reload trên source366 vẫn là bằng chứng riêng; fresh Admin authenticated read trên sourcea139 đã được FE kiểm, không gán write cũ cho source mới.
 2. #144/#134/#68 giữ mở cho hosted lifecycle/pooled transaction/audit, multi-instance admission/quota, hard termination, rollback và combined FE acceptance. Production mock vẫn bật; API DNS giữ Render.
 3. Real Academy progress/grading/certificates, Admin mutation/RBAC/audit/badges/content flows cần nghiệm thu thêm. Dữ liệu rỗng hợp lệ không được thay bằng demo hoặc fake department fallback.
 4. Playground cần approved actual devnet program + official tests/manifest + isolated worker. Không thực thi untrusted code trong HTTP API. Chưa provision paid sandbox; mọi chi phí lớn hơn0 cần owner duyệt.

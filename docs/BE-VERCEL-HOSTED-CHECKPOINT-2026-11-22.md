@@ -34,6 +34,8 @@ FE completed the owner-approved real-browser window with the pair unchanged: sta
 
 After that window, Backend independently used `BEGIN READ ONLY` through verified TLS: exact name/handle matches, active member/president, membership number1, fresh `updated_at=2026-11-21T20:21:15.434Z`, one bootstrap system event and zero ordinary profile-update audit events. There were no Backend profile/audit writes. A bounded15-minute error/fatal runtime-log count query returned no groups; this is not a complete HTTP-status log or proof of no runtime failures. The token and browser remain FE-owned. This proves those specific positive pilot flows, not all75 reviewed operations or the remaining pooling/lifecycle/security gates.
 
+After the header deployment, FE performed a separate authenticated read-only browser check: full reload of Admin users still read the actual owner, correct name/handle and member/president#1. FE alias before/after was `dpl_6jYx1dZ7YKWAK5vj5swnBjvJv1Ts`, API alias before/after was `dpl_5mWjNqvN3zJ9bJPiUvxDiwNKanrz`, both source `a13962d49e6fca690fe9d7eae5cee6b79112e96a`. Backend independently confirmed the FE deployment was READY on that source in the staging project. No new Profile write or network/access-log HTTP-status capture was performed. This closes the narrow fresh-token read regression without reattributing the earlier write to the new source.
+
 ## Ownership and continuation
 
 | Session | Branch / issue / PR | Actual state at this checkpoint |
