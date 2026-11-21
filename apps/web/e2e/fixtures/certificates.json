@@ -1,0 +1,24 @@
+[
+  {
+    "id": "DSUC-RA-7K2Q9F",
+    "course_slug": "rust-anchor-co-ban",
+    "course_title": "Rust & Anchor cho người mới",
+    "issued_at": "2026-11-12T03:00:00.000Z",
+    "certificate_url": "http://localhost:3310/verify/DSUC-RA-7K2Q9F",
+    "holder_name": "Nguyễn Ánh Dương",
+    "issuer": "DUT Superteam University Club",
+    "status": "valid",
+    "revoked_at": null
+  },
+  {
+    "id": "DSUC-S0-4MX81B",
+    "course_slug": "solana-tu-con-so-0",
+    "course_title": "Solana từ con số 0",
+    "issued_at": "2026-09-02T03:00:00.000Z",
+    "certificate_url": "http://localhost:3310/verify/DSUC-S0-4MX81B",
+    "holder_name": "Trần Minh Khoa",
+    "issuer": "DUT Superteam University Club",
+    "status": "revoked",
+    "revoked_at": "2026-10-01T03:00:00.000Z"
+  }
+]

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 // Run from apps/web after a clean production API=0 build. Cache/source fixtures are not artifacts.
 const output = new URL("../../../docs/qa/academy-real-data/", import.meta.url);
@@ -30,7 +31,9 @@ visit(".next/static"); visit(".next/server");
 const publicDemoAssets = fs.existsSync("public/images/mock");
 if (publicDemoAssets) findings.push({ file: "public/images/mock", error: "Demo assets still exposed from public" });
 if (!inspectedJavaScriptFiles || !inspectedTraces) throw new Error("Build artifact scan was incomplete");
-const report = { mode: "production API=0 artifact inspection", inspectedJavaScriptFiles, inspectedTraces,
+const sourceHead = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const buildId = fs.readFileSync(".next/BUILD_ID", "utf8").trim();
+const report = { mode: "production API=0 artifact inspection", sourceHead, buildId, inspectedJavaScriptFiles, inspectedTraces,
   publicDemoAssets, findings, status: findings.length ? "failed" : "passed" };
 fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(new URL("release-bundle-results.json", output), JSON.stringify(report, null, 2) + "\n");
@@ -49,7 +52,7 @@ if (process.env.ACADEMY_RELEASE_HTTP && !findings.length) {
   }
   const grading = await fetch(new URL("/api/mock-academy", origin), { method: "POST", body: "[]", headers: { "Content-Type": "application/json" } });
   requests.push({ path: "/api/mock-academy", method: "POST", status: grading.status });
-  const http = { origin: origin.origin, requests, status: requests.every((request) => request.status === 404) ? "passed" : "failed" };
+  const http = { sourceHead, buildId, origin: origin.origin, requests, status: requests.every((request) => request.status === 404) ? "passed" : "failed" };
   fs.writeFileSync(new URL("release-http-results.json", output), JSON.stringify(http, null, 2) + "\n");
   console.log(JSON.stringify(http, null, 2));
   if (http.status !== "passed") process.exitCode = 1;
