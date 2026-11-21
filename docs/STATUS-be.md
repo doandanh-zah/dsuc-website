@@ -1,84 +1,77 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-20 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu 100%.** Handler đã review, kiểm thử PostgreSQL và flow staging thật là các mức bằng chứng riêng.
+Cập nhật 2026-11-22 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
 ## Mốc hiện tại
 
-- GitHub main trước PR tài liệu này: `7be6c9ed7b94d808f90354761c9a3021c7746248` (FE #126); API source mới nhất `f021c62e179f5eb461deee6ca6090eb68092ab00` (#124/#125).
-- **75/77 operations có implementation được review**: health/auth 2, Profile/Projects 6, Members 3, public 3, Academy 14, Admin users/departments/content/audit/read-schema 22, Badges 10, Courses/Tracks 12, generic mutations 3. [Inventory](BE-OPERATION-COVERAGE.md) không chứng minh live success. Hai operation Playground vẫn PARTIAL.
-- #116 đã tích hợp 11 generic resources và badge hooks cùng transaction: domain validators/audit, course projection/stale guard, exact award/revoke row; không xóa lịch sử award. #111 merge proof/cache/transport nhưng chưa có actual trusted worker/program/tests hoặc devnet E2E.
-- #117 merge ingress/body/deadline/rate/concurrency hardening. #121 shutdown25s phù hợp Free staging; có thể ngắt submission30s khi restart. #124 sửa first-admin bootstrap có membership lock/audit/hooks; chưa cấp quyền hosted. #125 chặn bộ chạy test tiêu chuẩn dùng database ngoài loopback trước discovery.
-- Fresh combined API source f021c62: **191/191 tests PASS, 0 skip**, build PASS, PostgreSQL15 UTF8 loopback tạm với canonical CLI migrations. CI PostgreSQL17 đúng head trước merge: #116: 143/143, #111: 146/146, #117: 174/174, #121: 176/176, #124: 186/186, #125: 181/181. Số khác nhau do base từng branch, không cộng các lượt test.
+- Main đối chiếu trước checkpoint: `a13962d49e6fca690fe9d7eae5cee6b79112e96a` (#145). Router #82, các module nghiệp vụ và hardening đã merge; PR72 cũ đóng chưa merge không được dùng làm bằng chứng router trên main.
+- **75/77 operations có implementation được review**, xem [inventory](BE-OPERATION-COVERAGE.md). Hai Playground operation vẫn PARTIAL. Không đồng nghĩa75 positive live successes; hợp đồng vẫn77 operations/57paths.
+- #139 đã merge native Node22 Vercel adapter: opt-in riêng, raw ingress, full request Promise/waitUntil, lazy restricted pool max1/instance, verified TLS/private context. Local và exact-head CI **199/199 PASS,0skip**. #142 sửa empty static output; hosted pilot đã READY. Render entry/default pool không đổi.
+- Hosted review tìm thấy header24KiB vẫn tới health200. PR #145 đã merge application guard16KiB trước Origin/auth/DB tại `a13962d49e6fca690fe9d7eae5cee6b79112e96a`; exact-head CI PostgreSQL **204/204 PASS,0skip**, independent target **24/24 PASS** ở head `dac1f45c94c146d1a495dfcbe736261acd123312`. Issue #143 đã đóng sau fresh hosted retest25/25 và independent4/4 đạt, đúng pin trước/sau.
 
 ## Database
 
-Supabase mới `dsuc-website` / `qhjlstvpybbkzfcojthg`, org `vercel_icfg_J2eRYgij5xrnJZx4KBsyLOwU`, Singapore, PostgreSQL17.12, Free báo giá0USD/tháng, đã ACTIVE_HEALTHY. Old dsuc-lab absent; thezah không đổi. P0 #77 đã đóng.
+Supabase `dsuc-website` / `qhjlstvpybbkzfcojthg`, org `vercel_icfg_J2eRYgij5xrnJZx4KBsyLOwU`, Singapore, PostgreSQL17.12, Free0USD/tháng; đã ACTIVE_HEALTHY. Old dsuc-lab absent; thezah không đổi. P0 #77 đóng.
 
-Official CLI3.2.0 đã link/push không tương tác, hosted history khớp, SQL lint không lỗi. Bốn migrations đã apply:
+Official CLI3.2.0 link/push không tương tác, hosted history khớp và lint đạt. Bốn canonical migrations:
 
 1. `20261119175551_initial_private_schema`
 2. `20261119182755_freeze_attempt_policy`
 3. `20261119184021_restrict_api_runtime_role`
 4. `20261119190817_distinguish_system_audit_actors`
 
-Private schema dsuc:23 bảng nghiệp vụ+guard, toàn bộ RLS, không expose Data API. anon/authenticated/service_role không app grants/runtime membership. Runtime login riêng quyền tối thiểu đã kiểm client TLS/hostname, transaction DML/audit rollback; deny DDL/audit UPDATE/migration history3/3. System audit null actor hợp lệ, null human actor bị từ chối, không lưu fixture giả. CLI advisor thiếu quyền đọc riêng sau successful migration; connector fallback security/health0 finding, performance36 INFO unused-index. Không reset hosted hoặc sửa applied history. Chỉ orchestrator sở hữu migration.
+Private dsuc có23bảng nghiệp vụ+guard, toàn bộ RLS; anon/authenticated/service_role không app grants/runtime membership. Runtime LOGIN riêng quyền tối thiểu, TLS/hostname verified, không DDL/BYPASSRLS/rolecreate/dbcreate; audit append-only. System audit null actor hợp lệ; human null actor bị từ chối. Security/health advisors0 finding, performance36INFO unused-index tại lần kiểm đã ghi. CLI thiếu quyền advisor-read riêng được xử lý bằng connector fallback; không phải migration failure. Không reset hosted hoặc sửa applied history. Chỉ Backend lead sở hữu migration.
 
-## Staging thực tế
+Transaction pooler6543 đã kiểm chỉ đọc: strictTLS, runtime role/search_path đúng trên hai clients và sau rollback, noCREATE, advisory lock transaction serialization PASS,0persistent writes. Vercel pilot dùng6543; Render giữ session5432. Không suy ra full multi-instance/lifecycle acceptance.
+
+## Hosted staging và pilot
 
 | Thành phần | Pin đã xác minh |
 |---|---|
-| [API Render](https://dsuc-website-api-staging.onrender.com) | LIVE `dep-dbvlb1g8v5cc73b1b5s0` / `d2358e3bff0fd66c6edfd0e4839003a00a3500fb` |
-| [FE Vercel](https://dsuc-website-staging.vercel.app) | READY `dpl_9aztxMYALXHWb4Wr4yFa6Hoo41vZ` / `5c65e689e75195c5b6d84960533db0c7dbe94274` |
+| [Canonical API](https://api.dsuc.website), [Render fallback](https://dsuc-website-api-staging.onrender.com) | LIVE `dep-dc07n8mtlv9c739d05rg` / `4fb7930c5244db54af15bfb49c11b40933023387` |
+| [API pilot](https://dsuc-website-api-pilot.vercel.app) | READY `dpl_5mWjNqvN3zJ9bJPiUvxDiwNKanrz` / `a13962d49e6fca690fe9d7eae5cee6b79112e96a` |
+| [FE staging](https://dsuc-website-staging.vercel.app) | FE xác nhận real-browser pair `dpl_EHyqFyVWTfrSQsfiGtb5DkSbV8tv` / `1ec96db`, mock0, API_URL pilot |
 
-Render service srv-dbvjvnf40ujc73dvkov0, workspace gimmeidea-test, Free Singapore, autoDeploy off, healthCheck /health. FE project staging riêng prj_PrhQRt0opE9pgX05OqcWpRbpDR42, mock=0 chỉ ở staging; production không đổi.
+Render Free Singapore service `srv-dbvjvnf40ujc73dvkov0`, workspace gimmeidea-test, autoDeploy off. Domain Verified/CertificateIssued. Chỉ thêm api CNAME TTL60 tới service hiện hữu; normal DNS/strictTLS/public/CORS/401 đạt10checks. Lượt cold health thực tế43.492s là giới hạn còn tồn tại của Free Render. Ba exact staging/public/Admin origins được phép trên Render; không sửa DNS zone khác.
 
-FE #126 ghi fresh **21/21 PASS** đúng cặp này, alias kiểm trước/sau: health/CORS/OPTIONS/public/app-config/landing1440+390. Ba public lists đều[], không Authorization/business writes. Backend độc lập đạt16 HTTPS public/denied/validation checks; không cộng với21 FE. Bốn public operations được kiểm trực tiếp live; không nhận75 positive live successes. #124/#125 chỉ operator/test code, không đổi HTTP modules; deployment API vẫn ghim d235. Pin180/1ce và kết quả cũ là lịch sử.
+Pilot project `prj_icSND71qEnS2sZ010O3UwNLil3jM` ở team Hobby hiện hữu, Node22/Fluid/sin1/60s. Credential DB/Privy chỉ sensitive production scope của project này; preview không có hai secret. CORS chỉ exact FE staging origin; production/Admin origin403 là chủ ý. Không cài operator token/admin password. Không đổi API custom domain, Render plan, production mock hoặc tạo keepalive schedule.
+
+Pilot source366 đạt **23/23 normal-DNS strictHTTPS** public/denied/CORS/raw-body/chunked/artifact checks. QA độc lập15request:12expected rejections, header24KiB200 là gap143, `//admin/users`308 và duplicate identical Content-Length0→401 là observations chưa chứng minh bypass/smuggling. Không cộng thành một pass count. Sau #145, fresh sourcea139/deployment5mWj đạt **25/25** affected checks, gồm original24KiB431 +aggregate header431. QA độc lập4/4 xác nhận24KiB431, health200, raw//308 Location cùng host/admin/users (không follow), identicalCL0/me401. Alias/source/READY khớp trước/sau;143đã đóng. First observed health1132ms, warm90–596ms của source366 chỉ là mẫu đo, không đảm bảo cold latency/quota.
+
+## Real Privy, Profile và Admin
+
+Chủ dự án đã đăng nhập Google thật qua FE. Backend xác minh lại đúng Privy Google identity + existing active API row trước khi chạy first-admin CLI được duyệt. Kết quả: member/president, member_number1, đúng1system bootstrap audit với null human actor. FE reload đọc Admin users1/1 và giữ quyền. **Không chạy lại bootstrap**; không account import/placeholder/email authorization rule.
+
+Owner chọn handle underscore theo contract hiện hành. FE đã save tên/handle thật và reload Profile, member detail/directory#001; Backend chỉ đọc xác nhận persistence. Không seed demo. Snapshot23bảng rỗng #133 là lịch sử: hiện đã có owner/audit thật.
+
+Trong cửa sổ QA do owner duyệt, FE kiểm đúng cặp source1ec/API366 không đổi: real Privy Profile read → save thay đổi spacing tên → đọc lại → restore exact owner name/handle → full reload giữ dữ liệu/quyền; Admin users đọc owner. Backend SELECT transaction READ ONLY độc lập xác nhận name/handle khớp, active member/president#1, `updated_at=2026-11-21T20:21:15.434Z`, bootstrap audit1. Normal profile name/handle update hiện không tạo audit-update row; không backfill. Tab Members cũ bị blank nhưng tab mới/Profile reload chạy; FE đang theo dõi, chưa kết luận nguyên nhân.
+
+Không xuất token khỏi browser. Chưa nghiệm thu toàn bộ Admin mutations/Audit UI, Academy hoặc77operations bằng JWT thật. Những flow cụ thể trên không thay thế remaining hosted pooling/lifecycle/security và combined FE gates.
 
 ## Sessions và ownership
 
-Tất cả coding workers đã bàn giao; không có worker được ghi nhận đang thực thi tại checkpoint. Không cam kết chạy nền vô hạn.
-
-| Session | Branch / issue / PR chính | Kết quả |
+| Session | Branch / issue / PR chính | Trạng thái |
 |---|---|---|
-| CORE-01 | be/router-review / #73 / #82 | Merge; PR72 đóng chưa merge |
-| DB-01 | be/supabase-db / #77 / #83,#91,#96,#106 | Four migrations applied/security verified |
-| BE-01 | be/profile-projects / #51 / #88 | Merge |
-| BE-02 | be/member-directory / #51 / #89,#93; be/test-target-guard / #123/#125 | Merge |
-| BE-03 | be/public-content / #51 / #87 | Merge |
-| BE-04 | be/academy / #52 / #94,#113 | Merge |
-| BE-05 | be/admin-users-audit / #53/#98; be/domain-integration/#116; be/bootstrap-policy / #122/#124 | Merge |
-| BE-06 | be/admin-badges / #54 / #109 | Merge |
-| BE-07 | be/admin-courses / #55 / #101 | Merge |
-| BE-08 | be/playground-grader / #56 / #102,#108,#111 | Merge foundation/handlers; actual grader PARTIAL |
-| QA-01 | be/staging-qa / #68/#80,#85; be/api-hardening/#100/#117; #121 | Merge |
+| CORE-01 | be/router-review / #73/#82 | Merge |
+| DB-01 | be/supabase-db / #77/#83,#91,#96,#106 | Four migrations applied/security verified; single migration owner |
+| BE-01 | be/profile-projects / #51/#88 | Merge; release acceptance mở |
+| BE-02 | be/member-directory / #51/#89,#93; #123/#125 | Merge; review143 hoàn tất đúng head |
+| BE-03 | be/public-content / #51/#87 | Merge |
+| BE-04 | be/academy / #52/#94,#113 | Merge; real learner flows chưa đủ |
+| BE-05 | be/admin-users-audit / #53/#98; #116,#124; be/header-byte-bound/#143 | Domain/bootstrap merge; header145 merge; đang local restore drill146 |
+| BE-06 | be/admin-badges / #54/#109 | Merge; acceptance mở |
+| BE-07 | be/admin-courses / #55/#101 | Merge; acceptance mở |
+| BE-08 | be/playground-grader / #56/#102,#108,#111 | Foundation merge, actual grader PARTIAL |
+| QA-01 | be/staging-qa / #68/#80,#85,#117,#121; #144 | Hosted15request review hoàn tất; release gates mở |
 
-Chủ dự án cho phép phối hợp chat “Bàn giao frontend dsuc.website”. FE sở hữu apps/web, STATUS-fe, DESIGN; Backend không sửa thay paused F6/F11 owner. Audit parser cần giữ required nullable actor/system label; generic course PATCH cần luôn gửi base_updated_at kể cả không đổi.
+BE-05 đang làm local restore drill #146; QA-01 đã bàn giao fresh hosted4-case retest, review143 đã bàn giao. Các worker module khác đã bàn giao. Không cam kết background vô hạn. FE sở hữu apps/web, STATUS-fe, DESIGN, browser, Frontend env/aliases/domains; Backend không sửa thay. Audit parser giữ nullable system actor; generic course PATCH gửi base_updated_at. FE #140 đã merge no-demo Academy, #141 Admin domain/404 đang mở.
 
-## Blocker và tiếp tục
+## Blocker và bước tiếp theo
 
-- Privy app credential readonly official SDK lookup200 đúng app; chưa phải JWT/OAuth thật. Wallet iframe CSP thiếu exact staging origin; Dashboard chưa có authorized admin session. Cần operator thêm origin/kiểm callbacks và dedicated test session, không dùng personal state/giả JWT/hạ protection.
-- Chỉ chạy [first-admin bootstrap](BOOTSTRAP-FIRST-ADMIN.md) sau khi chủ dự án duyệt existing active Privy DID. Chưa có DID/chưa hosted grant. Sau đó nghiệm thu FE→API→PostgreSQL, auth/refresh/revocation, RBAC/persistence/Academy/Admin. #51/#53/#54/#55/#68 giữ mở cho nghiệm thu.
-- Playground cần approved actual deployed devnet program + official tests/manifest + isolated worker. Render Sandbox có phí lớn hơn0; chưa provision, cần approval chi phí trước. Không thực thi untrusted code trong API.
-- Production DNS/TLS, backup/restore, rollback và authenticated E2E còn chờ. Không chuyển production mock=0.
+1. Review/CI/merge145 và pilot deploy/retest đã đạt;143đóng. Real-token Profile/Admin read/save trên source366 vẫn là bằng chứng riêng; chưa gán các kết quả JWT cũ cho sourcea139.
+2. #144/#134/#68 giữ mở cho hosted lifecycle/pooled transaction/audit, multi-instance admission/quota, hard termination, rollback và combined FE acceptance. Production mock vẫn bật; API DNS giữ Render.
+3. Real Academy progress/grading/certificates, Admin mutation/RBAC/audit/badges/content flows cần nghiệm thu thêm. Dữ liệu rỗng hợp lệ không được thay bằng demo hoặc fake department fallback.
+4. Playground cần approved actual devnet program + official tests/manifest + isolated worker. Không thực thi untrusted code trong HTTP API. Chưa provision paid sandbox; mọi chi phí lớn hơn0 cần owner duyệt.
+5. Worker #146 đang diễn tập local-only backup/restore và viết runbook riêng; đây chưa phải hosted disaster recovery. Production backup/restore, rollback và release acceptance còn mở. Owner không duyệt Render$7; giữ Free, không auto-upgrade hoặc ping schedule. Hobby shared quotas/cold starts vẫn có giới hạn; không hứa zero egress.
 
-Checkpoint tiếp tục và báo giá: [BE-STAGING-ACCEPTANCE-2026-11-20.md](BE-STAGING-ACCEPTANCE-2026-11-20.md). Các checkpoint #97/#114 giữ nguyên như bằng chứng lịch sử.
-
-## Real-data cutover tiếp tục
-
-Chủ dự án yêu cầu phối hợp FE để dùng dữ liệu thật, bỏ demo và cấp Admin cho tài khoản Google đã chỉ định. PR #133 đã merge kiểm kê chỉ đọc: 23 bảng nghiệp vụ rỗng tại snapshot, không seed/xoá/reset. Target Google đã được Privy server xác minh riêng; chưa có API user row nên chưa chạy bootstrap, chờ real `/auth/session` từ browser.
-
-CORS đã cập nhật giữ staging và thêm exact `https://dsuc.website`, `https://admin.dsuc.website`, bằng connector merge-only. Deployment mới **LIVE `dep-dc07n8mtlv9c739d05rg` / `4fb7930c5244db54af15bfb49c11b40933023387`**; ba preflight204 khớp origin, origin lạ403 và onrender health200. Không gán smoke21 cũ cho deployment mới. `api.dsuc.website` còn DNS về Vercel/TLS reset, chưa được công bố hoạt động. Giữ Free, không sửa production mock hoặc frontend environment.
-
-Chi tiết readiness/cost/rollback: [BE-API-DOMAIN-READINESS-2026-11-20.md](BE-API-DOMAIN-READINESS-2026-11-20.md), issue #134. Worker DB đã bàn giao PR133; worker domain bị gián đoạn trước khi viết report, orchestrator hoàn thiện từ bằng chứng chỉ đọc. FE giữ browser và source/domain/env frontend; Backend giữ API/Supabase/bootstrap. Không có schema change trong đợt này.
-
-## API domain và Free-only checkpoint 2026-11-21
-
-Render đã gắn `api.dsuc.website` trong quota miễn phí, trạng thái Verified / Certificate Issued. Backend chỉ thêm api CNAME TTL60 tới service onrender đã xác minh; authoritative và Google/Cloudflare DNS đạt. Mười kiểm tra canonical host qua địa chỉ Render mới đạt với strict TLS; resolver mặc định trên máy còn trả địa chỉ Vercel cũ, nên không coi normal-host/browser cutover đã đạt. Không sửa DNS zone khác hoặc tắt onrender fallback.
-
-Chủ dự án không duyệt $7 always-on; giữ Free và nghiên cứu Vercel Functions/Fluid cho API Node22, chưa chuyển hosting/DNS. Privy origins đang được FE xác nhận và chuẩn bị login thật; bootstrap vẫn chờ existing API user. Chi tiết và rollback: [BE-REAL-API-CUTOVER-2026-11-21.md](BE-REAL-API-CUTOVER-2026-11-21.md).
-
-Kiểm tra tiếp theo: normal DNS đã trả địa chỉ Render và canonical HTTPS health200, lượt cold request mất43.492s. Bộ10 kiểm tra strict TLS/public/CORS/401 bằng normal DNS đạt; không thay thế auth/persistence. Transaction pooler6543 đã kiểm chỉ đọc với runtime role: TLS/private search_path, noCREATE và transaction advisory lock giữa hai clients đạt;0 persistent writes, chưa đổi runtime environment.
-
-Sau real staging login, Backend đã reverify đúng Google target và existing active Community row, xác nhận0admin trước grant, rồi chạy first-admin CLI thành công. Post-check: member/president, member_number dương, đúng1system bootstrap audit; không placeholder/import hoặc email authorization rule. FE đang reload để kiểm Admin HTTP bằng token thật; chưa nhận nghiệm thu browser Admin. Không chạy lại bootstrap.
-
-FE đã reload phiên Google thật trên staging8c03167: Profile thành viên, menu/Admin shell đúng quyền và users list1/1 là owner Member/PRESIDENT, reload giữ role. Browser Admin/users read và membership persistence đạt; Audit route còn placeholder, không nhận Audit UI hoặc toàn bộ CRUD/E2E đã đạt.
+Checkpoint mới: [BE-VERCEL-HOSTED-CHECKPOINT-2026-11-22.md](BE-VERCEL-HOSTED-CHECKPOINT-2026-11-22.md). Hồ sơ lịch sử/rollback: [BE-REAL-API-CUTOVER-2026-11-21.md](BE-REAL-API-CUTOVER-2026-11-21.md), [BE-API-DOMAIN-READINESS-2026-11-20.md](BE-API-DOMAIN-READINESS-2026-11-20.md), [BE-STAGING-ACCEPTANCE-2026-11-20.md](BE-STAGING-ACCEPTANCE-2026-11-20.md).
