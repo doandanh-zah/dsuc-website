@@ -1,0 +1,115 @@
+{
+  "mode": "isolated local mock/development session; no real authentication or remote persistence",
+  "results": [
+    {
+      "width": 1440,
+      "status": "PASS",
+      "geometry": {
+        "top": 170,
+        "codeSize": 160,
+        "headingSize": 40,
+        "bodySize": 18,
+        "bodyWidth": 600
+      },
+      "assets": [
+        {
+          "src": "/system/sea-desktop.jpg",
+          "loaded": true,
+          "width": 1440,
+          "height": 420
+        },
+        {
+          "src": "/system/halo-desktop.svg",
+          "loaded": true,
+          "width": 1100,
+          "height": 700
+        }
+      ],
+      "courseHref": "/courses/c-4",
+      "badgeHref": "/badges/edit?id=b-speaker",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "accessibilityViolations": 0,
+      "checks": [
+        "public 404 status and recovery keyboard order",
+        "admin root and users rewrite",
+        "clean nav links and current item",
+        "course deep link via hover/click then reload",
+        "badge edit query/hash then reload and create route",
+        "legacy/canonical redirect status and targets",
+        "admin unknown route 404",
+        "no horizontal overflow or page errors"
+      ]
+    },
+    {
+      "width": 390,
+      "status": "PASS",
+      "geometry": {
+        "top": 150,
+        "codeSize": 64,
+        "headingSize": 30,
+        "bodySize": 18,
+        "bodyWidth": 340
+      },
+      "assets": [
+        {
+          "src": "/system/sea-mobile.jpg",
+          "loaded": true,
+          "width": 390,
+          "height": 360
+        },
+        {
+          "src": "/system/halo-mobile.svg",
+          "loaded": true,
+          "width": 520,
+          "height": 460
+        }
+      ],
+      "courseHref": "/courses/c-4",
+      "badgeHref": "/badges/edit?id=b-speaker",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "accessibilityViolations": 0,
+      "checks": [
+        "public 404 status and recovery keyboard order",
+        "admin root and users rewrite",
+        "clean nav links and current item",
+        "course deep link via hover/click then reload",
+        "badge edit query/hash then reload and create route",
+        "legacy/canonical redirect status and targets",
+        "admin unknown route 404",
+        "no horizontal overflow or page errors"
+      ]
+    },
+    {
+      "role": "member",
+      "position": null,
+      "status": "PASS",
+      "check": "existing AdminGuard denies content"
+    }
+  ]
+}

@@ -23,11 +23,15 @@ export function SiteMenu({
   dialogRef,
   onOpenChange,
   links: appLinks,
+  homeHref = "/",
+  profileHref = "/profile",
 }: {
   dialogRef: RefObject<HTMLDialogElement | null>;
   onOpenChange: (open: boolean) => void;
   /** Replaces the landing's section anchors and outbound links (signed-in pages). */
   links?: NavLink[];
+  homeHref?: string;
+  profileHref?: string;
 }) {
   const links = useSectionLinks();
   const close = () => dialogRef.current?.close();
@@ -50,7 +54,7 @@ export function SiteMenu({
     <dialog ref={dialogRef} id="site-menu" aria-label="Menu" className="site-menu" onClick={onBackdrop}>
       <div className="flex h-full flex-col overflow-y-auto px-4 py-3 md:px-8 md:py-6">
         <div className="flex items-center justify-between gap-4 py-2">
-          <Logo />
+          <Logo href={homeHref} />
           <Button variant="secondary" size="s" onClick={close} autoFocus icon={<CloseIcon size={16} />}>
             Đóng
           </Button>
@@ -91,7 +95,7 @@ export function SiteMenu({
         </nav>
 
         <div className="mt-auto flex flex-col gap-3 pt-8 pb-2">
-          <LoginControl className="w-full [&>button]:flex-1" onNavigate={close} />
+          <LoginControl profileHref={profileHref} className="w-full [&>button]:flex-1" onNavigate={close} />
           <ApplyButton label="Ứng tuyển vào DSUC" className="w-full" />
         </div>
       </div>

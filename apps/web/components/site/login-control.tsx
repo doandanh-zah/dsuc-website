@@ -15,10 +15,12 @@ export function LoginControl({
   compact = false,
   className = "",
   onNavigate,
+  profileHref = "/profile",
 }: {
   size?: ButtonSize;
   compact?: boolean;
   className?: string;
+  profileHref?: string;
   /** Called when the account link is followed (the menu uses it to close itself). */
   onNavigate?: () => void;
 }) {
@@ -55,7 +57,7 @@ export function LoginControl({
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <Link
-        href="/profile"
+        href={profileHref}
         onClick={onNavigate}
         title="Hồ sơ của bạn"
         className={buttonClass("secondary", size, "max-w-[12rem] min-w-0 flex-1 !justify-start overflow-hidden")}

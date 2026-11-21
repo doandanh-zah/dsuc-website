@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link } from "@/components/admin/admin-link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreIcon } from "@/components/ui/icons";
 

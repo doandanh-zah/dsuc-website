@@ -1,27 +1,39 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ApiError } from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
 import { useSession } from "@/lib/auth/session";
+import { isAdminHost } from "@/lib/admin-url";
 import { Button } from "@/components/ui/button";
 
 // Everything under this group requires a signed-in user. Guests go back to the
-// landing page, which opens the login modal because of ?login=1.
+// landing page, which opens the login modal because of ?login=1. Admin guests
+// open login in place so OAuth stays on the admin origin and retains the current path.
 export function AuthGuard({ children }: { children: ReactNode }) {
-  const { ready, authenticated } = useSession();
+  const { ready, authenticated, configured, login } = useSession();
+  const loginOpened = useRef(false);
   const router = useRouter();
   const { error, loading, refresh } = useMe();
 
   useEffect(() => {
-    if (ready && !authenticated) router.replace("/?login=1");
-  }, [ready, authenticated, router]);
+    if (!ready || authenticated) return;
+    if (isAdminHost(window.location.hostname)) {
+      if (configured && !loginOpened.current) {
+        loginOpened.current = true;
+        login();
+      }
+    } else {
+      router.replace("/?login=1");
+    }
+  }, [ready, authenticated, configured, login, router]);
 
   if (!ready || !authenticated || loading) {
     return (
       <div aria-busy="true" className="p-4">
         <p className="text-sm">Đang kiểm tra đăng nhập…</p>
+        {ready && !authenticated && configured && <Button variant="secondary" size="s" className="mt-3" onClick={login}>Đăng nhập</Button>}
       </div>
     );
   }

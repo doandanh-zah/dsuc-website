@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link, useAdminHref } from "@/components/admin/admin-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -34,6 +34,7 @@ const editHref = (c: Pick<AdminCourseRow, "id">) => `/admin/courses/${encodeURIC
 
 /** Figma 98:3862 (desktop) / 98:4120 (mobile): courses filtered by track, the track tiles below. */
 export function CoursesAdmin() {
+  const adminHref = useAdminHref();
   const router = useRouter();
   const params = useSearchParams();
   const trackFilter = params.get("track");
@@ -71,7 +72,7 @@ export function CoursesAdmin() {
     return (courses ?? []).filter((c) => (!trackFilter || c.track_key === trackFilter) && (!q || slugify(c.title).includes(q) || c.slug.includes(q)));
   }, [courses, trackFilter, query]);
 
-  const setTrack = (key: string | null) => router.replace(key ? `/admin/courses?track=${encodeURIComponent(key)}` : "/admin/courses", { scroll: false });
+  const setTrack = (key: string | null) => router.replace(adminHref(key ? `/admin/courses?track=${encodeURIComponent(key)}` : "/admin/courses"), { scroll: false });
 
   const act = async (run: () => Promise<unknown>, done: string) => {
     setActionError(null);
@@ -296,7 +297,7 @@ export function CoursesAdmin() {
             onClose={() => setCreating(false)}
             onCreate={async (input) => {
               const course = await api.create(input);
-              router.push(editHref(course));
+              router.push(adminHref(editHref(course)));
             }}
           />
         )}

@@ -1,0 +1,25 @@
+{
+  "mode": "isolated local mock; link destinations and navigation only; no business mutations or screenshots",
+  "results": [
+    {
+      "width": 1440,
+      "status": "PASS",
+      "profileHref": "http://localhost:3451/members/minhtri",
+      "courseHref": "/courses/c-4",
+      "badgeHref": "/badges/edit?id=b-speaker",
+      "badgeMenu": "visible action menu",
+      "profileNavigationHost": "localhost",
+      "adminEditNavigationHost": "admin.localhost"
+    },
+    {
+      "width": 390,
+      "status": "PASS",
+      "profileHref": "http://localhost:3451/members/minhtri",
+      "courseHref": "/courses/c-4",
+      "badgeHref": "/badges/edit?id=b-speaker",
+      "badgeMenu": "hidden action menu link checked; visible card used",
+      "profileNavigationHost": "localhost",
+      "adminEditNavigationHost": "admin.localhost"
+    }
+  ]
+}
