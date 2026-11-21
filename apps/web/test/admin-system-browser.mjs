@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect as baseExpect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 // Isolated mock server only. This runner never starts a server or visits production.
+const expect = baseExpect.configure({ timeout: 15000 });
 const port = Number(process.env.DSUC_UI_PORT || 3451);
 assert(Number.isInteger(port) && port >= 1024 && port <= 65535);
 const publicBase = `http://localhost:${port}`;
@@ -10,7 +12,7 @@ const adminBase = `http://admin.localhost:${port}`;
 const output = new URL("../../../docs/qa/admin-domain-system-pages/", import.meta.url);
 fs.mkdirSync(output, { recursive: true });
 const results = [];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--host-resolver-rules=MAP admin.localhost 127.0.0.1, MAP localhost 127.0.0.1"] });
 try {
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: width === 1440 ? 900 : 844 }, reducedMotion: "reduce" });
@@ -32,6 +34,18 @@ try {
     assert.equal(notFound.status(), 404);
     await expect(page.getByRole("heading", { level: 1, name: "Không tìm thấy trang này" })).toBeVisible();
     await capture("not-found");
+    const geometry = await page.locator("main").evaluate((main) => {
+      const paragraphs = main.querySelectorAll("p");
+      const heading = main.querySelector("h1");
+      return { top: paragraphs[0].getBoundingClientRect().top, codeSize: parseFloat(getComputedStyle(paragraphs[0]).fontSize), headingSize: parseFloat(getComputedStyle(heading).fontSize), bodySize: parseFloat(getComputedStyle(paragraphs[1]).fontSize), bodyWidth: paragraphs[1].getBoundingClientRect().width };
+    });
+    assert.equal(geometry.codeSize, width === 1440 ? 160 : 64);
+    assert.equal(geometry.headingSize, width === 1440 ? 40 : 30);
+    assert.equal(geometry.bodySize, 18);
+    assert.equal(geometry.bodyWidth, width === 1440 ? 600 : 340);
+    assert.equal(geometry.top, width === 1440 ? 170 : 150);
+    const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    assert.deepEqual(accessibility.violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => node.target) })), []);
     assert.equal(await page.locator("main").count(), 1);
     const assets = await page.locator('picture img').evaluateAll((images) => images.map((image) => ({ src: new URL(image.currentSrc).pathname, loaded: image.complete && image.naturalWidth > 0, width: image.getBoundingClientRect().width, height: image.getBoundingClientRect().height })));
     assert(assets.every((asset) => asset.loaded && asset.width > 0 && asset.height > 0));
@@ -57,19 +71,18 @@ try {
     }
     await page.goto(`${adminBase}/courses`);
     await expect(page.getByRole("heading", { level: 1, name: "Khoá học", exact: true })).toBeVisible();
-    const edit = page.locator('a[href^="/courses/"]').first();
+    const edit = page.locator('a[href^="/courses/"]:visible').first();
     await expect(edit).toBeVisible();
     const courseHref = await edit.getAttribute("href");
     await edit.hover();
     await edit.click();
-    assert.equal(new URL(page.url()).hostname, "admin.localhost");
-    assert.equal(new URL(page.url()).pathname, courseHref);
+    await expect(page).toHaveURL(`${adminBase}${courseHref}`);
     await expect(page.getByRole("button", { name: "Lưu nháp", exact: true })).toBeVisible();
     await ready();
     await page.reload();
     await expect(page.getByRole("button", { name: "Lưu nháp", exact: true })).toBeVisible();
     await page.goto(`${adminBase}/badges`);
-    const badgeEdit = page.locator('a[href^="/badges/edit?id="]').first();
+    const badgeEdit = page.locator('a[href^="/badges/edit?id="]:visible').first();
     await expect(badgeEdit).toBeVisible();
     const badgeHref = await badgeEdit.getAttribute("href");
     await page.goto(`${adminBase}${badgeHref}#settings`);
@@ -86,13 +99,13 @@ try {
     await ready();
     assert.deepEqual(errors, []);
     assert.deepEqual(consoleErrors.filter((text) => /hydration|hydrated|mismatch|Minified React|React error/i.test(text)), []);
-    const legacy = await context.request.get(`${adminBase}/admin/users?page=2`, { maxRedirects: 0 });
+    const legacy = await context.request.get(`http://127.0.0.1:${port}/admin/users?page=2`, { headers: { host: `admin.localhost:${port}` }, maxRedirects: 0 });
     assert.equal(legacy.status(), 308);
     assert.equal(legacy.headers().location, `${adminBase}/users?page=2`);
-    const canonical = await context.request.get(`${publicBase}/admin/users?page=2`, { headers: { host: "dsuc.website" }, maxRedirects: 0 });
+    const canonical = await context.request.get(`http://127.0.0.1:${port}/admin/users?page=2`, { headers: { host: "dsuc.website" }, maxRedirects: 0 });
     assert.equal(canonical.status(), 308);
     assert.equal(canonical.headers().location, "https://admin.dsuc.website/users?page=2");
-    results.push({ width, status: "PASS", assets, courseHref, badgeHref, consoleErrors, checks: ["public 404 status and recovery keyboard order", "admin root and users rewrite", "clean nav links and current item", "course deep link via hover/click then reload", "badge edit query/hash then reload and create route", "legacy/canonical redirect status and targets", "admin unknown route 404", "no horizontal overflow or page errors"] });
+    results.push({ width, status: "PASS", geometry, assets, courseHref, badgeHref, consoleErrors, accessibilityViolations: accessibility.violations.length, checks: ["public 404 status and recovery keyboard order", "admin root and users rewrite", "clean nav links and current item", "course deep link via hover/click then reload", "badge edit query/hash then reload and create route", "legacy/canonical redirect status and targets", "admin unknown route 404", "no horizontal overflow or page errors"] });
     await context.close();
   }
   const denied = await browser.newContext();

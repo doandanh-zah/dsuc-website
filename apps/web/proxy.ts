@@ -5,7 +5,12 @@ const ASSET = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|pdf|css|js|map|txt|xml|web
 
 /** Host routing only. The existing AuthGuard, AdminGuard and API authorization still apply. */
 export function proxy(request: NextRequest) {
-  const { hostname, pathname, search } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  // Next dev may put its bind hostname in nextUrl. Match only literal known Host values;
+  // destinations never interpolate Host, forwarded headers, or query-provided origins.
+  const rawHost = request.headers.get("host");
+  const hostMatch = rawHost?.match(/^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i);
+  const hostname = rawHost === null ? request.nextUrl.hostname : hostMatch?.[1].toLowerCase() ?? "";
   if (isPublicHost(hostname) && isInternalAdminPath(pathname)) {
     return NextResponse.redirect(canonicalAdminUrl(pathname, search), 308);
   }
@@ -15,7 +20,8 @@ export function proxy(request: NextRequest) {
     const target = canonicalAdminUrl(pathname, search);
     if (hostname === "admin.localhost") {
       target.protocol = request.nextUrl.protocol;
-      target.host = request.nextUrl.host;
+      target.hostname = "admin.localhost";
+      target.port = request.nextUrl.port;
     }
     return NextResponse.redirect(target, 308);
   }

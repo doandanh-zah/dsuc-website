@@ -28,9 +28,9 @@ export function NotFoundScreen() {
       <div aria-hidden="true" className="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 md:top-10"><picture><source media="(min-width: 768px)" srcSet="/system/halo-desktop.svg" /><img src="/system/halo-mobile.svg" alt="" className="max-w-none" /></picture></div>
       <SystemHeader />
       <main className="relative mx-auto flex w-[calc(100%_-_50px)] max-w-[820px] flex-col items-center gap-4 pt-[29px] pb-10 text-center md:gap-5 md:pt-[95px]">
-        <p aria-hidden="true" className="type-chapter bg-linear-to-b from-fg to-(--role-member) bg-clip-text text-transparent [text-shadow:0_0_24px_rgba(61,85,255,0.6)]">404</p>
+        <p aria-hidden="true" className="type-chapter bg-linear-to-b from-fg to-(--role-member) bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(61,85,255,0.6)]">404</p>
         <h1 className="type-display-s w-full text-fg max-md:leading-[1.14]">Không tìm thấy trang này</h1>
-        <p className="type-body-l w-full max-w-[600px] text-soft">Đường dẫn có thể đã đổi hoặc trang chưa từng tồn tại. Đốm sáng này lạc khỏi con sóng rồi.</p>
+        <p className="type-body-l w-full max-w-[600px] !text-[18px] text-soft">Đường dẫn có thể đã đổi hoặc trang chưa từng tồn tại. Đốm sáng này lạc khỏi con sóng rồi.</p>
         <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
           <a href={publicSiteHref("/", hostname, port)} className={buttonClass("primary", "m", "!border-0 max-md:justify-start")}>
             Về trang chủ<ArrowLeftIcon size={18} />

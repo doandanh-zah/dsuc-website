@@ -38,13 +38,20 @@ describe("canonical Admin host routing", () => {
     expect(response(url).headers.get("x-middleware-next")).toBe("1");
   });
   it("ignores forwarded hosts, return-to values, and encoded slashes when choosing the destination origin", () => {
-    const r = response("https://dsuc.website/admin/%2F%2Fevil.test?next=https://evil.test", { "x-forwarded-host": "evil.test", host: "evil.test" });
+    const r = response("https://dsuc.website/admin/%2F%2Fevil.test?next=https://evil.test", { "x-forwarded-host": "evil.test" });
     expect(new URL(r.headers.get("location")!).origin).toBe(ADMIN_ORIGIN);
     expect(canonicalAdminUrl("/admin//evil.test").origin).toBe(ADMIN_ORIGIN);
+    for (const host of ["evil.test", "admin.dsuc.website.evil.test", "admin.dsuc.website@evil.test", "admin.dsuc.website/evil"]) {
+      expect(response("https://dsuc.website/admin/users", { host }).headers.get("location")).toBeNull();
+    }
     expect(response("https://dsuc.website/users", { "x-forwarded-host": "admin.dsuc.website" }).headers.get("x-middleware-next")).toBe("1");
   });
   it("does not expose the editor placeholder as a clean route", () => {
     expect(response("https://admin.dsuc.website/course-edit").headers.get("x-middleware-rewrite")).toBe("https://admin.dsuc.website/admin/__missing-route");
+  });
+  it("uses only exact Host values when the framework URL contains its bind host", () => {
+    expect(response("http://localhost:3451/admin/users", { host: "dsuc.website" }).headers.get("location")).toBe("https://admin.dsuc.website/users");
+    expect(response("http://localhost:3451/users", { host: "admin.localhost:3451" }).headers.get("x-middleware-rewrite")).toBe("http://localhost:3451/admin/users");
   });
   it("supports an isolated local admin host without moving it to production", () => {
     expect(response("http://admin.localhost:3451/users").headers.get("x-middleware-rewrite")).toBe("http://admin.localhost:3451/admin/users");
