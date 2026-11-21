@@ -1,0 +1,162 @@
+{
+  "at": "2026-11-21T20:28:58.876Z",
+  "project": "prj_icSND71qEnS2sZ010O3UwNLil3jM",
+  "deployment": "dpl_5mWjNqvN3zJ9bJPiUvxDiwNKanrz",
+  "source": "a13962d49e6fca690fe9d7eae5cee6b79112e96a",
+  "base": "https://dsuc-website-api-pilot.vercel.app",
+  "passed": 25,
+  "checks": [
+    {
+      "name": "hosted 24KiB header rejected",
+      "path": "/health",
+      "status": 431,
+      "elapsed_ms": 594
+    },
+    {
+      "name": "aggregate header byte bound",
+      "path": "/health",
+      "status": 431,
+      "elapsed_ms": 510
+    },
+    {
+      "name": "public /health",
+      "path": "/health",
+      "status": 200,
+      "elapsed_ms": 424
+    },
+    {
+      "name": "public /public/stats",
+      "path": "/public/stats",
+      "status": 200,
+      "elapsed_ms": 354
+    },
+    {
+      "name": "public /public/partners",
+      "path": "/public/partners",
+      "status": 200,
+      "elapsed_ms": 122
+    },
+    {
+      "name": "public /departments",
+      "path": "/departments",
+      "status": 200,
+      "elapsed_ms": 97
+    },
+    {
+      "name": "missing bearer /me",
+      "path": "/me",
+      "status": 401,
+      "elapsed_ms": 105
+    },
+    {
+      "name": "missing bearer /admin/users",
+      "path": "/admin/users",
+      "status": 401,
+      "elapsed_ms": 92
+    },
+    {
+      "name": "missing bearer /%61dmin/users",
+      "path": "/%61dmin/users",
+      "status": 401,
+      "elapsed_ms": 101
+    },
+    {
+      "name": "auth missing bearer",
+      "path": "/auth/session",
+      "status": 401,
+      "elapsed_ms": 96
+    },
+    {
+      "name": "client identity cannot authenticate",
+      "path": "/auth/session",
+      "status": 401,
+      "elapsed_ms": 326
+    },
+    {
+      "name": "malformed bearer denied",
+      "path": "/me",
+      "status": 401,
+      "elapsed_ms": 332
+    },
+    {
+      "name": "staging preflight",
+      "path": "/me",
+      "status": 204,
+      "elapsed_ms": 345
+    },
+    {
+      "name": "public staging CORS",
+      "path": "/public/stats",
+      "status": 200,
+      "elapsed_ms": 100
+    },
+    {
+      "name": "pilot-only CORS https://unapproved.example",
+      "path": "/me",
+      "status": 403,
+      "elapsed_ms": 94
+    },
+    {
+      "name": "pilot-only CORS https://dsuc.website",
+      "path": "/me",
+      "status": 403,
+      "elapsed_ms": 98
+    },
+    {
+      "name": "pilot-only CORS https://admin.dsuc.website",
+      "path": "/me",
+      "status": 403,
+      "elapsed_ms": 90
+    },
+    {
+      "name": "auth raw ingress bound",
+      "path": "/auth/session",
+      "status": 400,
+      "elapsed_ms": 132
+    },
+    {
+      "name": "global raw ingress bound",
+      "path": "/me",
+      "status": 400,
+      "elapsed_ms": 248
+    },
+    {
+      "name": "missing public certificate",
+      "path": "/certificates/not-a-valid-code",
+      "status": 404,
+      "elapsed_ms": 95
+    },
+    {
+      "name": "server artifact not public /src/vercel-handler.ts",
+      "path": "/src/vercel-handler.ts",
+      "status": 401,
+      "elapsed_ms": 100
+    },
+    {
+      "name": "server artifact not public /dist/vercel/src/identity.js",
+      "path": "/dist/vercel/src/identity.js",
+      "status": 401,
+      "elapsed_ms": 102
+    },
+    {
+      "name": "server artifact not public /package.json",
+      "path": "/package.json",
+      "status": 401,
+      "elapsed_ms": 140
+    },
+    {
+      "name": "chunked UTF8 before authentication",
+      "path": "/auth/session",
+      "status": 401,
+      "elapsed_ms": 204
+    },
+    {
+      "name": "chunked UTF8 byte bound",
+      "path": "/auth/session",
+      "status": 400,
+      "elapsed_ms": 113
+    }
+  ],
+  "positive_privy_and_business_writes": "NOT RUN",
+  "scope": "normal DNS and strict default HTTPS; no TLS bypass; no bearer exported"
+}
