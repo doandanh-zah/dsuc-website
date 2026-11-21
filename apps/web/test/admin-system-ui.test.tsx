@@ -18,18 +18,20 @@ import { NotFoundScreen } from "@/components/system/not-found-screen";
 let cleanup: (() => Promise<void>) | undefined;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  history.replaceState(null, "", "/users");
   state.path = "/users"; state.login.mockClear(); state.replace.mockClear();
   state.session = { ready: true, configured: true, authenticated: false };
 });
 afterEach(async () => { await cleanup?.(); cleanup = undefined; });
 describe("Admin routing keeps authentication and permissions", () => {
   it("opens login on the current admin host/path once and allows retry after cancellation", async () => {
+    history.replaceState(null, "", "/courses/c1?tab=settings#outline");
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host); cleanup = async () => { await act(async () => root.unmount()); host.remove(); };
     await act(async () => root.render(<AuthGuard><p>Protected</p></AuthGuard>));
     expect(state.login).toHaveBeenCalledTimes(1);
     expect(state.replace).not.toHaveBeenCalled();
-    expect(location.href).toBe("https://admin.dsuc.website/users");
+    expect(location.href).toBe("https://admin.dsuc.website/courses/c1?tab=settings#outline");
     expect(host.textContent).not.toContain("Protected");
     await act(async () => root.render(<AuthGuard><p>Protected</p></AuthGuard>));
     expect(state.login).toHaveBeenCalledTimes(1);
