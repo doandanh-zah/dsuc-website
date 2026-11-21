@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "base": "1ec96dbae3315ad43e331fd2745be252ff480bc3",
+  "tested_head": "b08782f1e2d3d5b75214b7c0dc1efc6d4040a950",
+  "tested_web_tree": "8319e0baf2a069868377e942942478f62b1d044b",
+  "lint": "PASS",
+  "typecheck": "PASS",
+  "unit": {
+    "status": "PASS",
+    "files": 56,
+    "passed": 642
+  },
+  "full_a11y": {
+    "status": "PASS",
+    "passed": 62,
+    "skipped_existing": 2,
+    "failed": 0,
+    "projects": [
+      "desktop",
+      "mobile"
+    ],
+    "server_reuse": false,
+    "guest_mode": "API0 loopback HTTP fixture",
+    "member_mode": "development-only mock login"
+  },
+  "final_production_build": {
+    "status": "PASS",
+    "public_app_id_configured": true,
+    "api_mock": true,
+    "dev_login": false
+  },
+  "screenshots": "existing reviewed images retained; no layout changes",
+  "scope": "local integration compilation, fixtures and browser checks; no live Admin-domain OAuth or persistence claim"
+}

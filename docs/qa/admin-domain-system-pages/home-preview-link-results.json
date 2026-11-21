@@ -1,0 +1,22 @@
+{
+  "revision": "6f300a999a8b1860783a6a16918b10ec5fc5a1a3",
+  "mode": "isolated local mock; no screenshots repeated",
+  "results": [
+    {
+      "width": 1440,
+      "status": "PASS",
+      "href": "http://localhost:3451/",
+      "target": "_blank",
+      "visible": true,
+      "popupVerified": true
+    },
+    {
+      "width": 390,
+      "status": "PASS",
+      "href": "http://localhost:3451/",
+      "target": "_blank",
+      "visible": true,
+      "popupVerified": true
+    }
+  ]
+}

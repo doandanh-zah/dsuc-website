@@ -12,15 +12,19 @@ The 404 uses the supplied static sea/halo assets, existing typography, buttons, 
 
 ## Validation
 
-- Final base: `f9fc82ba8249f8cd36e19e03f3cb40b77cf7afff`. The final rebase after `bc13121` changed only BE files; the runtime web files are identical to the tested `465fee7` checkpoint.
-- Frozen offline install completed, 1101 packages, lifecycle scripts skipped; no dependency or lockfile change.
-- Full web lint, route type generation and TypeScript passed.
-- Unit tests: 606 passed across 50 files, including exact-host boundaries, encoded aliases, malicious host/forwarded values, canonical query preservation, legacy local/preview behavior, authentication gating, unchanged non-admin denial, and default/custom recovery destinations.
-- Production build passed with a configured public App ID, mock API enabled and development login disabled. It generated 35 static pages and included the Proxy entry point. This validates compilation/prerendering, not a live login.
-- Final browser runner passed at 1440×900 and mobile-emulated 390×844 on the final runtime. It verified 404 HTTP status, exact typography/content position, responsive assets loaded, zero axe violations, recovery keyboard order, clean navigation, course hover/click/reload, badge query/hash/reload, canonical/legacy redirects, System logo recovery, mobile menu logo/profile recovery, and member denial. Only expected missing-page 404 resource messages appeared in the console; no hydration mismatch or page error.
-- The final screenshots wait for the mock account to load. The capture ran with runtime checkpoint `465fee7` plus the runner readiness wait, represented by `8ab6013` after the BE-only rebase. Runtime files match `465fee7` exactly.
-- Full accessibility/learner and HTTP fixture suites were not rerun by this worker; the coordinator owns combined integration checks after the other feature branches. The scoped 404 axe/keyboard and routing browser checks above passed.
-- Own server on port3451 stopped; serialized-check mutex released for the next API task.
+The required combined Academy + UI gate passed on 2026-11-22. Base: `1ec96dbae3315ad43e331fd2745be252ff480bc3` (Academy #140 merged). Tested source: `b08782f1e2d3d5b75214b7c0dc1efc6d4040a950`; web tree: `8319e0baf2a069868377e942942478f62b1d044b`. The subsequent commit only records QA evidence, so the tested web tree is unchanged.
+
+- Frozen offline install completed, 1101 packages, lifecycle scripts skipped; dependencies/lockfile unchanged.
+- Full web lint, route type generation and TypeScript passed on the combined source.
+- Unit tests: **642 passed across 56 files**.
+- Full `test:a11y`: **62 passed, 2 existing skips, 0 failures**, desktop and mobile. Guest uses the API0 loopback certificate HTTP fixture; member uses development-only mock login. `CI=1` prevents silently reusing old servers.
+- Final production build passed with a configured public App ID, mock API enabled and development login disabled. Proxy compilation/prerendering passed; this is not a live authentication check.
+- [Combined gate results](combined-gate-results.json) pin source, web tree, base, modes and counts.
+- Existing 404/routing screenshots and [browser results](browser-results.json) remain valid: the reviewed layout and System runtime did not change. Their scoped checks covered exact geometry, assets, zero axe violations, keyboard recovery, clean navigation, direct/hover-click/reload, query/hash, redirects, System/menu logo/profile recovery, member denial and no hydration/page error. Only expected missing-page resource 404 console messages appeared.
+- Additional link checks passed without repeating screenshots: [Home preview](home-preview-link-results.json) opens public home in a new tab at 1440/390; [row actions](row-menu-link-results.json) take a user's profile to the public origin and keep course/badge editing on clean Admin paths. Existing mobile badge cards hide the action menu; its href was checked and the visible card used for navigation. No business actions were mutated.
+- The content preview href and user profile href use the same exact-host helper; RowMenu now uses AdminLink, preserving absolute public destinations and normalizing internal Admin links. Role/profile eligibility is unchanged.
+- The separate 12-case HTTP fixture suite is left to the coordinator's later API combined run; no pass for that suite is claimed here.
+- Own servers stopped; serialized-check mutex released for the API task. Only the stopped dev compilation output was removed to recover disk space; production build and evidence were retained.
 
 Measured reference geometry:
 
