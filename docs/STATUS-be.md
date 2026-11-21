@@ -4,7 +4,7 @@ Cập nhật 2026-11-22 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu1
 
 ## Mốc hiện tại
 
-- Main đối chiếu trước checkpoint: `a13962d49e6fca690fe9d7eae5cee6b79112e96a` (#145). Router #82, các module nghiệp vụ và hardening đã merge; PR72 cũ đóng chưa merge không được dùng làm bằng chứng router trên main.
+- Main đối chiếu trước checkpoint: `aea9011cdc1cd58fa9aee0f684d01cb94e9f4c55` (#141). Router #82, các module nghiệp vụ và hardening đã merge; PR72 cũ đóng chưa merge không được dùng làm bằng chứng router trên main.
 - **75/77 operations có implementation được review**, xem [inventory](BE-OPERATION-COVERAGE.md). Hai Playground operation vẫn PARTIAL. Không đồng nghĩa75 positive live successes; hợp đồng vẫn77 operations/57paths.
 - #139 đã merge native Node22 Vercel adapter: opt-in riêng, raw ingress, full request Promise/waitUntil, lazy restricted pool max1/instance, verified TLS/private context. Local và exact-head CI **199/199 PASS,0skip**. #142 sửa empty static output; hosted pilot đã READY. Render entry/default pool không đổi.
 - Hosted review tìm thấy header24KiB vẫn tới health200. PR #145 đã merge application guard16KiB trước Origin/auth/DB tại `a13962d49e6fca690fe9d7eae5cee6b79112e96a`; exact-head CI PostgreSQL **204/204 PASS,0skip**, independent target **24/24 PASS** ở head `dac1f45c94c146d1a495dfcbe736261acd123312`. Issue #143 đã đóng sau fresh hosted retest25/25 và independent4/4 đạt, đúng pin trước/sau.
@@ -64,7 +64,7 @@ Không xuất token khỏi browser. Chưa nghiệm thu toàn bộ Admin mutation
 | BE-08 | be/playground-grader / #56/#102,#108,#111 | Foundation merge, actual grader PARTIAL |
 | QA-01 | be/staging-qa / #68/#80,#85,#117,#121; #144 | Hosted15request review hoàn tất; release gates mở |
 
-BE-05 đang làm local restore drill #146; QA-01 đã bàn giao fresh hosted4-case retest, review143 đã bàn giao. Các worker module khác đã bàn giao. Không cam kết background vô hạn. FE sở hữu apps/web, STATUS-fe, DESIGN, browser, Frontend env/aliases/domains; Backend không sửa thay. Audit parser giữ nullable system actor; generic course PATCH gửi base_updated_at. FE #140 đã merge no-demo Academy, #141 Admin domain/404 đang mở.
+BE-05 đang làm local restore drill #146; QA-01 đã bàn giao fresh hosted4-case retest, review143 đã bàn giao. Các worker module khác đã bàn giao. Không cam kết background vô hạn. FE sở hữu apps/web, STATUS-fe, DESIGN, browser, Frontend env/aliases/domains; Backend không sửa thay. Audit parser giữ nullable system actor; generic course PATCH gửi base_updated_at. FE #140 no-demo Academy và #141 Admin domain/404 đã merge. Live Admin-domain/OAuth/release acceptance vẫn do FE nghiệm thu riêng.
 
 ## Blocker và bước tiếp theo
 

@@ -1,6 +1,6 @@
 # Hosted API pilot checkpoint — 2026-11-22
 
-Tracking #144, #143, #134 and #68. Main observed before this checkpoint: `a13962d49e6fca690fe9d7eae5cee6b79112e96a` (#145). Fetch GitHub and provider state before continuing. Backend is not accepted for production.
+Tracking #144, #143, #134 and #68. Main observed before this checkpoint: `aea9011cdc1cd58fa9aee0f684d01cb94e9f4c55` (#141). Fetch GitHub and provider state before continuing. Backend is not accepted for production.
 
 ## Infrastructure and source
 
@@ -44,7 +44,7 @@ After the header deployment, FE performed a separate authenticated read-only bro
 | BE-02 | independent review of #143 | Completed exact-head dac1f45 review with24/24 independent target checks and no actionable finding |
 | QA-01 | #144 hosted review | Completed15 original requests and separate fresh-pin4-case retest; no source/provider/data mutation |
 | Backend lead | `be/vercel-hosted-checkpoint` / #144 | This checkpoint; provider deployment and final verification remain coordinated here |
-| Frontend lead | #140 merged; #141 open | Owns real-browser QA, Frontend source/environment/aliases and release decision |
+| Frontend lead | #140 and #141 merged | Owns real-browser QA, Frontend source/environment/aliases and live Admin-domain/OAuth/release acceptance |
 
 During the owner-approved browser QA window, keep API alias/source and main unchanged so no deployment invalidates its pins. FE confirmed the window ended and released the hold. PR #145 was reviewed at exact head dac1f45c94c146d1a495dfcbe736261acd123312, passed PostgreSQL CI204/204 with no skips, and merged at a13962d49e6fca690fe9d7eae5cee6b79112e96a. The isolated pilot then reached READY at deployment5mWj/sourcea139 and passed the hosted retests recorded above;143 is closed. Keep canonical API DNS on Render. Earlier smoke results must not be relabeled as results from the new source.
 
