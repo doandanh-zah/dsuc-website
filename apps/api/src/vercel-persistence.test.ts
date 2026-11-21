@@ -191,6 +191,36 @@ test("pilot native handler persists authenticated mutations with one attached re
   assert.equal((await call("/me")).body.display_name, "Đã lưu 😀");
   assert.equal((await call("/admin/users")).status, 403);
   assert.equal((await call("/%61dmin/users")).status, 403);
+  // Exercise transaction wrappers with max1, not only single-query reads.
+  await admin.query(
+    "UPDATE users SET role='member',position='president',member_number=1 WHERE id=$1",
+    [user],
+  );
+  assert.equal((await call("/admin/users")).status, 200);
+  assert.equal(
+    (
+      await call("/admin/site_stats", "POST", {
+        value: "1",
+        label_vi: "Một",
+        label_en: "One",
+        sort_order: 1,
+        visible: true,
+      })
+    ).status,
+    201,
+  );
+  assert.equal((await call("/courses")).status, 200);
+  const invalid = await fetch(base + "/me", {
+    method: "PATCH",
+    headers: {
+      authorization: "Bearer pilot-fixture",
+      "content-type": "application/json",
+    },
+    body: "{broken",
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal((await call("/me")).body.display_name, "Đã lưu 😀");
   await admin.query(
     "UPDATE users SET status='locked',lock_reason='Fixture' WHERE id=$1",
     [user],
