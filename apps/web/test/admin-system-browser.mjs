@@ -15,7 +15,7 @@ const results = [];
 const browser = await chromium.launch({ headless: true, args: ["--host-resolver-rules=MAP admin.localhost 127.0.0.1, MAP localhost 127.0.0.1"] });
 try {
   for (const width of [1440, 390]) {
-    const context = await browser.newContext({ viewport: { width, height: width === 1440 ? 900 : 844 }, reducedMotion: "reduce" });
+    const context = await browser.newContext({ viewport: { width, height: width === 1440 ? 900 : 844 }, isMobile: width === 390, hasTouch: width === 390, reducedMotion: "reduce" });
     await context.addInitScript(() => localStorage.setItem("dsuc.mockMe", JSON.stringify({ role: "member", position: "president", display_name: "Nguyễn Ánh Dương", handle: "anhduong" })));
     const page = await context.newPage();
     const errors = [];
@@ -97,9 +97,17 @@ try {
     assert.equal(unknown.status(), 404);
     await expect(page.getByRole("heading", { level: 1, name: "Không tìm thấy trang này" })).toBeVisible();
     await ready();
+    assert.equal(await page.locator("main").count(), 1);
     const recovery = `http://localhost:${port}/`;
     await expect(page.getByRole("link", { name: "DSUC, về trang chủ", exact: true })).toHaveAttribute("href", recovery);
     await expect(page.getByRole("link", { name: "Về trang chủ", exact: true })).toHaveAttribute("href", recovery);
+    if (width === 390) {
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      const menu = page.getByRole("dialog", { name: "Menu", exact: true });
+      await expect(menu.getByRole("link", { name: "DSUC, về trang chủ", exact: true })).toHaveAttribute("href", recovery);
+      await expect(menu.locator('a[title="Hồ sơ của bạn"]')).toHaveAttribute("href", `http://localhost:${port}/profile`);
+      await page.keyboard.press("Escape");
+    }
     await page.getByRole("link", { name: "DSUC, về trang chủ", exact: true }).click();
     await expect(page).toHaveURL(recovery);
     assert.deepEqual(errors, []);

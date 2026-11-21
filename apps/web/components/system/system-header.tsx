@@ -32,7 +32,7 @@ export function SystemHeader() {
               <li key={link.href}>
                 <a href={link.href} {...(link.external ? EXTERNAL_LINK_PROPS : {})} className="type-micro inline-flex items-center gap-1.5 text-soft transition-colors hover:text-accent">
                   {link.label}
-                  {link.external && <ExternalLinkIcon size={12} />}
+                  {link.external && <><ExternalLinkIcon size={12} /><span className="sr-only">(mở tab mới)</span></>}
                 </a>
               </li>
             ))}
@@ -44,7 +44,7 @@ export function SystemHeader() {
         </div>
         <button type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={open} aria-controls="site-menu" className={buttonClass("secondary", "s", "col-start-4 row-start-1 !p-2 lg:hidden")} onClick={() => { dialogRef.current?.showModal(); setOpen(true); }}><MenuIcon size={18} /></button>
       </header>
-      <SiteMenu dialogRef={dialogRef} onOpenChange={setOpen} links={links} />
+      <SiteMenu dialogRef={dialogRef} onOpenChange={setOpen} links={links} homeHref={publicSiteHref("/", hostname, port)} profileHref={publicSiteHref("/profile", hostname, port)} />
     </>
   );
 }
