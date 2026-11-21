@@ -14,7 +14,7 @@ Tracking #134 and #68. Main before this checkpoint: `8c031670486d95fe2d4ce3479fe
 
 **10/10 canonical-host checks passed using the freshly resolved Render edge address while retaining strict CA and hostname verification**: health/public stats/partners/departments200, three exact-origin preflights204, unapproved origin403, missing-bearer me/admin401. No TLS verification bypass, Authorization token or business write was used.
 
-At that check, the machine's ordinary resolver still returned old Vercel addresses and normal-host HTTPS failed. One local cache flush did not change it; no DNS setting, hosts file, proxy or browser state was changed. Thus new-edge TLS/HTTP and public DNS checks pass, while ordinary local-resolver access remains a separate pending gate. Do not transfer historical FE21 checks to this new deployment or call positive auth ready. Keep FE on the verified onrender URL until its normal browser HTTPS works.
+Earlier, the machine resolver cached old Vercel addresses; no DNS settings, hosts file, proxy or browser state were changed. On the next continuation, ordinary DNS resolved Render correctly and normal HTTPS health returned200 after43.492s. A separate normal-DNS strict-TLS run then passed the same10 checks. DNS/TLS/public/denied behavior is now verified through the normal hostname; that cold-request latency is still a real Free-tier limitation. Do not transfer historical FE21 checks or claim positive authenticated/browser acceptance. FE controls any API_URL rollout; onrender remains the fallback.
 
 ## Identity and Admin gate
 
@@ -34,4 +34,4 @@ FE owns browser, apps/web, frontend/Admin domain and environment, no-demo UI, Fi
 
 For DNS rollback, remove only newly created api record `rec_0aa3cec99bc1f81300d96be5` if required, restoring baseline wildcard behavior. Do not replace the zone. Restore only the CORS key if reverting that policy; artifact rollback alone does not restore environment values. Never reset hosted PostgreSQL or replay uncertain mutations automatically.
 
-Next: real API login → approved Admin bootstrap/browser acceptance; ordinary-host DNS/TLS convergence; free serverless feasibility report; FE real persistence/no-demo release. Production mock and API_URL are not changed by this Backend checkpoint. Actual isolated Playground worker/program/tests, authenticated E2E and backup/rollback release acceptance remain open.
+Next: real API login → approved Admin bootstrap/browser acceptance; free serverless feasibility report; FE real persistence/no-demo release. Production mock and API_URL are not changed by this Backend checkpoint. Actual isolated Playground worker/program/tests, authenticated E2E and backup/rollback release acceptance remain open.
