@@ -14,6 +14,12 @@ Every invocation requires both `DSUC_VERCEL_PILOT=enabled` and `NODEJS_HELPERS=0
 
 The handler passes the original native request/response unchanged: URL, query, raw body stream, headers and socket. It does not trust client-supplied original-path or matched-path headers. A rewrite's browser URL remaining unchanged is **not proof** that the native function receives the same `req.url`; hosted path delivery is an explicit acceptance gate below.
 
+## Application header budget
+
+Hosted front-door review for issue #143 confirmed that a 24KiB header could reach `/health` successfully when the function bypassed the standalone server's native 16KiB parser limit. The application now bounds the aggregate header block before origin, identity, account/database or route work. The budget is 16,384 bytes of the application-visible `rawHeaders`: UTF-8 name bytes, `: `, UTF-8 value bytes and CRLF for each pair, plus the final CRLF; the request line is excluded. The count is incremental and never joins untrusted header values into a large string.
+
+This is a conservative canonical representation of the delivered headers, including any proxy-added fields. It does not reconstruct whitespace or encoding normalized by an upstream parser/proxy. Oversized input returns sanitized `431 invalid_request` without logging or returning header values or tokens. Existing 64-pair, duplicate-header and malformed-target checks retain their behavior, and the standalone native parser guard remains enabled. Local regression uses a 64KiB native parser to prove the application rejects 24KiB and aggregate small fields, accepts exactly 16,384 canonical bytes, rejects one byte more and retains normal behavior. The coordinator must redeploy the reviewed source and rerun the failed hosted case.
+
 ## Lifecycle and connections
 
 `createApp` now returns its full request Promise. The native server may continue ignoring that return value as before. The function adapter both awaits it and registers that same work with `waitUntil`, including when a response deadline ends HTTP before already-started work settles. This does not cancel SQL, guarantee rollback after a provider termination, or extend the platform's hard execution limit.
