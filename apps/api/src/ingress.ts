@@ -22,9 +22,18 @@ export function ingressLimits(options: IngressOptions = {}) {
 }
 export type IngressLimits = ReturnType<typeof ingressLimits>;
 export class InvalidIngressError extends Error {}
+export class HeaderBytesExceededError extends InvalidIngressError {}
 
 /** Reject ambiguous request targets before URL normalization or domain dispatch. */
 export function requestUrl(req: IncomingMessage): URL {
+  // Canonical application-visible header bytes: UTF-8 name + ": " + value +
+  // CRLF per pair, plus the final CRLF. Excludes the request line. Count parts
+  // incrementally so an oversized value never requires a joined header string.
+  let headerBytes = 2;
+  for (const part of req.rawHeaders) {
+    headerBytes += Buffer.byteLength(part, "utf8") + 2;
+    if (headerBytes > 16384) throw new HeaderBytesExceededError();
+  }
   const raw = req.url ?? "/";
   if (Buffer.byteLength(raw) > 8192 || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(raw)) {
     throw new InvalidIngressError();

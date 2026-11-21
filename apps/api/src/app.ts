@@ -4,7 +4,7 @@ import { IdentityServiceError, InvalidSessionError, type IdentityVerifier } from
 import { bearerToken, isAdminPath, isExpensiveOperation, isPublicGet } from "./security.ts";
 import { routeRegistry } from "./routes/index.ts";
 import type { RouteContext, RouteDatabase, RouteRegistry } from "./routes/types.ts";
-import { boundedRequest, ingressLimits, InvalidIngressError, operationDeadline, requestUrl, type IngressOptions } from "./ingress.ts";
+import { boundedRequest, HeaderBytesExceededError, ingressLimits, InvalidIngressError, operationDeadline, requestUrl, type IngressOptions } from "./ingress.ts";
 import { createRateLimiter, type RateGroup, type RateLimitOptions } from "./rate-limit.ts";
 
 export interface HealthDatabase { query(sql: string): Promise<unknown> }
@@ -78,9 +78,9 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
       path = url.pathname;
       // Reject malformed escapes and classify encoded admin roots before dispatch.
       adminPath = isAdminPath(path);
-    } catch {
+    } catch (cause) {
       res.setHeader("Connection", "close");
-      error(res, 400, "invalid_request", "Invalid request");
+      error(res, cause instanceof HeaderBytesExceededError ? 431 : 400, "invalid_request", "Invalid request");
       return;
     }
     if (!authorizeOrigin(incoming, res, services)) return;
