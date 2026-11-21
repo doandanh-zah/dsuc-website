@@ -33,6 +33,7 @@ try {
     const notFound = await page.goto(`${publicBase}/khoa-hoc-cu`);
     assert.equal(notFound.status(), 404);
     await expect(page.getByRole("heading", { level: 1, name: "Không tìm thấy trang này" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Tài khoản: Nguyễn Ánh Dương", exact: true })).toBeVisible();
     await capture("not-found");
     const geometry = await page.locator("main").evaluate((main) => {
       const paragraphs = main.querySelectorAll("p");
