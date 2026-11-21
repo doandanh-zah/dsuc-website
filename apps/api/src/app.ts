@@ -1,4 +1,4 @@
-import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAdmin, toMe, type AccountStore } from "./accounts.ts";
 import { IdentityServiceError, InvalidSessionError, type IdentityVerifier } from "./identity.ts";
 import { bearerToken, isAdminPath, isExpensiveOperation, isPublicGet } from "./security.ts";
@@ -19,6 +19,8 @@ export interface AppRoutingOptions {
   routes?: RouteRegistry;
   hardening?: { ingress?: IngressOptions; rateLimit?: RateLimitOptions };
 }
+/** Native servers may ignore the return value; function entries must await it. */
+export type AwaitableRequestListener = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
 const unavailableDatabase: RouteDatabase = {
   async query() { throw new Error("Module database is not configured"); },
@@ -62,12 +64,12 @@ function authorizeOrigin(req: IncomingMessage, res: ServerResponse, services: Au
 }
 
 /** B2 installs one default-deny authentication boundary for future B3–B6 handlers. */
-export function createApp(db: HealthDatabase, services?: AuthServices, routing: AppRoutingOptions = {}): RequestListener {
+export function createApp(db: HealthDatabase, services?: AuthServices, routing: AppRoutingOptions = {}): AwaitableRequestListener {
   const routes = routing.routes ?? routeRegistry;
   const limits = ingressLimits(routing.hardening?.ingress);
   const limiter = createRateLimiter(routing.hardening?.rateLimit);
   let inFlight = 0, healthInFlight = 0;
-  return (incoming, res) => {
+  return async (incoming, res) => {
     let url: URL;
     let path: string;
     let adminPath: boolean;
@@ -121,7 +123,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
     const bootstrap = path === "/auth/session" && incoming.method === "POST";
     if (path !== "/health" && limited(incoming.method === "OPTIONS" || publicRequest ? "public" : bootstrap ? "auth" : "protected", incoming.socket.remoteAddress ?? "unknown")) return;
 
-    void (async () => {
+    return (async () => {
       const req = await boundedRequest(incoming, {
         ...limits, bodyBytes: bootstrap ? Math.min(16384, limits.bodyBytes) : limits.bodyBytes
       });

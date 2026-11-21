@@ -16,11 +16,14 @@
     "db:migrate": "node ../../supabase/scripts/migrate.mjs apply",
     "bootstrap:admin": "node --experimental-strip-types src/bootstrap-admin.ts",
     "db:dry-run": "node ../../supabase/scripts/migrate.mjs dry-run",
-    "db:check": "node --experimental-strip-types src/migrate.ts"
+    "db:check": "node --experimental-strip-types src/migrate.ts",
+    "build:vercel": "tsc -p tsconfig.vercel.json",
+    "typecheck:vercel": "tsc -p tsconfig.vercel.json --noEmit --pretty false"
   },
   "dependencies": {
-    "pg": "8.16.3",
-    "@privy-io/node": "0.34.0"
+    "@privy-io/node": "0.34.0",
+    "@vercel/functions": "3.11.3",
+    "pg": "8.16.3"
   },
   "devDependencies": {
     "@types/node": "22.18.1",
