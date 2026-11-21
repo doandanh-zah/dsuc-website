@@ -1,10 +1,12 @@
 # Vercel Node adapter pilot
 
-Issue #138 prepares a separate Node22 Functions entry for the existing API. It retains Privy authentication, the private PostgreSQL schema and domain routes. Local acceptance proves the adapter contract; a hosted Vercel pilot is still pending. Existing Render service, API DNS, Frontend configuration and live database URL remain operational decisions outside this change.
+Issue #138 prepares a separate Node22 Functions entry for the existing API. It retains Privy authentication, the private PostgreSQL schema and domain routes. Local acceptance proves the adapter contract; hosted Vercel acceptance is still pending. Existing Render service, API DNS, Frontend configuration and live database URL remain operational decisions outside this change.
 
 ## Opt-in and entry
 
-The Vercel project root for a future isolated pilot is `apps/api`. Its single native entry is `api/index.ts`; `vercel.json` routes incoming paths to it, requests a 60-second function budget and pins the intended single region `sin1` near the Singapore database. The existing package engine remains Node >=22 <23. Account/region availability and actual runtime selection must be confirmed before deployment.
+The Vercel project root for the isolated pilot is `apps/api`. Its single native entry is `api/index.ts`; `vercel.json` routes incoming paths to it, requests a 60-second function budget and pins the intended single region `sin1` near the Singapore database. The existing package engine remains Node >=22 <23. Account/region availability and actual runtime selection must be confirmed before deployment.
+
+The first hosted build at source `f9fc82b` completed Node22/pnpm and `build:vercel`, then failed with `STATIC_BUILD_NO_OUT_DIR` because `public` was absent. The configuration now explicitly sets [outputDirectory](https://vercel.com/docs/project-configuration/vercel-json#outputdirectory) to `public`, tracked by an empty `.gitkeep`. This directory intentionally contains no static application content; the API remains the native function entry. Keep source, server, test and compiled files outside this static output. The next hosted build must verify the emitted function and static artifact before runtime acceptance continues.
 
 Every invocation requires both `DSUC_VERCEL_PILOT=enabled` and `NODEJS_HELPERS=0`. Neither opt-in is automatically set by repository configuration. Missing gates or incomplete configuration return a sanitized 503 before initializing Privy or a database pool. Supply `DATABASE_URL`, `DATABASE_CA_CERT` when required, `PRIVY_APP_ID`, `PRIVY_APP_SECRET` and exact approved `CORS_ORIGINS` through the separately approved secure provider environment. Configuration errors never return their values.
 
