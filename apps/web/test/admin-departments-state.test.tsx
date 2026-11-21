@@ -16,9 +16,11 @@ import { parseRoleRequest } from "@/lib/admin/role-requests";
 import { parseAdminUser } from "@/lib/admin/users";
 
 const lab: Department = { key: "lab/2026", name: "Nhóm nghiên cứu", lead_user_id: null, lead: null, member_count: 0 };
-const request = parseRoleRequest({ id: "r1", user: { id: "u1", role: "community" }, requested_role: "member", department: "Technical", status: "pending", created_at: "2026-11-21T00:00:00Z" })!;
+const request = parseRoleRequest({ id: "r1", user: { id: "u1", role: "community" }, requested_role: "member", department: "lab/2026", status: "pending", created_at: "2026-11-21T00:00:00Z" })!;
 const user = parseAdminUser({ id: "u1", role: "member", department: "Technical", created_at: "2026-11-21T00:00:00Z" })!;
 const changed = vi.fn();
+const approved = vi.fn(async () => {});
+const saved = vi.fn(async () => {});
 const load = vi.fn<(signal?: AbortSignal | null) => Promise<unknown>>();
 const frames: string[][] = [];
 let host: HTMLDivElement;
@@ -36,21 +38,32 @@ function Probe() {
   return <><output data-state>{JSON.stringify({ departments, loading, error })}</output><button onClick={reload}>Reload departments</button></>;
 }
 async function render(pickers = false) {
-  await act(async () => { root.render(<AdminCountsProvider><Probe /><DepartmentsPanel onChanged={changed} />{pickers && <><section data-role-picker><ApproveDrawer request={request} onClose={() => {}} onApprove={async () => {}} /></section><section data-user-picker><DepartmentDrawer user={user} onClose={() => {}} onSave={async () => {}} /></section></>}</AdminCountsProvider>); });
+  await act(async () => { root.render(<AdminCountsProvider><Probe /><DepartmentsPanel onChanged={changed} />{pickers && <><section data-role-picker><ApproveDrawer request={request} onClose={() => {}} onApprove={approved} /></section><section data-user-picker><DepartmentDrawer user={user} meId={null} onClose={() => {}} onSave={saved} /></section></>}</AdminCountsProvider>); });
 }
 const state = () => JSON.parse(host.querySelector("[data-state]")!.textContent!);
 const cards = () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="Sửa ban "]')];
 const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name)!;
 async function click(target: HTMLButtonElement) { await act(async () => { target.click(); }); }
+function departmentSelect(area: string) {
+  const label = [...host.querySelectorAll<HTMLLabelElement>(`${area} label`)].find((l) => l.textContent === "Ban");
+  return label ? document.getElementById(label.htmlFor) as HTMLSelectElement : null;
+}
 function options(area: string) {
-  const label = [...host.querySelectorAll<HTMLLabelElement>(`${area} label`)].find((l) => l.textContent === "Ban")!;
-  const select = document.getElementById(label.htmlFor) as HTMLSelectElement;
-  return [...select.options].filter((o) => o.value).map((o) => ({ value: o.value, label: o.text }));
+  return [...(departmentSelect(area)?.options ?? [])].filter((o) => o.value).map((o) => ({ value: o.value, label: o.text }));
+}
+async function submit(area: string) {
+  await act(async () => { host.querySelector(`${area} form`)!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+}
+async function selectDepartment(area: string, value: string) {
+  await act(async () => {
+    const select = departmentSelect(area)!; select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 }
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  load.mockReset(); changed.mockReset(); frames.length = 0;
+  load.mockReset(); changed.mockReset(); approved.mockClear(); saved.mockClear(); frames.length = 0;
   vi.mocked(apiFetch).mockReset().mockImplementation(async (path, init) => {
     if (path === "/admin/departments") return load(init?.signal);
     if (path.startsWith("/admin/users?") || path.startsWith("/admin/role-requests?")) return { items: [], next_cursor: null, counts: { pending: 0 } };
@@ -128,6 +141,76 @@ describe("admin departments use only API rows", () => {
     const signal = load.mock.calls[0][0];
     await act(async () => { root.render(null); });
     expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("department-dependent writes wait for verified data", () => {
+  it("keeps the requested department when the API arrives after opening approval", async () => {
+    const response = pending(); load.mockReturnValue(response.promise);
+    await render(true);
+    await submit("[data-role-picker]");
+    expect(approved).not.toHaveBeenCalled();
+    await act(async () => { response.resolve([lab]); });
+    expect(departmentSelect("[data-role-picker]")?.value).toBe(lab.key);
+    await submit("[data-role-picker]");
+    expect(approved).toHaveBeenCalledWith({ role: "member", department: lab.key, position: null, note: null });
+  });
+
+  it("preserves an explicit clear choice when the department list reloads", async () => {
+    load.mockResolvedValue([lab]); await render(true);
+    expect(departmentSelect("[data-role-picker]")?.value).toBe(lab.key);
+    await selectDepartment("[data-role-picker]", "");
+    await click(button("Reload departments"));
+    expect(departmentSelect("[data-role-picker]")?.value).toBe("");
+    await submit("[data-role-picker]");
+    expect(approved).toHaveBeenCalledWith({ role: "member", department: null, position: null, note: null });
+  });
+
+  it("blocks approval on an error and retries without silently clearing the requested department", async () => {
+    load.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce([lab]);
+    await render(true); await submit("[data-role-picker]");
+    expect(approved).not.toHaveBeenCalled();
+    const retry = [...host.querySelectorAll<HTMLButtonElement>("[data-role-picker] button")].find((b) => b.textContent === "Thử lại")!;
+    await click(retry);
+    expect(departmentSelect("[data-role-picker]")?.value).toBe(lab.key);
+    await submit("[data-role-picker]");
+    expect(approved).toHaveBeenCalledWith({ role: "member", department: lab.key, position: null, note: null });
+  });
+
+  it("explains a requested department missing from a successful list before approving without it", async () => {
+    load.mockResolvedValue([]); await render(true);
+    expect(host.querySelector("[data-role-picker]")?.textContent).toContain("Ban được đề nghị không còn trong danh sách.");
+    await submit("[data-role-picker]");
+    expect(approved).toHaveBeenCalledWith({ role: "member", department: null, position: null, note: null });
+  });
+
+  it("preserves an explicit user department clear through loading, error and retry", async () => {
+    const current = { ...lab, key: "Technical", name: "Ban đang có" };
+    const response = pending();
+    load.mockResolvedValueOnce([current, lab]).mockReturnValueOnce(response.promise).mockResolvedValueOnce([current, lab]);
+    await render(true); await selectDepartment("[data-user-picker]", "");
+    await click(button("Reload departments"));
+    expect(host.querySelector("[data-user-picker] form")).toBeNull();
+    await act(async () => { response.reject(new Error("Offline")); });
+    const retry = [...host.querySelectorAll<HTMLButtonElement>("[data-user-picker] button")].find((b) => b.textContent === "Thử lại")!;
+    await click(retry);
+    expect(departmentSelect("[data-user-picker]")?.value).toBe("");
+    await submit("[data-user-picker]");
+    expect(saved).toHaveBeenCalledWith({ department: null, note: null });
+  });
+
+  it("blocks the user department editor until loading/error is resolved", async () => {
+    const response = pending(); load.mockReturnValueOnce(response.promise).mockResolvedValueOnce([lab]);
+    await render(true);
+    expect(host.querySelector("[data-user-picker] form")).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+    await act(async () => { response.reject(new Error("Offline")); });
+    expect(host.querySelector("[data-user-picker] form")).toBeNull();
+    const retry = [...host.querySelectorAll<HTMLButtonElement>("[data-user-picker] button")].find((b) => b.textContent === "Thử lại")!;
+    await click(retry);
+    await selectDepartment("[data-user-picker]", lab.key);
+    await submit("[data-user-picker]");
+    expect(saved).toHaveBeenCalledWith({ department: lab.key, note: null });
   });
 });
 

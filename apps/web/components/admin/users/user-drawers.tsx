@@ -171,7 +171,7 @@ export function RoleDrawer({ user, meId, onClose, onSave }: DrawerProps) {
 
 /** "Chuyển ban". */
 export function DepartmentDrawer({ user, onClose, onSave }: DrawerProps) {
-  const { departments } = useDepartments();
+  const { departments, loading, error: departmentsError, reload } = useDepartments();
   const [form, setForm] = useState({ department: user.department ?? "", note: "" });
   const [submitted, setSubmitted] = useState(false);
   const { saving, error, run } = useSave(onSave);
@@ -181,11 +181,28 @@ export function DepartmentDrawer({ user, onClose, onSave }: DrawerProps) {
 
   const submit = () => {
     setSubmitted(true);
-    if (Object.values(errors).some(Boolean)) return;
+    if (loading || departmentsError || Object.values(errors).some(Boolean)) return;
     const patch = departmentPatch(user, form);
     if (Object.keys(patch).length === 0) return onClose();
     void run(patch);
   };
+
+  if (loading || departmentsError) {
+    return (
+      <div className="flex h-full flex-col gap-5 overflow-y-auto p-5 md:p-7">
+        <h2 className="type-h3 text-fg">Chuyển ban</h2>
+        <UserHeader user={user} />
+        {loading ? <p role="status" className="type-body-s text-soft">Đang tải danh sách ban…</p> : (
+          <div role="alert" className="flex flex-col items-start gap-3">
+            <p className="type-body-s text-danger">Không tải được danh sách ban. {departmentsError}</p>
+            <Button variant="secondary" size="s" onClick={reload}>Thử lại</Button>
+          </div>
+        )}
+        <div className="min-h-2 flex-1" />
+        <div className="flex justify-end"><Button variant="ghost" onClick={onClose}>Huỷ</Button></div>
+      </div>
+    );
+  }
 
   return (
     <DrawerFrame title="Chuyển ban" onClose={onClose} onSubmit={submit} saving={saving} error={error}>
