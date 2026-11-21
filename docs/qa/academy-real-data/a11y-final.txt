@@ -1,0 +1,130 @@
+$ playwright test --trace off
+[WebServer] (node:21334) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] $ next build
+[WebServer] (node:21390) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21455) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21534) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21537) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21533) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21536) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21535) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21538) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21532) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] $ next start -p 3310
+[WebServer] (node:21593) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] $ next dev -p 3311
+[WebServer] (node:21653) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21662) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:21847) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 64 tests using 1 worker
+
+[WebServer] (node:21662) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:21856) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › landing (2.3s)
+  ✓   2 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › verify (valid, guest) (1.9s)
+  ✓   3 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › verify (revoked, guest) (1.8s)
+  ✓   4 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › verify (not found, guest) (1.7s)
+[WebServer] (node:21986) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   5 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › home (signed in) (4.6s)
+[WebServer] (node:21996) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   6 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › academy (1.8s)
+[WebServer] (node:22004) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › course (3.0s)
+  ✓   8 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › lesson (3.6s)
+  ✓   9 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › chapter test (1.7s)
+  ✓  10 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › members (2.8s)
+  ✓  11 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › profile (2.7s)
+  ✓  12 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › profile edit (2.7s)
+  ✓  13 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › playground (4.4s)
+  ✓  14 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin content (2.6s)
+  ✓  15 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin roles (2.7s)
+  ✓  16 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin courses (3.1s)
+[WebServer] (node:22088) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  17 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin course editor (2.9s)
+  ✓  18 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin users (3.0s)
+  ✓  19 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin data (2.7s)
+  ✓  20 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badges (2.6s)
+  ✓  21 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badge edit (2.7s)
+  ✓  22 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badge new (2.6s)
+  ✓  23 [desktop] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badge history (2.7s)
+  ✓  24 [desktop] › e2e/a11y.spec.ts:91:7 › keyboard › skip link is the first stop and moves focus to the content (840ms)
+  ✓  25 [desktop] › e2e/a11y.spec.ts:102:7 › keyboard › focus ring is visible on keyboard focus (693ms)
+  ✓  26 [desktop] › e2e/a11y.spec.ts:115:7 › keyboard › menu dialog closes with Escape and gives focus back (836ms)
+  ✓  27 [desktop] › e2e/a11y.spec.ts:133:7 › reduced motion › landing keeps the sea still and the chapters lit (1.7s)
+  ✓  28 [desktop] › e2e/a11y.spec.ts:144:7 › certificate check › is public, noindex, and shares the holder and course (739ms)
+  ✓  29 [desktop] › e2e/a11y.spec.ts:154:7 › certificate check › checks the code format before looking it up (1.3s)
+  ✓  30 [desktop] › e2e/badge-awards.spec.ts:6:5 › badge award, revoke, public profile, history and CSV (3.5s)
+[WebServer] (node:22170) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  31 [desktop] › e2e/learner-flows.spec.ts:20:5 › HOME links open Academy, lessons and Members; completion survives reload (2.9s)
+  ✓  32 [desktop] › e2e/learner-flows.spec.ts:51:5 › profile controls save changes and create, edit and delete a project (1.3s)
+(node:22187) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  33 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › landing (1.7s)
+  ✓  34 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › verify (valid, guest) (1.8s)
+  ✓  35 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › verify (revoked, guest) (1.5s)
+  ✓  36 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › verify (not found, guest) (1.7s)
+[WebServer] (node:22219) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  37 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › home (signed in) (2.3s)
+[WebServer] (node:22227) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  38 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › academy (1.8s)
+[WebServer] (node:22235) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  39 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › course (1.7s)
+  ✓  40 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › lesson (2.0s)
+  ✓  41 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › chapter test (1.6s)
+  ✓  42 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › members (1.7s)
+  ✓  43 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › profile (1.7s)
+  ✓  44 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › profile edit (1.7s)
+  ✓  45 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › playground (2.1s)
+  ✓  46 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin content (1.6s)
+  ✓  47 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin roles (1.7s)
+  ✓  48 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin courses (1.9s)
+[WebServer] (node:22296) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  49 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin course editor (1.9s)
+  ✓  50 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin users (2.0s)
+  ✓  51 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin data (1.7s)
+  ✓  52 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badges (1.7s)
+  ✓  53 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badge edit (1.8s)
+  ✓  54 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badge new (2.0s)
+  ✓  55 [mobile] › e2e/a11y.spec.ts:76:9 › axe: no serious or critical violations › admin badge history (1.7s)
+  -  56 [mobile] › e2e/a11y.spec.ts:91:7 › keyboard › skip link is the first stop and moves focus to the content
+  -  57 [mobile] › e2e/a11y.spec.ts:102:7 › keyboard › focus ring is visible on keyboard focus
+  ✓  58 [mobile] › e2e/a11y.spec.ts:115:7 › keyboard › menu dialog closes with Escape and gives focus back (793ms)
+  ✓  59 [mobile] › e2e/a11y.spec.ts:133:7 › reduced motion › landing keeps the sea still and the chapters lit (1.7s)
+  ✓  60 [mobile] › e2e/a11y.spec.ts:144:7 › certificate check › is public, noindex, and shares the holder and course (1.3s)
+  ✓  61 [mobile] › e2e/a11y.spec.ts:154:7 › certificate check › checks the code format before looking it up (1.9s)
+[WebServer] (node:22370) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  62 [mobile] › e2e/badge-awards.spec.ts:6:5 › badge award, revoke, public profile, history and CSV (2.0s)
+[WebServer] (node:22374) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  63 [mobile] › e2e/learner-flows.spec.ts:20:5 › HOME links open Academy, lessons and Members; completion survives reload (2.4s)
+  ✓  64 [mobile] › e2e/learner-flows.spec.ts:51:5 › profile controls save changes and create, edit and delete a project (963ms)
+
+  2 skipped
+  62 passed (2.6m)

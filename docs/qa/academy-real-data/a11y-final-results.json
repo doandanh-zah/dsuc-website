@@ -1,0 +1,11 @@
+{
+  "command": "pnpm --filter web test:a11y",
+  "sourceHead": "eac515d61a645578b476eb1d11905cc574f8c59a",
+  "status": "passed",
+  "passed": 62,
+  "skipped": 2,
+  "failed": 0,
+  "duration": "2.6m",
+  "fullSuite": true,
+  "originalProcessHandle": "expired after session limit; complete raw log and passed last-run retained"
+}
