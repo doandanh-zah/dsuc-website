@@ -58,6 +58,7 @@ try {
     await page.goto(`${adminBase}/`);
     await expect(page.getByRole("heading", { level: 1, name: "Nội dung trang chủ" })).toBeVisible();
     assert.equal(new URL(page.url()).pathname, "/");
+    await expect(page.getByRole("link", { name: /Xem trang chủ/ })).toHaveAttribute("href", `${publicBase}/`);
     await page.goto(`${adminBase}/users`);
     await expect(page.getByRole("heading", { level: 1, name: "Người dùng & ban" })).toBeVisible();
     await capture("admin-users");

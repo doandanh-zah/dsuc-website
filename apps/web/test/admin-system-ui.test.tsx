@@ -13,6 +13,9 @@ vi.mock("@/components/system/system-header", () => ({ SystemHeader: () => <heade
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { AdminGuard } from "@/components/auth/admin-guard";
 import { AdminLink } from "@/components/admin/admin-link";
+vi.mock("@/components/admin/content/use-admin-list", () => ({ useAdminList: () => ({ rows: [] }) }));
+vi.mock("@/components/admin/content/content-panel", () => ({ ContentPanel: () => null }));
+import { HomeContentAdmin } from "@/components/admin/content/home-content-admin";
 import { LoginControl } from "@/components/site/login-control";
 import { Logo } from "@/components/site/logo";
 import { NotFoundScreen } from "@/components/system/not-found-screen";
@@ -77,4 +80,14 @@ it("preserves the default profile link and allows a System menu to recover acros
   state.session.authenticated = true;
   expect(renderToStaticMarkup(<LoginControl compact />)).toContain('href="/profile"');
   expect(renderToStaticMarkup(<LoginControl compact profileHref="https://dsuc.website/profile" />)).toContain('href="https://dsuc.website/profile"');
+});
+
+
+it("opens the public home preview from the admin content screen", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host); cleanup = async () => { await act(async () => root.unmount()); host.remove(); };
+  await act(async () => root.render(<HomeContentAdmin />));
+  const preview = Array.from(host.querySelectorAll("a")).find((link) => link.textContent?.includes("Xem trang chủ"));
+  expect(preview?.getAttribute("href")).toBe("https://dsuc.website/");
+  expect(preview?.getAttribute("target")).toBe("_blank");
 });
