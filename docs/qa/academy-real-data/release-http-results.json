@@ -1,0 +1,57 @@
+{
+  "sourceHead": "31def932e928b23346693c7008f47be17c8e969d",
+  "buildId": "HrMFbnKXBEx9bOiNBE6Pa",
+  "origin": "http://127.0.0.1:3521",
+  "requests": [
+    {
+      "path": "/images/mock/course-1.jpg",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/course-2.jpg",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/course-3.jpg",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/project-1.jpg",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account-01.png",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account-02.png",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account-03.png",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account-04.png",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account-05.png",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account-06.png",
+      "status": 404
+    },
+    {
+      "path": "/images/mock/slides/token-account.pdf",
+      "status": 404
+    },
+    {
+      "path": "/api/mock-academy",
+      "method": "POST",
+      "status": 404
+    }
+  ],
+  "status": "passed"
+}

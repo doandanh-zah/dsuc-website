@@ -182,10 +182,10 @@ export function LessonView() {
 
   const [attempt, setAttempt] = useState(0);
   const [courseRev, setCourseRev] = useState(0);
-  const lessonPath = lessonId ? `${LESSON_PATHS.lesson(lessonId)}${attempt ? `?r=${attempt}` : ""}` : "";
-  const coursePath = courseSlug ? `${ACADEMY_PATHS.course(courseSlug)}${courseRev ? `?r=${courseRev}` : ""}` : "";
-  const lessonData = useApiData(lessonPath, parseLessonDetail, Boolean(lessonId));
-  const courseData = useApiData(coursePath, parseCourseDetail, Boolean(courseSlug));
+  const lessonPath = lessonId ? LESSON_PATHS.lesson(lessonId) : "";
+  const coursePath = courseSlug ? ACADEMY_PATHS.course(courseSlug) : "";
+  const lessonData = useApiData(lessonPath, parseLessonDetail, Boolean(lessonId), attempt);
+  const courseData = useApiData(coursePath, parseCourseDetail, Boolean(courseSlug), courseRev);
 
   const [marked, setMarked] = useState<Record<string, boolean>>({});
   const [marking, setMarking] = useState(false);

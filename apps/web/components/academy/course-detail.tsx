@@ -173,8 +173,8 @@ function Message({ title, text, retry }: { title: string; text: string; retry?: 
 export function CourseDetailView() {
   const slug = courseSlugFromPath(usePathname());
   const [attempt, setAttempt] = useState(0);
-  const path = slug ? `${ACADEMY_PATHS.course(slug)}${attempt ? `?r=${attempt}` : ""}` : "";
-  const { data, loading, error } = useApiData(path, parseCourseDetail, Boolean(slug));
+  const path = slug ? ACADEMY_PATHS.course(slug) : "";
+  const { data, loading, error } = useApiData(path, parseCourseDetail, Boolean(slug), attempt);
   // The public code of an earned certificate comes from GET /me/certificates (contract `Certificate.id`).
   const earned = data?.certificate.enabled !== false && Boolean(data?.certificate.earned_at);
   const { data: certs } = useApiData(MY_CERTIFICATES_PATH, parseMyCertificates, earned);

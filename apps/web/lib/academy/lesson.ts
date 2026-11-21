@@ -5,8 +5,8 @@ import type * as Contract from "@/lib/api/learner-types";
 //   POST /lessons/:id/complete   → { completed: true, course_progress }
 //   POST /lessons/:id/answers    { question_id, answer } → AnswerResult
 //
-// Questions never carry the correct answer: the server checks an answer and only then returns
-// `correct_answer` and `explanation`. Text answers are compared after normalizeAnswer().
+// The server checks answers. Learner responses never expose solution keys or explanations;
+// discard these fields defensively while retaining the user's answer and the server outcome.
 
 import { LESSON_KINDS } from "./catalog";
 
@@ -173,8 +173,8 @@ export function parseAnswerResult(v: unknown): AnswerResult | null {
     question_id: qid,
     answer,
     correct: v.correct === true,
-    correct_answer: text(v.correct_answer),
-    explanation: text(v.explanation),
+    correct_answer: null,
+    explanation: null,
   };
 }
 

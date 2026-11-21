@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { CourseCard, CourseCover } from "@/components/academy/course-card";
-import { buttonClass } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { ArrowRightIcon, PlayIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { formatDuration } from "@/lib/academy/format";
@@ -66,14 +67,16 @@ function CardsSkeleton() {
 
 /** Figma "2 · Lối vào Academy" (45:765): resume the latest course, then three courses. */
 export function AcademySection({ id }: { id: string }) {
-  const learning = useApiData(HOME_PATHS.myLearning, parseLearning);
-  const courses = useApiData(coursesPath, parseCourses);
+  const [attempt, setAttempt] = useState(0);
+  const learning = useApiData(HOME_PATHS.myLearning, parseLearning, true, attempt);
+  const courses = useApiData(coursesPath, parseCourses, true, attempt);
 
   const items = learning.data ?? [];
   const resume = currentCourse(items);
   const progressById = new Map(items.map((i) => [i.course.id, i.progress]));
   const list = courses.data ?? [];
   const loading = learning.loading || courses.loading;
+  const error = learning.error ?? courses.error;
   const empty = !loading && !resume && list.length === 0;
 
   return (
@@ -103,15 +106,24 @@ export function AcademySection({ id }: { id: string }) {
 
         {loading ? (
           <CardsSkeleton />
-        ) : empty ? (
+        ) : empty && !error ? (
           <div className="rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
             <h3 className="type-h4 text-fg">Chưa có khoá học nào</h3>
             <p className="type-body-s mt-2 text-soft">
-              Khoá học mới sẽ xuất hiện ở đây. Ghé Academy để xem lộ trình của CLB.
+              Khoá học đã xuất bản sẽ xuất hiện ở đây.
             </p>
           </div>
         ) : (
           <>
+            {error && (
+              <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
+                <h3 className="type-h4 text-fg">Không tải được dữ liệu Academy</h3>
+                <p className="type-body-s text-soft">{error.message}</p>
+                <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
+                  Thử lại
+                </Button>
+              </div>
+            )}
             {resume && <ContinueCard item={resume} />}
             {list.length > 0 && (
               <ul className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0 md:pb-0">

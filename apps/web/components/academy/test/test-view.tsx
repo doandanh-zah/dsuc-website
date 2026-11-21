@@ -42,7 +42,7 @@ function startError(e: unknown): string {
 /** Chapter test: intro → focus-mode runner → result. */
 export function TestView({ courseSlug, testId }: { courseSlug: string; testId: string }) {
   const [rev, setRev] = useState(0);
-  const { data: info, loading, error } = useApiData(`${TEST_PATHS.test(testId)}${rev ? `?r=${rev}` : ""}`, parseTestInfo);
+  const { data: info, loading, error } = useApiData(TEST_PATHS.test(testId), parseTestInfo, true, rev);
   const [phase, setPhase] = useState<Phase>({ kind: "intro" });
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

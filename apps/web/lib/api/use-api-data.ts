@@ -9,14 +9,15 @@ export type ApiData<T> = {
   error: Error | null;
 };
 
-type Loaded<T> = { key: string; data: T | null; error: Error | null };
+type Loaded<T> = { key: string; refreshKey: string | number; data: T | null; error: Error | null };
 
 /**
  * GETs `path` once `enabled` is true and runs the response through `parse`.
  * Errors are returned, never thrown, so a failing block can hide itself without breaking the page.
  * `parse` should be a stable (module-level) function.
+ * Change `refreshKey` to retry the same URL without adding undocumented query parameters.
  */
-export function useApiData<T>(path: string, parse: (raw: unknown) => T, enabled = true): ApiData<T> {
+export function useApiData<T>(path: string, parse: (raw: unknown) => T, enabled = true, refreshKey: string | number = 0): ApiData<T> {
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
 
   useEffect(() => {
@@ -24,17 +25,17 @@ export function useApiData<T>(path: string, parse: (raw: unknown) => T, enabled 
     let cancelled = false;
     apiFetch<unknown>(path).then(
       (raw) => {
-        if (!cancelled) setLoaded({ key: path, data: parse(raw), error: null });
+        if (!cancelled) setLoaded({ key: path, refreshKey, data: parse(raw), error: null });
       },
       (e: unknown) => {
-        if (!cancelled) setLoaded({ key: path, data: null, error: e instanceof Error ? e : new Error(String(e)) });
+        if (!cancelled) setLoaded({ key: path, refreshKey, data: null, error: e instanceof Error ? e : new Error(String(e)) });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [path, parse, enabled]);
+  }, [path, parse, enabled, refreshKey]);
 
-  const current = enabled && loaded?.key === path ? loaded : null;
+  const current = enabled && loaded?.key === path && loaded.refreshKey === refreshKey ? loaded : null;
   return { data: current?.data ?? null, error: current?.error ?? null, loading: enabled && !current };
 }

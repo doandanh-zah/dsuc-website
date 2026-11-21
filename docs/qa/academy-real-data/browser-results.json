@@ -1,0 +1,93 @@
+{
+  "mode": "loopback HTTP fixture; API mock disabled",
+  "results": [
+    {
+      "width": 1440,
+      "scenario": "catalog-empty",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "catalog-error",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "home-empty",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "home-error",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "playground-unavailable",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 1440,
+      "scenario": "API-only-health",
+      "pageErrors": [],
+      "businessMutations": [],
+      "mockAssetOrRpcRequests": [],
+      "undocumentedRefreshQueries": [],
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "catalog-empty",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "catalog-error",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "home-empty",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "home-error",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "playground-unavailable",
+      "seriousOrCriticalAxeViolations": 0,
+      "horizontalOverflow": false,
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "scenario": "API-only-health",
+      "pageErrors": [],
+      "businessMutations": [],
+      "mockAssetOrRpcRequests": [],
+      "undocumentedRefreshQueries": [],
+      "status": "passed"
+    }
+  ]
+}
