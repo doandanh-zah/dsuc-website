@@ -1,6 +1,5 @@
-// Departments ("ban") managed in Admin · "Người dùng & ban": TENTATIVE contract (docs/DECISIONS.md,
-// 2026-11-18). The four departments in lib/profile/departments.ts are the seed data and the
-// fallback when the list cannot be loaded.
+// Departments ("ban") managed in Admin · "Người dùng & ban". The API owns the list;
+// loading, an empty response and an error never substitute local department rows.
 //
 //   GET    /admin/departments          -> Department[]   (display order)
 //   POST   /admin/departments          body: { name }                     -> Department (server makes the key)
@@ -18,8 +17,7 @@
 // - every write adds an audit row (`department.create` / `department.update` / `department.delete`).
 
 import type { ApiFetch } from "@/lib/api/client";
-import { DEPARTMENTS } from "@/lib/profile/departments";
-import { id, isRecord, parseList, parsePerson, text, type AdminPerson } from "./parse";
+import { isRecord, parsePerson, text, type AdminPerson } from "./parse";
 
 /** The department whose lead holds position `media_lead`. */
 export const MEDIA_DEPARTMENT_KEY = "Media";
@@ -44,19 +42,13 @@ export function parseDepartment(v: unknown): Department | null {
   if (!isRecord(v)) return null;
   const key = text(v.key);
   const name = text(v.name);
-  if (!key || !name) return null;
-  const count = typeof v.member_count === "number" && Number.isFinite(v.member_count) ? Math.max(0, Math.floor(v.member_count)) : 0;
-  return { key, name, lead_user_id: id(v.lead_user_id), lead: parsePerson(v.lead), member_count: count };
+  const leadId = v.lead_user_id === null ? null : text(v.lead_user_id);
+  const lead = v.lead === null ? null : parsePerson(v.lead);
+  const count = v.member_count;
+  if (!key || !name || typeof count !== "number" || !Number.isInteger(count) || count < 0 ||
+    (leadId === null && v.lead_user_id !== null) || (lead === null && v.lead !== null)) return null;
+  return { key, name, lead_user_id: leadId, lead, member_count: count };
 }
-
-/** The built-in list, used before the server answers or when it cannot be reached. */
-export const DEFAULT_DEPARTMENTS: Department[] = DEPARTMENTS.map((d) => ({
-  key: d.value,
-  name: d.label,
-  lead_user_id: null,
-  lead: null,
-  member_count: 0,
-}));
 
 export function departmentsApi(fetcher: ApiFetch) {
   const one = (v: unknown) => {
@@ -65,7 +57,11 @@ export function departmentsApi(fetcher: ApiFetch) {
     return row;
   };
   return {
-    list: async () => parseList(await fetcher(DEPARTMENT_PATHS.list), parseDepartment),
+    list: async (signal?: AbortSignal) => {
+      const value = await (signal ? fetcher(DEPARTMENT_PATHS.list, { signal }) : fetcher(DEPARTMENT_PATHS.list));
+      if (!Array.isArray(value)) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
+      return value.map(one);
+    },
     create: async (name: string) => one(await fetcher(DEPARTMENT_PATHS.list, { method: "POST", body: JSON.stringify({ name }) })),
     update: async (key: string, patch: { name?: string; lead_user_id?: string | null }) =>
       one(await fetcher(DEPARTMENT_PATHS.item(key), { method: "PATCH", body: JSON.stringify(patch) })),

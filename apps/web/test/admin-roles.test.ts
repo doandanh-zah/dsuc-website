@@ -64,17 +64,25 @@ describe("approve form", () => {
   const request = parseRoleRequest(raw()) as RoleRequest;
 
   it("starts from what the user asked for, without a position", () => {
-    expect(initialApproveForm(request)).toEqual({ role: "member", department: "Technical", position: "", note: "" });
+    expect(initialApproveForm(request, [{ key: "Technical" }])).toEqual({ role: "member", department: "Technical", position: "", note: "" });
     const odd = parseRoleRequest(raw({ department: "Marketing" })) as RoleRequest;
     expect(initialApproveForm(odd).department).toBe("");
   });
 
   it("allows a position for members only, and media_lead is a valid one", () => {
-    expect(validateApprove({ role: "member", department: "Media", position: "media_lead", note: "" })).toEqual({});
+    expect(validateApprove({ role: "member", department: "Media", position: "media_lead", note: "" }, [{ key: "Media" }])).toEqual({});
     expect(validateApprove({ role: "mentor", department: "", position: "corelead", note: "" }).position).toBeTruthy();
     expect(validateApprove({ role: "member", department: "", position: "king", note: "" }).position).toBeTruthy();
     expect(validateApprove({ role: "member", department: "Nowhere", position: "", note: "" }).department).toBeTruthy();
     expect(validateApprove({ role: "member", department: "", position: "", note: "x".repeat(501) }).note).toBeTruthy();
+  });
+
+  it("uses only explicitly loaded keys, including opaque department IDs", () => {
+    expect(initialApproveForm(request).department).toBe("");
+    expect(validateApprove({ role: "member", department: "Technical", position: "", note: "" }).department).toBeTruthy();
+    const opaque = parseRoleRequest(raw({ department: "lab/2026" })) as RoleRequest;
+    expect(initialApproveForm(opaque, [{ key: "lab/2026" }]).department).toBe("lab/2026");
+    expect(validateApprove({ role: "member", department: "lab/2026", position: "", note: "" }, [{ key: "lab/2026" }])).toEqual({});
   });
 
   it("cleans the input: empty becomes null, mentors lose any position", () => {
