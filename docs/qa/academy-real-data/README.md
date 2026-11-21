@@ -6,6 +6,7 @@ Academy catalog, course, lesson, test and certificate views read API responses. 
 
 - Catalog track failures are visible and retryable independently of successful course data. An empty catalog no longer claims that mentors are currently preparing lessons.
 - HOME Academy distinguishes failed reads from successful empty lists. Retry refetches both endpoints; successful API data remains visible when the other endpoint fails, without invented progress.
+- HOME and Academy retries use a hook refresh key and keep the exact contracted request URLs. No cache-busting query is added. Pending refreshes hide stale data/errors, and an older response cannot replace a newer read.
 - Server certificate metadata imports sample certificates only inside the explicit development mock branch. Production uses the public certificate API or returns no certificate; a 404, outage or malformed response never becomes a sample certificate.
 - The mock grading route imports its grader only after the development/mock guard and request validation. Production returns 404 before loading grading content, including when a mock flag was supplied.
 - Eleven demo images/PDFs moved unchanged from `public/images/mock` to `test/fixtures/media/mock`. Their legacy URLs are served by a closed-list route only in explicit development mock mode; production/API=0 returns 404 without reading files. No landing asset or shared catalog mapping changed. `mock-media-inventory.json` records every asset's byte count and SHA-256.

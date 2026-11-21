@@ -44,11 +44,10 @@ export function AcademyCatalog() {
   const params = useSearchParams();
   const filters = useMemo(() => filtersFromParams(params), [params]);
 
-  // Bumping the key refetches after an error.
+  // Bumping the key refetches the same contracted URLs after an error.
   const [attempt, setAttempt] = useState(0);
-  const suffix = attempt ? `?r=${attempt}` : "";
-  const tracksData = useApiData(`${ACADEMY_PATHS.tracks}${suffix}`, parseTracks);
-  const coursesData = useApiData(`${ACADEMY_PATHS.courses}${suffix}`, parseCourseSummaries);
+  const tracksData = useApiData(ACADEMY_PATHS.tracks, parseTracks, true, attempt);
+  const coursesData = useApiData(ACADEMY_PATHS.courses, parseCourseSummaries, true, attempt);
 
   const navigate = useCallback(
     (next: CatalogFilters) => router.replace(`${pathname}${filtersToSearch(next)}`, { scroll: false }),

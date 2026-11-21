@@ -68,8 +68,8 @@ function CardsSkeleton() {
 /** Figma "2 · Lối vào Academy" (45:765): resume the latest course, then three courses. */
 export function AcademySection({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0);
-  const learning = useApiData(`${HOME_PATHS.myLearning}${attempt ? `?r=${attempt}` : ""}`, parseLearning);
-  const courses = useApiData(`${coursesPath}${attempt ? `&r=${attempt}` : ""}`, parseCourses);
+  const learning = useApiData(HOME_PATHS.myLearning, parseLearning, true, attempt);
+  const courses = useApiData(coursesPath, parseCourses, true, attempt);
 
   const items = learning.data ?? [];
   const resume = currentCourse(items);

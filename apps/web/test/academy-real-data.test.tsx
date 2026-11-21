@@ -78,7 +78,7 @@ describe("API-only Academy catalog", () => {
     vi.mocked(apiFetch).mockResolvedValue([]);
     await retry();
     expect(host.textContent).toContain("Chưa có khoá học nào");
-    expect(vi.mocked(apiFetch).mock.calls.map(([path]) => path)).toContain("/tracks?r=1");
+    expect(vi.mocked(apiFetch).mock.calls.map(([path]) => path)).toEqual(["/tracks", "/courses", "/tracks", "/courses"]);
   });
 
   it("retains actual courses when only tracks fail, without invented tracks", async () => {
@@ -106,8 +106,10 @@ describe("HOME Academy", () => {
     await render(<AcademySection key="failed" id="failed" />);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Không tải được dữ liệu Academy");
     expect(host.textContent).not.toContain("Chưa có khoá học nào");
+    vi.mocked(apiFetch).mockClear();
     vi.mocked(apiFetch).mockResolvedValue([]);
     await retry();
+    expect(vi.mocked(apiFetch).mock.calls.map(([path]) => path)).toEqual(["/me/learning", "/courses?limit=3"]);
     expect(host.textContent).toContain("Chưa có khoá học nào");
     expect(host.textContent).not.toContain("Poisoned");
   });

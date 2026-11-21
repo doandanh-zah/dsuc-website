@@ -25,10 +25,11 @@ try {
       for (const key of ["dsuc.mockAcademy", "dsuc.mockAcademyCatalog", "dsuc.mockCourses", "dsuc.mockLearning", "dsuc.mockBadges"])
         localStorage.setItem(key, JSON.stringify([{ title: "Poisoned local demo", progress: 100 }]));
     });
-    const page = await context.newPage(), errors = [], mutations = [], unwanted = [];
+    const page = await context.newPage(), errors = [], mutations = [], unwanted = [], extraQueries = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("request", (request) => {
       const url = new URL(request.url());
+      if (url.origin === API && url.searchParams.has("r")) extraQueries.push(request.url());
       if (url.origin === API && !["GET", "OPTIONS"].includes(request.method()) && url.pathname !== "/auth/session") mutations.push(`${request.method()} ${url.pathname}`);
       if (/\/images\/mock\/|\/api\/mock-academy|youtube|\.solana\.com/.test(request.url())) unwanted.push(request.url());
     });
@@ -108,8 +109,8 @@ try {
       }
     }
     expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("dsuc.playgroundWallet.")))).toEqual([]);
-    expect(errors).toEqual([]); expect(mutations).toEqual([]); expect(unwanted).toEqual([]);
-    results.push({ width, scenario: "API-only-health", pageErrors: errors, businessMutations: mutations, mockAssetOrRpcRequests: unwanted, status: "passed" });
+    expect(errors).toEqual([]); expect(mutations).toEqual([]); expect(unwanted).toEqual([]); expect(extraQueries).toEqual([]);
+    results.push({ width, scenario: "API-only-health", pageErrors: errors, businessMutations: mutations, mockAssetOrRpcRequests: unwanted, undocumentedRefreshQueries: extraQueries, status: "passed" });
     await context.close();
   }
 } finally { await browser.close(); }
