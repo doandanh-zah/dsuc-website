@@ -70,3 +70,15 @@ Chủ dự án yêu cầu phối hợp FE để dùng dữ liệu thật, bỏ d
 CORS đã cập nhật giữ staging và thêm exact `https://dsuc.website`, `https://admin.dsuc.website`, bằng connector merge-only. Deployment mới **LIVE `dep-dc07n8mtlv9c739d05rg` / `4fb7930c5244db54af15bfb49c11b40933023387`**; ba preflight204 khớp origin, origin lạ403 và onrender health200. Không gán smoke21 cũ cho deployment mới. `api.dsuc.website` còn DNS về Vercel/TLS reset, chưa được công bố hoạt động. Giữ Free, không sửa production mock hoặc frontend environment.
 
 Chi tiết readiness/cost/rollback: [BE-API-DOMAIN-READINESS-2026-11-20.md](BE-API-DOMAIN-READINESS-2026-11-20.md), issue #134. Worker DB đã bàn giao PR133; worker domain bị gián đoạn trước khi viết report, orchestrator hoàn thiện từ bằng chứng chỉ đọc. FE giữ browser và source/domain/env frontend; Backend giữ API/Supabase/bootstrap. Không có schema change trong đợt này.
+
+## API domain và Free-only checkpoint 2026-11-21
+
+Render đã gắn `api.dsuc.website` trong quota miễn phí, trạng thái Verified / Certificate Issued. Backend chỉ thêm api CNAME TTL60 tới service onrender đã xác minh; authoritative và Google/Cloudflare DNS đạt. Mười kiểm tra canonical host qua địa chỉ Render mới đạt với strict TLS; resolver mặc định trên máy còn trả địa chỉ Vercel cũ, nên không coi normal-host/browser cutover đã đạt. Không sửa DNS zone khác hoặc tắt onrender fallback.
+
+Chủ dự án không duyệt $7 always-on; giữ Free và nghiên cứu Vercel Functions/Fluid cho API Node22, chưa chuyển hosting/DNS. Privy origins đang được FE xác nhận và chuẩn bị login thật; bootstrap vẫn chờ existing API user. Chi tiết và rollback: [BE-REAL-API-CUTOVER-2026-11-21.md](BE-REAL-API-CUTOVER-2026-11-21.md).
+
+Kiểm tra tiếp theo: normal DNS đã trả địa chỉ Render và canonical HTTPS health200, lượt cold request mất43.492s. Bộ10 kiểm tra strict TLS/public/CORS/401 bằng normal DNS đạt; không thay thế auth/persistence. Transaction pooler6543 đã kiểm chỉ đọc với runtime role: TLS/private search_path, noCREATE và transaction advisory lock giữa hai clients đạt;0 persistent writes, chưa đổi runtime environment.
+
+Sau real staging login, Backend đã reverify đúng Google target và existing active Community row, xác nhận0admin trước grant, rồi chạy first-admin CLI thành công. Post-check: member/president, member_number dương, đúng1system bootstrap audit; không placeholder/import hoặc email authorization rule. FE đang reload để kiểm Admin HTTP bằng token thật; chưa nhận nghiệm thu browser Admin. Không chạy lại bootstrap.
+
+FE đã reload phiên Google thật trên staging8c03167: Profile thành viên, menu/Admin shell đúng quyền và users list1/1 là owner Member/PRESIDENT, reload giữ role. Browser Admin/users read và membership persistence đạt; Audit route còn placeholder, không nhận Audit UI hoặc toàn bộ CRUD/E2E đã đạt.
