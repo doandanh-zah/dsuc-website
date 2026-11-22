@@ -1,8 +1,14 @@
-import { AdminComingSoon } from "@/components/admin/admin-page-header";
+import { Suspense } from "react";
+import { AuditLog } from "@/components/admin/audit/audit-log";
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
+// /admin/audit?actor=&table=&kind=&range=. Filters are read in the browser (Suspense for
+// useSearchParams). Rendered only after the client-side auth guard resolves.
 export const instant = false;
 
 export default function Page() {
-  return <AdminComingSoon title="Audit log" />;
+  return (
+    <Suspense fallback={null}>
+      <AuditLog />
+    </Suspense>
+  );
 }
