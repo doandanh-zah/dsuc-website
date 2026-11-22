@@ -146,7 +146,10 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
       if (!active()) return;
       // Header/path/origin and bounded body guards precede shared DB writes.
       // Readiness never spends a shared rate budget, even when its DB is down.
-      if (path !== "/health" && await sharedLimited(transportGroup, "ingress")) return;
+      // Only public traffic spends its fleet aggregate before identity exists;
+      // auth/protected aggregates are spent after authentication below, so
+      // unauthenticated clients cannot exhaust them.
+      if (transportGroup === "public" && path !== "/health" && await sharedLimited("public", "ingress")) return;
       // Ingress is complete. The explicit operation deadline now owns this
       // response; a generic 10s idle timer must not cut off the 17s grader.
       // Native keep-alive handling reinstates its shorter idle timeout later.
@@ -210,6 +213,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         error(res, 403, "account_locked", "Account locked");
         return;
       }
+      if (bootstrap && await sharedLimited("auth", "ingress")) return;
       const account = bootstrap ?
         await services.accounts.upsert(identity) :
         await services.accounts.find(identity.did);
@@ -232,6 +236,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         error(res, 403, "forbidden", "Admin access required");
         return;
       }
+      if (await sharedLimited("protected", "ingress")) return;
       if (isExpensiveOperation(path, req.method) &&
           (limited("expensive", account.id) || await sharedLimited("expensive", account.id))) return;
       if (!active()) return;

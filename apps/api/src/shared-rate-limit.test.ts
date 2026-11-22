@@ -6,6 +6,7 @@ import { connect } from "node:net";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { InvalidSessionError } from "./identity.ts";
 import { createApp, type AuthServices, type AppRoutingOptions } from "./app.ts";
 import { makePool } from "./db.ts";
 import type { Account } from "./accounts.ts";
@@ -28,6 +29,7 @@ async function fixture(t: TestContext, gate?: SharedRateGate, options: AppRoutin
     corsOrigins: new Set([origin]),
     identity: { async verify(token) {
       calls.verify++;
+      if (token === "invalid") throw new InvalidSessionError();
       return { did: token === "second" ? user("22222222-2222-4222-8222-222222222222").privy_did : user().privy_did,
         email: null, embeddedSolanaAddress: null, frozen: false };
     } },
@@ -107,12 +109,44 @@ test("shared groups use aggregate ingress and verified accounts, never forwarded
   assert.deepEqual(takes.splice(0), [["auth", "ingress"], ["account", user().id]]);
   for (const token of ["first-token", "rotated-token"]) {
     assert.equal((await f.call("/me", "GET", { authorization: "Bearer " + token })).status, 200);
-    assert.deepEqual(takes.splice(0), [["protected", "ingress"], ["account", user().id]]);
+    assert.deepEqual(takes.splice(0), [["account", user().id], ["protected", "ingress"]]);
   }
   assert.equal((await f.call("/exercises/id/submissions", "POST", { authorization: "Bearer second", forwarded: "for=attacker" }, '{"user_id":"forged"}')).status, 200);
-  assert.deepEqual(takes.splice(0), [["protected", "ingress"], ["account", user("22222222-2222-4222-8222-222222222222").id], ["expensive", user("22222222-2222-4222-8222-222222222222").id]]);
+  assert.deepEqual(takes.splice(0), [["account", user("22222222-2222-4222-8222-222222222222").id], ["protected", "ingress"], ["expensive", user("22222222-2222-4222-8222-222222222222").id]]);
   assert.equal((await f.call("/lessons/id/answers", "POST")).status, 200);
-  assert.deepEqual(takes.splice(0), [["protected", "ingress"], ["account", user().id]]);
+  assert.deepEqual(takes.splice(0), [["account", user().id], ["protected", "ingress"]]);
+});
+
+test("unauthenticated requests never spend any shared budget", async t => {
+  let takes = 0;
+  const f = await fixture(t, { async take() { takes++; return null; } });
+  for (const path of ["/me", "/exercises/id/submissions", "/auth/session"]) {
+    const method = path === "/me" ? "GET" : "POST";
+    const missing = await f.call(path, method, { authorization: "" });
+    assert.equal(missing.status, 401);
+    const invalid = await f.call(path, method, { authorization: "Bearer invalid" });
+    assert.equal(invalid.status, 401);
+  }
+  assert.equal(takes, 0);
+  assert.equal(f.calls.domain, 0);
+  assert.equal(f.calls.accounts, 0);
+});
+
+test("per-account local denial does not spend the protected aggregate and shared protected denial precedes dispatch", async t => {
+  const takes: RateGroup[] = [];
+  const f = await fixture(t, { async take(group) { takes.push(group); return null; } }, { rateLimit: { limits: { account: 1 } } });
+  assert.equal((await f.call("/me")).status, 200);
+  assert.deepEqual(takes.splice(0), ["account", "protected"]);
+  const denied = await f.call("/me");
+  assert.equal(denied.status, 429);
+  assert.deepEqual(takes, []);
+  assert.equal(f.calls.domain, 1);
+
+  const g = await fixture(t, { async take(group) { return group === "protected" ? 9 : null; } });
+  const r = await g.call("/me");
+  assert.equal(r.status, 429);
+  assert.equal(r.headers["retry-after"], "9");
+  assert.equal(g.calls.domain, 0);
 });
 
 test("header/path/origin/body guards and health perform no shared gate work", async t => {
@@ -130,7 +164,8 @@ test("header/path/origin/body guards and health perform no shared gate work", as
 });
 
 test("shared denial/failure stops domain work with sanitized responses while the local fast cap remains first", async t => {
-  for (const blocked of ["protected", "account", "expensive"] as const) {
+  const order = ["account", "protected", "expensive"];
+  for (const blocked of ["account", "protected", "expensive"] as const) {
     for (const failure of [false, true]) {
       const takes: RateGroup[] = [];
       const f = await fixture(t, { async take(group) {
@@ -143,7 +178,7 @@ test("shared denial/failure stops domain work with sanitized responses while the
       assert.deepEqual(r.body, { error: failure ? { code: "service_unavailable", message: "Service unavailable" } : { code: "rate_limited", message: "Too many requests" } });
       assert.equal(r.headers["retry-after"], failure ? undefined : "17");
       assert.equal(f.calls.domain, 0);
-      assert.deepEqual(takes, ["protected", "account", "expensive"].slice(0, ["protected", "account", "expensive"].indexOf(blocked) + 1));
+      assert.deepEqual(takes, order.slice(0, order.indexOf(blocked) + 1));
     }
   }
   let shared = 0;
@@ -154,7 +189,7 @@ test("shared denial/failure stops domain work with sanitized responses while the
 });
 
 test("late shared gates remain awaited and never dispatch work after the response deadline", async t => {
-  for (const blocked of ["protected", "account", "expensive"] as const) {
+  for (const blocked of ["account", "protected", "expensive"] as const) {
     const entered = deferred(), release = deferred();
     const f = await fixture(t, { async take(group) {
       if (group === blocked) { entered.resolve(); await release.promise; }
