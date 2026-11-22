@@ -7,7 +7,7 @@ Mọi người và mọi agent đóng góp vào repo này phải đọc file nà
 dsuc.website: portfolio của DUT Superteam University Club + nơi để tài liệu học (Academy). Không phải mạng xã hội. Đăng nhập bằng Privy (Google / X / GitHub / ví ngoài), mỗi tài khoản có ví Solana nhúng.
 
 - Frontend: `apps/web` — Next.js + TypeScript + Tailwind, deploy Vercel (`dsuc.website`).
-- Backend: `apps/api` — Node + TypeScript + Postgres, deploy Render (`api.dsuc.website`).
+- Backend: `apps/api` — Node + TypeScript + Postgres (Supabase), deploy Vercel project `dsuc-website-api-pilot` (`api.dsuc.website`); Render chỉ còn là đường lui.
 - `contracts/openapi.yaml` + `docs/ENDPOINTS.md`: hợp đồng API (Backend sở hữu).
 - `docs/DESIGN.md`: Figma, token, quy tắc UI (Frontend sở hữu).
 - `docs/DECISIONS.md`: quyết định đã chốt. `docs/STATUS-*.md`: tiến độ.

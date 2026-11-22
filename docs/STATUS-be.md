@@ -2,6 +2,15 @@
 
 Cập nhật 2026-11-22 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Cutover API sang Vercel · 22/11/2026
+
+Chi tiết và rollback: [BE-API-CUTOVER-2026-11-22.md](BE-API-CUTOVER-2026-11-22.md).
+
+- #150 đã squash merge ở main `dc8fb03d5fd6104f038e57bbe8388fd9a9e76a35` sau review độc lập và CI exact head `1a7a216` **219/219 PASS, 0 skip**. Ngân sách chung `auth`/`protected` chỉ bị tiêu sau khi xác thực.
+- Hosted Supabase có **5 migration / 26 bảng**, migration `20261122012859_shared_rate_budgets` áp dụng qua connector Supabase (chủ dự án duyệt), grant/RLS đã kiểm.
+- `https://api.dsuc.website` giờ chạy trên Vercel project `dsuc-website-api-pilot`, deployment `dpl_2xdSGfR1GDwRFarZRP1pCbvvwyyh`, CORS staging/public/Admin. Kiểm tra sau cutover đạt (health/public/preflight3origin/403/401/431, TLS chuẩn). Render vẫn chạy làm đường lui.
+- Còn mở: FE xác nhận luồng đăng nhập thật trên host mới; #151 diễn tập restore 5 migration; nội dung Academy/soạn bài; Playground.
+
 ## Đã tạm dừng và bàn giao theo yêu cầu chủ dự án
 
 Mốc tiếp quản mới: [BE-ORCHESTRATOR-HANDOFF-2026-11-22.md](BE-ORCHESTRATOR-HANDOFF-2026-11-22.md). Main đã đối chiếu `7b6cefd1e8f7b614510f7887214fe2fcbf50ff8e` (#148). Tất cả worker dừng; PostgreSQL tạm port55449 đã dừng, cluster restore riêng đã dừng/xoá. Không có hosted migration/deploy/DNS change trong lúc chốt bàn giao. Các mục phía dưới là checkpoint trước pause; trạng thái mới trong handoff được ưu tiên.
