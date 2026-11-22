@@ -1,0 +1,29 @@
+{
+  "releaseScopePass": true,
+  "mode": "production, NEXT_PUBLIC_API_MOCK=0, DEV_LOGIN=1, E2E_AUTH=1",
+  "ownScopePass": true,
+  "filesScanned": 694,
+  "matches": {
+    "clientFixtureStore": [],
+    "adminFixtureStore": [],
+    "academyFixtureStore": [],
+    "playgroundFixtureStore": [],
+    "playgroundFixtureProgram": [],
+    "devDid": [],
+    "devEmail": [],
+    "testTokenStore": [],
+    "testToken": [],
+    "sampleCertificate": [],
+    "mockGraderImport": [],
+    "realApiOrigin": [
+      "server/chunks/[root-of-the-server]__0eaek56afo6k0._.js",
+      "server/chunks/[root-of-the-server]__0rd862v-f9ww5._.js",
+      "server/chunks/[root-of-the-server]__17jvprztowt06._.js",
+      "server/chunks/ssr/_1ua--g95t2dvi._.js",
+      "server/chunks/ssr/apps_web_lib_env_ts_1lqz3e6bww376._.js",
+      "static/chunks/22pyn523mwg-s.js"
+    ]
+  },
+  "sourceHead": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+  "webTree": "7f6fc717295f7d8619c1813e542671887bd9e99b"
+}
