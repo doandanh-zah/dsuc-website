@@ -2,7 +2,8 @@
 
 export type TokenSymbol = "SOL" | "USDC";
 
-export const USDC_MINT = "EPjFWdd5AufqSSqeM2qjX9KcvXJ8nJ5ZnvqoBzJVDdcz";
+// Circle's native Solana mainnet mint: https://developers.circle.com/stablecoins/usdc-contract-addresses
+export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 export const DECIMALS: Record<TokenSymbol, number> = { SOL: 9, USDC: 6 };
 
@@ -21,7 +22,7 @@ export const SOLANA_CHAIN = "solana:mainnet" as const;
 
 const DEFAULT_RPC_URL = "https://api.mainnet-beta.solana.com";
 
-/** NEXT_PUBLIC_SOLANA_RPC_URL, or the public mainnet endpoint when empty. */
+/** Keyless public endpoint for the signing SDK. Drawer reads use the server-only proxy. */
 export const SOLANA_RPC_URL = (process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "").trim() || DEFAULT_RPC_URL;
 
 /** WebSocket URL for the same RPC (https → wss), used by the login SDK's subscription client. */

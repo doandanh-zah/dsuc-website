@@ -18,11 +18,17 @@ import {
   validateRecipient,
 } from "@/lib/wallet/withdraw";
 
+vi.mock("@/lib/api/client", () => ({ currentAccessToken: vi.fn(async () => "wallet-test-token") }));
+
 afterEach(() => vi.unstubAllGlobals());
 
 const OWN = MOCK_WALLET_ADDRESS;
 const OTHER = MOCK_PHANTOM_ADDRESS;
 const known = { exists: true, hasUsdcAccount: true };
+
+it("uses Circle's published native USDC mainnet mint", () => {
+  expect(USDC_MINT).toBe("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+});
 
 describe("format (vi-VN)", () => {
   it("formats token amounts like the Figma samples", () => {
@@ -347,7 +353,7 @@ describe("fetchRecipientInfo", () => {
       hasUsdcAccount: false,
       owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       executable: false,
-      offCurve: true,
+      offCurve: false,
     });
     expect(recipientProblem("SOL", info)).toHaveProperty("error");
   });

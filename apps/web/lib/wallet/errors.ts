@@ -90,6 +90,8 @@ export function describeWithdrawError(e: unknown, signature?: string): WithdrawF
 export function describeWalletReadError(error: unknown): string {
   if (error instanceof RpcError) {
     switch (error.code) {
+      case "Unauthorized":
+        return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xem dữ liệu ví.";
       case "AccessDenied":
         return "Dịch vụ dữ liệu Solana đang từ chối truy cập. Vui lòng thử lại sau hoặc xem trên Explorer.";
       case "RateLimited":

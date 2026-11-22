@@ -5,6 +5,8 @@ import { fetchPrices, parsePrices, PRICE_TIMEOUT_MS } from "@/lib/wallet/prices"
 import { fetchActivity, fetchBalances, rpcCall, RPC_TIMEOUT_MS, RpcError } from "@/lib/wallet/rpc";
 import { usdcAccountOf } from "@/lib/wallet/transaction";
 
+vi.mock("@/lib/api/client", () => ({ currentAccessToken: vi.fn(async () => "wallet-test-token") }));
+
 const owner = MOCK_WALLET_ADDRESS;
 const result = (value: unknown) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: value }));
 const request = (init: RequestInit) => JSON.parse(String(init.body)) as { method: string; params: unknown[] };
