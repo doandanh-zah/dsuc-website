@@ -149,7 +149,7 @@ describe("test policy and exercises", () => {
     expect(parseTestPolicy({ pass_percent: 80, title: "x" })).toEqual({ ...DEFAULT_TEST_POLICY, pass_percent: 80 });
   });
 
-  it("links an exercise through public_config.question_id, keeping the rest", () => {
+  it("links a free exercise through public_config.question_id, keeping the rest", () => {
     const ex = parseExerciseRow({ id: "e", lesson_id: "l", title: "T", public_config: { tests: [{ name: "a" }], question_id: "old" } })!;
     expect(ex).toMatchObject({ question_id: "old", test_count: 1 });
     expect(linkedConfig(ex.public_config, "new")).toEqual({ tests: [{ name: "a" }], question_id: "new" });
@@ -210,7 +210,9 @@ describe("mock /admin/tables/{questions,tests,exercises}", () => {
     await expect(api.remove(code.id)).rejects.toMatchObject({ status: 409, code: "record_in_use" });
     // Publishing a code question always needs operator approval.
     await expect(courses.publish("c-1")).rejects.toMatchObject({ status: 422, code: "invalid_course", field: "lessons.l-3-3" });
-    await api.link(linked!, null);
+    // The link cannot be removed or moved (backend: 409 id_conflict); the exercise has to go first.
+    await expect(api.link(linked!, null)).rejects.toMatchObject({ status: 409, code: "id_conflict" });
+    await api.removeExercise(ex.id);
     await api.remove(code.id);
     await expect(courses.publish("c-1")).resolves.toMatchObject({ status: "published" });
     // Published questions cannot be deleted any more.

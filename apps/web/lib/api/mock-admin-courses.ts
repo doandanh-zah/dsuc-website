@@ -21,7 +21,7 @@ import { contentProblems, isContentKind, parseContentDraft } from "@/lib/admin/l
 import { ApiError } from "./errors";
 import { writeAudit } from "./mock-admin";
 import { mockLessonBody } from "./mock-academy-content";
-import { checkPublishQuestions, mockAdminQuestionTables } from "./mock-admin-questions";
+import { checkPublishQuestions, mockAdminQuestionTables, publishedExerciseIds } from "./mock-admin-questions";
 import { courseStatus, readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
 import type { Me } from "./types";
 
@@ -307,6 +307,7 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
     const published: StoredCourse = {
       ...course,
       published_question_ids: questionIds,
+      published_exercise_ids: publishedExerciseIds(course, questionIds),
       published: structuredClone(course.draft),
       published_content: structuredClone(course.content ?? {}),
       content_changed: false,

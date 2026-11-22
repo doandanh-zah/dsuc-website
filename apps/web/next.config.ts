@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/members/:handle", destination: "/member-view" },
+      { source: "/admin/courses/:course/lessons/:lesson/exercises/:exercise", destination: "/admin/exercise-edit" },
       { source: "/admin/courses/:course/lessons/:lesson", destination: "/admin/lesson-edit" },
       { source: "/admin/courses/:course", destination: "/admin/course-edit" },
       { source: "/academy/:course/test/:test", destination: "/lesson-view" },

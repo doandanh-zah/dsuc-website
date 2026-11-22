@@ -70,9 +70,35 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
         lesson_id: "l-3-3",
         title: "Counter có giới hạn",
         cluster: "devnet",
-        program_id: null,
-        public_config: { description: "Tăng counter, không vượt giới hạn.", tests: [{ name: "Tăng 1" }, { name: "Không vượt 10" }, { name: "Chỉ owner" }] },
-        official_tests: [],
+        program_id: "Cnt9xQhVwuGFH4XbpTu1sSKs3ozjc6ggSuAGpkBPf8vQ",
+        public_config: {
+          title: "Counter có giới hạn",
+          description: "Gọi increment cho tới khi counter đạt 1000; khi đầy, chương trình trả lỗi CounterFull. Bắt lỗi đó và báo \"Counter đã đầy\".",
+          program: {
+            name: "counter",
+            idl: {
+              instructions: [{ name: "increment", discriminator: [11, 18, 104, 9, 104, 174, 59, 33], accounts: [{ name: "counter", writable: true, signer: false, address: null }], args: [] }],
+              accounts: [{ name: "Counter", discriminator: [255, 176, 4, 245, 188, 253, 124, 25], fields: [{ name: "count", type: "u64" }] }],
+              errors: [{ code: 6000, name: "CounterFull", msg: "Counter đã đầy" }],
+            },
+          },
+          files: [
+            { path: "client/increment.ts", content: "export async function increment(program, counterPda) {\n  try {\n    const sig = await program.methods.increment()\n      .accounts({ counter: counterPda }).rpc();\n    return { ok: true, sig };\n  } catch (e) {\n    // TODO: nhận ra lỗi CounterFull\n    throw e;\n  }\n}\n", readonly: false, language: "typescript" },
+            { path: "client/setup.ts", content: "export const COUNTER_SEED = \"counter\";\n", readonly: false, language: "typescript" },
+            { path: "program/lib.rs", content: "// Chương trình đã deploy sẵn trên devnet.\nuse anchor_lang::prelude::*;\n", readonly: true, language: "rust" },
+            { path: "tests/counter.test.ts", content: "// Test công khai chạy trên trình duyệt.\n", readonly: true, language: "typescript" },
+            { path: "README.md", content: "# Counter có giới hạn\n\nĐọc lỗi Anchor trong e.error.errorCode.code.\n", readonly: true, language: "markdown" },
+          ],
+          entry: "client/increment.ts",
+          test_files: ["tests/counter.test.ts"],
+          tests: [{ name: "gọi increment khi count < 1000" }, { name: "trả về signature giao dịch" }, { name: "báo \"Counter đã đầy\" khi count = 1000" }],
+          hints: ["Đọc lỗi Anchor trong e.error.errorCode.code.", "CounterFull xảy ra khi count đạt 1000."],
+        },
+        official_tests: [
+          { name: "trạng thái on-chain: count tăng đúng 1" },
+          { name: "không gửi giao dịch tới mainnet" },
+          { name: "báo lỗi CounterFull đúng thông điệp" },
+        ],
       },
     ],
   };
@@ -250,22 +276,75 @@ function tests(method: string, rowId: string | null, params: URLSearchParams, in
   return testRow(catalog.courses[owner.index], rowId);
 }
 
+function checkExerciseInput(input: Record<string, unknown>) {
+  if ("title" in input && (typeof input.title !== "string" || !input.title.trim() || input.title.length > 120)) throw invalid("title");
+  if ("program_id" in input && input.program_id !== null && (typeof input.program_id !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.program_id))) {
+    throw invalid("program_id");
+  }
+  if ("public_config" in input && (typeof input.public_config !== "object" || input.public_config === null || Array.isArray(input.public_config))) throw invalid("public_config");
+  if ("official_tests" in input && (!Array.isArray(input.official_tests) || input.official_tests.length > 200)) throw invalid("official_tests");
+}
+
+function checkQuestionLink(catalog: MockCatalog, lessonId: string, config: Record<string, unknown>) {
+  if (!Object.hasOwn(config, "question_id")) return;
+  const qid = config.question_id;
+  const ok = typeof qid === "string" && catalog.courses.some((c) => questionsOf(c).some((q) => q.id === qid && q.lesson_id === lessonId && q.kind === "code"));
+  if (!ok) throw invalid("public_config.question_id");
+}
+
 function exercises(method: string, rowId: string | null, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
   const catalog = readCatalog();
   if (!rowId && method === "GET") {
     const lesson = params.get("filter[lesson_id]");
-    return page(catalog.courses.flatMap(exercisesOf).filter((x) => !lesson || x.lesson_id === lesson), params);
+    const only = params.get("filter[id]");
+    return page(catalog.courses.flatMap(exercisesOf).filter((x) => (!lesson || x.lesson_id === lesson) && (!only || x.id === only)), params);
+  }
+  if (!rowId && method === "POST") {
+    const input = body(init);
+    unknownFields(input, EXERCISE_FIELDS);
+    const lessonId = typeof input.lesson_id === "string" ? input.lesson_id : "";
+    const owner = draftLessonOwner(catalog, lessonId);
+    if (!owner) throw invalid("lesson_id");
+    checkExerciseInput({ title: input.title, ...input });
+    const config = (input.public_config ?? {}) as Record<string, unknown>;
+    checkQuestionLink(catalog, lessonId, config);
+    const row: MockExerciseRow = {
+      id: globalThis.crypto?.randomUUID?.() ?? `ex-${Date.now().toString(36)}`,
+      lesson_id: lessonId,
+      title: (input.title as string).trim(),
+      cluster: "devnet",
+      program_id: (input.program_id ?? null) as string | null,
+      public_config: config,
+      official_tests: input.official_tests ?? [],
+    };
+    const course = catalog.courses[owner.index];
+    touch(catalog, owner.index, { exercises: [...exercisesOf(course), row] });
+    writeAudit({ actor_user_id: me.id, action: "create", table_name: "exercises", record_id: row.id, before: null, after: { ...row } });
+    return row;
   }
   if (!rowId) return undefined;
   const index = catalog.courses.findIndex((c) => exercisesOf(c).some((x) => x.id === rowId));
   if (index === -1) throw new ApiError(404, "not_found", "Không tìm thấy bài Playground (mock).");
-  const list = exercisesOf(catalog.courses[index]);
+  const course = catalog.courses[index];
+  const list = exercisesOf(course);
   const before = list.find((x) => x.id === rowId)!;
+  if (method === "DELETE") {
+    if (course.published_exercise_ids?.includes(rowId)) throw new ApiError(409, "record_in_use", "Bài Playground đã xuất bản (mock).");
+    touch(catalog, index, { exercises: list.filter((x) => x.id !== rowId) });
+    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "exercises", record_id: rowId, before: { ...before }, after: null });
+    return null;
+  }
   if (method !== "PATCH") return undefined;
   const input = body(init);
   unknownFields(input, EXERCISE_FIELDS);
-  if ("public_config" in input && (typeof input.public_config !== "object" || input.public_config === null || Array.isArray(input.public_config))) throw invalid("public_config");
-  const after = { ...before, ...input, id: before.id } as MockExerciseRow;
+  if ("lesson_id" in input && input.lesson_id !== before.lesson_id) throw new ApiError(409, "id_conflict", "Không chuyển bài Playground sang bài khác (mock).");
+  checkExerciseInput(input);
+  const after = { ...before, ...input, id: before.id, lesson_id: before.lesson_id } as MockExerciseRow;
+  // Like the backend: once linked, the question of an exercise never changes or goes away.
+  if (before.public_config.question_id !== undefined && after.public_config.question_id !== before.public_config.question_id) {
+    throw new ApiError(409, "id_conflict", "Exercise question ownership is immutable (mock).");
+  }
+  if (after.public_config.question_id !== before.public_config.question_id) checkQuestionLink(catalog, before.lesson_id, after.public_config);
   touch(catalog, index, { exercises: list.map((x) => (x.id === rowId ? after : x)) });
   writeAudit({ actor_user_id: me.id, action: "update", table_name: "exercises", record_id: rowId, before: { ...before }, after: { ...after } });
   return after;
@@ -286,6 +365,11 @@ export function mockAdminQuestionTables(method: string, pathname: string, params
  * question, a code question without exactly one exercise, any code question at all (the mock never has an
  * operator approval), or a new test without questions → 422 `invalid_course` with `field = lessons.<id>`.
  */
+/** Exercises linked to a visible lesson's question at publish time (kept like published questions). */
+export function publishedExerciseIds(course: StoredCourse, questionIds: string[]): string[] {
+  return exercisesOf(course).filter((x) => questionIds.includes(String(x.public_config.question_id))).map((x) => x.id);
+}
+
 export function checkPublishQuestions(course: StoredCourse): string[] {
   const list = questionsOf(course);
   const exs = exercisesOf(course);

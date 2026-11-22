@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { FilterChip } from "@/components/ui/chip";
-import { Button } from "@/components/ui/button";
+import { AdminLink as Link } from "@/components/admin/admin-link";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { AlertCircleIcon, CopyIcon, GripIcon, InfoIcon, LockIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
@@ -28,6 +29,7 @@ import {
   type QuestionDraft,
   type QuestionKind,
 } from "@/lib/admin/lesson-questions";
+import { exerciseEditPath } from "@/lib/admin/exercise-config";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { useReorder } from "./use-reorder";
 
@@ -56,6 +58,7 @@ type Selected = string | "new" | null;
  * ("Lưu câu"); every write calls `onWrote` so the course `updated_at` and `pending_changes` are reloaded.
  */
 export function QuestionsPanel({
+  courseId,
   lessonId,
   lessonKind,
   lessons,
@@ -64,6 +67,7 @@ export function QuestionsPanel({
   onWrote,
   onDirty,
 }: {
+  courseId: string;
   lessonId: string;
   lessonKind: LessonKind;
   /** Every lesson of the course, for copying (this one is left out). */
@@ -90,7 +94,7 @@ export function QuestionsPanel({
   const row = typeof selected === "string" && selected !== "new" ? rows.find((r) => r.id === selected) : undefined;
   const linked = row ? exercises?.find((x) => x.question_id === row.id) : undefined;
   const dirty = Boolean(
-    draft && (selected === "new" ? draft.prompt.trim() !== "" : row ? !sameQuestion(draft, row) || (draft.kind === "code" && exerciseId !== (linked?.id ?? "")) : false),
+    draft && (selected === "new" ? draft.prompt.trim() !== "" : row ? !sameQuestion(draft, row) || (draft.kind === "code" && !linked && exerciseId !== "") : false),
   );
   const number = selected === "new" ? rows.length + 1 : row ? rows.indexOf(row) + 1 : 0;
 
@@ -161,20 +165,13 @@ export function QuestionsPanel({
         saved = await api.update(row.id, draft);
         onRows(rows.map((r) => (r.id === saved.id ? saved : r)));
       }
-      // Code questions point at one exercise of this lesson (public_config.question_id).
+      // A code question points at one exercise of this lesson (public_config.question_id). The link is set
+      // once: the backend refuses to change it (409 id_conflict), so only a free exercise can be linked.
       const current = exercises?.find((x) => x.question_id === saved.id);
-      const want = draft.kind === "code" ? exercises?.find((x) => x.id === exerciseId) : undefined;
-      if (exercises && current?.id !== want?.id) {
-        let list = exercises;
-        if (current) {
-          const unlinked = await api.link(current, null);
-          list = list.map((x) => (x.id === current.id && unlinked ? unlinked : x));
-        }
-        if (want) {
-          const linkedRow = await api.link(want, saved.id);
-          list = list.map((x) => (x.id === want.id && linkedRow ? linkedRow : x));
-        }
-        setExercises(list);
+      const want = draft.kind === "code" && !current ? exercises?.find((x) => x.id === exerciseId && !x.question_id) : undefined;
+      if (exercises && want) {
+        const linkedRow = await api.link(want, saved.id);
+        setExercises(exercises.map((x) => (x.id === want.id && linkedRow ? linkedRow : x)));
       }
       setSelected(saved.id);
       setDraft(questionDraft(saved));
@@ -193,10 +190,11 @@ export function QuestionsPanel({
     setBusy("delete");
     setError(null);
     try {
-      // The backend refuses to delete a question an exercise still points at.
+      // The backend refuses to delete a question an exercise still points at, and the link cannot be
+      // removed: the exercise goes first (the dialog says so).
       if (linked) {
-        const unlinked = await api.link(linked, null);
-        setExercises((list) => list?.map((x) => (x.id === linked.id && unlinked ? unlinked : x)) ?? list);
+        await api.removeExercise(linked.id);
+        setExercises((list) => list?.filter((x) => x.id !== linked.id) ?? list);
       }
       await api.remove(row.id);
       const next = rows.filter((r) => r.id !== row.id);
@@ -292,6 +290,8 @@ export function QuestionsPanel({
           exercises={exercises}
           exerciseId={exerciseId}
           onExercise={setExerciseId}
+          courseId={courseId}
+          lessonId={lessonId}
           questionId={row?.id ?? null}
           busy={busy}
           dirty={dirty}
@@ -349,7 +349,8 @@ export function QuestionsPanel({
         <div className="flex flex-col gap-3 p-6">
           <h2 className="type-h3 text-fg">Xoá câu {number}?</h2>
           <p className="type-body-s text-soft">
-            Câu hỏi bị xoá khỏi bản nháp của bài.{linked ? " Bài Playground liên kết được giữ, chỉ gỡ liên kết." : ""} Câu đã xuất bản hoặc đã có bài nộp thì không xoá được.
+            Câu hỏi bị xoá khỏi bản nháp của bài.
+            {linked ? ` Bài Playground “${linked.title}” gắn với câu này cũng bị xoá (liên kết không gỡ riêng được).` : ""} Câu hoặc bài Playground đã xuất bản, đã có bài nộp thì không xoá được.
           </p>
           <div className="mt-3 flex justify-end gap-3">
             <Button variant="ghost" onClick={() => setConfirmDelete(false)} autoFocus>
@@ -374,6 +375,8 @@ function QuestionForm({
   exercises,
   exerciseId,
   onExercise,
+  courseId,
+  lessonId,
   questionId,
   busy,
   dirty,
@@ -390,6 +393,8 @@ function QuestionForm({
   exercises: AdminExerciseRow[] | null;
   exerciseId: string;
   onExercise: (id: string) => void;
+  courseId: string;
+  lessonId: string;
   questionId: string | null;
   busy: string | null;
   dirty: boolean;
@@ -404,7 +409,8 @@ function QuestionForm({
   const optionReorder = useReorder("option", (from, to) => set({ options: moveItem(draft.options, from, to) }));
   const promptError = fieldError("prompt");
   const explanationError = fieldError("explanation");
-  const free = exercises?.filter((x) => !x.question_id || x.question_id === questionId) ?? [];
+  const linkedHere = questionId ? exercises?.find((x) => x.question_id === questionId) : undefined;
+  const free = exercises?.filter((x) => !x.question_id) ?? [];
 
   return (
     <div className="flex flex-col gap-5 rounded-lg border border-line-subtle bg-raised p-4 md:p-5">
@@ -572,16 +578,37 @@ function QuestionForm({
           </p>
           {exercises === null ? (
             <p className="type-body-s text-soft">Đang tải bài Playground…</p>
-          ) : free.length === 0 ? (
-            <p className="type-body-s text-soft">Bài này chưa có bài Playground nào còn trống để liên kết. Cấu hình Playground làm ở bước sau.</p>
+          ) : linkedHere ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="type-body-s text-fg">
+                Bài Playground: <span className="font-semibold">{linkedHere.title}</span>
+                {linkedHere.test_count ? <span className="text-soft"> · {linkedHere.test_count} test công khai</span> : null}
+                <span className="type-micro block text-dim">Đã gắn với câu này; không đổi sang bài khác được.</span>
+              </p>
+              <Link href={exerciseEditPath(courseId, lessonId, linkedHere.id)} className={buttonClass("secondary", "s")}>
+                Cấu hình Playground
+              </Link>
+            </div>
           ) : (
-            <SelectField
-              label="Bài Playground liên kết"
-              value={exerciseId}
-              onChange={(e) => onExercise(e.target.value)}
-              placeholder="Chưa liên kết"
-              options={free.map((x) => ({ value: x.id, label: `${x.title}${x.test_count ? ` · ${x.test_count} test công khai` : ""}` }))}
-            />
+            <div className="flex flex-col gap-3">
+              {free.length > 0 && (
+                <SelectField
+                  label="Gắn bài Playground có sẵn của bài"
+                  value={exerciseId}
+                  onChange={(e) => onExercise(e.target.value)}
+                  placeholder="Chưa gắn"
+                  options={free.map((x) => ({ value: x.id, label: `${x.title}${x.test_count ? ` · ${x.test_count} test công khai` : ""}` }))}
+                />
+              )}
+              {free.length > 0 && <p className="type-body-s text-dim">Gắn một lần, không đổi được sau khi lưu.</p>}
+              {questionId ? (
+                <Link href={exerciseEditPath(courseId, lessonId, "new", questionId)} className={`${buttonClass("secondary", "s")} self-start`}>
+                  Tạo bài Playground mới cho câu này
+                </Link>
+              ) : (
+                <p className="type-body-s text-soft">Lưu câu trước, rồi tạo bài Playground cho câu này.</p>
+              )}
+            </div>
           )}
         </div>
       )}
