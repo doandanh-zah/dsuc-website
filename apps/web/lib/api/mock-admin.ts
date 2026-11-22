@@ -494,10 +494,37 @@ function departmentView(d: MockDepartment, users: MockAdminUser[]) {
 }
 
 /**
+ * Sample audit rows shown by `GET /admin/audit-log` under the rows the mock has written (they are
+ * not stored, so `readMockAudit` stays exactly what the screens wrote). Shapes follow
+ * `AdminAudit`; the last one is a system action (`actor_user_id: null`).
+ */
+function seedAudit(): AdminAudit[] {
+  const row = (n: number, hours: number, entry: Omit<AdminAudit, "id" | "created_at">): AdminAudit => ({ ...entry, id: `audit-seed-${n}`, created_at: ago(hours) });
+  return [
+    row(1, 3, { actor_user_id: "u-khoa", action: "approve", table_name: "role_requests", record_id: "rr-0", before: { status: "pending", user_id: "u-phuc", role: "community", position: null, department: null }, after: { status: "approved", user_id: "u-phuc", role: "member", position: null, department: "Technical" } }),
+    row(2, 4, { actor_user_id: "u-duong", action: "update", table_name: "courses", record_id: "c-rust-anchor", before: { slug: "rust-anchor", title: "Rust & Anchor cho người mới", published: false, updated_at: "2026-11-12T08:00:00Z" }, after: { slug: "rust-anchor", title: "Rust & Anchor cho người mới", published: true, updated_at: "2026-11-17T10:05:12Z" } }),
+    row(3, 17, { actor_user_id: "u-duong", action: "create", table_name: "homepage_stats", record_id: "4", before: null, after: { id: 4, value: "8", label: "Giải hackathon", sort_order: 4, visible: true } }),
+    row(4, 20, { actor_user_id: "u-khoa", action: "delete", table_name: "partners", record_id: "p-sample", before: { name: "Đối tác mẫu", logo_url: "https://i.ibb.co/sample/logo.png", visible: false }, after: null }),
+    row(5, 44, { actor_user_id: "u-khoa", action: "update", table_name: "users", record_id: "u-son", before: { role: "mentor", position: null, department: null }, after: { role: "mentor", position: null, department: null, note: "<b>Không render HTML</b> — mentor không có position" } }),
+    row(6, 60, { actor_user_id: "u-ha", action: "lock", table_name: "users", record_id: "u-nam", before: { status: "active" }, after: { status: "locked", lock_reason: "Spam link lừa đảo trong nhóm." } }),
+    row(7, 30 * 24, { actor_user_id: null, action: "update", table_name: "users", record_id: "u-khoa", before: { role: "community", position: null }, after: { role: "member", position: "president", source: "bootstrap" } }),
+  ];
+}
+
+/** GET /admin/audit-log?cursor=&limit= (contracts/openapi.yaml `AdminAuditPage`), newest first. */
+function auditLog(params: URLSearchParams) {
+  const rows = [...readMockAudit(), ...seedAudit()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const offset = Math.max(0, Number(params.get("cursor")) || 0);
+  const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
+  return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
+}
+
+/**
  * Admin endpoints of this file. The caller has already checked that `me` is an admin.
  * Returns `undefined` for paths it does not handle.
  */
 export function mockAdminFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
+  if (pathname === "/admin/audit-log" && method === "GET") return auditLog(params);
   if (pathname === "/admin/role-requests" || pathname.startsWith("/admin/role-requests/")) {
     return roleRequests(method, pathname, params, init, me);
   }
