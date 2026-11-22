@@ -24,6 +24,8 @@ const PAGES = [
   { name: "admin lesson editor (reading)", url: `${MEMBER_URL}/admin/courses/c-1/lessons/l-2-2` },
   { name: "admin lesson editor (video)", url: `${MEMBER_URL}/admin/courses/c-1/lessons/l-2-1` },
   { name: "admin lesson editor (slide)", url: `${MEMBER_URL}/admin/courses/c-1/lessons/l-2-4` },
+  { name: "admin lesson editor (quiz questions)", url: `${MEMBER_URL}/admin/courses/c-1/lessons/l-3-3` },
+  { name: "admin lesson editor (chapter test)", url: `${MEMBER_URL}/admin/courses/c-1/lessons/l-2-t` },
   { name: "admin users", url: `${MEMBER_URL}/admin/users` },
   { name: "admin data", url: `${MEMBER_URL}/admin/data` },
   { name: "admin badges", url: `${MEMBER_URL}/admin/badges` },

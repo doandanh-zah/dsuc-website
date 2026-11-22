@@ -209,11 +209,17 @@ export function LessonQuestions({
   questions,
   initialAnswers,
   className = "",
+  grade,
 }: {
   lessonId: string;
   questions: Question[];
   initialAnswers: AnswerResult[];
   className?: string;
+  /**
+   * Grades in the browser instead of POST /lessons/:id/answers. Only the Admin preview ("Xem như học
+   * viên") passes it, with answer keys from the admin API; learner pages always ask the server.
+   */
+  grade?: (questionId: string, answer: string) => AnswerResult;
 }) {
   const [answers, setAnswers] = useState<Record<string, AnswerResult>>(() =>
     Object.fromEntries(initialAnswers.map((a) => [a.question_id, a])),
@@ -224,6 +230,10 @@ export function LessonQuestions({
 
   const submit: Submit = async (questionId, answer) => {
     setError(null);
+    if (grade) {
+      setAnswers((a) => ({ ...a, [questionId]: grade(questionId, answer) }));
+      return;
+    }
     try {
       const raw = await apiFetch<unknown>(LESSON_PATHS.answers(lessonId), {
         method: "POST",

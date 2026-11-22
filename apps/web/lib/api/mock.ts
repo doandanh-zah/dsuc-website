@@ -370,8 +370,8 @@ async function mockFetchRaw(
     if (awards !== undefined || pathname.startsWith("/admin/badge-awards")) return awards;
     const badges = mockBadgesAdminFetch(method, pathname, init, me);
     if (badges !== undefined || pathname.startsWith("/admin/badges")) return badges;
-    // Lesson content lives with the course catalog (./mock-admin-courses.ts), not the generic tables.
-    if (pathname === "/admin/tables/lessons" || pathname.startsWith("/admin/tables/lessons/")) {
+    // Lesson content, questions, test policies and exercises live with the course catalog (./mock-admin-courses.ts), not the generic tables.
+    if (/^\/admin\/tables\/(lessons|questions|tests|exercises)(\/|$)/.test(pathname)) {
       return mockAdminCoursesFetch(method, pathname, params, init, me);
     }
     let result = mockAdminFetch(method, pathname, params, init, me);
