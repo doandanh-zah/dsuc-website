@@ -1,0 +1,44 @@
+[
+  {
+    "unsafeTargetDenials": 21,
+    "beforeToolsOrArtifacts": true
+  },
+  {
+    "status": "PASS",
+    "versions": {
+      "cli": "3.2.0",
+      "dump": "pg_dump (PostgreSQL) 15.15 (Homebrew)",
+      "restore": "pg_restore (PostgreSQL) 15.15 (Homebrew)",
+      "psql": "psql (PostgreSQL) 15.15 (Homebrew)"
+    },
+    "migrations": [
+      "20261119175551",
+      "20261119182755",
+      "20261119184021",
+      "20261119190817"
+    ],
+    "tables": 24,
+    "auditEvents": 2,
+    "sourceAndDestinationCompared": true,
+    "effectivePrivilegeAndConstraintProbes": true,
+    "privateArchive": "0600",
+    "privateDirectory": "0700",
+    "elapsedMs": 4125,
+    "cleanup": "complete"
+  },
+  {
+    "mode": "restore-failure",
+    "exit": 1,
+    "cleanup": "complete"
+  },
+  {
+    "mode": "SIGTERM",
+    "exit": 143,
+    "cleanup": "complete"
+  },
+  {
+    "mode": "SIGINT",
+    "exit": 130,
+    "cleanup": "complete"
+  }
+]
