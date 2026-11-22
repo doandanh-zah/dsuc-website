@@ -27,6 +27,7 @@ const PAGES = [
   { name: "admin badge edit", url: `${MEMBER_URL}/admin/badges/edit?id=b-anchor` },
   { name: "admin badge new", url: `${MEMBER_URL}/admin/badges/new` },
   { name: "admin badge history", url: `${MEMBER_URL}/admin/badges/history?range=all` },
+  { name: "admin audit", url: `${MEMBER_URL}/admin/audit?range=all` },
 ];
 
 /**
@@ -78,6 +79,12 @@ test.describe("axe: no serious or critical violations", () => {
       await page.goto(url, { waitUntil: "networkidle" });
       await expect(page.locator("main").first()).toBeVisible();
       await page.waitForTimeout(500);
+      if (name === "admin audit") {
+        // Open one row so the before/after diff is scanned too.
+        const row = page.getByRole("button", { expanded: false }).filter({ hasText: "rust-anchor" }).first();
+        await row.click();
+        await expect(page.getByRole("group", { name: "Thay đổi trước và sau" })).toBeVisible();
+      }
       if (name === "playground") {
         // Read-only files too: the editor stays focusable so keyboard users can scroll and select.
         await expect(page.locator(".cm-content").first()).toHaveAttribute("contenteditable", "true");
