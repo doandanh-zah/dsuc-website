@@ -67,3 +67,63 @@ jobs:
       - name: Build API
         if: ${{ hashFiles('apps/api/package.json') != '' }}
         run: pnpm --filter api build
+
+  restore-drill:
+    runs-on: ubuntu-latest
+    env:
+      PGBIN: /usr/lib/postgresql/17/bin
+      RESTORE_DRILL_PG_BIN: /usr/lib/postgresql/17/bin
+      RESTORE_DRILL_CONFIRM: disposable-local-cluster
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+      - name: Install PostgreSQL 17 from the PGDG repository
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg /etc/postgresql-common/createcluster.d
+          echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/no-main.conf
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            | awk -F: '/^fpr/{print $10; exit}' | grep -qx B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-17 postgresql-client-17
+      - name: Start a disposable loopback-only cluster
+        run: |
+          DATA="$RUNNER_TEMP/drill-pg"
+          "$PGBIN/initdb" -D "$DATA" -U drill_admin --auth=trust --encoding=UTF8 --locale=C >/dev/null
+          "$PGBIN/pg_ctl" -D "$DATA" -l "$RUNNER_TEMP/drill-pg.log" -w \
+            -o "-c listen_addresses=127.0.0.1 -c port=55432 -c unix_socket_directories=$DATA" start
+          "$PGBIN/psql" -h 127.0.0.1 -p 55432 -U drill_admin -d postgres -v ON_ERROR_STOP=1 -c \
+            'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS; CREATE ROLE dsuc_api NOLOGIN NOINHERIT NOBYPASSRLS;'
+      - name: Unsafe targets are denied before any tool runs
+        run: |
+          for url in \
+            'postgresql://drill_admin:secret@127.0.0.1:55432/postgres' \
+            'postgresql://drill_admin@db.example.com:5432/postgres' \
+            'postgresql://drill_admin@127.0.0.1:55432/postgres?host=db.example.com' \
+            ''; do
+            if RESTORE_DRILL_DATABASE_URL="$url" node supabase/scripts/restore-drill.mjs >/dev/null 2>"$RUNNER_TEMP/denied.txt"; then
+              echo "Unsafe target was accepted"; exit 1
+            fi
+            grep -q '^Target denied:' "$RUNNER_TEMP/denied.txt"
+          done
+          if RESTORE_DRILL_CONFIRM= RESTORE_DRILL_DATABASE_URL='postgresql://drill_admin@127.0.0.1:55432/postgres' node supabase/scripts/restore-drill.mjs >/dev/null 2>"$RUNNER_TEMP/denied.txt"; then
+            echo "Missing confirmation was accepted"; exit 1
+          fi
+          grep -q '^Target denied:' "$RUNNER_TEMP/denied.txt"
+          test "$("$PGBIN/psql" -h 127.0.0.1 -p 55432 -U drill_admin -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname LIKE 'dsuc_drill_%'")" = 0
+      - name: Rehearse dump and restore of the canonical schema
+        run: |
+          out="$(RESTORE_DRILL_DATABASE_URL='postgresql://drill_admin@127.0.0.1:55432/postgres' node supabase/scripts/restore-drill.mjs)"
+          echo "$out"
+          echo "$out" | tail -1 | node -e '
+            const r = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const migrations = require("fs").readdirSync("supabase/migrations").filter((n) => /^\d{14}_[a-z0-9_]+\.sql$/.test(n)).length;
+            if (r.status !== "PASS" || r.cleanup !== "complete" || r.migrations.length !== migrations) process.exit(1);
+            console.log(`restore drill PASS: ${r.migrations.length} migrations, ${r.tables} tables`);'
+          test "$("$PGBIN/psql" -h 127.0.0.1 -p 55432 -U drill_admin -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname LIKE 'dsuc_drill_%'")" = 0
