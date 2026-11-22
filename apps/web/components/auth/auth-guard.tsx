@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ApiError } from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
+import { API_WAKING_MESSAGE, useApiWaking } from "@/lib/api/use-api-waking";
 import { useSession } from "@/lib/auth/session";
 import { isAdminHost } from "@/lib/admin-url";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const loginOpened = useRef(false);
   const router = useRouter();
   const { error, loading, refresh } = useMe();
+  const waking = useApiWaking();
 
   useEffect(() => {
     if (!ready || authenticated) return;
@@ -32,7 +34,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   if (!ready || !authenticated || loading) {
     return (
       <div aria-busy="true" className="p-4">
-        <p className="text-sm">Đang kiểm tra đăng nhập…</p>
+        <p className="text-sm" role="status">{waking && loading ? API_WAKING_MESSAGE : "Đang kiểm tra đăng nhập…"}</p>
         {ready && !authenticated && configured && <Button variant="secondary" size="s" className="mt-3" onClick={login}>Đăng nhập</Button>}
       </div>
     );

@@ -20,7 +20,71 @@ export type ApiClientOptions = {
   getAuth: () => ApiAuth | null;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Shared cold-start state; defaults to a private one. The app instance uses `apiWarmth`. */
+  warmth?: ApiWarmth;
 };
+
+/**
+ * The hosted API sleeps when idle and its first request after that takes about 45 s.
+ * The first read of a page (or the first after a long pause) may therefore wait longer than
+ * the normal timeout, retrying with backoff. Writes are never repeated automatically.
+ */
+export const COLD_IDLE_MS = 10 * 60_000;
+export const COLD_BUDGET_MS = 75_000;
+export const WAKING_NOTICE_MS = 5_000;
+const COLD_RETRY_STATUSES = new Set([502, 503, 504]);
+
+export type ApiWarmth = {
+  /** True until the API has answered, or again after COLD_IDLE_MS without an answer. */
+  isCold: () => boolean;
+  markAwake: () => void;
+  /** True while a request has been waiting for a cold API for at least WAKING_NOTICE_MS. */
+  waking: () => boolean;
+  subscribe: (listener: () => void) => () => void;
+  /** Counts a request waiting for the API; call the returned function once it is done. */
+  beginWait: () => () => void;
+};
+
+export function createApiWarmth(): ApiWarmth {
+  let lastAnswerAt: number | null = null;
+  let waiting = 0;
+  const listeners = new Set<() => void>();
+  const notify = () => { for (const l of listeners) l(); };
+  return {
+    isCold: () => lastAnswerAt === null || Date.now() - lastAnswerAt >= COLD_IDLE_MS,
+    markAwake: () => { lastAnswerAt = Date.now(); },
+    waking: () => waiting > 0,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    beginWait() {
+      let done = false;
+      waiting += 1;
+      if (waiting === 1) notify();
+      return () => {
+        if (done) return;
+        done = true;
+        waiting -= 1;
+        if (waiting === 0) notify();
+      };
+    },
+  };
+}
+
+function isColdFailure(error: unknown): boolean {
+  return error instanceof ApiError
+    && (error.code === "timeout" || error.code === "network_error" || COLD_RETRY_STATUSES.has(error.status));
+}
+
+function wait(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => { clearTimeout(timer); reject(signal?.reason); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 export type ApiFetch = <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -28,6 +92,8 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
   const refreshes = new WeakMap<ApiAuth, Promise<string | null>>();
   const expirations = new WeakMap<ApiAuth, Promise<void>>();
+  const warmth = options.warmth ?? createApiWarmth();
+  const timeoutMs = options.timeoutMs ?? 15_000;
 
   function expire(auth: ApiAuth) {
     let pending = expirations.get(auth);
@@ -62,11 +128,37 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
       throw new ApiError(0, "mock_disabled", "Dữ liệu mẫu không được bật trong bản phát hành này.");
     }
     checkLearnerRequest(path, init);
+    const method = (init?.method ?? "GET").toUpperCase();
+    // POST /auth/session only creates or returns the caller's own session, so repeating it is safe.
+    const idempotent = method === "GET" || method === "HEAD" || (method === "POST" && path === "/auth/session");
+    if (!idempotent || !warmth.isCold()) return attempt<T>(auth, path, init, timeoutMs);
+
+    const deadline = Date.now() + COLD_BUDGET_MS;
+    let endWait = () => {};
+    const notice = setTimeout(() => { endWait = warmth.beginWait(); }, WAKING_NOTICE_MS);
+    try {
+      for (let n = 0; ; n++) {
+        try {
+          return await attempt<T>(auth, path, init, Math.min(timeoutMs, deadline - Date.now()));
+        } catch (error) {
+          if (!isColdFailure(error) || init?.signal?.aborted) throw error;
+          const delay = Math.min(1_000 * 2 ** n, 8_000);
+          if (deadline - Date.now() - delay < 1_000) throw error;
+          await wait(delay, init?.signal);
+        }
+      }
+    } finally {
+      clearTimeout(notice);
+      endWait();
+    }
+  };
+
+  async function attempt<T>(auth: ApiAuth | null, path: string, init: RequestInit | undefined, attemptTimeoutMs: number): Promise<T> {
     const url = joinUrl(options.baseUrl, path);
     const timeout = new AbortController();
     const signal = init?.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal;
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; timeout.abort(); }, options.timeoutMs ?? 15_000);
+    const timer = setTimeout(() => { timedOut = true; timeout.abort(); }, attemptTimeoutMs);
     let onAbort: () => void = () => {};
     const aborted = new Promise<never>((_, reject) => {
       onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
@@ -86,7 +178,9 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
       headers.delete("Authorization");
       if (token) headers.set("Authorization", `Bearer ${token}`);
       if (typeof init?.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-      return doFetch(url, { ...init, cache: "no-store", headers, signal });
+      const res = await doFetch(url, { ...init, cache: "no-store", headers, signal });
+      if (!COLD_RETRY_STATUSES.has(res.status)) warmth.markAwake();
+      return res;
     }
     async function run(): Promise<T> {
       let res = await send(auth ? await auth.getAccessToken() : null);
@@ -122,7 +216,7 @@ export function createApiFetch(options: ApiClientOptions): ApiFetch {
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
     }
-  };
+  }
 }
 
 function joinUrl(base: string, path: string): string {
@@ -187,8 +281,37 @@ export async function currentAccessToken(): Promise<string | null> {
   return currentAuth ? currentAuth.getAccessToken() : null;
 }
 
+/** Cold-start state of the app-wide client; read by useApiWaking(). */
+export const apiWarmth = createApiWarmth();
+
 export const apiFetch: ApiFetch = createApiFetch({
   baseUrl: API_URL,
   mock: API_MOCK,
   getAuth: () => currentAuth,
+  warmth: apiWarmth,
 });
+
+let wakeSent = false;
+
+/**
+ * Sends one GET /health when the page loads so a sleeping API starts booting before the
+ * visitor needs it. Fire and forget: no retry, no interval, never in mock mode.
+ */
+export function wakeApi(
+  config: { baseUrl: string; mock: boolean; warmth: ApiWarmth; fetch?: typeof fetch } = { baseUrl: API_URL, mock: API_MOCK, warmth: apiWarmth },
+) {
+  if (wakeSent || config.mock || !config.baseUrl) return;
+  wakeSent = true;
+  let url: string;
+  try { url = joinUrl(config.baseUrl, "/health"); } catch { return; }
+  const doFetch = config.fetch ?? ((input, init) => fetch(input, init));
+  doFetch(url, { cache: "no-store", credentials: "omit" }).then(
+    (res) => { if (res.ok) config.warmth.markAwake(); },
+    () => { /* The ping only starts the server; failures are handled by real requests. */ },
+  );
+}
+
+/** Tests only: allow wakeApi() to run again. */
+export function resetWakeApiForTests() {
+  wakeSent = false;
+}

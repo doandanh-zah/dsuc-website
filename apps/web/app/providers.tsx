@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { startTransition, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { WalletProvider } from "@/components/wallet/wallet-provider";
 import { MeProvider } from "@/lib/api/use-me";
-import { setApiAuth, type ApiAuth } from "@/lib/api/client";
+import { setApiAuth, wakeApi, type ApiAuth } from "@/lib/api/client";
 import { SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
 import { privyLoadPlan } from "@/lib/auth/privy-loading";
 import { DEV_LOGIN, TEST_AUTH, PRIVY_APP_ID } from "@/lib/env";
@@ -23,6 +23,9 @@ const TestSessionProvider = process.env.NODE_ENV !== "production"
   ? dynamic(() => import("@/lib/auth/test-session").then((m) => m.TestSessionProvider)) : null;
 
 export function Providers({ children }: { children: ReactNode }) {
+  // One non-blocking GET /health per page load so a sleeping API starts booting early.
+  useEffect(() => { wakeApi(); }, []);
+
   if (TEST_AUTH && TestSessionProvider) {
     return <TestSessionProvider><MeProvider>{children}</MeProvider></TestSessionProvider>;
   }
