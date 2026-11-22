@@ -1,0 +1,76 @@
+{
+  "fixtureOnly": true,
+  "apiMock": false,
+  "results": [
+    {
+      "width": 1440,
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "role-loading",
+        "role-default"
+      ],
+      "pageErrors": [],
+      "writes": [],
+      "departmentCalls": [
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "loading"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "error"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "loaded"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "loading"
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "role-loading",
+        "role-default"
+      ],
+      "pageErrors": [],
+      "writes": [],
+      "departmentCalls": [
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "loading"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "error"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "loaded"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/departments",
+          "mode": "loading"
+        }
+      ]
+    }
+  ]
+}
