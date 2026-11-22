@@ -4,6 +4,7 @@ import { createAccountStore } from "./accounts.ts";
 import { makePool } from "./db.ts";
 import { createPrivyIdentityVerifier } from "./identity.ts";
 import { vercelPilotConfig, type VercelPilotConfig } from "./vercel-config.ts";
+import { createPostgresRateGate } from "./shared-rate-limit.ts";
 
 function initialize(config: VercelPilotConfig): AwaitableRequestListener {
   const identity = createPrivyIdentityVerifier({
@@ -18,7 +19,7 @@ function initialize(config: VercelPilotConfig): AwaitableRequestListener {
       accounts: createAccountStore(pool),
       corsOrigins: config.corsOrigins,
     },
-    { database: pool },
+    { database: pool, hardening: { sharedRateLimit: createPostgresRateGate(pool) } },
   );
 }
 export function createVercelPool(databaseUrl: string) {

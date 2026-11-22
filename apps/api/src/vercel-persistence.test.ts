@@ -10,6 +10,7 @@ import { createAccountStore } from "./accounts.ts";
 import { createApp } from "./app.ts";
 import { createVercelHandler, createVercelPool } from "./vercel-handler.ts";
 import { InvalidSessionError } from "./identity.ts";
+import { createPostgresRateGate } from "./shared-rate-limit.ts";
 
 test("pilot native handler persists authenticated mutations with one attached restricted database connection", async (t) => {
   if (!process.env.DATABASE_URL) {
@@ -137,7 +138,7 @@ test("pilot native handler persists authenticated mutations with one attached re
             },
           },
         },
-        { database: pool },
+        { database: pool, hardening: { sharedRateLimit: createPostgresRateGate(pool!) } },
       );
     },
     {

@@ -5,14 +5,14 @@ import { makePool } from "./db.ts";
 import { runMigrations } from "./migrate.ts";
 import type pg from "pg";
 
-const tables = ["users", "departments", "role_requests", "projects", "featured_members", "badges", "user_badges", "badge_award_events", "tracks", "courses", "chapters", "lessons", "questions", "tests", "test_attempts", "lesson_progress", "lesson_answers", "certificates", "exercises", "exercise_submissions", "site_stats", "partners", "audit_log", "write_guards"];
+const tables = ["users", "departments", "role_requests", "projects", "featured_members", "badges", "user_badges", "badge_award_events", "tracks", "courses", "chapters", "lessons", "questions", "tests", "test_attempts", "lesson_progress", "lesson_answers", "certificates", "exercises", "exercise_submissions", "site_stats", "partners", "audit_log", "write_guards", "rate_budgets", "rate_budget_secret"];
 async function rejectsSql(client: pg.PoolClient, sql: string, values: unknown[] = [], code?: string) {
   await client.query("SAVEPOINT expected_failure");
   await assert.rejects(client.query(sql, values), code ? (error: unknown) => (error as {code: string}).code === code : undefined);
   await client.query("ROLLBACK TO SAVEPOINT expected_failure");
 }
 
-test("canonical CLI history is current; all 24 tables are private and RLS protected", async t => {
+test("canonical CLI history is current; all 26 tables are private and RLS protected", async t => {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
   const pool = makePool();
   try {
@@ -28,7 +28,7 @@ test("canonical CLI history is current; all 24 tables are private and RLS protec
     const policies = (await pool.query<{tablename: string; roles: string[]}>("SELECT tablename, to_json(roles) AS roles FROM pg_policies WHERE schemaname='dsuc'")).rows;
     assert.equal(policies.length, 27);
     assert.ok(policies.every(policy => policy.roles.length === 1 && policy.roles[0] === 'dsuc_api'));
-    assert.deepEqual([...new Set(policies.map(policy => policy.tablename))].sort(), [...tables].sort());
+    assert.deepEqual([...new Set(policies.map(policy => policy.tablename))].sort(), [...tables].filter(name => !["rate_budgets", "rate_budget_secret"].includes(name)).sort());
   } finally { await pool.end(); }
 });
 
