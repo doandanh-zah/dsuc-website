@@ -169,6 +169,7 @@ describe("wakeApi", () => {
     expect(fetcher.mock.calls[0][0]).toBe(`${baseUrl}/health`);
     expect(fetcher.mock.calls[0][1]?.method).toBeUndefined();
     expect(warmth.isCold()).toBe(false);
+    expect((await fetcher.mock.results[0].value as Response).bodyUsed).toBe(true);
     await vi.advanceTimersByTimeAsync(COLD_IDLE_MS * 3);
     expect(fetcher).toHaveBeenCalledOnce();
   });
