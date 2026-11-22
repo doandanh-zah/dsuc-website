@@ -2985,7 +2985,7 @@ paths:
         - "Admin"
       operationId: "adminPublishCourse"
       summary: "adminPublishCourse"
-      description: "Publish immutable snapshot after validation; 422 invalid_course. Learners see only published, visible lessons; enforce members_only and sequential."
+      description: "Publish immutable snapshot after validation; 422 invalid_course carries field `lessons.{lessonId}` when a visible lesson body, question, test policy or code exercise is invalid. Learners see only published, visible lessons; enforce members_only and sequential."
       security:
         -
           privyBearer: []

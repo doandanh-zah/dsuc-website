@@ -310,7 +310,10 @@ export function publicContent(v: Record<string, unknown>, kind: string) {
     };
   return { type: "quiz", intro: v.intro ?? null };
 }
-export function publication(value: unknown): Publication | null {
+export function publication(
+  value: unknown,
+  onInvalidLesson?: (lessonId: string) => void,
+): Publication | null {
   if (
     !isObject(value) ||
     !safeText(value.slug, 200) ||
@@ -390,8 +393,10 @@ export function publication(value: unknown): Publication | null {
           !t.questions.every((q) => question(q, true)) ||
           new Set(t.questions.map((q) => (q as PrivateQuestion).id)).size !==
             t.questions.length
-        )
+        ) {
+          onInvalidLesson?.(l.id);
           return null;
+        }
       } else {
         const body = a.lessons[l.id];
         if (
@@ -402,8 +407,10 @@ export function publication(value: unknown): Publication | null {
           !body.questions.every((q) => question(q, false)) ||
           new Set(body.questions.map((q) => (q as PrivateQuestion).id)).size !==
             body.questions.length
-        )
+        ) {
+          onInvalidLesson?.(l.id);
           return null;
+        }
       }
     }
   }
