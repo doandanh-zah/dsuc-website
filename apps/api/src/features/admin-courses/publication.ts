@@ -97,6 +97,7 @@ export async function buildPublication(
           if (exercises.length !== 1)
             invalidCourse(
               "Code questions require exactly one matching exercise",
+              `lessons.${lesson.id}`,
             );
           const e = exercises[0]!;
           let exercise: ExerciseBundle;
@@ -162,9 +163,11 @@ export async function buildPublication(
   }
   if (draft.certificate && finals !== 1)
     invalidCourse("Certificate courses require exactly one visible final test");
-  if (!publication(snapshot))
+  let badLesson: string | undefined;
+  if (!publication(snapshot, (id) => (badLesson ??= id)))
     invalidCourse(
       "Visible content, questions or test policy are incomplete or invalid",
+      badLesson ? `lessons.${badLesson}` : undefined,
     );
   return snapshot;
 }

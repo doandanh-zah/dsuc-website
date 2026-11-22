@@ -107,6 +107,8 @@ Empty arrays are valid; Frontend hides empty landing sections. Never insert gues
 | GET / POST | `/admin/partners` | Admin | List / `PartnerInput` | 200 `Partner[]` / 201 `Partner` |
 | PATCH / DELETE | `/admin/partners/{id}` | Admin | `PartnerPatch` / — | 200 `Partner` / 204 |
 
+Lesson-content authoring flow (HTTP steps, JSON shapes, errors) for the Admin editor: [BE-ACADEMY-AUTHORING.md](BE-ACADEMY-AUTHORING.md).
+
 Admin generic table access is allowlisted to `badges`, `user_badges`, `site_stats`, `partners`, `tracks`, `courses`, `chapters`, `lessons`, `questions`, `tests`, `exercises`; **not** arbitrary SQL or user privilege tables. Backend enforces field-level validation per table. Every admin write and badge award/revocation produces an immutable audit event with actor, action, before, after, target and timestamp in the same DB transaction. Bootstrap of the first administrator must use a controlled, documented operator action; self-registration cannot create an admin. Protect against deletion/demotion of the last administrator.
 
 Landing admin lists include hidden rows. At most six statistics may have `visible=true` at a time: enforce inside a transaction, including concurrent requests. Each stat value is 1–12 characters and Vietnamese label is mandatory. Partner URLs/logo URLs require http(s). Sort order is integer ≥1; the existing Frontend issues individual `PATCH {sort_order}` requests after drag/drop. Define a deterministic tie-breaker (e.g. creation timestamp and ID) and either serialize reorders transactionally or report 409 for conflicting concurrent changes. Do not let the generic CRUD route bypass these invariants.
@@ -148,7 +150,7 @@ The following paths extend the B0 contract to match merged Frontend screens. **T
 | PUT | `/admin/tracks/order` | `TrackOrder` → `AdminTrack[]` | Validate all keys, apply atomic reorder, audit |
 | GET/POST | `/admin/courses?track=` | `AdminCourseRow[]` / `CourseCreate` → `AdminCourse` | Draft/published/hidden states; 409 slug_taken |
 | GET/PATCH/DELETE | `/admin/courses/{id}` | `AdminCourse` / `CourseDraftPatch` → `AdminCourse` / 204 | Optimistic check base_updated_at, 409 stale_draft; update draft only |
-| POST | `/admin/courses/{id}/publish`, `/unpublish` | `AdminCourse` | On publish 422 invalid_course; student APIs read published snapshot only |
+| POST | `/admin/courses/{id}/publish`, `/unpublish` | `AdminCourse` | On publish 422 `invalid_course` with `field` = `lessons.{lessonId}` when that lesson's body, questions, test policy or code exercise is invalid; student APIs read published snapshot only |
 
 ### Additional schema and policy notes
 
