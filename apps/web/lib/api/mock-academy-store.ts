@@ -43,6 +43,7 @@ export type StoredCourse = {
   exercises?: import("./mock-admin-questions").MockExerciseRow[];
   /** Questions in the last published snapshot (cannot be deleted). */
   published_question_ids?: string[];
+  published_exercise_ids?: string[];
 };
 
 export type MockCatalog = { v: 1; tracks: Track[]; courses: StoredCourse[] };

@@ -53,14 +53,19 @@ function lessonHref(ex: Exercise): string {
   return ex.course_slug && ex.lesson ? `/academy/${ex.course_slug}/${ex.lesson.id}` : "/academy";
 }
 
-export function Playground({ exercise }: { exercise: Exercise }) {
+/**
+ * `preview`: the Admin "Xem như học viên" view of a draft (built in the browser). Running and testing work
+ * as for a learner; submitting is hidden (it would call the learner API) and the page title is left alone.
+ */
+export function Playground({ exercise, preview = false }: { exercise: Exercise; preview?: boolean }) {
   const pg = usePlayground(exercise);
   const desktop = useIsDesktop();
   const [confirm, setConfirm] = useState<"reset" | "wallet" | null>(null);
 
   useEffect(() => {
+    if (preview) return;
     document.title = `${exercise.title} · Playground · DSUC`;
-  }, [exercise.title]);
+  }, [exercise.title, preview]);
 
   const dialogs = (
     <>
@@ -84,11 +89,11 @@ export function Playground({ exercise }: { exercise: Exercise }) {
   );
 
   return desktop ? (
-    <DesktopPlayground pg={pg} onReset={() => setConfirm("reset")} onNewWallet={() => setConfirm("wallet")}>
+    <DesktopPlayground pg={pg} preview={preview} onReset={() => setConfirm("reset")} onNewWallet={() => setConfirm("wallet")}>
       {dialogs}
     </DesktopPlayground>
   ) : (
-    <MobilePlayground pg={pg} onNewWallet={() => setConfirm("wallet")}>
+    <MobilePlayground pg={pg} preview={preview} onNewWallet={() => setConfirm("wallet")}>
       {dialogs}
     </MobilePlayground>
   );
@@ -137,11 +142,13 @@ function RunButtons({ pg, size = "s" }: { pg: PlaygroundState; size?: "s" | "m" 
 
 function DesktopPlayground({
   pg,
+  preview,
   onReset,
   onNewWallet,
   children,
 }: {
   pg: PlaygroundState;
+  preview: boolean;
   onReset: () => void;
   onNewWallet: () => void;
   children: React.ReactNode;
@@ -243,7 +250,7 @@ function DesktopPlayground({
             <WalletCard pg={pg} onNewWallet={onNewWallet} />
           </div>
           <div className="border-t border-line-subtle p-4">
-            <SubmitBlock pg={pg} />
+            {preview ? <p className="type-body-s text-dim">Xem trước: không nộp bài được.</p> : <SubmitBlock pg={pg} />}
           </div>
         </aside>
       </main>
@@ -252,7 +259,7 @@ function DesktopPlayground({
   );
 }
 
-function MobilePlayground({ pg, onNewWallet, children }: { pg: PlaygroundState; onNewWallet: () => void; children: React.ReactNode }) {
+function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: PlaygroundState; preview: boolean; onNewWallet: () => void; children: React.ReactNode }) {
   const ex = pg.exercise;
   const [tab, setTab] = useState<"brief" | "code" | "result">("code");
   const file = ex.files.find((f) => f.path === pg.active) ?? ex.files[0];
@@ -351,7 +358,7 @@ function MobilePlayground({ pg, onNewWallet, children }: { pg: PlaygroundState; 
                 <Terminal pg={pg} interactive={false} />
               </div>
               <WalletCard pg={pg} onNewWallet={onNewWallet} />
-              <SubmitBlock pg={pg} />
+              {preview ? <p className="type-body-s text-dim">Xem trước: không nộp bài được.</p> : <SubmitBlock pg={pg} />}
             </div>
           )}
 
