@@ -199,8 +199,8 @@ Publish chạy lại toàn bộ kiểm tra; không đạt thì khoá giữ nguy�
 |---|---|
 | Bài hiển thị chưa có `content`, sai `type`, thiếu `files`/`pages`/`resources`, URL không phải http(s), sai kiểu/độ dài | `lessons.{id}` |
 | Bài test không có câu hỏi hoặc sai chính sách | `lessons.{id}` |
-| Câu hỏi sai/trùng id; câu code thiếu exercise; exercise chưa được operator duyệt | `lessons.{id}` |
-| Chưa chọn track; không có bài hiển thị nào; chương không tên; bài không tên; hơn một test/chương; `certificate = true` mà không có đúng một test cuối | không có `field` (đọc `message`) |
+| Câu hỏi sai dạng; câu code thiếu exercise hoặc exercise không hợp lệ; exercise chưa được operator duyệt | `lessons.{id}` |
+| Chưa chọn track; không có bài hiển thị nào; chương không tên; bài không tên; hơn một test/chương; `certificate = true` mà không có đúng một test cuối; bài trong draft không khớp chủ sở hữu/loại trong DB; một câu hỏi xuất hiện hai lần | không có `field` (đọc `message`) |
 
 Bài `visible = false` không bị kiểm tra và không vào snapshot.
 

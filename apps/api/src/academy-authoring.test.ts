@@ -197,6 +197,8 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
   const SECRET_EXPLANATION = "SECRET_EXPLANATION_VALUE",
     SECRET_TEXT_KEY = "SECRET-TEXT-KEY",
     SECRET_TEST_KEY = "SECRET-TEST-KEY";
+  /** Exact strings the learner submitted; only these may be echoed back under answer keys. */
+  const submitted = new Set<string>();
   /** Collect every learner-visible secret: marker strings or non-null private keys. */
   const leaks = (value: unknown, path = "$"): string[] => {
     if (typeof value === "string")
@@ -207,7 +209,8 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
         : [];
     if (!value || typeof value !== "object") return [];
     return Object.entries(value).flatMap(([k, v]) =>
-      ["your_answer", "answer"].includes(k) // the learner's own input is echoed back
+      // The learner's own input is echoed back verbatim; anything else is scanned.
+      ["your_answer", "answer"].includes(k) && typeof v === "string" && submitted.has(v)
         ? []
         : ["correct_answer", "explanation", "official_tests", "program_id", "_academy", "draft"].includes(k) &&
       v !== null
@@ -613,8 +616,10 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
   });
 
   await t.test("quiz answers are graded server-side and never reveal the key or explanation", async () => {
-    const answer = (question_id: string, ans: string) =>
-      call(`/lessons/${qz}/answers`, "POST", { question_id, answer: ans }, learner);
+    const answer = (question_id: string, ans: string) => {
+      submitted.add(ans);
+      return call(`/lessons/${qz}/answers`, "POST", { question_id, answer: ans }, learner);
+    };
     let r = await answer(questions.quizChoice!, "c");
     assert.equal(r.status, 200);
     assert.deepEqual(r.body, { question_id: questions.quizChoice, answer: "c", correct: false, correct_answer: null, explanation: null });
@@ -657,6 +662,7 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
       { id: questions.testText, type: "text", prompt: "Câu kiểm tra 2" },
     ]);
     // First attempt: both wrong -> fails, one attempt remains.
+    for (const value of ["c", "nope", "a", " secret-test-key "]) submitted.add(value);
     const saved = await call(`/tests/attempts/${attempt.body.id}`, "PATCH", { answers: { [questions.testChoice!]: "c", [questions.testText!]: "nope" } }, learner);
     assert.equal(saved.status, 200);
     let result = await call(`/tests/attempts/${attempt.body.id}/submit`, "POST", undefined, learner);
