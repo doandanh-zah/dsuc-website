@@ -9,7 +9,8 @@ Chi tiết và rollback: [BE-API-CUTOVER-2026-11-22.md](BE-API-CUTOVER-2026-11-2
 - #150 đã squash merge ở main `dc8fb03d5fd6104f038e57bbe8388fd9a9e76a35` sau review độc lập và CI exact head `1a7a216` **219/219 PASS, 0 skip**. Ngân sách chung `auth`/`protected` chỉ bị tiêu sau khi xác thực.
 - Hosted Supabase có **5 migration / 26 bảng**, migration `20261122012859_shared_rate_budgets` áp dụng qua connector Supabase (chủ dự án duyệt), grant/RLS đã kiểm.
 - `https://api.dsuc.website` giờ chạy trên Vercel project `dsuc-website-api-pilot`, deployment `dpl_2xdSGfR1GDwRFarZRP1pCbvvwyyh`, CORS staging/public/Admin. Kiểm tra sau cutover đạt (health/public/preflight3origin/403/401/431, TLS chuẩn). Render vẫn chạy làm đường lui.
-- Còn mở: FE xác nhận luồng đăng nhập thật trên host mới; #151 diễn tập restore 5 migration; nội dung Academy/soạn bài; Playground.
+- #151 đã merge (`84d1d29`): helper diễn tập restore + job CI `restore-drill` chạy trên PostgreSQL 17 cho mọi PR đụng API/schema; lượt CI cuối PASS 5 migration / 26 bảng. Runbook: [BE-BACKUP-RESTORE.md](BE-BACKUP-RESTORE.md). Chưa lấy backup hosted.
+- Còn mở: FE xác nhận luồng đăng nhập thật trên host mới; nội dung Academy/soạn bài; backup hosted (cần chủ dự án duyệt); Playground.
 
 ## Đã tạm dừng và bàn giao theo yêu cầu chủ dự án
 
