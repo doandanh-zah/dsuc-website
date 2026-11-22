@@ -305,10 +305,10 @@ export function wakeApi(
   let url: string;
   try { url = joinUrl(config.baseUrl, "/health"); } catch { return; }
   const doFetch = config.fetch ?? ((input, init) => fetch(input, init));
-  doFetch(url, { cache: "no-store", credentials: "omit" }).then(
-    (res) => { if (res.ok) config.warmth.markAwake(); },
-    () => { /* The ping only starts the server; failures are handled by real requests. */ },
-  );
+  doFetch(url, { cache: "no-store", credentials: "omit" })
+    // Drain the body: an unread response stays open in the browser and keeps the page from idling.
+    .then(async (res) => { await res.text(); if (res.ok) config.warmth.markAwake(); })
+    .catch(() => { /* The ping only starts the server; failures are handled by real requests. */ });
 }
 
 /** Tests only: allow wakeApi() to run again. */
