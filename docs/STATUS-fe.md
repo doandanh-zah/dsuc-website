@@ -329,29 +329,27 @@ Branch `fe/admin-lesson-questions` (dựng trên PR 1 `fe/admin-lesson-content`)
 
 ## Cần Backend · Nội dung bài trong Admin · 22/11/2026
 
-Đối chiếu 7 màn soạn bài (Figma, bảng route ↔ node trong `docs/DESIGN.md`, "Đã thiết kế, chờ chủ dự án duyệt") với [`BE-ACADEMY-AUTHORING.md`](BE-ACADEMY-AUTHORING.md). Backend **đã có** đường lưu cho phần lớn thiết kế: cấu trúc + thời lượng + hiện/ẩn qua `PATCH /admin/courses/{id}`; `content` từng bài qua `PATCH /admin/tables/lessons/{id}`; câu hỏi qua `/admin/tables/questions`; chính sách test qua `PATCH /admin/tables/tests/{id}`; bài code qua `/admin/tables/exercises`; publish qua `POST /admin/courses/{id}/publish` (422 `invalid_course`, `field = lessons.{id}`). Ảnh dùng `POST /api/upload` của web (JPG/PNG/WebP, `MAX_UPLOAD_BYTES` = 2 MB, khớp nhãn trên frame).
+Đối chiếu 7 màn soạn bài (Figma, bảng route ↔ node trong `docs/DESIGN.md`) với [`BE-ACADEMY-AUTHORING.md`](BE-ACADEMY-AUTHORING.md). Chủ dự án đã duyệt thiết kế ngày 22/11 và chốt các điểm lệch; Figma đã sửa theo quyết định. Backend **đã có** đường lưu cho phần lớn thiết kế: cấu trúc + thời lượng + hiện/ẩn qua `PATCH /admin/courses/{id}`; `content` từng bài qua `PATCH /admin/tables/lessons/{id}`; câu hỏi qua `/admin/tables/questions`; chính sách test qua `PATCH /admin/tables/tests/{id}`; bài code qua `/admin/tables/exercises`; publish qua `POST /admin/courses/{id}/publish` (422 `invalid_course`, `field = lessons.{id}`). Ảnh dùng `POST /api/upload` của web (JPG/PNG/WebP, `MAX_UPLOAD_BYTES` = 2 MB).
 
-Khớp đủ, không cần Backend: nội dung video (`video_url`, `poster_url`, `summary`, `resources[]`), bài đọc (`markdown`, `files[] {name, path, language, code, highlight}`), slide (`pages[] {image_url, alt}`, `pdf_url`), thứ tự câu (`sort_order`), giải thích, đáp án chỉ có ở API admin, test ẩn = `official_tests` (không bao giờ trả học viên), điểm đạt / thời gian / số lượt / thời gian chờ / test cuối khoá, "N thay đổi chưa xuất bản" (`pending_changes`). Mục lục bài đọc sinh ở trình duyệt. "Xem như học viên" dựng ở trình duyệt từ dữ liệu admin bằng component học viên (API học viên chỉ trả snapshot đã xuất bản), không cần endpoint preview.
+Quyết định của chủ dự án (22/11), FE tự làm, không cần Backend:
 
-Trường frame có mà API chưa có, kèm đề xuất:
+- Không có ngân hàng câu hỏi dùng chung: **"Sao chép câu từ bài khác"** (đọc câu gốc, `POST` câu mới với `lesson_id` bài đích). Bài test chọn câu cũng bằng sao chép.
+- Loại câu bản đầu: **Một đáp án** (`choice`, `correct_answer` một id), **Điền** (`text`, 1–20 khoá), **Bài code** (`code`). Không làm "chọn nhiều đáp án" (theo dõi ở issue #162). Giới hạn UI 2–6 phương án (API cho 2–20).
+- PDF slide và video file là **URL** (`pdf_url`, `video_url`); không tải file lên. Thời lượng video nhập tay. Bỏ công tắc split view.
+- Bỏ công tắc "Hết giờ tự nộp" (server luôn tự nộp). Điểm đạt 0–100 theo API.
+- Bài code: nhãn "Cần vận hành duyệt"; publish câu code chưa duyệt → 422, editor dùng `field` để tới bài.
+- Banner 409 `stale_draft` chỉ khi lưu cấu trúc khoá; sau mỗi lần ghi bảng FE nạp lại `updated_at` của khoá.
+- "Xem như học viên" dựng ở trình duyệt từ dữ liệu admin bằng component học viên.
 
-| Màn | Trên frame | API hiện tại | Đề xuất |
-|---|---|---|---|
-| Đọc | Công tắc "Split view trên máy tính" | Không có trường | **Bỏ khỏi frame**: bố cục split đã chốt theo breakpoint (≥ 1024) |
-| Video | "Thời lượng tự điền từ video" | Chỉ có `duration_minutes` nhập tay | **Bỏ chữ "tự điền"**: lấy thời lượng YouTube cần API key; nhập tay |
-| Slide | Tải file PDF lên | `pdf_url` nhận URL http(s); không có kho file (imgbb chỉ nhận ảnh) | **Đổi frame thành ô "Link PDF"**; nếu chủ dự án muốn tải lên thì xin Backend/vận hành một kho file |
-| Câu hỏi | Ngân hàng dùng chung cả khoá, "Thêm từ ngân hàng", "Dùng ở: bài A · test B", công tắc "Lưu vào ngân hàng" | Mỗi câu gắn một `lesson_id`, không đổi được; một câu xuất hiện hai lần thì publish lỗi | **Mâu thuẫn rõ, chờ chủ dự án quyết.** Đề xuất mặc định: đổi ngân hàng thành "Sao chép câu từ bài khác" (FE tạo câu mới bằng `POST`, không tham chiếu chung), bỏ "Dùng ở" và công tắc lưu ngân hàng. Nếu cần ngân hàng thật thì xin Backend thêm bảng/quan hệ câu ↔ bài |
-| Câu hỏi | Loại "Nhiều đáp án" = học viên chọn **tất cả** đáp án đúng | `choice` với `correct_answer` là mảng nghĩa là **chọn một trong nhiều đáp án đều đúng**, không phải chọn nhiều | **Mâu thuẫn rõ, chờ chủ dự án quyết.** (a) đổi nhãn thành "Một đáp án · chấp nhận nhiều phương án đúng" và học viên chỉ chọn một; hoặc (b) xin Backend thêm kiểu chọn nhiều (chấm khớp đủ tập) |
-| Câu hỏi | Giới hạn 2–6 phương án | 2–20 | Giữ 6 làm giới hạn UI hoặc nâng lên 20; không cần Backend |
-| Câu hỏi | "Xáo thứ tự phương án" mỗi câu | Không có trường | Bỏ khỏi frame, hoặc xin Backend thêm `shuffle_options` (server xáo khi trả câu) |
-| Câu hỏi | Chưa có tab "Điền" | API có `kind = text` (nhiều khoá trả lời, so khớp bỏ hoa/thường) | Thêm tab "Điền" vào frame ở vòng sau (không cần Backend) |
-| Test | Chọn câu từ ngân hàng cho bài test | Câu của test tạo với `lesson_id` = bài test | Theo quyết định ở dòng ngân hàng; mặc định "Sao chép câu từ bài khác" |
-| Test | Số câu mỗi lượt, xáo câu, xáo phương án, công tắc "Hết giờ tự nộp" | Bảng `tests` chỉ có `time_limit_minutes`, `pass_percent`, `max_attempts`, `cooldown_minutes`, `is_final` | Bỏ công tắc tự nộp (server luôn tự nộp khi hết giờ). Số câu mỗi lượt + xáo: bỏ khỏi frame hoặc xin Backend thêm `questions_per_attempt`, `shuffle_questions`, `shuffle_options` |
-| Test | Cảnh báo "Đã có 31 lượt làm" | Không có số lượt làm trong API admin | Xin Backend trả `attempt_count` ở dòng `tests` (đọc), hoặc bỏ cảnh báo, chỉ giữ câu "chỉ áp dụng cho lượt mới" |
-| Test | Lỗi "Điểm đạt từ 1 đến 100" | `pass_percent` 0–100 | Sửa chữ thành 0–100, hoặc chủ dự án chốt không cho 0 (FE tự chặn) |
-| Playground | "Lời giải" mẫu + "Chạy test với lời giải mẫu" | Exercise chỉ có `title`, `program_id`, `public_config`, `official_tests`; `public_config` đi tới học viên nên không để lời giải ở đó | Bỏ khỏi frame, hoặc xin Backend thêm trường chỉ admin (`solution_files`) |
-| Playground | Kiểm tra Program Id trên devnet + tải IDL | Không có endpoint | FE gọi RPC devnet trực tiếp (đọc account, kiểm executable); IDL nhập vào `public_config.program.idl`. Không cần Backend |
-| Playground | Publish như bài thường | Publish cần **operator duyệt** program + digest `official_tests` (allowlist môi trường); Admin không tự duyệt được | **Mâu thuẫn rõ, chờ chủ dự án quyết**: thêm nhãn "Cần vận hành duyệt" + giải thích lỗi 422 vào frame; câu code chưa hứa xuất bản được khi Playground còn PARTIAL |
-| Trạng thái lưu | Banner 409 "bản nháp vừa được người khác sửa" cho mọi thay đổi | `stale_draft` chỉ có ở `PATCH /admin/courses/{id}`; ghi bảng nội dung không có `base_updated_at` | Banner chỉ dùng khi lưu cấu trúc. Sau mỗi lần ghi bảng, FE nạp lại `updated_at` của khoá. Nếu cần chống ghi đè nội dung bài khi hai admin cùng sửa thì xin Backend thêm khoá phiên bản cho `lessons`/`questions` |
+**Còn cần Backend (issue #162)**, frame giữ ô và gắn nhãn "Chờ Backend #162"; FE ẩn hoặc vô hiệu các ô này cho tới khi API có:
 
-Việc Backend thật sự cần làm (nếu chủ dự án chọn giữ trên frame): kho file PDF; ngân hàng câu hỏi dùng chung; kiểu chọn nhiều đáp án; `shuffle_options` / `shuffle_questions` / `questions_per_attempt`; `attempt_count`; `solution_files` chỉ admin; khoá phiên bản cho nội dung bài. Mọi dòng còn lại FE tự xử lý hoặc bỏ khỏi frame. Frontend không sửa `contracts/` hay `apps/api/`; không sửa Figma ở bước này.
+| Màn | Ô trên frame | Đề nghị trường |
+|---|---|---|
+| Câu hỏi | Xáo thứ tự phương án (mỗi câu) | `questions.shuffle_options` (server xáo khi trả câu) |
+| Bài test | Xáo thứ tự câu, xáo phương án | `tests.shuffle_questions`, `tests.shuffle_options` |
+| Bài test | Số câu mỗi lượt | `tests.questions_per_attempt` (null = tất cả) |
+| Bài test | Cảnh báo "Đã có N lượt làm" | `attempt_count` (chỉ đọc) ở dòng `tests` trong API admin |
+| Playground | Lời giải mẫu + "Chạy test với lời giải mẫu" | Trường chỉ admin trên `exercises` (ví dụ `solution_files`), không đi vào `public_config` |
+| Câu hỏi (sau) | Chọn nhiều đáp án | Kiểu câu mới, chấm khớp đủ tập đáp án |
+
+Frontend không sửa `contracts/` hay `apps/api/`.
