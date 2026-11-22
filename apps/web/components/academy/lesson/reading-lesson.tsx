@@ -124,6 +124,22 @@ export function ReadingToc({ markdown, hasQuestions }: { markdown: string; hasQu
 }
 
 /**
+ * The markdown body of a reading lesson with the learner styles (react-markdown, raw HTML skipped).
+ * Also used by the Admin preview, which renders it from the draft in the browser.
+ */
+export function ReadingArticle({ markdown, onLineRef, className = "" }: { markdown: string; onLineRef?: (ref: LineRef) => void; className?: string }) {
+  // The handler is read once: callers pass a stable callback (or none, in the Admin preview).
+  const [components] = useState(() => markdownComponents(onLineRef ?? (() => undefined)));
+  return (
+    <article className={`flex min-w-0 flex-col gap-5 ${className}`}>
+      <Markdown components={components} skipHtml>
+        {markdown}
+      </Markdown>
+    </article>
+  );
+}
+
+/**
  * Figma "Học bài · Đọc dài (split view)" (83:1328 / 83:1521): article and a sticky code panel side by side
  * from 1024px; the panel sticks only within the article area. Stacked on mobile.
  */
@@ -136,16 +152,11 @@ export function ReadingLesson({ content }: { content: ReadingContent }) {
       document.getElementById("code-panel")?.scrollIntoView({ block: "start" });
     }
   }, []);
-  const [components] = useState(() => markdownComponents(onLineRef));
   const hasCode = content.files.length > 0;
 
   return (
     <div className={hasCode ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-10" : "max-w-[720px]"}>
-      <article className="flex min-w-0 flex-col gap-5">
-        <Markdown components={components} skipHtml>
-          {content.markdown}
-        </Markdown>
-      </article>
+      <ReadingArticle markdown={content.markdown} onLineRef={onLineRef} />
       {hasCode && (
         <div id="code-panel" className="min-w-0 scroll-mt-20 lg:sticky lg:top-[88px]">
           <CodePanel files={content.files} focus={focus} className="max-h-[70vh] lg:max-h-[calc(100vh-112px)]" />

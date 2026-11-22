@@ -9,7 +9,7 @@ import { requestMockGrades, type MockGradeRequest } from "./mock-grading";
 // locked until the test of chapter n-1 is passed.
 
 import type { Chapter, CourseDetail, CourseSummary } from "@/lib/academy/catalog";
-import { type AnswerResult, type LessonDetail, type Question } from "@/lib/academy/lesson";
+import { type AnswerResult, type LessonContent, type LessonDetail, type Question } from "@/lib/academy/lesson";
 import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
 import { CERTIFICATE_ISSUER, verifyHref } from "@/lib/academy/certificate";
 import { SITE_URL } from "@/lib/env";
@@ -17,7 +17,7 @@ import { mockLessonBody, mockTest, type MockTest } from "./mock-academy-content"
 import type { LearningItem } from "./home";
 import { ApiError } from "./errors";
 import { MOCK_ACADEMY_COURSES, type CourseSeed } from "./mock-academy-seed";
-import { liveCourses, liveTracks } from "./mock-academy-store";
+import { liveCourses, liveTracks, readCatalog } from "./mock-academy-store";
 import type { Role } from "./types";
 
 export const MOCK_ACADEMY_STORAGE_KEY = "dsuc.mockAcademy";
@@ -334,6 +334,49 @@ function openLesson(lessonId: string, state: MockAcademyState) {
   return { ...found, chapter };
 }
 
+/**
+ * Content Admin wrote and published for a lesson (the published snapshot), in the learner shape:
+ * optional fields missing → null. Null when the lesson keeps its seeded body.
+ */
+function publishedContent(courseId: string, lessonId: string, kind: string): LessonContent | null {
+  const stored = readCatalog().courses.find((c) => c.id === courseId)?.published_content;
+  const v = stored && Object.hasOwn(stored, lessonId) ? stored[lessonId] : undefined;
+  if (!isRecord(v) || v.type !== kind) return null;
+  const s = (x: unknown) => (typeof x === "string" ? x : null);
+  if (v.type === "video") {
+    return {
+      type: "video",
+      video_url: s(v.video_url) ?? "about:blank",
+      poster_url: s(v.poster_url),
+      summary: s(v.summary),
+      resources: (Array.isArray(v.resources) ? v.resources.filter(isRecord) : []).map((r) => ({
+        title: s(r.title) ?? "",
+        url: s(r.url) ?? "",
+        kind: r.kind === "pdf" || r.kind === "github" ? r.kind : "link",
+      })),
+    };
+  }
+  if (v.type === "reading") {
+    const files = Array.isArray(v.files) ? v.files.filter(isRecord) : [];
+    return {
+      type: "reading",
+      markdown: s(v.markdown) ?? "",
+      files: files.map((f) => ({
+        name: s(f.name) ?? "",
+        path: s(f.path),
+        language: s(f.language) ?? "text",
+        code: s(f.code) ?? "",
+        highlight: Array.isArray(f.highlight) ? (f.highlight as [number, number][]) : [],
+      })),
+    };
+  }
+  if (v.type === "slide") {
+    const pages = Array.isArray(v.pages) ? v.pages.filter(isRecord) : [];
+    return { type: "slide", pages: pages.map((p) => ({ image_url: s(p.image_url) ?? "", alt: s(p.alt) ?? "" })), pdf_url: s(v.pdf_url) };
+  }
+  return null;
+}
+
 export function mockLessonDetail(lessonId: string, state = readAcademyState()): LessonDetail {
   const { seed, flat, index, l, ci, li, chapter } = openLesson(lessonId, state);
   if (l.kind === "test") throw new ApiError(404, "not_found", "Bài test dùng /tests (mock).");
@@ -359,7 +402,7 @@ export function mockLessonDetail(lessonId: string, state = readAcademyState()): 
     completed: l.id in state.completed,
     prev: link(index - 1),
     next: link(index + 1),
-    content: body.content,
+    content: publishedContent(seed.id, l.id, l.kind) ?? body.content,
     questions,
     answers: Object.values(state.answers?.[l.id] ?? {}),
   };

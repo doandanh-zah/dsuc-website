@@ -291,3 +291,16 @@ Chủ dự án đã thử Admin trên dữ liệu thật và yêu cầu mở pub
 - Chủ dự án đăng nhập Google trên `dsuc.website` và `admin.dsuc.website` sau cutover: Profile và Admin hiện đúng tên. Đây là phần BE ghi "FE sẽ làm" trong checkpoint cutover.
 - Đã merge sau cutover: #154 Audit log, #157 chờ API khi khởi động lạnh (chỉ thử lại GET và `/auth/session`, không lặp request ghi). Mỗi lần merge tự lên production (auto-assign), đã kiểm `dsuc.website`, `admin.dsuc.website` sau phát hành.
 - Còn mở: RPC Solana có key cho ví (`NEXT_PUBLIC_SOLANA_RPC_URL`, chủ dự án tạo), màn soạn nội dung bài (Figma đang làm ở `fe/design-admin-lesson-editor`, sau đó cần endpoint Backend), thử các thao tác ghi Admin/Projects trên dữ liệu thật.
+
+## Admin · Soạn nội dung bài (PR 1: Đọc, Video, Slide) · 22/11/2026
+
+Branch `fe/admin-lesson-content`. Màn `/admin/courses/:course/lessons/:lesson` (admin host: `/courses/:course/lessons/:lesson`), mở từ tên bài trong trình sửa khoá (chỉ bài đã lưu, loại video / reading / slide).
+
+- Nội dung: `PATCH /admin/tables/lessons/{id}` `{ content }` đúng JSON mục 3 `BE-ACADEMY-AUTHORING.md` (không gửi trường thừa, trường tuỳ chọn rỗng thì bỏ). Tiêu đề, thời lượng, hiện/ẩn: `PATCH /admin/courses/{id}` với `chapters` lấy từ bản nháp mới nhất + `base_updated_at`; sau mỗi lần ghi nội dung nạp lại `GET /admin/courses/{id}`. 409 `stale_draft` → banner, giữ sửa đổi, "Tải lại bản nháp".
+- Kiểm tra trước ở trình duyệt theo mục 3 (URL http(s), độ dài, ký tự, `files` ≤ 6 vì trang học viên chỉ hiện 6 tab). Slide bắt buộc alt (backend cho phép rỗng; DSUC chặn vì trình đọc màn hình).
+- Publish 422 `invalid_course` + `field = lessons.{id}`: màn bài và trình sửa khoá hiện tên bài kèm link "Mở bài để sửa".
+- Sửa lỗi có sẵn: id chương/bài mới sinh dạng `l-<uuid>` / `ch-<uuid>`, API thật chỉ nhận UUID → thêm chương/bài trên production bị 422. Nay `newId()` trả UUID thuần.
+- Mock: `/admin/tables/lessons` đọc/ghi theo catalog khoá; `pending_changes` theo luật backend (chưa xuất bản = 1, có sửa nội dung +1); publish kiểm tra nội dung bài đã sửa trong Admin hoặc bài mới; học viên mock thấy nội dung đã xuất bản.
+- Lệch frame: tóm tắt video hiện chữ thường (trang học viên không render Markdown ở đó); mobile bỏ nút "Xem như học viên" ở thanh dưới (dùng tab Xem trước, 390px không đủ chỗ ba nút); không có công tắc split view; không có tab YouTube / Link file (một ô link tự nhận diện).
+- Chưa kiểm chứng: ghi thật trên `api.dsuc.website` (chỉ build với API thật, không thao tác dữ liệu production); tải ảnh thật lên imgbb (dev dùng ảnh mẫu).
+- Tiếp: PR 2 `fe/admin-lesson-questions` (câu hỏi, sao chép câu, chính sách bài test).

@@ -12,7 +12,7 @@ const RESOURCE_ICONS: Record<Resource["kind"], ComponentType<IconProps>> = {
 };
 
 /** Poster first; the player (YouTube / Vimeo iframe or <video>) loads only when the user presses play. */
-function Player({ content, title }: { content: VideoContent; title: string }) {
+export function VideoPlayer({ content, title }: { content: VideoContent; title: string }) {
   const embed = videoEmbed(content.video_url);
   const [playing, setPlaying] = useState(false);
   const poster = content.poster_url ?? (embed.kind === "iframe" ? embed.thumbnail : null);
@@ -99,7 +99,7 @@ export function VideoLesson({ content, title }: { content: VideoContent; title: 
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <Player key={content.video_url} content={content} title={title} />
+      <VideoPlayer key={content.video_url} content={content} title={title} />
       {(content.summary || content.resources.length > 0) && (
         <div className="flex flex-col gap-5">
           <div role="tablist" aria-label="Nội dung kèm video" className="flex gap-7 border-b border-line-subtle">

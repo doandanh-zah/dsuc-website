@@ -18,6 +18,7 @@ import {
   MAX_DESCRIPTION_LENGTH,
   adminCoursesApi,
   countChanges,
+  lessonNumbers,
   publishProblems,
   sameDraft,
   slugError,
@@ -26,6 +27,7 @@ import {
   type AdminTrack,
   type CourseDraft,
 } from "@/lib/admin/courses";
+import { invalidLessonId, isContentKind, lessonEditPath } from "@/lib/admin/lesson-content";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { uploadImage } from "@/lib/api/upload";
 import { ACCEPTED_TYPES } from "@/lib/upload/rules";
@@ -61,6 +63,8 @@ export function CourseEditor() {
   const [tracks, setTracks] = useState<AdminTrack[]>([]);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
+  /** Lesson a publish error points at (`field = lessons.<id>`), linked from the alert. */
+  const [problemLesson, setProblemLesson] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "publish" | null>(null);
   const [confirm, setConfirm] = useState<"delete" | "unpublish" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -117,6 +121,7 @@ export function CourseEditor() {
   const onSave = async () => {
     setTouched(true);
     setProblems([]);
+    setProblemLesson(null);
     setBusy("save");
     try {
       await saveDraft();
@@ -133,6 +138,7 @@ export function CourseEditor() {
     setTouched(true);
     const found = publishProblems(draft);
     setProblems(found);
+    setProblemLesson(null);
     if (found.length) return;
     setBusy("publish");
     try {
@@ -143,7 +149,15 @@ export function CourseEditor() {
       setDraft(published.draft);
       setToast("Đã xuất bản. Học viên thấy bản mới ngay.");
     } catch (e) {
-      setProblems([errorText(e)]);
+      const bad = e instanceof ApiError ? invalidLessonId(e) : null;
+      const lesson = bad ? draft.chapters.flatMap((c) => c.lessons).find((l) => l.id === bad) : undefined;
+      if (bad && lesson) {
+        const number = lessonNumbers(draft.chapters).get(bad);
+        setProblems([`Bài ${number} “${lesson.title || "chưa có tên"}” chưa đủ nội dung để xuất bản.`]);
+        setProblemLesson(isContentKind(lesson.kind) ? bad : null);
+      } else {
+        setProblems([errorText(e)]);
+      }
     } finally {
       setBusy(null);
     }
@@ -294,7 +308,17 @@ export function CourseEditor() {
           <AlertCircleIcon className="mt-[2px]" />
           <div className="min-w-0 flex-1">
             {problems.length === 1 ? (
-              <p>{problems[0]}</p>
+              <p>
+                {problems[0]}
+                {problemLesson && (
+                  <>
+                    {" "}
+                    <Link href={lessonEditPath(course.id, problemLesson)} className="text-link underline">
+                      Mở bài để sửa
+                    </Link>
+                  </>
+                )}
+              </p>
             ) : (
               <>
                 <p>Chưa xuất bản được:</p>
@@ -306,7 +330,7 @@ export function CourseEditor() {
               </>
             )}
           </div>
-          <button type="button" onClick={() => setProblems([])} aria-label="Đóng thông báo" className="flex rounded-sm">
+          <button type="button" onClick={() => (setProblems([]), setProblemLesson(null))} aria-label="Đóng thông báo" className="flex rounded-sm">
             <CloseIcon size={16} />
           </button>
         </div>
@@ -344,7 +368,30 @@ export function CourseEditor() {
               <span>để đổi thứ tự</span>
             </p>
           </div>
-          <ChapterEditor chapters={draft.chapters} onChange={(chapters) => update({ chapters })} />
+          <ChapterEditor
+            chapters={draft.chapters}
+            onChange={(chapters) => update({ chapters })}
+            renderLessonTitle={(l) => {
+              const title = l.title || <span className="text-dim">Bài chưa có tên</span>;
+              // Only saved lessons exist on the server; video, reading and slide have a content editor.
+              const saved = course.draft.chapters.some((c) => c.lessons.some((x) => x.id === l.id));
+              if (!saved || !isContentKind(l.kind)) return title;
+              return (
+                <Link
+                  href={lessonEditPath(course.id, l.id)}
+                  onClick={(e) => {
+                    if (!dirty) return;
+                    e.preventDefault();
+                    setProblemLesson(null);
+                    setProblems(["Lưu nháp cấu trúc khoá trước khi mở bài để soạn nội dung."]);
+                  }}
+                  className="rounded-sm underline-offset-4 hover:text-accent hover:underline"
+                >
+                  {title}
+                </Link>
+              );
+            }}
+          />
         </section>
 
         <aside className="flex flex-col gap-5 lg:sticky lg:top-8 lg:rounded-lg lg:border lg:border-line-subtle lg:bg-raised lg:p-5">
@@ -416,6 +463,7 @@ export function CourseEditor() {
                       setToast("Đã ẩn khoá với học viên.");
                     }
                   } catch (e) {
+                    setProblemLesson(null);
                     setProblems([errorText(e)]);
                   }
                 }}

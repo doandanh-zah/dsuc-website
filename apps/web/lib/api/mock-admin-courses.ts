@@ -17,8 +17,10 @@ import {
   type CourseDraft,
   type DraftChapter,
 } from "@/lib/admin/courses";
+import { contentProblems, isContentKind, parseContentDraft } from "@/lib/admin/lesson-content";
 import { ApiError } from "./errors";
 import { writeAudit } from "./mock-admin";
+import { mockLessonBody } from "./mock-academy-content";
 import { courseStatus, readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
 import type { Me } from "./types";
 
@@ -42,6 +44,12 @@ function trackRows(catalog: MockCatalog): AdminTrack[] {
   }));
 }
 
+/** Backend rule (BE-ACADEMY-AUTHORING §6): never published = 1; else structure changes + 1 if content changed. */
+function pendingChanges(c: StoredCourse): number {
+  if (!c.published) return 1;
+  return countChanges(c.published, c.draft) + (c.content_changed ? 1 : 0);
+}
+
 function row(c: StoredCourse): AdminCourseRow {
   return {
     id: c.id,
@@ -52,7 +60,7 @@ function row(c: StoredCourse): AdminCourseRow {
     chapter_count: c.draft.chapters.length,
     lesson_count: lessonTotal(c.draft),
     learner_count: c.learner_count,
-    pending_changes: c.published ? countChanges(c.published, c.draft) : 0,
+    pending_changes: pendingChanges(c),
     updated_at: c.updated_at,
   };
 }
@@ -65,7 +73,7 @@ function full(c: StoredCourse): AdminCourse {
     updated_at: c.updated_at,
     published_at: c.published_at,
     learner_count: c.learner_count,
-    pending_changes: c.published ? countChanges(c.published, c.draft) : 0,
+    pending_changes: pendingChanges(c),
     draft: c.draft,
     published: c.published,
   };
@@ -283,7 +291,26 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
   if (m[2] === "/publish" && method === "POST") {
     const problems = publishProblems(course.draft);
     if (problems.length) throw new ApiError(422, "invalid_course", problems.join(" "));
-    const published: StoredCourse = { ...course, published: structuredClone(course.draft), hidden: false, published_at: now, updated_at: now };
+    for (const ch of course.draft.chapters) {
+      for (const l of ch.lessons) {
+        if (!l.visible || !isContentKind(l.kind)) continue;
+        // Seeded lessons keep their learner body (some are placeholders); only Admin-written or new ones are checked.
+        const written = Boolean(course.content && Object.hasOwn(course.content, l.id));
+        if (!written && course.published?.chapters.some((ch) => ch.lessons.some((x) => x.id === l.id))) continue;
+        const content = lessonContent(course, l.id, l.title, l.kind);
+        const found = content === null ? [{ message: "Bài chưa có nội dung." }] : contentProblems(parseContentDraft(l.kind, content));
+        if (found.length) throw new ApiError(422, "invalid_course", found[0].message, `lessons.${l.id}`);
+      }
+    }
+    const published: StoredCourse = {
+      ...course,
+      published: structuredClone(course.draft),
+      published_content: structuredClone(course.content ?? {}),
+      content_changed: false,
+      hidden: false,
+      published_at: now,
+      updated_at: now,
+    };
     catalog.courses[index] = published;
     writeCatalog(catalog);
     writeAudit({
@@ -322,9 +349,91 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
   return undefined;
 }
 
+/** Seeded media use site paths; the real backend only stores http(s) URLs, so the editor sees absolute ones. */
+function absoluteUrls<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(absoluteUrls) as T;
+  if (!v || typeof v !== "object") return v;
+  const origin = globalThis.location?.origin ?? "https://dsuc.website";
+  return Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k, (k.endsWith("_url") || k === "url") && typeof x === "string" && x.startsWith("/") && !x.startsWith("//") ? new URL(x, origin).href : absoluteUrls(x)]),
+  ) as T;
+}
+
+/** Content of a lesson in the draft: what Admin wrote, else the seeded learner body (no questions). */
+function lessonContent(course: StoredCourse, lessonId: string, title: string, kind: string): unknown {
+  if (course.content && Object.hasOwn(course.content, lessonId)) return course.content[lessonId];
+  if (kind === "test") return null;
+  if (!course.published?.chapters.some((ch) => ch.lessons.some((l) => l.id === lessonId))) return null;
+  const seeded = structuredClone(mockLessonBody(lessonId, title, kind as "video" | "reading" | "slide" | "quiz").content) as Record<string, unknown>;
+  // The seed marks a missing video with about:blank; the editor shows it as an empty link.
+  if (seeded.type === "video" && seeded.video_url === "about:blank") seeded.video_url = "";
+  for (const key of Object.keys(seeded)) if (seeded[key] === null) delete seeded[key];
+  return absoluteUrls(seeded);
+}
+
+const LESSON_FIELDS = ["id", "course_id", "chapter_id", "title", "kind", "visible", "sort_order", "content"];
+
+function lessonRows(course: StoredCourse) {
+  return course.draft.chapters.flatMap((ch) =>
+    ch.lessons.map((l, i) => ({
+      id: l.id,
+      course_id: course.id,
+      chapter_id: ch.id,
+      title: l.title,
+      kind: l.kind,
+      visible: l.visible,
+      sort_order: i + 1,
+      content: lessonContent(course, l.id, l.title, l.kind),
+    })),
+  );
+}
+
+/** /admin/tables/lessons over the catalog: list by course, PATCH `content` (BE-ACADEMY-AUTHORING §3). */
+function lessonTable(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
+  const catalog = readCatalog();
+  if (pathname === "/admin/tables/lessons" && method === "GET") {
+    const courseId = params.get("filter[course_id]");
+    const rows = catalog.courses.filter((c) => !courseId || c.id === courseId).flatMap(lessonRows);
+    const offset = Math.max(0, Number(params.get("cursor")) || 0);
+    const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
+    return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null, total: rows.length };
+  }
+  const m = /^\/admin\/tables\/lessons\/([^/]+)$/.exec(pathname);
+  if (!m) return undefined;
+  const lessonId = decodeURIComponent(m[1]);
+  const index = catalog.courses.findIndex((c) => c.draft.chapters.some((ch) => ch.lessons.some((l) => l.id === lessonId)));
+  if (index === -1) {
+    if (catalog.courses.some((c) => c.published?.chapters.some((ch) => ch.lessons.some((l) => l.id === lessonId)))) {
+      throw new ApiError(409, "content_retained", "Bài đã gỡ khỏi bản nháp, chỉ còn để đọc (mock).");
+    }
+    throw new ApiError(404, "not_found", "Không tìm thấy bài (mock).");
+  }
+  const course = catalog.courses[index];
+  if (method === "GET") return lessonRows(course).find((r) => r.id === lessonId);
+  if (method !== "PATCH") return undefined;
+  const input = body(init);
+  for (const key of Object.keys(input)) {
+    if (!LESSON_FIELDS.includes(key)) throw new ApiError(422, "unknown_field", `Bảng lessons không có cột ${key}.`, key);
+    if (key !== "content") throw new ApiError(422, "invalid_field", `Mock chỉ sửa cột content; ${key} sửa qua PATCH /admin/courses.`, key);
+  }
+  const content = input.content;
+  if (content !== null && (typeof content !== "object" || Array.isArray(content) || JSON.stringify(content).length > 180_000)) {
+    throw new ApiError(422, "invalid_field", "Nội dung bài không hợp lệ.", "content");
+  }
+  const before = lessonRows(course).find((r) => r.id === lessonId);
+  const now = new Date().toISOString();
+  const saved: StoredCourse = { ...course, content: { ...course.content, [lessonId]: content }, content_changed: true, updated_at: now };
+  catalog.courses[index] = saved;
+  writeCatalog(catalog);
+  const after = lessonRows(saved).find((r) => r.id === lessonId);
+  writeAudit({ actor_user_id: me.id, action: "update", table_name: "lessons", record_id: lessonId, before: { content: before?.content ?? null }, after: { content } });
+  return after;
+}
+
 /** /admin/tracks… and /admin/courses…; `undefined` for other paths. The caller has checked admin. */
 export function mockAdminCoursesFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
   if (pathname === "/admin/tracks" || pathname.startsWith("/admin/tracks/")) return tracks(method, pathname, init, me);
   if (pathname === "/admin/courses" || pathname.startsWith("/admin/courses/")) return courses(method, pathname, params, init, me);
+  if (pathname === "/admin/tables/lessons" || pathname.startsWith("/admin/tables/lessons/")) return lessonTable(method, pathname, params, init, me);
   return undefined;
 }
