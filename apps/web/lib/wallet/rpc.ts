@@ -1,5 +1,6 @@
 import { address, isOffCurveAddress } from "@solana/kit";
-import { SOLANA_RPC_URL, USDC_MINT, type TokenSymbol } from "./constants";
+import { currentAccessToken } from "@/lib/api/client";
+import { USDC_MINT, type TokenSymbol } from "./constants";
 import type { LatestBlockhash } from "./transaction";
 import { usdcAccountOf } from "./transaction";
 import type { Balances, RecipientInfo } from "./withdraw";
@@ -20,12 +21,13 @@ let nextId = 1;
 
 export const RPC_TIMEOUT_MS = 8_000;
 const READ_DEADLINE_MS = 15_000;
+export const WALLET_READ_RPC_PATH = "/api/wallet/rpc";
 
 /** Bounds both the HTTP response and its body. Only read-only RPC is used here. */
 export async function rpcCall<T>(
   method: string,
   params: unknown[],
-  url: string = SOLANA_RPC_URL,
+  url: string = WALLET_READ_RPC_PATH,
   timeoutMs = RPC_TIMEOUT_MS,
 ): Promise<T> {
   const controller = new AbortController();
@@ -37,12 +39,18 @@ export async function rpcCall<T>(
     }, timeoutMs);
   });
   try {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (url === WALLET_READ_RPC_PATH) {
+      const token = await Promise.race([currentAccessToken(), timeout]);
+      if (!token) throw new RpcError("Cần đăng nhập lại để xem dữ liệu ví.", "Unauthorized");
+      headers.authorization = `Bearer ${token}`;
+    }
     let res: Response;
     try {
       res = await Promise.race([
         fetch(url, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers,
           body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
           signal: controller.signal,
         }),
@@ -52,6 +60,9 @@ export async function rpcCall<T>(
       if (error instanceof RpcError) throw error;
       if (controller.signal.aborted) throw new RpcError("Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.", "Timeout");
       throw new RpcError("Không kết nối được mạng Solana. Kiểm tra kết nối rồi thử lại.", "NetworkError");
+    }
+    if (res.status === 401) {
+      throw new RpcError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xem dữ liệu ví.", "Unauthorized");
     }
     if (res.status === 403) {
       throw new RpcError("Dịch vụ dữ liệu Solana đang từ chối truy cập. Vui lòng thử lại sau hoặc xem trên Explorer.", "AccessDenied");
@@ -87,7 +98,7 @@ async function readCall<T>(method: string, params: unknown[], deadline: number):
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new RpcError("Mạng Solana phản hồi quá lâu. Thử lại sau ít phút.", "Timeout");
     try {
-      return await rpcCall<T>(method, params, SOLANA_RPC_URL, Math.min(RPC_TIMEOUT_MS, remaining));
+      return await rpcCall<T>(method, params, WALLET_READ_RPC_PATH, Math.min(RPC_TIMEOUT_MS, remaining));
     } catch (error) {
       const transient = error instanceof RpcError && ["NetworkError", "Http502", "Http503", "Http504"].includes(error.code);
       if (attempt > 0 || !transient || deadline - Date.now() <= 250) throw error;
