@@ -283,3 +283,11 @@ Chủ dự án đã thử Admin trên dữ liệu thật và yêu cầu mở pub
   - Academy rỗng trên database thật; Admin chưa có màn soạn nội dung bài (Figma đang làm ở `fe/design-admin-lesson-editor`, Backend chưa có endpoint). Audit log đang làm ở `fe/admin-audit`.
   - #150 (giới hạn tần suất dùng chung) chưa merge; Render chạy một instance nên giới hạn theo instance hiện có vẫn áp dụng.
 - 22/11/2026 · `fe/api-cold-start`: chịu khởi động lạnh Render Free (~45 s). Request đọc (GET) và `POST /auth/session` đầu phiên hoặc sau ≥ 10 phút không gọi API thử lại có backoff tối đa ~75 s khi timeout/lỗi mạng/502/503/504; request ghi không tự lặp. Sau 5 s các màn chờ đăng nhập/quyền hiện "Máy chủ đang khởi động…"; mỗi lần tải trang gửi một `GET /health` không chặn (không ở mock, không interval). Chưa đo lại trên API thật.
+
+## API trên Vercel · 22/11/2026
+
+- Backend chuyển `api.dsuc.website` từ Render sang Vercel (PR #156, deploy `dpl_2xdSGfR1GDwRFarZRP1pCbvvwyyh`, chỉ đổi record DNS `api`; Render giữ làm đường lui). Frontend không đổi biến: `NEXT_PUBLIC_API_URL` vẫn `https://api.dsuc.website`.
+- Kiểm tra từ FE: `/health` 200 trong 1,6 s lần đầu rồi 0,7 s (`server: Vercel`, vùng `sin1`); CORS trả đúng origin cho `https://dsuc.website` và `https://admin.dsuc.website`; landing gọi `/health`, `/public/stats`, `/public/partners` đều 200 ở 1440/390.
+- Chủ dự án đăng nhập Google trên `dsuc.website` và `admin.dsuc.website` sau cutover: Profile và Admin hiện đúng tên. Đây là phần BE ghi "FE sẽ làm" trong checkpoint cutover.
+- Đã merge sau cutover: #154 Audit log, #157 chờ API khi khởi động lạnh (chỉ thử lại GET và `/auth/session`, không lặp request ghi). Mỗi lần merge tự lên production (auto-assign), đã kiểm `dsuc.website`, `admin.dsuc.website` sau phát hành.
+- Còn mở: RPC Solana có key cho ví (`NEXT_PUBLIC_SOLANA_RPC_URL`, chủ dự án tạo), màn soạn nội dung bài (Figma đang làm ở `fe/design-admin-lesson-editor`, sau đó cần endpoint Backend), thử các thao tác ghi Admin/Projects trên dữ liệu thật.
