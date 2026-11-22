@@ -6,6 +6,8 @@ import { ContentPanel, type Column } from "@/components/admin/content/content-pa
 import { PartnerDrawer } from "@/components/admin/content/partner-drawer";
 import { StatDrawer } from "@/components/admin/content/stat-drawer";
 import { useAdminList } from "@/components/admin/content/use-admin-list";
+import { useDomainHost, useDomainPort } from "@/components/site/use-domain-host";
+import { publicSiteHref } from "@/lib/admin-url";
 import { ButtonLink } from "@/components/ui/button";
 import { ExternalLinkIcon } from "@/components/ui/icons";
 import { adminContentApi, canShowStat, MAX_VISIBLE_STATS, STAT_LIMIT_MESSAGE } from "@/lib/api/admin-content";
@@ -54,6 +56,8 @@ const PARTNER_COLUMNS: Column<Partner>[] = [
 
 /** Admin · Nội dung trang chủ: the stats and partner logos shown on the landing page. */
 export function HomeContentAdmin() {
+  const hostname = useDomainHost();
+  const port = useDomainPort();
   const stats = useAdminList(api.stats);
   const partners = useAdminList(api.partners);
   const [tab, setTab] = useState<TabKey>("stats");
@@ -74,7 +78,7 @@ export function HomeContentAdmin() {
         title="Nội dung trang chủ"
         description="Mỗi mục chỉ hiện trên trang chủ khi có ít nhất 1 dòng đang bật “Hiện”."
         action={
-          <ButtonLink href="/" {...EXTERNAL_LINK_PROPS} variant="secondary" icon={<ExternalLinkIcon />}>
+          <ButtonLink href={publicSiteHref("/", hostname, port)} {...EXTERNAL_LINK_PROPS} variant="secondary" icon={<ExternalLinkIcon />}>
             Xem trang chủ
             <span className="sr-only"> (mở tab mới)</span>
           </ButtonLink>

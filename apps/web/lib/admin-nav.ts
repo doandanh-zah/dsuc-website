@@ -1,3 +1,5 @@
+import { adminInternalPath } from "@/lib/admin-url";
+
 export type AdminNavItem = {
   href: string;
   label: string;
@@ -25,7 +27,8 @@ export const POSITION_LABELS: Record<string, string> = {
 
 /** The nav item for `pathname` (its own page or a page below it). */
 export function currentAdminItem(pathname: string): AdminNavItem | undefined {
-  return ADMIN_NAV.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+  const internal = adminInternalPath(pathname);
+  return ADMIN_NAV.find((item) => internal === item.href || internal.startsWith(`${item.href}/`));
 }
 
 /** Two initials for the avatar: first letters of the last and first word ("Trần Minh Khoa" -> "KT"). */

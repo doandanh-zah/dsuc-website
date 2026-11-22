@@ -23,8 +23,14 @@ const usersApi = adminUsersApi(apiFetch);
  * change positions, see lib/admin/departments.ts).
  */
 export function DepartmentsPanel({ onChanged }: { onChanged: () => void }) {
-  const { departments, error, reload } = useDepartments();
+  const { departments, loading, error, reload } = useDepartments();
   const [editing, setEditing] = useState<{ dept: Department | null } | null>(null);
+  // A refresh invalidates cards and their drawers together. Do not keep editing
+  // an old department after it has disappeared or the list could not be verified.
+  const editingKey = editing?.dept?.key;
+  if (editing && (loading || error || (editingKey && !departments.some((d) => d.key === editingKey)))) {
+    setEditing(null);
+  }
 
   const saved = () => {
     setEditing(null);
@@ -38,16 +44,21 @@ export function DepartmentsPanel({ onChanged }: { onChanged: () => void }) {
         <h2 id="departments-title" className="type-h4 text-fg">
           Ban
         </h2>
-        <Button variant="ghost" size="s" icon={<PlusIcon size={16} />} onClick={() => setEditing({ dept: null })}>
+        <Button variant="ghost" size="s" icon={<PlusIcon size={16} />} disabled={loading || !!error} onClick={() => setEditing({ dept: null })}>
           Thêm ban
         </Button>
       </div>
+      {loading && <p role="status" className="type-body-s text-soft">Đang tải danh sách ban…</p>}
       {error && (
-        <p role="alert" className="type-body-s flex items-start gap-2 text-danger">
-          <AlertCircleIcon className="mt-0.5 shrink-0" />
-          Không tải được danh sách ban, đang hiện danh sách mặc định.
-        </p>
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <p className="type-body-s flex items-start gap-2 text-danger">
+            <AlertCircleIcon className="mt-0.5 shrink-0" />
+            Không tải được danh sách ban. {error}
+          </p>
+          <Button variant="secondary" size="s" onClick={reload}>Thử lại</Button>
+        </div>
       )}
+      {!loading && !error && departments.length === 0 && <p role="status" className="type-body-s text-soft">Chưa có ban nào.</p>}
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
         {departments.map((d) => (
           <li key={d.key}>

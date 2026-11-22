@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { adminEntryHref, publicSiteHref } from "@/lib/admin-url";
 import { useEffect, useId, useRef, useState } from "react";
+import { useDomainHost, useDomainPort } from "@/components/site/use-domain-host";
 import { Avatar } from "@/components/ui/avatar";
 import { RoleBadge } from "@/components/ui/badge";
 import { ChevronDownIcon, LogOutIcon, ShieldIcon, UserIcon } from "@/components/ui/icons";
@@ -30,6 +32,8 @@ export function UserChip({
   active?: boolean;
   showRole?: boolean;
 }) {
+  const hostname = useDomainHost();
+  const port = useDomainPort();
   const session = useSession();
   const { me } = useMe();
   const [open, setOpen] = useState(false);
@@ -93,14 +97,14 @@ export function UserChip({
         {open && <WalletMenuEntry onOpen={close} />}
         <ul className="flex flex-col">
           <li>
-            <Link href="/profile" onClick={close} className={itemClass}>
+            <Link href={publicSiteHref("/profile", hostname, port)} onClick={close} className={itemClass}>
               <UserIcon size={16} />
               Hồ sơ
             </Link>
           </li>
           {isAdmin(me) && (
             <li>
-              <Link href="/admin" onClick={close} className={itemClass}>
+              <Link href={adminEntryHref(hostname)} onClick={close} className={itemClass}>
                 <ShieldIcon size={16} />
                 Admin
               </Link>

@@ -2,9 +2,9 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-19
+Cập nhật: 2026-11-22
 
-Tiến độ tích hợp mới nhất ở mục **Đồng bộ Frontend với B2** cuối file. Các ghi chú hợp đồng tạm ở những checkpoint trước là lịch sử; `contracts/openapi.yaml` hiện hành là nguồn chuẩn, không đồng nghĩa các handler Backend đã triển khai.
+Tiến độ tích hợp mới nhất ở mục **Bàn giao điều phối · 22/11/2026** cuối file; xem thêm [handoff tiếp tục](FE-ORCHESTRATOR-HANDOFF-2026-11-22.md). Bảng task và các checkpoint trước giữ lịch sử triển khai; trạng thái mock, môi trường và blocker cũ phải đọc cùng checkpoint mới. `contracts/openapi.yaml` hiện hành là nguồn chuẩn; số operation có code không thay thế nghiệm thu nghiệp vụ thật.
 
 ## Task
 
@@ -198,3 +198,71 @@ Mốc này lưu kết quả API `1ce57c3` / FE `180ef4f`; xem checkpoint public 
 - Đây là main deployment của **project staging**; các sửa lỗi Academy/Profile đã có trong source FE đang phục vụ. Không suy ra production `dsuc.website` hoặc PR preview đã được kiểm chứng. Các lỗi quota Vercel ở PR trước là kết quả lịch sử; không đồng nghĩa alias staging vẫn phục vụ FE180. Không tự deploy hoặc đổi cấu hình production; config #110 chưa kích hoạt.
 - Blocker Privy vẫn còn: root đọc lại header CSP của iframe ví (HTTP 200), xác nhận staging FE origin chưa có trong `frame-ancestors`; browser vẫn gửi CSP report. Public app-config 200 không nghiệm thu OAuth/ví. Auth positive/expired/revoked/locked/logout/account switch, Profile/Members/Academy có token và persistence/chứng chỉ thật **chưa chạy**. Cần origin được người vận hành cấu hình và tài khoản/state/fixture test riêng theo #68.
 - Không đổi source FE, OpenAPI hoặc Backend trong lượt runtime này. Blob của request boundary/browser helper tại harness `1fd5122` khớp main; không cần chạy lại full local build/unit cho cập nhật trạng thái tài liệu.
+
+## Kết nối dữ liệu thật · checkpoint 21/11/2026
+
+Mục này cập nhật các blocker môi trường trong những checkpoint cũ phía trước; không thay thế kết quả kiểm thử theo từng SHA.
+
+- PR #137 đã review tại `a2060efbd8aaa2e9ac1dfef3766e09db2f98be97` và merge thành `9df6c1e3ce47993025ec80a0ba412e5b2a6327c5`. Bootstrap chờ `POST /auth/session`, sau đó đọc `/me`; đổi tài khoản loại bỏ response cũ. Bản real API không nạp provider đăng nhập phát triển hoặc mock transport. Nullable actor của system audit và baseline đồng thời khi sửa course đã được sửa phía FE; BE không cần nới hợp đồng hay bỏ kiểm tra 409.
+- Kiểm tra của #137: frozen install, lint/typecheck, 560 unit, 12 HTTP fixture, build production với App ID và mock0 đạt; a11y 62 đạt, 2 skip có sẵn. Web/hygiene và hai preview đạt tại đúng HEAD. Đây chưa phải nghiệm thu toàn bộ nghiệp vụ trên database thật.
+- Đã thêm đúng hai origin được chủ dự án duyệt vào Privy, giữ nguyên các origin cũ: `https://dsuc-website-staging.vercel.app`, `https://admin.dsuc.website`. Không còn dùng blocker thiếu hai origin này như kết luận hiện tại.
+- Cốc Cốc đăng nhập bằng Google thật trên staging FE `8c031670486d95fe2d4ce3479fe2bed70f129122`, deployment `dpl_4uHy2abigZwAhT4ejFP6zPasQ68W`, dùng API thật. Profile/HOME đọc dữ liệu rỗng từ API, không tự điền khoá học, dự án hoặc huy hiệu mẫu. Sau bootstrap Admin do BE xác minh và thực hiện, reload giữ trạng thái thành viên; menu Admin, shell Chủ nhiệm và danh sách người dùng 1/1 hoạt động. BE xác nhận bản ghi `member/president`, số thành viên dương và đúng một system audit. Không suy ra các mutation khác đã đạt từ lượt đọc này.
+- Lượt tiếp theo tại staging FE `f9fc82ba8249f8cd36e19e03f3cb40b77cf7afff`, deployment `dpl_AowkmnSwPkUFczavWyMdtnDAsTJh`, đã lưu tên/handle thật do chủ dự án cung cấp bằng form `/profile/edit`. Sau thông báo lưu thành công, full reload Profile, hồ sơ Member và danh sách Members đều đọc đúng tên/handle và số thành viên `#001`. Alias trước/sau vẫn cùng deployment READY. Không đổi role, không xuất token hoặc ghi thông tin mẫu. Đối chiếu database chỉ đọc phía BE được yêu cầu riêng.
+- API canonical `https://api.dsuc.website` đã có DNS/TLS hợp lệ; URL onrender được giữ để rollback. Lần thức dậy Render Free do BE đo mất 43,492 giây, dài hơn timeout 15 giây của FE. Chưa cam kết phản hồi mượt ở lần truy cập đầu.
+- Production vẫn giữ `NEXT_PUBLIC_API_MOCK=1`; chưa gắn domain Admin hoặc chuyển production sang mock0 tại checkpoint này. Hai nhánh Academy bỏ demo và Admin domain/404 còn đang hoàn tất kiểm tra. Figma đã có 404 desktop `77:78`, mobile `77:121`; ghi chú cũ rằng chưa có thiết kế không còn đúng.
+
+| Flow | Bằng chứng hiện tại | Còn cần kiểm chứng |
+| --- | --- | --- |
+| Google → bootstrap → `/me` → reload | Đạt bằng phiên thật và đối chiếu database ở baseline staging trên | Bản ghép cuối; logout/relogin, account switch và locked/expired/revoked thật |
+| Admin RBAC, `/admin/users` đọc dữ liệu | Đạt bằng owner đã được BE cấp quyền; reload vẫn có quyền | Domain Admin riêng, mutation, lỗi quyền với tài khoản khác |
+| Profile, Projects, Members | Lưu tên/handle thật, reload Profile, Member detail và Members list đạt ở staging `f9fc82b`; fixtures của #137 đạt | Projects CRUD, trường hồ sơ khác, cursor có nhiều bản ghi và thiết bị khác |
+| Academy, bài/test/chứng chỉ | Database chưa có nội dung thực; bản bỏ demo đang kiểm tra | Nội dung do Admin tạo thật, học/chấm/lưu tiến độ/cấp và verify chứng chỉ |
+| Audit UI | Parser giữ actor nullable sau #137 | Route hiện vẫn “Sắp có”; chưa có màn lịch sử hoạt động để nghiệm thu |
+| Playground | Không dùng ví Privy hoặc tự công nhận kết quả chấm | Worker chấm độc lập, chương trình/test devnet được duyệt; real mode phải đóng khi thiếu |
+
+### Bàn giao Backend / vận hành
+
+- Không bootstrap lại Admin đã tạo. BE giữ xác minh Privy, quyền Admin phía server, lỗi `account_locked`, response không bọc `data`, nullable bắt buộc, cursor opaque và đáp án/hidden tests không xuất cho học viên.
+- Giữ Free: chưa duyệt compute trả phí, chưa tạo monitor/ping định kỳ. Dashboard hiện có quota khả dụng nhưng dùng chung workspace/team, không phải bảo đảm luôn bật. Phương án Vercel Node Functions đang thử cục bộ qua Issue #138; chưa deploy API hoặc chuyển DNS sang Vercel.
+- Trước cutover cần chốt SHA/migration/API origin, kiểm bản ghép thật ở 1440/390 và xác minh lưu dữ liệu. Chưa tuyên bố toàn bộ website hoàn thành từ kiểm tra fixture hay các flow đọc ở trên.
+
+
+## API Vercel và bản ghép FE · checkpoint 22/11/2026
+
+- PR #140 đã review tại `d299015beef6b2256f83ca157a1eb9971aa81e00`, merge `1ec96dbae3315ad43e331fd2745be252ff480bc3`: runtime API thật không nạp chứng chỉ mẫu, mô phỏng Playground hoặc media demo. Quét build API0: 554 JavaScript, 38 traces không có các marker/fixture được kiểm; 11 media và API chấm giả trả 404 trên bản production cục bộ. Frozen install, lint/typecheck, 591 unit, 12 HTTP fixture, browser API0 1440/390, App ID build đạt; full a11y cuối đạt 62, hai skip có sẵn. Bản build và HEAD bằng chứng có cùng cây `apps/web`.
+- PR #141 đã review tại `f319d84be01afd9d42955b6e5ab433850541a069`, merge `aea9011cdc1cd58fa9aee0f684d01cb94e9f4c55`: Admin host dùng path sạch; link hồ sơ, trang chủ, menu thao tác và recovery giữ đúng origin. 404 dùng Figma `77:78` / `77:121`. Bản ghép Academy + UI đạt lint/typecheck, 642 unit, full a11y 62 + hai skip có sẵn và production App ID build. Web/hygiene/hai preview đạt đúng HEAD. [Ảnh 1440/390 và kết quả routing](qa/admin-domain-system-pages/README.md).
+- Phát hiện và đang chốt nhánh `fe/admin-real-data`: Admin tự thay response ban rỗng/lỗi bằng bốn ban mẫu. Patch bỏ fallback này, giữ loading/empty/error/retry trung thực và không mở drawer từ row đã mất hiệu lực. Review còn phát hiện duyệt role trước khi danh sách ban trả về có thể gửi `department: null`; đã sửa giữ ban đề nghị đến khi API xác minh. 51 kiểm tra tập trung đạt; lượt required checks cho bản ghép cuối đang chạy. Chưa coi nhánh này đã merge hoặc nghiệm thu hosted.
+
+### Luồng thật trên API pilot
+
+FE staging riêng dùng `NEXT_PUBLIC_API_MOCK=0`, App ID hiện có, trỏ tới API pilot Vercel do BE xác minh. Không xuất token/cookie hoặc thêm dữ liệu demo. Backend vẫn dùng Supabase project hiện hữu, schema riêng `dsuc`; không tạo database mới hoặc reset dữ liệu.
+
+| Lượt | Pin trước/sau và mức xác nhận |
+| --- | --- |
+| Google, Profile đọc/lưu/khôi phục tên, reload, Admin users | FE `1ec96db` / `dpl_EHyqFyVWTfrSQsfiGtb5DkSbV8tv`; API `366ab00` / `dpl_CcM59TmJz8vntCNaNCzyy7NS4V82`. Alias hai phía không đổi trong lượt. Form lưu thành công; mở lại phản ánh thay đổi khoảng trắng, sau đó đã lưu về đúng tên/handle chủ dự án cung cấp và tải lại. Admin đọc đúng một user Member/PRESIDENT, số thành viên 1. BE chỉ đọc đối chiếu đúng tên/handle, trạng thái active và `updated_at=2026-11-21T20:21:15.434Z`. |
+| Đọc có đăng nhập sau bản sửa giới hạn header | FE/API `a13962d`; FE `dpl_6jYx1dZ7YKWAK5vj5swnBjvJv1Ts`, API `dpl_5mWjNqvN3zJ9bJPiUvxDiwNKanrz`. Hai alias giữ cùng pin; full reload Admin users vẫn đọc đúng chủ tài khoản/quyền. Đây là read-only, không gán lượt ghi cũ sang source mới. |
+
+- Các kết quả browser trên là luồng UI thật và đối chiếu database; không thu Network/access-log để khẳng định từng HTTP status trực tiếp. Bootstrap và request bảo vệ phải qua transport thật. Nhật ký bootstrap hệ thống vẫn đúng một event; chỉnh tên/handle thông thường hiện không có update audit theo implementation BE, không nhận là audit coverage đạt.
+- Một tab Members để từ phiên trước hiện trống sau reload/hard reload. HTTP cùng URL trả 200 và markup loading; tab QA mới, Profile reload và Admin reload hoạt động. Chưa tái hiện nguyên nhân, chưa quy kết Backend hoặc đóng finding này. Cần kiểm tra lại tab cũ khi foreground trong lượt QA cuối.
+- Pilot header limit đã có bản sửa riêng: BE báo 25 HTTPS regression và bốn kiểm tra độc lập đạt trên pin mới. Không cộng các lượt này vào số case UI hoặc gán 23 public/denied checks ở source cũ sang source mới.
+
+### Trạng thái phát hành
+
+- Production public vẫn mock1 và được giữ tại deployment `dpl_HkmTWrZtwPApQBGMd4qaW8NTaKic` / source `366ab00b89f8d2a951ecd773c505bbb673445eee`; ba alias public đã đối chiếu cùng pin. Auto-assign custom production domains đã tạm tắt để code routing mới không phát hành trước domain/API thật. Đây là giữ deployment, không revert Git.
+- Domain Admin chưa gắn tại checkpoint này. Sau bản ghép cuối và API readiness, điều phối sẽ tạo production API0 candidate, gắn domain Admin vào cùng app và kiểm riêng alias Admin trước khi promote public. Phải kết thúc hold bằng explicit promotion và khôi phục cấu hình auto-assignment phù hợp; không bật lại khi còn deployment chưa nghiệm thu.
+- API canonical vẫn trên Render, DNS chưa chuyển sang Vercel. API pilot dùng gói Hobby hiện hữu, CORS chỉ staging; production/admin origin đang bị từ chối có chủ ý. Cần BE chốt các P0 vận hành, CORS/domain/TLS và rollback trước cutover. Không nâng gói Render, tạo lịch ping, worker trả phí hoặc tài nguyên tính phí.
+- Các phần chưa nghiệm thu vẫn gồm Projects CRUD thật, dữ liệu nhiều trang/cursor, học và chấm trên nội dung do Admin tạo thật, cấp/verify chứng chỉ thật, Audit UI còn placeholder và Playground chưa có worker/program/test được duyệt. Không tạo khoá học demo để làm bằng chứng hoặc tuyên bố toàn bộ website đã hoàn thành.
+
+
+## Bàn giao điều phối · 22/11/2026
+
+Chủ dự án yêu cầu tạm dừng triển khai và bàn giao cho người điều phối tiếp theo. Code của toàn bộ ba nhánh FE đã merge; chưa phát hành API0 trên public production.
+
+- PR #148 đã review và merge từ `aa68db17eafdbfa7550bd5bee9e492309bc9b99c` thành `7b6cefd1e8f7b614510f7887214fe2fcbf50ff8e`. Danh sách ban chỉ lấy từ API; không thay loading/rỗng/lỗi bằng bốn ban mẫu. Đã sửa cả trường hợp duyệt role trước khi ban trả về làm mất lựa chọn đề nghị.
+- Cây `apps/web` trên main `7b6cefd` là `7f6fc717295f7d8619c1813e542671887bd9e99b`, khớp đúng bản ghép đã kiểm. Frozen install, lint/typecheck, 665 unit, 12 HTTP fixture, full a11y 62 + hai skip có sẵn, browser API0 1440/390 và cả build App ID mock1/API0 đều đạt. Quét transport/auth 694 files và Academy 567 JavaScript/39 traces đạt; 11 media và API mock grader trả 404 trên cùng bản build cục bộ. Web/hygiene/hai preview đạt đúng HEAD cuối. [Ảnh và provenance](qa/admin-real-data/README.md).
+- Production public ba alias vẫn giữ `dpl_HkmTWrZtwPApQBGMd4qaW8NTaKic` / `366ab00`, mock1. Domain Admin chưa gắn. Chưa sửa biến production thành mock0, chưa tạo production API0 candidate và chưa promote. Auto-assignment đang tắt; đây là trạng thái cần bàn giao rõ để người tiếp theo không tưởng main tự phát hành.
+- Staging API0 đã dùng pilot thật và đã có các bằng chứng Google/Profile/DB theo từng pin ở trên. Chưa gọi bản ghép cuối `7b6cefd` đã qua hosted E2E hoặc Admin-origin OAuth. API canonical vẫn Render; pilot chưa nhận production/admin CORS ở checkpoint gần nhất.
+- Backend đang xử lý shared admission/rate budget bằng Postgres ở Issue #149 và backup/restore ở #146. Cần đọc trạng thái mới nhất trực tiếp, không tự đổi code Backend hoặc DNS để vượt gate.
+- Không có server hoặc build riêng của lượt FE còn chạy khi bàn giao. Các worktree và bằng chứng được giữ nguyên. Không mở thêm session hoặc chạy lại bộ kiểm tra đã đạt khi code/môi trường không đổi.
+
+Các bước tiếp tục, trạng thái provider, nhánh/worktree, phiên được giao và giới hạn kiểm chứng được ghi đầy đủ trong [handoff điều phối](FE-ORCHESTRATOR-HANDOFF-2026-11-22.md).

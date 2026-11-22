@@ -14,7 +14,7 @@ import {
 } from "@/lib/admin/users";
 import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
-import { departmentsApi, validateDepartmentName, DEFAULT_DEPARTMENTS } from "@/lib/admin/departments";
+import { departmentsApi, validateDepartmentName, type Department } from "@/lib/admin/departments";
 import { readMockAdminUsers, readMockAudit, readMockDepartments } from "@/lib/api/mock-admin";
 import { auditDiff } from "@/lib/admin/audit";
 
@@ -150,12 +150,13 @@ describe("mock /admin/users", () => {
 });
 
 describe("departments", () => {
+  const departments: Department[] = [{ key: "Media", name: "Media", lead_user_id: null, lead: null, member_count: 0 }];
   it("validates names: required, ≤ 40, unique ignoring case", () => {
-    expect(validateDepartmentName(" ", DEFAULT_DEPARTMENTS, null)).toBeTruthy();
-    expect(validateDepartmentName("x".repeat(41), DEFAULT_DEPARTMENTS, null)).toBeTruthy();
-    expect(validateDepartmentName("media", DEFAULT_DEPARTMENTS, null)).toBeTruthy();
-    expect(validateDepartmentName("Media", DEFAULT_DEPARTMENTS, "Media")).toBeUndefined();
-    expect(validateDepartmentName("Design", DEFAULT_DEPARTMENTS, null)).toBeUndefined();
+    expect(validateDepartmentName(" ", departments, null)).toBeTruthy();
+    expect(validateDepartmentName("x".repeat(41), departments, null)).toBeTruthy();
+    expect(validateDepartmentName("media", departments, null)).toBeTruthy();
+    expect(validateDepartmentName("Media", departments, "Media")).toBeUndefined();
+    expect(validateDepartmentName("Design", departments, null)).toBeUndefined();
   });
 });
 

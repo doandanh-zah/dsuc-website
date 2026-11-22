@@ -1,0 +1,10 @@
+{
+  "mode": "production API=0 artifact inspection",
+  "sourceHead": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+  "buildId": "dubbl45ShWrFKjf664CkW",
+  "inspectedJavaScriptFiles": 567,
+  "inspectedTraces": 39,
+  "publicDemoAssets": false,
+  "findings": [],
+  "status": "passed"
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDomainHost, useDomainPort } from "@/components/site/use-domain-host";
+import { publicSiteHref } from "@/lib/admin-url";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { useDepartments } from "@/components/admin/admin-counts";
 import { DepartmentsPanel } from "@/components/admin/users/departments-panel";
@@ -54,6 +56,8 @@ function PositionCell({ user, departments }: { user: AdminUser; departments: Dep
 
 /** Admin · Người dùng & ban (Figma 73:1016 desktop, 73:1323 mobile). */
 export function UsersAdmin() {
+  const hostname = useDomainHost();
+  const port = useDomainPort();
   const { me } = useMe();
   const { departments, reload: reloadDepartments } = useDepartments();
   const deptLabel = (d: string | null) => departmentName(departments, d) ?? "—";
@@ -134,7 +138,7 @@ export function UsersAdmin() {
   };
 
   const menuItems = (user: AdminUser): RowMenuItem[] => {
-    const profile = user.handle && user.role !== "community" ? `/members/${encodeURIComponent(user.handle)}` : null;
+    const profile = user.handle && user.role !== "community" ? publicSiteHref(`/members/${encodeURIComponent(user.handle)}`, hostname, port) : null;
     return [
       { label: "Đổi role / position", icon: <ShieldIcon size={16} />, onSelect: () => setEditing({ user, kind: "role" }) },
       { label: "Chuyển ban", icon: <UsersIcon size={16} />, onSelect: () => setEditing({ user, kind: "department" }) },

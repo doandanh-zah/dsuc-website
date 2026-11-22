@@ -39,14 +39,18 @@ export function ApproveDrawer({
   /** Rejects with the server error; the drawer shows it. */
   onApprove: (input: ApproveInput) => Promise<void>;
 }) {
-  const { departments } = useDepartments();
+  const { departments, loading, error: departmentsError, reload } = useDepartments();
   const [form, setForm] = useState<ApproveForm>(() => initialApproveForm(request, departments));
+  const [departmentEdited, setDepartmentEdited] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmAdmin, setConfirmAdmin] = useState(false);
 
-  const errors = validateApprove(form, departments);
+  // The list can arrive after the drawer opens. Follow the verified request default
+  // until the user makes an explicit choice, including choosing no department.
+  const draft = { ...form, department: departmentEdited ? form.department : initialApproveForm(request, departments).department };
+  const errors = validateApprove(draft, departments);
   const shown = submitted ? errors : {};
   const set = <K extends keyof ApproveForm>(key: K, value: ApproveForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -60,7 +64,7 @@ export function ApproveDrawer({
     setSaving(true);
     setError(null);
     try {
-      await onApprove(toApproveInput(form));
+      await onApprove(toApproveInput(draft));
     } catch (e) {
       setError(saveErrorMessage(e));
       setSaving(false);
@@ -71,7 +75,7 @@ export function ApproveDrawer({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (Object.values(errors).some(Boolean)) return;
+    if (loading || departmentsError || Object.values(errors).some(Boolean)) return;
     // Giving admin rights is the one approval that needs a second look.
     if (grantsAdmin && !confirmAdmin) {
       setConfirmAdmin(true);
@@ -117,11 +121,21 @@ export function ApproveDrawer({
       <SelectField
         label="Ban"
         options={departmentOptions(departments)}
-        placeholder="Chưa có ban"
-        value={form.department}
+        placeholder={loading ? "Đang tải…" : departmentsError ? "Không tải được ban" : "Chưa có ban"}
+        value={draft.department}
+        disabled={loading || !!departmentsError}
         error={shown.department}
-        onChange={(e) => set("department", e.target.value)}
+        onChange={(e) => { setDepartmentEdited(true); set("department", e.target.value); }}
       />
+      {departmentsError && (
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <p className="type-body-s text-danger">Không tải được danh sách ban. {departmentsError}</p>
+          <Button type="button" variant="secondary" size="s" onClick={reload}>Thử lại</Button>
+        </div>
+      )}
+      {!loading && !departmentsError && !departmentEdited && request.department && !draft.department && (
+        <p className="type-body-s text-soft">Ban được đề nghị không còn trong danh sách. Bạn có thể chọn ban khác hoặc duyệt không chọn ban.</p>
+      )}
       <div className="flex flex-col gap-2">
         <SelectField
           label="Position"
@@ -161,7 +175,7 @@ export function ApproveDrawer({
         <Button variant="ghost" onClick={onClose}>
           Huỷ
         </Button>
-        <Button type="submit" disabled={saving} icon={<CheckIcon />}>
+        <Button type="submit" disabled={saving || loading || !!departmentsError} icon={<CheckIcon />}>
           {saving ? "Đang lưu" : approveLabel(form.role)}
         </Button>
       </div>

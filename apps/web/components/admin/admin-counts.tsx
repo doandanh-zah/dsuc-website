@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { DEFAULT_DEPARTMENTS, departmentsApi, type Department } from "@/lib/admin/departments";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { departmentsApi, type Department } from "@/lib/admin/departments";
 import { roleRequestsApi } from "@/lib/admin/role-requests";
 import { apiFetch } from "@/lib/api/client";
 
@@ -19,38 +19,43 @@ type AdminCounts = {
 const Ctx = createContext<AdminCounts>({ pendingRoles: null, setPendingRoles: () => {}, refresh: () => {} });
 
 type Departments = {
-  /** The managed list; the built-in four until the server answers (or when it cannot). */
+  /** Only rows from the latest successful API response; empty while loading or on error. */
   departments: Department[];
-  /** Set when the list could not be loaded (the built-in list is shown). */
+  loading: boolean;
   error: string | null;
   reload: () => void;
 };
 
-const DeptCtx = createContext<Departments>({ departments: DEFAULT_DEPARTMENTS, error: null, reload: () => {} });
+const DeptCtx = createContext<Departments>({ departments: [], loading: true, error: null, reload: () => {} });
 
 /** Departments, shared by every admin screen (Duyệt role, Người dùng & ban). */
 function DepartmentsProvider({ children }: { children: ReactNode }) {
-  const [departments, setDepartments] = useState<Department[]>(DEFAULT_DEPARTMENTS);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<{ departments: Department[]; loading: boolean; error: string | null }>({ departments: [], loading: true, error: null });
   const [nonce, setNonce] = useState(0);
+  const active = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    let alive = true;
-    deptApi.list().then(
+    const controller = new AbortController();
+    active.current = controller;
+    deptApi.list(controller.signal).then(
       (rows) => {
-        if (!alive) return;
-        setDepartments(rows.length > 0 ? rows : DEFAULT_DEPARTMENTS);
-        setError(null);
+        if (controller.signal.aborted) return;
+        setState({ departments: rows, loading: false, error: null });
       },
-      (e: unknown) => alive && setError(e instanceof Error ? e.message : "Lỗi không xác định."),
+      (e: unknown) => {
+        if (controller.signal.aborted) return;
+        setState({ departments: [], loading: false, error: e instanceof Error ? e.message : "Lỗi không xác định." });
+      },
     );
-    return () => {
-      alive = false;
-    };
+    return () => controller.abort();
   }, [nonce]);
 
-  const reload = useCallback(() => setNonce((n) => n + 1), []);
-  return <DeptCtx.Provider value={{ departments, error, reload }}>{children}</DeptCtx.Provider>;
+  const reload = useCallback(() => {
+    active.current?.abort();
+    setState({ departments: [], loading: true, error: null });
+    setNonce((n) => n + 1);
+  }, []);
+  return <DeptCtx.Provider value={{ ...state, reload }}>{children}</DeptCtx.Provider>;
 }
 
 export function useDepartments(): Departments {
