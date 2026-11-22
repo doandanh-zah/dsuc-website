@@ -2,6 +2,14 @@
 
 Cập nhật 2026-11-22 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Đã tạm dừng và bàn giao theo yêu cầu chủ dự án
+
+Mốc tiếp quản mới: [BE-ORCHESTRATOR-HANDOFF-2026-11-22.md](BE-ORCHESTRATOR-HANDOFF-2026-11-22.md). Main đã đối chiếu `7b6cefd1e8f7b614510f7887214fe2fcbf50ff8e` (#148). Tất cả worker dừng; PostgreSQL tạm port55449 đã dừng, cluster restore riêng đã dừng/xoá. Không có hosted migration/deploy/DNS change trong lúc chốt bàn giao. Các mục phía dưới là checkpoint trước pause; trạng thái mới trong handoff được ưu tiên.
+
+- [Draft PR150](https://github.com/doandanh-zah/dsuc-website/pull/150), `be/shared-rate-budgets`, head `a1487f0cdc23c7018123d6266203d46ff8e6eca0`: local217/217 PASS,0skip, normal/pilot typecheck/build đạt. Có migration thứ5 và shared gate; **chưa merge/apply hosted/deploy**. Hosted vẫn4migrations/24tables, local draft26tables. Cần final review/CI trước khi tiếp tục.
+- [Draft PR151](https://github.com/doandanh-zah/dsuc-website/pull/151), `be/db-restore-drill`, head `225706a3ec1473d7d8517cf4ecce68e670f3b137`: helper local restore đã push,21guarddenials/restore/failure+signalcleanup đạt trên4migrations/24tables; **runbook chưa viết**, chưa hosted backup/restore, chưa combined5migration drill.
+- #145 và #147 đã merge; #143 đóng sau hosted retest. API pilot vẫn deployment5mWj/sourcea139; canonical API vẫn Render. Không nhận Backend100% hoặc production release đã đạt.
+
 ## Mốc hiện tại
 
 - Main đối chiếu trước checkpoint: `aea9011cdc1cd58fa9aee0f684d01cb94e9f4c55` (#141). Router #82, các module nghiệp vụ và hardening đã merge; PR72 cũ đóng chưa merge không được dùng làm bằng chứng router trên main.
