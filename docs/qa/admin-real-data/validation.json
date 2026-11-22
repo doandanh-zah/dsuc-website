@@ -5,51 +5,74 @@
   "checks": [
     {
       "name": "install",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:34:22.742992+00:00",
       "endUtc": "2026-11-21T20:34:23.591920+00:00",
       "exitCode": 0
     },
     {
       "name": "lint",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:34:23.592291+00:00",
       "endUtc": "2026-11-21T20:34:32.469138+00:00",
       "exitCode": 0
     },
     {
       "name": "types",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:34:32.469395+00:00",
       "endUtc": "2026-11-21T20:34:42.291871+00:00",
       "exitCode": 0
     },
     {
       "name": "unit",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:34:42.292532+00:00",
       "endUtc": "2026-11-21T20:34:59.264096+00:00",
       "exitCode": 0
     },
     {
       "name": "http",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:34:59.264368+00:00",
       "endUtc": "2026-11-21T20:35:49.287514+00:00",
       "exitCode": 0
     },
     {
       "name": "browser-api0",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:36:37.354236+00:00",
       "endUtc": "2026-11-21T20:36:43.407038+00:00",
       "exitCode": 0
     },
     {
       "name": "a11y",
+      "head": "bd99d9307189caa9870b1d64f6a4e424e128d044",
       "startUtc": "2026-11-21T20:37:20.699950+00:00",
       "endUtc": "2026-11-21T20:40:01.652866+00:00",
-      "exitCode": 0
+      "exitCode": 0,
+      "publicEnvironment": {}
+    },
+    {
+      "name": "build-mock",
+      "head": "7db4231fd9514ce30951f2e36b8059f74c1baec3",
+      "startUtc": "2026-11-22T01:23:03.659901+00:00",
+      "endUtc": "2026-11-22T01:23:21.424048+00:00",
+      "exitCode": 0,
+      "publicEnvironment": {
+        "NEXT_PUBLIC_PRIVY_APP_ID": "cmu6mjv3n02cn0djsqaw1tgw6",
+        "NEXT_PUBLIC_API_URL": "https://api.dsuc.website",
+        "NEXT_PUBLIC_SITE_URL": "https://dsuc.website",
+        "NEXT_PUBLIC_DEV_LOGIN": "",
+        "NEXT_PUBLIC_E2E_AUTH": "",
+        "NEXT_PUBLIC_API_MOCK": "1"
+      }
     }
   ],
   "remaining": [
-    "App ID mock1 build",
     "App ID real0 build",
     "real bundle and local route guards"
   ],
-  "quota300MinuteUsedPercent": 6
+  "quota300MinuteUsedPercent": 11,
+  "stopReason": "User quota threshold >10%; WIP handed off without further development."
 }
