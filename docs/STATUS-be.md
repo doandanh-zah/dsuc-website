@@ -10,7 +10,9 @@ Chi tiết và rollback: [BE-API-CUTOVER-2026-11-22.md](BE-API-CUTOVER-2026-11-2
 - Hosted Supabase có **5 migration / 26 bảng**, migration `20261122012859_shared_rate_budgets` áp dụng qua connector Supabase (chủ dự án duyệt), grant/RLS đã kiểm.
 - `https://api.dsuc.website` giờ chạy trên Vercel project `dsuc-website-api-pilot`, deployment `dpl_2xdSGfR1GDwRFarZRP1pCbvvwyyh`, CORS staging/public/Admin. Kiểm tra sau cutover đạt (health/public/preflight3origin/403/401/431, TLS chuẩn). Render vẫn chạy làm đường lui.
 - #151 đã merge (`84d1d29`): helper diễn tập restore + job CI `restore-drill` chạy trên PostgreSQL 17 cho mọi PR đụng API/schema; lượt CI cuối PASS 5 migration / 26 bảng. Runbook: [BE-BACKUP-RESTORE.md](BE-BACKUP-RESTORE.md). Chưa lấy backup hosted.
-- Còn mở: FE xác nhận luồng đăng nhập thật trên host mới; nội dung Academy/soạn bài; backup hosted (cần chủ dự án duyệt); Playground.
+- #159 đã merge (`aa0604e`): test HTTP end-to-end cho luồng soạn bài Admin (16 case) + hướng dẫn cho FE [BE-ACADEMY-AUTHORING.md](BE-ACADEMY-AUTHORING.md); publish lỗi `invalid_course` giờ kèm `field = lessons.{lessonId}`. CI exact head **235/235 PASS, 0 skip**. Deploy `dpl_H9Tg8X9uQCxEqZosvqKSVfvsHSde` (source `aa0604e`) đang giữ `api.dsuc.website`; health/public/departments 200, `/me` không token 401.
+- Đã đóng issue đã xong trên thực tế: #149 (rate limit chung), #146 (restore drill), #105 (audit actor hệ thống, #106), #134 (domain/CORS API), #68 (staging API).
+- Còn mở: FE xác nhận đăng nhập thật và dựng màn soạn bài theo hướng dẫn mới; nội dung Academy thật; backup hosted (cần chủ dự án duyệt); Playground #56 (cần program devnet + test chính thức); nghiệm thu luồng thật #51/#53/#54/#55/#144; tắt Render sau thời gian chạy ổn.
 
 ## Đã tạm dừng và bàn giao theo yêu cầu chủ dự án
 
