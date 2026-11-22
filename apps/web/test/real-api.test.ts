@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApiFetch, type ApiAuth } from "@/lib/api/client";
+import { createApiFetch, createApiWarmth, type ApiAuth } from "@/lib/api/client";
 import { apiErrorMessage } from "@/lib/api/errors";
 import { testAuthEnabled } from "@/lib/auth/test-config";
 import { profileErrorField } from "@/lib/profile/profile";
@@ -7,6 +7,8 @@ import { mockMe } from "@/lib/api/mock";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 const baseUrl = "https://api.example.test";
+/** An API that has already answered: one attempt per request (cold start is tested in api-cold-start.test.ts). */
+const warm = () => { const w = createApiWarmth(); w.markAwake(); return w; };
 const ok = () => Response.json(mockMe({ did: "did:privy:test" }));
 
 describe("real API boundaries", () => {
@@ -23,7 +25,7 @@ describe("real API boundaries", () => {
     vi.stubGlobal("localStorage", { getItem });
     try {
       const fetcher = vi.fn<typeof fetch>(async () => { throw new TypeError("offline"); });
-      const api = createApiFetch({ baseUrl, getAuth: () => null, fetch: fetcher });
+      const api = createApiFetch({ baseUrl, getAuth: () => null, fetch: fetcher, warmth: warm() });
       await expect(api("/me", { cache: "force-cache" })).rejects.toMatchObject({ code: "network_error" });
       expect(fetcher.mock.calls[0][1]?.cache).toBe("no-store");
       expect(getItem).not.toHaveBeenCalled();
@@ -57,7 +59,7 @@ describe("real API boundaries", () => {
   it("times out even when token acquisition never resolves", async () => {
     vi.useFakeTimers();
     const fetcher = vi.fn<typeof fetch>();
-    const api = createApiFetch({ baseUrl, timeoutMs: 50, getAuth: () => ({ getAccessToken: () => new Promise(() => {}), onSessionExpired: () => {} }), fetch: fetcher });
+    const api = createApiFetch({ baseUrl, timeoutMs: 50, warmth: warm(), getAuth: () => ({ getAccessToken: () => new Promise(() => {}), onSessionExpired: () => {} }), fetch: fetcher });
     const pending = expect(api("/me")).rejects.toMatchObject({ code: "timeout", status: 0 });
     await vi.advanceTimersByTimeAsync(51);
     await pending;
@@ -71,7 +73,7 @@ describe("real API boundaries", () => {
       signal = init?.signal as AbortSignal;
       return new Response(new ReadableStream({ start() {} }));
     });
-    const api = createApiFetch({ baseUrl, timeoutMs: 50, getAuth: () => null, fetch: fetcher });
+    const api = createApiFetch({ baseUrl, timeoutMs: 50, warmth: warm(), getAuth: () => null, fetch: fetcher });
     const pending = expect(api("/me")).rejects.toMatchObject({ code: "timeout" });
     await vi.advanceTimersByTimeAsync(51);
     await pending;
@@ -83,7 +85,7 @@ describe("real API boundaries", () => {
     controller.abort();
     const api = createApiFetch({ baseUrl, getAuth: () => null, fetch: vi.fn() });
     await expect(api("/me", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
-    const offline = createApiFetch({ baseUrl, getAuth: () => null, fetch: async () => { throw new TypeError("Failed to fetch"); } });
+    const offline = createApiFetch({ baseUrl, warmth: warm(), getAuth: () => null, fetch: async () => { throw new TypeError("Failed to fetch"); } });
     await expect(offline("/me")).rejects.toMatchObject({ code: "network_error", message: "Không thể kết nối máy chủ. Kiểm tra kết nối rồi thử lại." });
   });
 
