@@ -124,7 +124,22 @@ function sql(database, query) {
   return run(binaries.psql, ["-X", "--no-password", "--quiet", "--tuples-only", "--no-align", "--set", "ON_ERROR_STOP=1"], database, query);
 }
 async function json(database, query) { return JSON.parse(await sql(database, query)); }
-function check(condition, description) { if (!condition) throw new Error(description); }
+// Helper-authored check failures are safe to print; tool/SQL errors are not.
+class CheckError extends Error {}
+function check(condition, description) { if (!condition) throw new CheckError(description); }
+// Names only the snapshot sections that differ (never values), e.g. catalog.functions.
+function differingSections(left, right) {
+  const paths = [];
+  for (const top of new Set([...Object.keys(left), ...Object.keys(right)])) {
+    const a = left[top], b = right[top];
+    if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+      for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) paths.push(`${top}.${key}`);
+      }
+    } else if (JSON.stringify(a) !== JSON.stringify(b)) paths.push(top);
+  }
+  return paths.join(",") || "none";
+}
 
 async function create(database) {
   // Track intent before CREATE, so interruption between server commit and
@@ -142,16 +157,18 @@ async function snapshot(database) {
   for (const table of tables) {
     rows[table] = await json(database, `SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM dsuc.${ident(table)} t;`);
   }
+  // ACLs are compared as effective privileges: an explicit owner-only ACL left
+  // by REVOKE and a restored NULL (implicit default) grant exactly the same.
   const catalog = await json(database, `SELECT json_build_object(
-    'tables', (SELECT json_agg(x ORDER BY x.name) FROM (SELECT c.relname name, c.relrowsecurity rls, c.relforcerowsecurity force_rls, c.relacl::text acl FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND c.relkind='r') x),
+    'tables', (SELECT json_agg(x ORDER BY x.name) FROM (SELECT c.relname name, c.relrowsecurity rls, c.relforcerowsecurity force_rls, coalesce(c.relacl, acldefault('r', c.relowner))::text acl FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND c.relkind='r') x),
     'columns', (SELECT json_agg(x ORDER BY x.table_name,x.ordinal_position) FROM (SELECT table_name,column_name,ordinal_position,data_type,udt_name,is_nullable,column_default FROM information_schema.columns WHERE table_schema='dsuc') x),
     'column_grants', (SELECT json_agg(x ORDER BY x.table_name,x.column_name,x.grantee,x.privilege_type) FROM (SELECT table_name,column_name,grantee,privilege_type,is_grantable FROM information_schema.column_privileges WHERE table_schema='dsuc') x),
     'constraints', (SELECT json_agg(x ORDER BY x.table_name,x.name) FROM (SELECT c.relname table_name,k.conname name,k.convalidated valid,pg_get_constraintdef(k.oid) definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc') x),
     'indexes', (SELECT json_agg(x ORDER BY x.indexname) FROM (SELECT c.relname tablename,i.relname indexname,k.indisvalid valid,k.indisready ready,pg_get_indexdef(i.oid) definition FROM pg_index k JOIN pg_class c ON c.oid=k.indrelid JOIN pg_class i ON i.oid=k.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc') x),
     'policies', (SELECT json_agg(x ORDER BY x.tablename,x.policyname) FROM (SELECT tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname='dsuc') x),
     'triggers', (SELECT json_agg(x ORDER BY x.table_name,x.name) FROM (SELECT c.relname table_name,t.tgname name,t.tgenabled enabled,pg_get_triggerdef(t.oid) definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND NOT t.tgisinternal) x),
-    'functions', (SELECT json_agg(x ORDER BY x.name) FROM (SELECT p.proname name,p.proacl::text acl,pg_get_functiondef(p.oid) definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dsuc') x),
-    'schema_acl', (SELECT nspacl::text FROM pg_namespace WHERE nspname='dsuc'),
+    'functions', (SELECT json_agg(x ORDER BY x.name) FROM (SELECT p.proname name,coalesce(p.proacl, acldefault('f', p.proowner))::text acl,pg_get_functiondef(p.oid) definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dsuc') x),
+    'schema_acl', (SELECT coalesce(nspacl, acldefault('n', nspowner))::text FROM pg_namespace WHERE nspname='dsuc'),
     'default_acl', (SELECT json_agg(x ORDER BY x.type) FROM (SELECT d.defaclobjtype type,d.defaclacl::text acl FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace WHERE n.nspname='dsuc') x)
   );`);
   const history = await json(database, `SELECT json_agg(version ORDER BY version) FROM supabase_migrations.schema_migrations;`);
@@ -248,7 +265,8 @@ async function main() {
   await create(destination);
   await run(binaries.restore, ["--no-password", "--exit-on-error", "--single-transaction", "--no-owner", "--dbname", destination, archive], destination);
   phase = "verify";
-  check(JSON.stringify(before) === JSON.stringify(await snapshot(destination)), "Restored data or metadata mismatch");
+  const restored = await snapshot(destination);
+  check(JSON.stringify(before) === JSON.stringify(restored), `Restored data or metadata mismatch in ${differingSections(before, restored)}`);
   await probe(destination, actor);
   check(JSON.stringify(before) === JSON.stringify(await snapshot(destination)), "Destination probes changed data");
   summary = { status: "PASS", versions, migrations: before.history, tables: Object.keys(before.rows).length, auditEvents: before.rows.audit_log.length, sourceAndDestinationCompared: true, effectivePrivilegeAndConstraintProbes: true, privateArchive: "0600", privateDirectory: "0700", elapsedMs: Date.now() - started };
@@ -281,9 +299,10 @@ async function cleanup() {
 }
 
 let failed = false;
-try { await main(); } catch {
+try { await main(); } catch (error) {
   failed = true;
-  process.stderr.write(`Restore drill failed in ${phase}; child output suppressed. No automatic retry.\n`);
+  const reason = error instanceof CheckError ? ` (${error.message})` : "";
+  process.stderr.write(`Restore drill failed in ${phase}${reason}; child output suppressed. No automatic retry.\n`);
 }
 const cleaned = await cleanup();
 if (signal) {
