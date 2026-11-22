@@ -1,6 +1,6 @@
 {
   "sourceHead": "bd99d9307189caa9870b1d64f6a4e424e128d044",
-  "base": "aea9011cdc1cd58fa9aee0f684d01cb94e9f4c55",
+  "base": "6b775a844ea9d2f333b304906494ca0d4f5837fb",
   "webTree": "7f6fc717295f7d8619c1813e542671887bd9e99b",
   "checks": [
     {
@@ -67,12 +67,50 @@
         "NEXT_PUBLIC_E2E_AUTH": "",
         "NEXT_PUBLIC_API_MOCK": "1"
       }
+    },
+    {
+      "name": "build-real",
+      "head": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+      "startUtc": "2026-11-22T01:29:13.590448+00:00",
+      "endUtc": "2026-11-22T01:29:29.954078+00:00",
+      "exitCode": 0,
+      "publicEnvironment": {
+        "NEXT_PUBLIC_PRIVY_APP_ID": "cmu6mjv3n02cn0djsqaw1tgw6",
+        "NEXT_PUBLIC_API_URL": "https://api.dsuc.website",
+        "NEXT_PUBLIC_SITE_URL": "https://dsuc.website",
+        "NEXT_PUBLIC_DEV_LOGIN": "1",
+        "NEXT_PUBLIC_E2E_AUTH": "1",
+        "NEXT_PUBLIC_API_MOCK": "0"
+      }
+    },
+    {
+      "name": "bundle-academy",
+      "head": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+      "startUtc": "2026-11-22T01:29:29.954844+00:00",
+      "endUtc": "2026-11-22T01:29:30.312945+00:00",
+      "exitCode": 0,
+      "publicEnvironment": {}
+    },
+    {
+      "name": "bundle-auth",
+      "head": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+      "startUtc": "2026-11-22T01:29:30.313196+00:00",
+      "endUtc": "2026-11-22T01:29:30.783484+00:00",
+      "exitCode": 0,
+      "publicEnvironment": {}
+    },
+    {
+      "name": "release-http",
+      "head": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+      "startUtc": "2026-11-22T01:29:52.184155+00:00",
+      "endUtc": "2026-11-22T01:29:52.366738+00:00",
+      "exitCode": 0,
+      "publicEnvironment": {
+        "ACADEMY_RELEASE_HTTP": "http://127.0.0.1:3521"
+      }
     }
   ],
-  "remaining": [
-    "App ID real0 build",
-    "real bundle and local route guards"
-  ],
-  "quota300MinuteUsedPercent": 11,
-  "stopReason": "User quota threshold >10%; WIP handed off without further development."
+  "remaining": [],
+  "remainingValidationSourceHead": "230459f3c9bc4d9d7e890e8ca287336639d15c29",
+  "provenanceNote": "Earlier complete checks and remaining release gates used the same apps/web tree. Rebase onto 6b775a8 changed only backend documentation."
 }
