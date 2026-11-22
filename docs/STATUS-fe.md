@@ -266,3 +266,18 @@ Chủ dự án yêu cầu tạm dừng triển khai và bàn giao cho người �
 - Không có server hoặc build riêng của lượt FE còn chạy khi bàn giao. Các worktree và bằng chứng được giữ nguyên. Không mở thêm session hoặc chạy lại bộ kiểm tra đã đạt khi code/môi trường không đổi.
 
 Các bước tiếp tục, trạng thái provider, nhánh/worktree, phiên được giao và giới hạn kiểm chứng được ghi đầy đủ trong [handoff điều phối](FE-ORCHESTRATOR-HANDOFF-2026-11-22.md).
+
+## Phát hành API thật · 22/11/2026
+
+Chủ dự án đã thử Admin trên dữ liệu thật và yêu cầu mở public để test đa thiết bị. Hold production đã kết thúc.
+
+- Biến `NEXT_PUBLIC_API_MOCK` tách hai: production `0` (ID `JYNQ9J9KmHECWKyT`), preview/development `1` (ID `GUCiC46dtCiZ6BSX`). `NEXT_PUBLIC_API_URL` production/preview vẫn `https://api.dsuc.website` (Render).
+- Deployment `dpl_8angrcueQPDtbRCMGiVyERjoqW9V`, source main `602d9354f325b60562be9ab592744964452c5152`, build lại với API0. Gắn `admin.dsuc.website` (domain mới của project chính) rồi `dsuc.website` và `dsuc-website.vercel.app`; `www.dsuc.website` vẫn 308 về apex.
+- Kiểm tra sau khi gắn: landing gọi `/public/stats`, `/public/partners` 200; `/members`, `/academy`, `/verify/<mã>` 200; `/admin` trên public 308 sang `https://admin.dsuc.website/`; Admin `/`, `/users`, `/audit`, `/users?page=2` 200, đường dẫn lạ 404, Admin noindex; khung Privy đăng nhập hiện ở 1440/390, không lỗi trang, không tràn ngang. CORS của API trả đúng origin cho `admin.dsuc.website` và `dsuc.website`. Chủ dự án đăng nhập Google trên Admin và xác nhận ổn.
+- Auto-assign custom domains đã bật lại: từ nay merge vào `main` sẽ lên production.
+- Rollback: gán lại `dsuc.website`, `dsuc-website.vercel.app` (và `admin.dsuc.website` nếu cần) về `dpl_HkmTWrZtwPApQBGMd4qaW8NTaKic` (mock1, `366ab00`) rồi tắt auto-assign.
+- Hạn chế đã biết:
+  - Render Free ngủ khi rảnh; lần gọi đầu đo được ~42 s, vượt timeout 15 s của FE. Đang sửa ở `fe/api-cold-start` (chờ + thông báo, không keepalive).
+  - Ví: `https://api.mainnet-beta.solana.com` trả 403 cho request từ trình duyệt. Cần chủ dự án tạo RPC mainnet có key (gói miễn phí, giới hạn domain `dsuc.website`, `admin.dsuc.website`) và đặt `NEXT_PUBLIC_SOLANA_RPC_URL` trên Vercel, sau đó build lại.
+  - Academy rỗng trên database thật; Admin chưa có màn soạn nội dung bài (Figma đang làm ở `fe/design-admin-lesson-editor`, Backend chưa có endpoint). Audit log đang làm ở `fe/admin-audit`.
+  - #150 (giới hạn tần suất dùng chung) chưa merge; Render chạy một instance nên giới hạn theo instance hiện có vẫn áp dụng.
