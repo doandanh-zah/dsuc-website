@@ -87,6 +87,8 @@ jobs:
           sudo install -d /usr/share/postgresql-common/pgdg /etc/postgresql-common/createcluster.d
           echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/no-main.conf
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            | awk -F: '/^fpr/{print $10; exit}' | grep -qx B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -q
           sudo apt-get install -y -q postgresql-17 postgresql-client-17
@@ -105,13 +107,15 @@ jobs:
             'postgresql://drill_admin@db.example.com:5432/postgres' \
             'postgresql://drill_admin@127.0.0.1:55432/postgres?host=db.example.com' \
             ''; do
-            if RESTORE_DRILL_DATABASE_URL="$url" node supabase/scripts/restore-drill.mjs >/dev/null 2>&1; then
+            if RESTORE_DRILL_DATABASE_URL="$url" node supabase/scripts/restore-drill.mjs >/dev/null 2>"$RUNNER_TEMP/denied.txt"; then
               echo "Unsafe target was accepted"; exit 1
             fi
+            grep -q '^Target denied:' "$RUNNER_TEMP/denied.txt"
           done
-          if RESTORE_DRILL_CONFIRM= RESTORE_DRILL_DATABASE_URL='postgresql://drill_admin@127.0.0.1:55432/postgres' node supabase/scripts/restore-drill.mjs >/dev/null 2>&1; then
+          if RESTORE_DRILL_CONFIRM= RESTORE_DRILL_DATABASE_URL='postgresql://drill_admin@127.0.0.1:55432/postgres' node supabase/scripts/restore-drill.mjs >/dev/null 2>"$RUNNER_TEMP/denied.txt"; then
             echo "Missing confirmation was accepted"; exit 1
           fi
+          grep -q '^Target denied:' "$RUNNER_TEMP/denied.txt"
           test "$("$PGBIN/psql" -h 127.0.0.1 -p 55432 -U drill_admin -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname LIKE 'dsuc_drill_%'")" = 0
       - name: Rehearse dump and restore of the canonical schema
         run: |

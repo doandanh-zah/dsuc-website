@@ -20,6 +20,8 @@ Drill **không** chứng minh:
 - Khôi phục lên cluster mới: các global role (`dsuc_api`, `anon`, `authenticated`, `service_role`) không nằm trong `pg_dump`, phải tạo sẵn.
 - Point-in-time recovery (PITR). Supabase Free không có PITR.
 - Khả năng phục hồi thảm hoạ (DR) của nhà cung cấp.
+- Hành vi của default privileges trên cluster đích: drill restore trong cùng một cluster không có `ALTER DEFAULT PRIVILEGES`; trên Supabase hosted, object không có ACL tường minh có thể nhận thêm grant mặc định. Bảng/hàm `dsuc` hiện đều có `REVOKE` tường minh.
+- Owner của object (kể cả owner hàm `SECURITY DEFINER`): restore dùng `--no-owner` và một superuser duy nhất nên không so sánh owner. Drill dừng với lỗi nếu schema `dsuc` có sequence, vì trạng thái sequence chưa được so sánh.
 
 ## Điều kiện cần
 
@@ -32,6 +34,7 @@ Drill **không** chứng minh:
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
+CREATE ROLE dsuc_api NOLOGIN NOINHERIT NOBYPASSRLS;
 ```
 
 `dsuc_api` phải tồn tại ở dạng NOLOGIN, không đặc quyền, không là thành viên role khác. Xem migration `restrict_api_runtime_role` để biết định nghĩa.
@@ -65,13 +68,16 @@ Job `restore-drill` trong `.github/workflows/api.yml` chạy trên mọi PR đ�
 **Chỉ thực hiện khi chủ dự án đã phê duyệt.** Không chạy tự động hay theo lịch.
 
 - Dùng URL quản trị lưu trong file riêng quyền `0600`, nằm ngoài Git, không dán vào chat/log/lịch sử shell.
-- Kết nối TLS đã xác minh (`sslmode=verify-full` với CA của nhà cung cấp).
+- Kết nối TLS đã xác minh (`sslmode=verify-full` với CA của nhà cung cấp), khai báo trong file service.
+- `pg_dump` phải cùng major version với server hosted (hiện PostgreSQL 17).
 - Định dạng custom, chỉ các schema ứng dụng:
 
 ```bash
 umask 077
+# Thông tin kết nối nằm trong file service/pgpass riêng (0600), không đưa URL có mật khẩu vào argv.
+PGSERVICEFILE=/đường/dẫn/riêng/pg_service.conf PGPASSFILE=/đường/dẫn/riêng/pgpass \
 pg_dump --format=custom --schema=dsuc --schema=supabase_migrations \
-  --no-password --file dsuc-YYYYMMDD.dump "$(cat /đường/dẫn/riêng/admin-url.txt)"
+  --no-password --file dsuc-YYYYMMDD.dump "service=dsuc_hosted"
 ```
 
 - Lưu bản sao lưu ngoài Git, mã hoá khi lưu (at rest), hạn chế người truy cập.
@@ -82,7 +88,7 @@ pg_dump --format=custom --schema=dsuc --schema=supabase_migrations \
 
 - Không bao giờ tự động khôi phục đè lên dự án đang chạy.
 - Khôi phục vào dự án/database mới, dùng một lần hoặc dự án thay thế, đã tạo sẵn global role.
-- Kiểm tra bằng đúng các phép so sánh của drill (bảng, dữ liệu, lịch sử migration, ràng buộc, index, hàm, trigger, ACL, RLS, actor audit).
+- Kiểm tra thủ công theo cùng các nhóm so sánh của drill (bảng, dữ liệu, lịch sử migration, ràng buộc, index, hàm, trigger, ACL, RLS, actor audit); helper chỉ chạy trên cluster loopback dùng một lần nên không dùng trực tiếp cho hosted.
 - Mọi khôi phục hosted hoặc thay đổi phá huỷ cần chủ dự án phê duyệt trước.
 - Không reset database, không sửa lịch sử migration đã áp dụng.
 

@@ -57,7 +57,8 @@ const environment = {
   PGHOST: target.host, PGHOSTADDR: target.host, PGPORT: target.port,
   PGUSER: target.user, PGSSLMODE: "disable", PGCONNECT_TIMEOUT: "5",
   PGCLIENTENCODING: "UTF8", PGAPPNAME: `dsuc-restore-drill-${token}`,
-  PGOPTIONS: "-c statement_timeout=15000 -c lock_timeout=5000"
+  PGOPTIONS: "-c statement_timeout=15000 -c lock_timeout=5000",
+  DO_NOT_TRACK: "1"
 };
 
 function stopChild() {
@@ -169,7 +170,8 @@ async function snapshot(database) {
     'triggers', (SELECT json_agg(x ORDER BY x.table_name,x.name) FROM (SELECT c.relname table_name,t.tgname name,t.tgenabled enabled,pg_get_triggerdef(t.oid) definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND NOT t.tgisinternal) x),
     'functions', (SELECT json_agg(x ORDER BY x.name) FROM (SELECT p.proname name,coalesce(p.proacl, acldefault('f', p.proowner))::text acl,pg_get_functiondef(p.oid) definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dsuc') x),
     'schema_acl', (SELECT coalesce(nspacl, acldefault('n', nspowner))::text FROM pg_namespace WHERE nspname='dsuc'),
-    'default_acl', (SELECT json_agg(x ORDER BY x.type) FROM (SELECT d.defaclobjtype type,d.defaclacl::text acl FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace WHERE n.nspname='dsuc') x)
+    'default_acl', (SELECT json_agg(x ORDER BY x.role,x.type) FROM (SELECT d.defaclrole::regrole::text role,d.defaclobjtype type,d.defaclacl::text acl FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace WHERE n.nspname='dsuc') x),
+    'sequences', (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND c.relkind='S')
   );`);
   const history = await json(database, `SELECT json_agg(version ORDER BY version) FROM supabase_migrations.schema_migrations;`);
   return { rows, catalog, history };
@@ -255,6 +257,9 @@ async function main() {
   check(before.rows.audit_log.some((row) => row.actor_source === "user" && row.actor_user_id === actor && row.before.display_name === "Before restore drill" && row.after.display_name === "After restore drill") && before.rows.audit_log.some((row) => row.actor_source === "system" && row.actor_user_id === null), "Audit actor or before/after mismatch");
   await probe(source, actor);
   check(JSON.stringify(before) === JSON.stringify(await snapshot(source)), "Source probes changed data");
+  // Sequence state and ownership are not compared; fail loudly if a future
+  // migration adds one so the comparison is extended deliberately.
+  check(before.catalog.sequences === 0, "Sequences exist; extend the drill comparison first");
   phase = "dump";
   const archive = join(privateDirectory, "database.dump");
   writeFileSync(archive, "", { mode: 0o600, flag: "wx" });
