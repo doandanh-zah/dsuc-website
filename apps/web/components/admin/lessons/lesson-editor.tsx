@@ -3,6 +3,7 @@
 import { AdminLink as Link, useAdminHref } from "@/components/admin/admin-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { LessonQuestions } from "@/components/academy/lesson/lesson-questions";
 import { ReadingLesson } from "@/components/academy/lesson/reading-lesson";
 import { SlideLesson } from "@/components/academy/lesson/slide-lesson";
 import { VideoLesson } from "@/components/academy/lesson/video-lesson";
@@ -35,24 +36,37 @@ import {
   tocOf,
   youtubePoster,
   type ContentDraft,
-  type ContentKind,
   absoluteUpload,
 } from "@/lib/admin/lesson-content";
+import type { LessonKind } from "@/lib/academy/catalog";
+import {
+  adminQuestionsApi,
+  gradeLocally,
+  learnerQuestions,
+  policyErrors,
+  policyForm,
+  type AdminQuestionRow,
+  type PolicyForm,
+} from "@/lib/admin/lesson-questions";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { uploadImage } from "@/lib/api/upload";
 import { ACCEPTED_TYPES } from "@/lib/upload/rules";
 import { ReadingEditor, type ReadingMode } from "./reading-editor";
 import { SaveStatus, type SaveState } from "./save-status";
 import { SlideChecklist, SlideEditor, SlidePagePanel } from "./slide-editor";
+import { QuestionsPanel, type CourseLessonRef } from "./questions-panel";
+import { TestPolicyCard, TestSummary } from "./test-policy";
 import { VideoEditor } from "./video-editor";
 
 const courses = adminCoursesApi(apiFetch);
 const lessons = adminLessonsApi(apiFetch);
+const questionsApi = adminQuestionsApi(apiFetch);
 
 /** Autosave this long after the last edit (Figma 150:6201). */
 export const AUTOSAVE_MS = 1500;
 
-type Loaded = { kind: ContentKind; savedContent: ContentDraft; savedMeta: LessonMeta };
+/** What the server has; `savedContent` is null for a test (no `content`), `savedPolicy` null for other kinds. */
+type Loaded = { kind: LessonKind; savedContent: ContentDraft | null; savedMeta: LessonMeta; savedPolicy: PolicyForm | null };
 type Notice = { text: string; lessonId?: string; items?: string[] };
 type MobileTab = "edit" | "preview" | "settings";
 
@@ -64,7 +78,7 @@ const metaOf = (l: { title: string; visible: boolean; duration_minutes: number |
 });
 
 /** What is not saved yet, in words, for the leave-page dialog. */
-export function unsavedChanges(savedMeta: LessonMeta, meta: LessonMeta, contentChanged: boolean): string[] {
+export function unsavedChanges(savedMeta: LessonMeta, meta: LessonMeta, contentChanged: boolean, extra: (string | null)[] = []): string[] {
   const out: string[] = [];
   if (savedMeta.title !== meta.title) out.push("Đổi tiêu đề bài");
   if (savedMeta.duration_minutes !== meta.duration_minutes) {
@@ -72,12 +86,14 @@ export function unsavedChanges(savedMeta: LessonMeta, meta: LessonMeta, contentC
   }
   if (savedMeta.visible !== meta.visible) out.push(meta.visible ? "Hiện bài với học viên" : "Ẩn bài với học viên");
   if (contentChanged) out.push("Sửa nội dung bài");
+  for (const x of extra) if (x) out.push(x);
   return out;
 }
 
 /**
- * Figma 142:4654 (Đọc), 145:4873 (Video), 146:5074 (Slide), 150:6201 (trạng thái lưu), with their mobile
- * frames. Content goes to PATCH /admin/tables/lessons/<id>; title, duration and visibility go with the
+ * Figma 142:4654 (Đọc), 145:4873 (Video), 146:5074 (Slide), 147:5414 (câu hỏi), 148:5679 (bài test),
+ * 150:6201 (trạng thái lưu), with their mobile frames. Questions save one by one (QuestionsPanel); the
+ * test policy saves with the rest through PATCH /admin/tables/tests/<id>. Content goes to PATCH /admin/tables/lessons/<id>; title, duration and visibility go with the
  * course structure (PATCH /admin/courses/<id> + base_updated_at). Edits save themselves 1.5 s after the
  * last change, on Ctrl+S or "Lưu nháp"; learners see them after "Xuất bản".
  */
@@ -88,6 +104,9 @@ export function LessonEditor() {
   const [course, setCourse] = useState<AdminCourse | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [content, setContent] = useState<ContentDraft | null>(null);
+  const [policy, setPolicy] = useState<PolicyForm | null>(null);
+  const [questions, setQuestions] = useState<AdminQuestionRow[]>([]);
+  const [questionChange, setQuestionChange] = useState<string | null>(null);
   const [meta, setMeta] = useState<LessonMeta | null>(null);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -111,8 +130,8 @@ export function LessonEditor() {
   useEffect(() => {
     if (!courseId || !lessonId) return;
     let alive = true;
-    Promise.all([courses.get(courseId), lessons.list(courseId)]).then(
-      ([c, rows]) => {
+    Promise.all([courses.get(courseId), lessons.list(courseId), questionsApi.list(lessonId)]).then(
+      async ([c, rows, qs]) => {
         if (!alive) return;
         const found = findDraftLesson(c.draft, lessonId);
         const row = rows.find((r) => r.id === lessonId);
@@ -120,16 +139,16 @@ export function LessonEditor() {
           setLoadError({ status: 404, message: "Bài này không còn trong bản nháp của khoá." });
           return;
         }
-        if (!isContentKind(found.lesson.kind)) {
-          setLoadError({ status: 415, message: `Bài ${KIND_TAGS[found.lesson.kind]} soạn câu hỏi ở màn riêng (sắp có).` });
-          return;
-        }
         const kind = found.lesson.kind;
-        const savedContent = parseContentDraft(kind, row?.content ?? null);
+        const savedContent = isContentKind(kind) ? parseContentDraft(kind, row?.content ?? null) : null;
+        const savedPolicy = kind === "test" ? policyForm(await questionsApi.policy(lessonId)) : null;
+        if (!alive) return;
         const savedMeta = metaOf(found.lesson);
         setCourse(c);
-        setLoaded({ kind, savedContent, savedMeta });
+        setLoaded({ kind, savedContent, savedMeta, savedPolicy });
         setContent(savedContent);
+        setPolicy(savedPolicy);
+        setQuestions(qs);
         setMeta(savedMeta);
         setSavedAt(c.updated_at);
         setLoadError(null);
@@ -142,14 +161,17 @@ export function LessonEditor() {
     };
   }, [courseId, lessonId, nonce]);
 
-  const contentDirty = Boolean(loaded && content && !sameJson(serializeContent(loaded.savedContent), serializeContent(content)));
+  const contentDirty = Boolean(loaded?.savedContent && content && !sameJson(serializeContent(loaded.savedContent), serializeContent(content)));
   const metaDirty = Boolean(loaded && meta && !sameJson(loaded.savedMeta, meta));
-  const dirty = contentDirty || metaDirty;
+  const policyDirty = Boolean(loaded?.savedPolicy && policy && !sameJson(loaded.savedPolicy, policy));
+  /** Edits the autosave covers; an unsaved question is saved with its own button. */
+  const dirty = contentDirty || metaDirty || policyDirty;
+  const leaveDirty = dirty || questionChange !== null;
 
   // Latest values for the async save, which outlives the render that started it.
-  const live = useRef({ course, loaded, content, meta, stale });
+  const live = useRef({ course, loaded, content, meta, stale, policy });
   useEffect(() => {
-    live.current = { course, loaded, content, meta, stale };
+    live.current = { course, loaded, content, meta, stale, policy };
   });
   const inFlight = useRef<Promise<boolean> | null>(null);
 
@@ -157,19 +179,27 @@ export function LessonEditor() {
   const save = useCallback(async (): Promise<boolean> => {
     if (inFlight.current) await inFlight.current;
     const run = (async () => {
-      const { course: c, loaded: l, content: draft, meta: m, stale: isStale } = live.current;
-      if (!c || !l || !draft || !m || !lessonId) return false;
-      const sendContent = !sameJson(serializeContent(l.savedContent), serializeContent(draft));
+      const { course: c, loaded: l, content: draft, meta: m, stale: isStale, policy: pol } = live.current;
+      if (!c || !l || !m || !lessonId) return false;
+      const sendContent = Boolean(draft && l.savedContent && !sameJson(serializeContent(l.savedContent), serializeContent(draft)));
       const sendMeta = !sameJson(l.savedMeta, m);
-      if (!sendContent && !sendMeta) return true;
+      const sendPolicy = Boolean(pol && l.savedPolicy && !sameJson(l.savedPolicy, pol));
+      if (!sendContent && !sendMeta && !sendPolicy) return true;
       setSaveState("saving");
       setSaveError(null);
       let current = c;
       try {
-        if (sendContent) {
+        if (sendContent && draft) {
           await lessons.saveContent(lessonId, serializeContent(draft));
           setLoaded((x) => (x ? { ...x, savedContent: draft } : x));
-          // A content write moves the course `updated_at`: reload it before saving the structure.
+        }
+        if (sendPolicy && pol) {
+          if (Object.keys(policyErrors(pol)).length) throw new Error("Cài đặt bài test chưa hợp lệ");
+          const saved = policyForm(await questionsApi.savePolicy(lessonId, pol));
+          setLoaded((x) => (x ? { ...x, savedPolicy: saved } : x));
+        }
+        if (sendContent || sendPolicy) {
+          // A table write moves the course `updated_at`: reload it before saving the structure.
           current = await courses.get(c.id);
           setCourse(current);
         }
@@ -212,7 +242,19 @@ export function LessonEditor() {
     if (!dirty || stale) return;
     const t = window.setTimeout(() => void save(), AUTOSAVE_MS);
     return () => window.clearTimeout(t);
-  }, [content, meta, dirty, stale, save]);
+  }, [content, meta, policy, dirty, stale, save]);
+
+  /** After a question write (its own save): reload the course for `updated_at` and `pending_changes`. */
+  const refreshCourse = useCallback(async () => {
+    if (!courseId) return;
+    try {
+      const fresh = await courses.get(courseId);
+      setCourse(fresh);
+      setSavedAt(fresh.updated_at);
+    } catch {
+      // The next save reloads it anyway.
+    }
+  }, [courseId]);
 
   // Ctrl/⌘+S saves now.
   useEffect(() => {
@@ -228,7 +270,7 @@ export function LessonEditor() {
 
   // Leaving with unsaved edits: the browser asks on reload/close; in-app links open our dialog.
   useEffect(() => {
-    if (!dirty) return;
+    if (!leaveDirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -244,7 +286,7 @@ export function LessonEditor() {
       window.removeEventListener("beforeunload", warn);
       document.removeEventListener("click", onClick, true);
     };
-  }, [dirty]);
+  }, [leaveDirty]);
 
   const reloadStructure = async () => {
     if (!courseId || !lessonId) return;
@@ -261,7 +303,11 @@ export function LessonEditor() {
     }
   };
 
-  const problems = content ? contentProblems(content) : [];
+  const problems = [
+    ...(content ? contentProblems(content) : []),
+    ...(loaded?.kind === "test" && questions.length === 0 ? [{ field: "questions", message: "Bài test chưa có câu hỏi." }] : []),
+    ...(policy ? Object.values(policyErrors(policy)).map((message) => ({ field: "policy", message })) : []),
+  ];
   const errors = new Map(touched ? problems.map((p) => [p.field, p.message]) : []);
 
   const onPublish = async () => {
@@ -287,7 +333,11 @@ export function LessonEditor() {
       setToast("Đã xuất bản. Học viên thấy bản mới ngay.");
     } catch (e) {
       const bad = e instanceof ApiError ? invalidLessonId(e) : null;
-      if (bad === lessonId) {
+      if (bad === lessonId && questions.some((q) => q.kind === "code")) {
+        setNotice({
+          text: "Bài này có câu Bài code: máy chủ chỉ xuất bản khi bài Playground liên kết có program và bộ test chính thức đã được vận hành duyệt. Liên hệ vận hành, hoặc ẩn bài / bỏ câu code để xuất bản phần còn lại.",
+        });
+      } else if (bad === lessonId) {
         setNotice({ text: "Máy chủ chưa nhận nội dung bài này. Kiểm tra lại các ô báo đỏ rồi xuất bản lại." });
       } else if (bad) {
         const other = findDraftLesson(live.current.course?.draft ?? course.draft, bad);
@@ -325,7 +375,7 @@ export function LessonEditor() {
     );
   }
 
-  if (!course || !loaded || !content || !meta || !lessonId) {
+  if (!course || !loaded || !meta || !lessonId || (loaded.savedContent && !content)) {
     return (
       <div aria-busy="true" aria-label="Đang tải" className="flex flex-col gap-4">
         <div className="h-10 w-2/3 animate-pulse rounded-md bg-raised" />
@@ -347,19 +397,37 @@ export function LessonEditor() {
     setMeta({ ...meta, duration_minutes: v.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : Math.min(600, Math.floor(n)) });
   };
 
+  const courseLessons: CourseLessonRef[] = course.draft.chapters.flatMap((c, ci) =>
+    c.lessons.map((l, li) => ({ id: l.id, number: `${ci + 1}.${li + 1}`, title: l.title, kind: l.kind })),
+  );
+
   const editor =
-    content.type === "reading" ? (
+    content?.type === "reading" ? (
       <ReadingEditor draft={content} onChange={setContent} mode={mode} errors={errors} />
-    ) : content.type === "video" ? (
+    ) : content?.type === "video" ? (
       <VideoEditor draft={content} onChange={setContent} title={meta.title} errors={errors} />
-    ) : (
+    ) : content?.type === "slide" ? (
       <SlideEditor draft={content} onChange={setContent} selected={page} onSelect={setPage} errors={errors} />
-    );
+    ) : content?.type === "quiz" ? (
+      <QuizIntro value={content.intro} onChange={(intro) => setContent({ type: "quiz", intro })} error={errors.get("intro")} />
+    ) : null;
+
+  const questionPanel = (
+    <QuestionsPanel
+      lessonId={lessonId}
+      lessonKind={loaded.kind}
+      lessons={courseLessons}
+      rows={questions}
+      onRows={setQuestions}
+      onWrote={refreshCourse}
+      onDirty={setQuestionChange}
+    />
+  );
 
   const settings = (
     <AsideCard title="Cài đặt bài">
       <Field
-        label={content.type === "video" ? "Thời lượng (phút)" : "Thời lượng ước tính (phút)"}
+        label={content?.type === "video" ? "Thời lượng (phút)" : "Thời lượng ước tính (phút)"}
         type="number"
         min={1}
         max={600}
@@ -376,12 +444,18 @@ export function LessonEditor() {
 
   const aside = (
     <>
-      {content.type === "video" && (
+      {policy && (
+        <>
+          <TestPolicyCard form={policy} onChange={setPolicy} touched={touched} />
+          <TestSummary form={policy} rows={questions} />
+        </>
+      )}
+      {content?.type === "video" && (
         <AsideCard title="Ảnh bìa (poster)">
           <PosterPicker url={content.poster_url} videoUrl={content.video_url} error={errors.get("poster_url")} onChange={(poster_url) => setContent({ ...content, poster_url })} />
         </AsideCard>
       )}
-      {content.type === "slide" && (
+      {content?.type === "slide" && (
         <>
           <AsideCard>
             <SlidePagePanel draft={content} onChange={setContent} selected={page} onSelect={setPage} errors={errors} />
@@ -392,7 +466,7 @@ export function LessonEditor() {
         </>
       )}
       {settings}
-      {content.type === "reading" && <TocCard markdown={content.markdown} />}
+      {content?.type === "reading" && <TocCard markdown={content.markdown} />}
     </>
   );
 
@@ -509,7 +583,7 @@ export function LessonEditor() {
         ))}
       </div>
 
-      <div className="grid gap-6 pb-24 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:pb-0">
+      <div className="grid grid-cols-1 gap-6 pb-24 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:pb-0">
         <div className={`flex min-w-0 flex-col gap-5 ${tab === "edit" ? "" : "max-lg:hidden"}`}>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <Field
@@ -520,7 +594,7 @@ export function LessonEditor() {
               maxLength={120}
               className="min-w-[240px] flex-1"
             />
-            {content.type === "reading" && (
+            {content?.type === "reading" && (
               <div role="group" aria-label="Chế độ soạn" className="flex rounded-md border border-line-subtle p-1 max-lg:hidden">
                 {(
                   [
@@ -543,11 +617,15 @@ export function LessonEditor() {
             )}
           </div>
           {editor}
+          {loaded.kind !== "test" && loaded.kind !== "quiz" && (
+            <h2 className="type-h4 mt-4 text-fg">Câu hỏi cuối bài</h2>
+          )}
+          {questionPanel}
         </div>
 
         {tab === "preview" && (
           <div className="flex min-w-0 flex-col gap-4 lg:hidden">
-            <LearnerPreview kind={loaded.kind} title={meta.title} content={content} />
+            <LearnerPreview lessonId={lessonId} kind={loaded.kind} title={meta.title} content={content} questions={questions} />
           </div>
         )}
 
@@ -574,7 +652,7 @@ export function LessonEditor() {
               </p>
               <h2 className="type-h2 text-fg">{meta.title || "Bài chưa có tên"}</h2>
             </div>
-            <LearnerPreview kind={loaded.kind} title={meta.title} content={content} />
+            <LearnerPreview lessonId={lessonId} kind={loaded.kind} title={meta.title} content={content} questions={questions} />
           </div>
         </div>
       </Sheet>
@@ -584,7 +662,7 @@ export function LessonEditor() {
           <div className="flex flex-col gap-3 p-6">
             <h2 className="type-h3 text-fg">Rời trang khi chưa lưu?</h2>
             {(() => {
-              const items = unsavedChanges(loaded.savedMeta, meta, contentDirty);
+              const items = unsavedChanges(loaded.savedMeta, meta, contentDirty, [policyDirty ? "Đổi cài đặt bài test" : null, questionChange]);
               return (
                 <>
                   <p className="type-body-s text-soft">Bạn có {items.length} thay đổi chưa lưu nháp. Rời trang bây giờ sẽ mất các thay đổi này.</p>
@@ -608,6 +686,8 @@ export function LessonEditor() {
                   // Drop the edits first so the leave guard lets the navigation through.
                   setContent(loaded.savedContent);
                   setMeta(loaded.savedMeta);
+                  setPolicy(loaded.savedPolicy);
+                  setQuestionChange(null);
                   router.push(to);
                 }}
               >
@@ -624,7 +704,7 @@ export function LessonEditor() {
 
   function lessonEditPathFor(c: AdminCourse, id: string): string {
     const target = findDraftLesson(c.draft, id);
-    return adminHref(target && isContentKind(target.lesson.kind) ? lessonEditPath(c.id, id) : `/admin/courses/${encodeURIComponent(c.id)}`);
+    return adminHref(target ? lessonEditPath(c.id, id) : `/admin/courses/${encodeURIComponent(c.id)}`);
   }
 }
 
@@ -730,13 +810,62 @@ function PosterPicker({ url, videoUrl, error, onChange }: { url: string; videoUr
  * The draft through the learner components, built in the browser (the learner API only serves the
  * published snapshot; answers and admin-only fields never reach this view).
  */
-function LearnerPreview({ kind, title, content }: { kind: ContentKind; title: string; content: ContentDraft }) {
-  const c = learnerContent(content);
-  if (!c) return <p className="type-body-s rounded-lg border border-dashed border-line px-4 py-10 text-center text-soft">Chưa đủ nội dung để xem trước.</p>;
-  if (kind === "video" && c.type === "video") return <VideoLesson content={c} title={title || "Video bài học"} />;
-  if (kind === "slide" && c.type === "slide") {
-    return c.pages.length ? <SlideLesson content={c} title={title} /> : <p className="type-body-s text-soft">Slide chưa có trang nào.</p>;
-  }
-  if (c.type === "reading") return <ReadingLesson content={c} />;
-  return null;
+function LearnerPreview({
+  lessonId,
+  kind,
+  title,
+  content,
+  questions,
+}: {
+  lessonId: string;
+  kind: LessonKind;
+  title: string;
+  content: ContentDraft | null;
+  questions: AdminQuestionRow[];
+}) {
+  const c = content ? learnerContent(content) : null;
+  const empty = <p className="type-body-s rounded-lg border border-dashed border-line px-4 py-10 text-center text-soft">Chưa đủ nội dung để xem trước.</p>;
+  const body =
+    kind === "test" ? (
+      <p className="type-body-s text-soft">Bài test thật có đồng hồ, lưu nháp và nộp một lần; ở đây chỉ thử từng câu.</p>
+    ) : !c ? (
+      empty
+    ) : c.type === "video" ? (
+      <VideoLesson content={c} title={title || "Video bài học"} />
+    ) : c.type === "slide" ? (
+      c.pages.length ? <SlideLesson content={c} title={title} /> : <p className="type-body-s text-soft">Slide chưa có trang nào.</p>
+    ) : c.type === "reading" ? (
+      <ReadingLesson content={c} />
+    ) : c.intro ? (
+      <p className="type-body-l whitespace-pre-line text-soft">{c.intro}</p>
+    ) : null;
+  return (
+    <div className="flex flex-col gap-8">
+      {body}
+      {/* Graded here with the admin answer keys; the learner API is never called. */}
+      <LessonQuestions key={questions.map((q) => q.id).join()} lessonId={lessonId} questions={learnerQuestions(questions)} initialAnswers={[]} grade={gradeLocally(questions)} />
+    </div>
+  );
+}
+
+/** Lead text of a quiz lesson (`content.intro`, optional). */
+function QuizIntro({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  const id = "quiz-intro";
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-line-subtle bg-raised p-4 md:p-5">
+      <label htmlFor={id} className="type-body-m font-semibold text-fg">
+        Lời dẫn (tuỳ chọn)
+      </label>
+      <textarea
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={3}
+        maxLength={20000}
+        aria-invalid={error ? true : undefined}
+        className={`type-body-m w-full resize-y rounded-md border bg-surface px-[14px] py-3 text-fg outline-none focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] ${error ? "border-danger" : "border-line"}`}
+      />
+      <p className={`type-body-s ${error ? "text-danger" : "text-dim"}`}>{error ?? "Hiện trên câu hỏi của bài quiz."}</p>
+    </section>
+  );
 }

@@ -36,6 +36,13 @@ export type StoredCourse = {
   published_content?: Record<string, unknown>;
   /** Content written since the last publish (adds one to `pending_changes`, like the backend). */
   content_changed?: boolean;
+  /** Admin question rows (with answer keys) of this course's lessons; seeded when absent (./mock-admin-questions.ts). */
+  questions?: import("./mock-admin-questions").MockQuestionRow[];
+  /** Test policy rows by test lesson id; the backend default when absent. */
+  tests?: Record<string, import("./mock-admin-questions").MockTestPolicy>;
+  exercises?: import("./mock-admin-questions").MockExerciseRow[];
+  /** Questions in the last published snapshot (cannot be deleted). */
+  published_question_ids?: string[];
 };
 
 export type MockCatalog = { v: 1; tracks: Track[]; courses: StoredCourse[] };

@@ -21,9 +21,9 @@ export const ADMIN_LESSON_PATHS = {
   lesson: (lessonId: string) => `/admin/tables/lessons/${encodeURIComponent(lessonId)}`,
 } as const;
 
-/** Lesson kinds edited on the content screen in this release. */
-export type ContentKind = "video" | "reading" | "slide";
-export const CONTENT_KINDS: readonly ContentKind[] = ["video", "reading", "slide"];
+/** Lesson kinds with a `content` object (a test uses its `tests` row and questions instead). */
+export type ContentKind = "video" | "reading" | "slide" | "quiz";
+export const CONTENT_KINDS: readonly ContentKind[] = ["video", "reading", "slide", "quiz"];
 export const isContentKind = (k: LessonKind): k is ContentKind => (CONTENT_KINDS as readonly string[]).includes(k);
 
 /* ---------- limits (§3) ---------- */
@@ -57,7 +57,9 @@ export type ReadingDraft = { type: "reading"; markdown: string; files: FileDraft
 export type PageDraft = { image_url: string; alt: string };
 export type SlideDraft = { type: "slide"; pages: PageDraft[]; pdf_url: string };
 
-export type ContentDraft = VideoDraft | ReadingDraft | SlideDraft;
+export type QuizDraft = { type: "quiz"; intro: string };
+
+export type ContentDraft = VideoDraft | ReadingDraft | SlideDraft | QuizDraft;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -76,6 +78,7 @@ function parseRanges(v: unknown): [number, number][] {
 export function emptyDraft(kind: ContentKind): ContentDraft {
   if (kind === "video") return { type: "video", video_url: "", poster_url: "", summary: "", resources: [] };
   if (kind === "reading") return { type: "reading", markdown: "", files: [] };
+  if (kind === "quiz") return { type: "quiz", intro: "" };
   return { type: "slide", pages: [], pdf_url: "" };
 }
 
@@ -85,6 +88,7 @@ export function emptyDraft(kind: ContentKind): ContentDraft {
  */
 export function parseContentDraft(kind: ContentKind, v: unknown): ContentDraft {
   if (!isRecord(v) || v.type !== kind) return emptyDraft(kind);
+  if (kind === "quiz") return { type: "quiz", intro: str(v.intro) };
   if (kind === "video") {
     return {
       type: "video",
@@ -127,6 +131,7 @@ export function parseContentDraft(kind: ContentKind, v: unknown): ContentDraft {
  * optional fields left empty are omitted, never sent as "".
  */
 export function serializeContent(d: ContentDraft): Record<string, unknown> {
+  if (d.type === "quiz") return d.intro.trim() ? { type: "quiz", intro: d.intro.trim() } : { type: "quiz" };
   if (d.type === "video") {
     const out: Record<string, unknown> = { type: "video", video_url: d.video_url.trim() };
     if (d.poster_url.trim()) out.poster_url = d.poster_url.trim();
@@ -233,6 +238,11 @@ export function contentProblems(d: ContentDraft): ContentProblem[] {
     if (e) add(field, `${label}: ${e.charAt(0).toLowerCase()}${e.slice(1)}`);
   };
 
+  if (d.type === "quiz") {
+    checkText("intro", "Lời dẫn", d.intro, LIMITS.intro);
+    return out;
+  }
+
   if (d.type === "video") {
     const src = videoSource(d.video_url);
     if (src.kind === "empty") add("video_url", "Chưa có link video.");
@@ -289,6 +299,7 @@ export const pageLabel = (index: number) => String(index + 1).padStart(2, "0");
  * learner API only serves the published snapshot). Null while it cannot be shown yet.
  */
 export function learnerContent(d: ContentDraft): LessonContent | null {
+  if (d.type === "quiz") return { type: "quiz", intro: d.intro.trim() || null };
   if (d.type === "video") {
     if (videoSource(d.video_url).kind === "invalid" || !d.video_url.trim()) return null;
     return {

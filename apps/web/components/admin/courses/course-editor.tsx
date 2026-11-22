@@ -27,7 +27,7 @@ import {
   type AdminTrack,
   type CourseDraft,
 } from "@/lib/admin/courses";
-import { invalidLessonId, isContentKind, lessonEditPath } from "@/lib/admin/lesson-content";
+import { invalidLessonId, lessonEditPath } from "@/lib/admin/lesson-content";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { uploadImage } from "@/lib/api/upload";
 import { ACCEPTED_TYPES } from "@/lib/upload/rules";
@@ -154,7 +154,7 @@ export function CourseEditor() {
       if (bad && lesson) {
         const number = lessonNumbers(draft.chapters).get(bad);
         setProblems([`Bài ${number} “${lesson.title || "chưa có tên"}” chưa đủ nội dung để xuất bản.`]);
-        setProblemLesson(isContentKind(lesson.kind) ? bad : null);
+        setProblemLesson(bad);
       } else {
         setProblems([errorText(e)]);
       }
@@ -373,9 +373,9 @@ export function CourseEditor() {
             onChange={(chapters) => update({ chapters })}
             renderLessonTitle={(l) => {
               const title = l.title || <span className="text-dim">Bài chưa có tên</span>;
-              // Only saved lessons exist on the server; video, reading and slide have a content editor.
+              // Only saved lessons exist on the server.
               const saved = course.draft.chapters.some((c) => c.lessons.some((x) => x.id === l.id));
-              if (!saved || !isContentKind(l.kind)) return title;
+              if (!saved) return title;
               return (
                 <Link
                   href={lessonEditPath(course.id, l.id)}

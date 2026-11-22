@@ -304,3 +304,16 @@ Branch `fe/admin-lesson-content`. Màn `/admin/courses/:course/lessons/:lesson` 
 - Lệch frame: tóm tắt video hiện chữ thường (trang học viên không render Markdown ở đó); mobile bỏ nút "Xem như học viên" ở thanh dưới (dùng tab Xem trước, 390px không đủ chỗ ba nút); không có công tắc split view; không có tab YouTube / Link file (một ô link tự nhận diện).
 - Chưa kiểm chứng: ghi thật trên `api.dsuc.website` (chỉ build với API thật, không thao tác dữ liệu production); tải ảnh thật lên imgbb (dev dùng ảnh mẫu).
 - Tiếp: PR 2 `fe/admin-lesson-questions` (câu hỏi, sao chép câu, chính sách bài test).
+
+## Admin · Câu hỏi và bài test (PR 2) · 22/11/2026
+
+Branch `fe/admin-lesson-questions` (dựng trên PR 1 `fe/admin-lesson-content`). Mọi loại bài có khối câu hỏi; bài quiz thêm lời dẫn (`content = {type: "quiz", intro}`), bài test thêm cài đặt (`PATCH /admin/tables/tests/{id}`).
+
+- Câu hỏi: `GET/POST/PATCH/DELETE /admin/tables/questions` đúng mục 4 `BE-ACADEMY-AUTHORING.md`. Một đáp án = `choice` với `correct_answer` là một id; Điền = `text` với một chuỗi hoặc mảng chuỗi; Bài code = `options`/`correct_answer` null, liên kết bài Playground của bài bằng `PATCH /admin/tables/exercises/{id}` `{ public_config: {..., question_id} }`. Không có chọn nhiều đáp án (#162).
+- Sao chép câu từ bài khác: `POST` câu mới với `lesson_id` của bài hiện tại; không có ngân hàng dùng chung.
+- Đổi thứ tự: chỉ `PATCH sort_order` các câu có vị trí đổi. Mỗi lần ghi bảng xong nạp lại `GET /admin/courses/{id}` (`updated_at`, `pending_changes`).
+- Xoá câu code: gỡ `question_id` khỏi exercise trước rồi `DELETE` (backend trả 409 `record_in_use` nếu còn tham chiếu). Chưa kiểm chứng trên API thật rằng exercise không có `question_id` vẫn hợp lệ khi publish (bài đó không còn câu code nào trỏ tới).
+- Publish 422 `invalid_course` trên bài có câu code: thông báo cần vận hành duyệt program + bộ test chính thức.
+- Ô chờ Backend (#162): xáo phương án, xáo câu, số câu mỗi lượt hiện tắt kèm "Chờ Backend", không gửi. Bỏ "Hết giờ tự nộp" (server luôn tự nộp) và cảnh báo số lượt đã làm (API chưa có `attempt_count`). Cấu hình Playground đầy đủ chưa làm.
+- Mock: `questions` / `tests` / `exercises` theo catalog khoá (đáp án chỉ ở phía admin; câu hỏi phía học viên mock vẫn lấy từ nội dung mẫu, không lấy từ bảng admin), kiểm tra như backend (422 `invalid_field` theo field, `unknown_field`, 409 `id_conflict` / `record_in_use`), publish luôn 422 cho câu code (mock không có duyệt vận hành).
+- Chưa kiểm chứng: ghi thật trên `api.dsuc.website`.

@@ -21,6 +21,7 @@ import { contentProblems, isContentKind, parseContentDraft } from "@/lib/admin/l
 import { ApiError } from "./errors";
 import { writeAudit } from "./mock-admin";
 import { mockLessonBody } from "./mock-academy-content";
+import { checkPublishQuestions, mockAdminQuestionTables } from "./mock-admin-questions";
 import { courseStatus, readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
 import type { Me } from "./types";
 
@@ -302,8 +303,10 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
         if (found.length) throw new ApiError(422, "invalid_course", found[0].message, `lessons.${l.id}`);
       }
     }
+    const questionIds = checkPublishQuestions(course);
     const published: StoredCourse = {
       ...course,
+      published_question_ids: questionIds,
       published: structuredClone(course.draft),
       published_content: structuredClone(course.content ?? {}),
       content_changed: false,
@@ -435,5 +438,6 @@ export function mockAdminCoursesFetch(method: string, pathname: string, params: 
   if (pathname === "/admin/tracks" || pathname.startsWith("/admin/tracks/")) return tracks(method, pathname, init, me);
   if (pathname === "/admin/courses" || pathname.startsWith("/admin/courses/")) return courses(method, pathname, params, init, me);
   if (pathname === "/admin/tables/lessons" || pathname.startsWith("/admin/tables/lessons/")) return lessonTable(method, pathname, params, init, me);
+  if (/^\/admin\/tables\/(questions|tests|exercises)(\/|$)/.test(pathname)) return mockAdminQuestionTables(method, pathname, params, init, me);
   return undefined;
 }
