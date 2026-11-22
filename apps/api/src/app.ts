@@ -6,6 +6,7 @@ import { routeRegistry } from "./routes/index.ts";
 import type { RouteContext, RouteDatabase, RouteRegistry } from "./routes/types.ts";
 import { boundedRequest, HeaderBytesExceededError, ingressLimits, InvalidIngressError, operationDeadline, requestUrl, type IngressOptions } from "./ingress.ts";
 import { createRateLimiter, type RateGroup, type RateLimitOptions } from "./rate-limit.ts";
+import type { SharedRateGate } from "./shared-rate-limit.ts";
 
 export interface HealthDatabase { query(sql: string): Promise<unknown> }
 export interface AuthServices {
@@ -17,7 +18,7 @@ export interface AuthServices {
 export interface AppRoutingOptions {
   database?: RouteDatabase;
   routes?: RouteRegistry;
-  hardening?: { ingress?: IngressOptions; rateLimit?: RateLimitOptions };
+  hardening?: { ingress?: IngressOptions; rateLimit?: RateLimitOptions; sharedRateLimit?: SharedRateGate };
 }
 /** Native servers may ignore the return value; function entries must await it. */
 export type AwaitableRequestListener = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
@@ -117,17 +118,35 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
       error(res, 429, "rate_limited", "Too many requests");
       return true;
     };
+    const sharedLimited = async (group: RateGroup, subject: string) => {
+      if (!active()) return true;
+      const gate = routing.hardening?.sharedRateLimit;
+      if (!gate) return false;
+      const retry = await gate.take(group, subject);
+      if (!active()) return true;
+      if (retry === null) return false;
+      if (!Number.isSafeInteger(retry) || retry < 1 || retry > 60) throw new Error("Invalid shared rate budget result");
+      res.setHeader("Retry-After", String(retry));
+      res.setHeader("Connection", "close");
+      error(res, 429, "rate_limited", "Too many requests");
+      return true;
+    };
     // Deliberately ignore Forwarded/XFF/CF headers. This is a coarse socket-peer
     // budget shared behind proxy/NAT; verified account limits below are separate.
     const publicRequest = isPublicGet(path, incoming.method);
     const bootstrap = path === "/auth/session" && incoming.method === "POST";
-    if (path !== "/health" && limited(incoming.method === "OPTIONS" || publicRequest ? "public" : bootstrap ? "auth" : "protected", incoming.socket.remoteAddress ?? "unknown")) return;
+    const transportGroup = incoming.method === "OPTIONS" || publicRequest ? "public" : bootstrap ? "auth" : "protected";
+    const peer = incoming.socket.remoteAddress ?? "unknown";
+    if (path !== "/health" && limited(transportGroup, peer)) return;
 
     return (async () => {
       const req = await boundedRequest(incoming, {
         ...limits, bodyBytes: bootstrap ? Math.min(16384, limits.bodyBytes) : limits.bodyBytes
       });
       if (!active()) return;
+      // Header/path/origin and bounded body guards precede shared DB writes.
+      // Readiness never spends a shared rate budget, even when its DB is down.
+      if (path !== "/health" && await sharedLimited(transportGroup, "ingress")) return;
       // Ingress is complete. The explicit operation deadline now owns this
       // response; a generic 10s idle timer must not cut off the 17s grader.
       // Native keep-alive handling reinstates its shorter idle timeout later.
@@ -204,6 +223,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         return;
       }
       if (limited("account", account.id)) return;
+      if (await sharedLimited("account", account.id)) return;
       if (bootstrap) {
         json(res, 200, { user: toMe(account), isAdmin: isAdmin(account) });
         return;
@@ -212,7 +232,8 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         error(res, 403, "forbidden", "Admin access required");
         return;
       }
-      if (isExpensiveOperation(path, req.method) && limited("expensive", account.id)) return;
+      if (isExpensiveOperation(path, req.method) &&
+          (limited("expensive", account.id) || await sharedLimited("expensive", account.id))) return;
       if (!active()) return;
       const handled = await routes.authenticated({ ...routeContext, account });
       if (active() && !handled) error(res, 404, "not_found", "Resource not found");
