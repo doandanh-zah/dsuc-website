@@ -31,9 +31,10 @@ export function proxy(request: NextRequest) {
   }
 
   const target = request.nextUrl.clone();
-  // The static editor reads the original browser URL; never expose its internal placeholder.
-  target.pathname = pathname === "/course-edit" ? "/admin/__missing-route" :
+  // The static editors read the original browser URL; never expose their internal placeholders.
+  target.pathname = pathname === "/course-edit" || pathname === "/lesson-edit" ? "/admin/__missing-route" :
     /^\/courses\/[^/]+\/?$/.test(pathname) ? "/admin/course-edit" :
+    /^\/courses\/[^/]+\/lessons\/[^/]+\/?$/.test(pathname) ? "/admin/lesson-edit" :
     pathname === "/" ? "/admin/content" : `/admin${pathname}`;
   return NextResponse.rewrite(target);
 }

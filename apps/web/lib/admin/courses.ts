@@ -359,17 +359,44 @@ export function sameDraft(a: CourseDraft, b: CourseDraft): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function newId(prefix: string): string {
-  const uuid = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  return `${prefix}-${uuid}`;
+/**
+ * A new chapter or lesson id: a plain UUID, as the backend requires (chapters and lessons share one id
+ * space per course, and ids never change).
+ */
+export function newId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return uuid;
+  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16));
+  hex[12] = "4";
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const h = hex.join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 export function newLesson(kind: LessonKind, title: string): DraftLesson {
-  return { id: newId("l"), title, kind, visible: false, duration_minutes: null, question_count: null };
+  return { id: newId(), title, kind, visible: false, duration_minutes: null, question_count: null };
 }
 
 export function newChapter(title: string): DraftChapter {
-  return { id: newId("ch"), title, lessons: [] };
+  return { id: newId(), title, lessons: [] };
+}
+
+/** Fields of one lesson the lesson editor changes; saved with the course structure. */
+export type LessonMeta = Pick<DraftLesson, "title" | "visible" | "duration_minutes">;
+
+/** Where a lesson sits in a draft, with its chapter; null when the draft no longer has it. */
+export function findDraftLesson(d: CourseDraft, lessonId: string): { lesson: DraftLesson; chapter: DraftChapter; chapterIndex: number } | null {
+  for (let i = 0; i < d.chapters.length; i++) {
+    const lesson = d.chapters[i].lessons.find((l) => l.id === lessonId);
+    if (lesson) return { lesson, chapter: d.chapters[i], chapterIndex: i };
+  }
+  return null;
+}
+
+/** `chapters` of `d` with one lesson's title, visibility and duration replaced; null when it is gone. */
+export function withLessonMeta(d: CourseDraft, lessonId: string, meta: LessonMeta): DraftChapter[] | null {
+  if (!findDraftLesson(d, lessonId)) return null;
+  return d.chapters.map((c) => ({ ...c, lessons: c.lessons.map((l) => (l.id === lessonId ? { ...l, ...meta } : l)) }));
 }
 
 /** Position of a lesson: chapter index and index inside it. */

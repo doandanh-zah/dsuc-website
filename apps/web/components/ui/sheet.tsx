@@ -18,8 +18,8 @@ export function Sheet({
   open: boolean;
   onClose: () => void;
   label: string;
-  /** "responsive": right drawer from 768px, bottom sheet below. */
-  variant?: "right" | "left" | "confirm" | "responsive";
+  /** "responsive": right drawer from 768px, bottom sheet below. "wide": right drawer up to 1200px. */
+  variant?: "right" | "left" | "confirm" | "responsive" | "wide";
   /** Bottom sheet only as tall as its content (variant "responsive", under 768px). */
   fit?: boolean;
   children: ReactNode;
@@ -46,6 +46,8 @@ export function Sheet({
       ? "confirm"
       : variant === "left"
         ? "sheet sheet-left"
+        : variant === "wide"
+          ? "sheet sheet-wide"
         : variant === "responsive"
           ? `sheet sheet-bottom${fit ? " sheet-fit" : ""}`
           : "sheet";

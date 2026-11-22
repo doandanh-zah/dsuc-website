@@ -15,6 +15,7 @@ import {
   stepSlot,
   type CourseDraft,
 } from "@/lib/admin/courses";
+import { adminLessonsApi } from "@/lib/admin/lesson-content";
 import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
 import { readMockAudit } from "@/lib/api/mock-admin";
@@ -135,7 +136,7 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
     const rows = await api.list();
     const rust = rows.find((r) => r.id === "c-1")!;
     expect(rust).toMatchObject({ status: "published", chapter_count: 3, lesson_count: 13, pending_changes: 1 });
-    expect(rows.find((r) => r.id === "c-7")).toMatchObject({ status: "draft", pending_changes: 0 });
+    expect(rows.find((r) => r.id === "c-7")).toMatchObject({ status: "draft", pending_changes: 1 });
     expect((await api.list("product")).every((r) => r.track_key === "product")).toBe(true);
     expect((await api.tracks()).map((t) => t.title)).toEqual(["Developer", "Product", "Media"]);
   });
@@ -196,6 +197,9 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
 
     const chapter = { ...newChapter("Bắt đầu"), lessons: [{ ...newLesson("video", "Chào"), visible: true }] };
     await api.save(created.id, { chapters: [chapter], base_updated_at: created.updated_at });
+    // A visible lesson without content blocks publishing and points at that lesson.
+    await expect(api.publish(created.id)).rejects.toMatchObject({ status: 422, code: "invalid_course", field: `lessons.${chapter.lessons[0].id}` });
+    await adminLessonsApi(fetcher).saveContent(chapter.lessons[0].id, { type: "video", video_url: "https://youtu.be/dQw4w9WgXcQ", resources: [] });
     await api.publish(created.id);
     expect((await learnerCourses()).some((c) => c.slug === "khoa-moi")).toBe(true);
 
@@ -205,8 +209,14 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
 
     await api.remove(created.id);
     expect((await api.list()).some((r) => r.id === created.id)).toBe(false);
-    expect(readMockAudit().map((a) => a.action)).toEqual(["delete", "unpublish", "publish", "update", "create"]);
-    expect(readMockAudit().every((a) => a.table_name === "courses" && a.record_id === created.id)).toBe(true);
+    expect(readMockAudit().map((a) => `${a.table_name}.${a.action}`)).toEqual([
+      "courses.delete",
+      "courses.unpublish",
+      "courses.publish",
+      "lessons.update",
+      "courses.update",
+      "courses.create",
+    ]);
   });
 
   it("refuses lesson ids owned by another course", async () => {

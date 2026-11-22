@@ -30,6 +30,12 @@ export type StoredCourse = {
   prerequisites: string[];
   draft: CourseDraft;
   published: CourseDraft | null;
+  /** Lesson `content` written in Admin (PATCH /admin/tables/lessons/:id), by lesson id; the seed otherwise. */
+  content?: Record<string, unknown>;
+  /** `content` as of the last publish: what learners get. */
+  published_content?: Record<string, unknown>;
+  /** Content written since the last publish (adds one to `pending_changes`, like the backend). */
+  content_changed?: boolean;
 };
 
 export type MockCatalog = { v: 1; tracks: Track[]; courses: StoredCourse[] };
