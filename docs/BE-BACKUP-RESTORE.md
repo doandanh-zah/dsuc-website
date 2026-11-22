@@ -50,6 +50,16 @@ node supabase/scripts/restore-drill.mjs
 
 URI phải không có mật khẩu, trỏ `127.0.0.1`/`localhost`/`[::1]`, có username, port và `/postgres`. Script không đọc `.env`, không dùng `DATABASE_URL`. Kết quả mong đợi: một dòng JSON `"status":"PASS"` và `"cleanup":"complete"`. Khi lỗi, script không in output của công cụ con.
 
+## Diễn tập tự động trong CI
+
+Job `restore-drill` trong `.github/workflows/api.yml` chạy trên mọi PR đụng `apps/api/**` hoặc `supabase/**`. Job cài PostgreSQL 17 (server + client cùng major, từ kho PGDG chính thức) và Supabase CLI 3.2.0, khởi tạo cluster dùng một lần chỉ nghe `127.0.0.1:55432` với xác thực trust, tạo sẵn bốn global role (`anon`, `authenticated`, `service_role`, `dsuc_api` NOLOGIN NOINHERIT). Sau đó:
+
+1. Kiểm tra các target không an toàn (URI có mật khẩu, host ngoài loopback, có query, rỗng, thiếu `RESTORE_DRILL_CONFIRM`) đều bị từ chối và không tạo database nào.
+2. Chạy drill đầy đủ trên toàn bộ migration chuẩn hiện có; job fail nếu dòng JSON cuối không phải `status: PASS`, `cleanup: complete` hoặc số migration trong lịch sử khác số file migration.
+3. Xác nhận không còn database `dsuc_drill_*` sau khi chạy.
+
+Đây vẫn là bằng chứng local trên PostgreSQL 17 dùng một lần, không thay cho khôi phục hosted hay DR của nhà cung cấp.
+
 ## Sao lưu logic thủ công cho dự án đang chạy
 
 **Chỉ thực hiện khi chủ dự án đã phê duyệt.** Không chạy tự động hay theo lịch.
