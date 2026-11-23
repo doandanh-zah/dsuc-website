@@ -153,6 +153,19 @@ describe("LessonEditor", () => {
     expect(readCatalog().courses.find((c) => c.id === "c-1")!.tests!["l-2-t"]).toMatchObject({ pass_percent: 80 });
   });
 
+  it("warns about existing attempts and saves the draw and shuffling of a test", async () => {
+    await mount("l-2-t");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Đã có 31 lượt làm");
+    await act(async () => input(byLabel("Số câu mỗi lượt"), "3"));
+    expect(host.textContent).toContain("Số câu mỗi lượt (3) lớn hơn số câu của bài test (2).");
+    await act(async () => input(byLabel("Số câu mỗi lượt"), "2"));
+    await act(async () => button("Xáo thứ tự câu").click());
+    calls.length = 0;
+    await flush(AUTOSAVE_MS + 100);
+    expect(calls).toEqual(["PATCH /admin/tables/tests/l-2-t", "GET /admin/courses/c-1"]);
+    expect(readCatalog().courses.find((c) => c.id === "c-1")!.tests!["l-2-t"]).toMatchObject({ questions_per_attempt: 2, shuffle_questions: true });
+  });
+
   it("explains that a code question needs operator approval when publishing fails", async () => {
     await mount("l-3-3");
     await act(async () => button("Thêm câu").click());

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { previewExercise } from "@/components/admin/lessons/exercise-editor";
+import { previewExercise, solutionRun } from "@/components/admin/lessons/exercise-editor";
 import { adminCoursesApi } from "@/lib/admin/courses";
 import {
   adminExercisesApi,
@@ -14,11 +14,15 @@ import {
   parseExerciseDraft,
   publicConfig,
   sameExercise,
+  solutionFiles,
+  withSolution,
   type ExerciseDraft,
 } from "@/lib/admin/exercise-config";
 import { adminQuestionsApi, emptyQuestion } from "@/lib/admin/lesson-questions";
 import type { ApiFetch } from "@/lib/api/client";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
+import { readMockAudit } from "@/lib/api/mock-admin";
+import { readCatalog } from "@/lib/api/mock-academy-store";
 
 const QID = "3f2a7c10-8e1d-4b2a-9f0e-5d6c2b1a91c0";
 
@@ -69,7 +73,7 @@ describe("exercise config wire shape", () => {
     const d = parseExerciseDraft(ROW);
     expect(d.files.map((f) => f.role)).toEqual(["editable", "test"]);
     const body = exerciseBody(d);
-    expect(body).toEqual({ title: ROW.title, program_id: ROW.program_id, public_config: ROW.public_config, official_tests: ROW.official_tests });
+    expect(body).toEqual({ title: ROW.title, program_id: ROW.program_id, public_config: ROW.public_config, official_tests: ROW.official_tests, solution_files: null });
     expect(Object.keys(body.public_config as object)).toEqual(Object.keys(ROW.public_config));
   });
 
@@ -92,6 +96,45 @@ describe("exercise config wire shape", () => {
     expect(pc.question_id).toBe(QID);
     expect("question_id" in publicConfig({ ...valid(), question_id: null })).toBe(false);
     expect(exerciseBody({ ...valid(), program_id: " " }, "l9")).toMatchObject({ lesson_id: "l9", program_id: null });
+  });
+});
+
+const SECRET = "SOLUTION_ONLY_ADMIN";
+const solved = (): ExerciseDraft => ({ ...valid(), solution: { "client/increment.ts": `export async function main() { /* ${SECRET} */ }` } });
+
+describe("reference solution (solution_files, admin only)", () => {
+  it("round-trips solution_files and sends null when there is none", () => {
+    const d = parseExerciseDraft({ ...ROW, solution_files: { "client.ts": "export const x = 2" } });
+    expect(d.solution).toEqual({ "client.ts": "export const x = 2" });
+    expect(exerciseBody(d).solution_files).toEqual({ "client.ts": "export const x = 2" });
+    expect(exerciseBody({ ...d, solution: { "client.ts": "  " } }).solution_files).toBeNull();
+  });
+
+  it("keeps only solutions of editable files, by trimmed path", () => {
+    const d: ExerciseDraft = { ...solved(), solution: { ...solved().solution, "program/lib.rs": "// locked", "gone.ts": "x" } };
+    expect(Object.keys(solutionFiles(d)!)).toEqual(["client/increment.ts"]);
+  });
+
+  it("never leaks into public_config or the learner preview", () => {
+    const d = solved();
+    expect(JSON.stringify(publicConfig(d))).not.toContain(SECRET);
+    expect(JSON.stringify(previewExercise("x", d))).not.toContain(SECRET);
+    expect(Object.keys(exerciseBody(d))).toEqual(["title", "program_id", "public_config", "official_tests", "solution_files"]);
+  });
+
+  it("runs the tests on the solution only in the explicit solution run", () => {
+    const run = solutionRun("e1", solved());
+    expect(run.files.find((f) => f.path === "client/increment.ts")?.content).toContain(SECRET);
+    expect(run.files.find((f) => f.path === "program/lib.rs")?.content).toBe("// rust");
+    expect(run.id).toMatch(/^solution-e1-/);
+    expect(solutionRun("e1", { ...solved(), solution: { "client/increment.ts": "other" } }).id).not.toBe(run.id);
+    expect(withSolution(valid()).files).toEqual(valid().files);
+  });
+
+  it("checks the submission limits that block the table write", () => {
+    expect(exerciseProblems(solved())).toEqual([]);
+    const big = exerciseProblems({ ...solved(), solution: { "client/increment.ts": "x".repeat(32769) } }).filter((p) => p.field === "solution");
+    expect(big).toEqual([expect.objectContaining({ save: true })]);
   });
 });
 
@@ -143,6 +186,10 @@ describe("exercise checks (backend bundle rules)", () => {
 });
 
 describe("mock /admin/tables/exercises", () => {
+  const solutionAdmin: MockIdentity = { did: "did:privy:admin" };
+  const raw = (path: string, method: string, body: unknown) =>
+    mockFetch(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, solutionAdmin);
+
   const admin: MockIdentity = { did: "did:privy:admin" };
   let store: Map<string, string>;
   const fetcher: ApiFetch = (path, init) => mockFetch(path, init, admin) as never;
@@ -174,6 +221,24 @@ describe("mock /admin/tables/exercises", () => {
     await expect(courses.publish("c-1")).rejects.toMatchObject({ status: 422, code: "invalid_course", field: "lessons.l-3-3" });
     await exercises.remove(created.id);
     expect(await exercises.get(created.id)).toBeNull();
+    await questions.remove(code.id);
+  });
+
+  it("stores solution_files for admins only and refuses invalid ones", async () => {
+    const code = await questions.create("l-3-3", { ...emptyQuestion("code"), prompt: "Counter" }, 3);
+    const created = await exercises.create("l-3-3", { ...solved(), question_id: code.id });
+    expect(created.draft.solution).toEqual(solved().solution);
+    expect((await exercises.get(created.id))?.draft.solution).toEqual(solved().solution);
+    const stored = readCatalog().courses.find((c) => c.id === "c-1")!.exercises!.find((x) => x.id === created.id)!;
+    expect(JSON.stringify(stored.public_config)).not.toContain(SECRET);
+    expect(JSON.stringify(readMockAudit())).not.toContain(SECRET);
+    const row = `/admin/tables/exercises/${created.id}`;
+    for (const bad of [{}, [], "x", { "../x.ts": "a" }, { "a.ts": 1 }, { "a.ts": "x".repeat(32769) }, Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`f${i}.ts`, "a"]))]) {
+      await expect(raw(row, "PATCH", { solution_files: bad })).rejects.toMatchObject({ status: 422, field: "solution_files" });
+    }
+    await exercises.update(created.id, { ...solved(), question_id: code.id, solution: {} });
+    expect((await exercises.get(created.id))?.draft.solution).toEqual({});
+    await exercises.remove(created.id);
     await questions.remove(code.id);
   });
 });

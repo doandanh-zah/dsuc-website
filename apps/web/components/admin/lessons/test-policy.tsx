@@ -2,7 +2,7 @@
 
 import { Field } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
-import { POLICY_RANGES, policyErrors, type AdminQuestionRow, type PolicyForm, type PolicyNumberField } from "@/lib/admin/lesson-questions";
+import { drawProblem, MAX_QUESTIONS_PER_ATTEMPT, POLICY_RANGES, policyErrors, type AdminQuestionRow, type PolicyForm, type PolicyNumberField } from "@/lib/admin/lesson-questions";
 
 const FIELDS: { key: PolicyNumberField; label: string; helper?: string }[] = [
   { key: "pass_percent", label: "Điểm đạt (%)" },
@@ -12,11 +12,22 @@ const FIELDS: { key: PolicyNumberField; label: string; helper?: string }[] = [
 ];
 
 /**
- * Figma 148:5679 "Cài đặt bài test": the five fields of the `tests` row (ranges from the backend).
- * Questions per attempt and shuffling wait for the backend (issue #162): shown off, never sent.
+ * Figma 148:5679 "Cài đặt bài test": the writable fields of the `tests` row (ranges from the backend).
+ * Option shuffling is per question (`shuffle_options` on each choice question), not here.
  */
-export function TestPolicyCard({ form, onChange, touched }: { form: PolicyForm; onChange: (f: PolicyForm) => void; touched: boolean }) {
+export function TestPolicyCard({
+  form,
+  onChange,
+  touched,
+  questionCount,
+}: {
+  form: PolicyForm;
+  onChange: (f: PolicyForm) => void;
+  touched: boolean;
+  questionCount: number;
+}) {
   const errors = policyErrors(form);
+  const draw = drawProblem(form, questionCount);
   return (
     <section aria-labelledby="test-policy-title" className="flex flex-col gap-4 rounded-lg border border-line-subtle bg-raised p-5">
       <h2 id="test-policy-title" className="type-body-m font-semibold text-fg">
@@ -40,11 +51,21 @@ export function TestPolicyCard({ form, onChange, touched }: { form: PolicyForm; 
       </div>
       <Toggle checked={form.is_final} onChange={(is_final) => onChange({ ...form, is_final })} label="Test cuối khoá (xét chứng chỉ)" />
       <p className="type-body-s text-dim">Khoá có chứng chỉ cần đúng một bài test cuối khoá đang hiện.</p>
-      <div className="flex flex-col gap-3 border-t border-line-subtle pt-4">
-        <p className="type-micro text-dim">Chờ Backend</p>
-        <Toggle checked={false} onChange={() => undefined} disabled label="Số câu mỗi lượt: tất cả câu" />
-        <Toggle checked={false} onChange={() => undefined} disabled label="Xáo thứ tự câu" />
-        <Toggle checked={false} onChange={() => undefined} disabled label="Xáo thứ tự phương án" />
+      <div className="flex flex-col gap-4 border-t border-line-subtle pt-4">
+        <Field
+          label="Số câu mỗi lượt"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_QUESTIONS_PER_ATTEMPT}
+          placeholder={`Tất cả (${questionCount})`}
+          value={form.questions_per_attempt}
+          onChange={(e) => onChange({ ...form, questions_per_attempt: e.target.value })}
+          error={errors.questions_per_attempt ?? draw ?? undefined}
+          helper="Để trống: mọi câu. Có số: mỗi lượt mới bốc ngẫu nhiên từng ấy câu."
+        />
+        <Toggle checked={form.shuffle_questions} onChange={(shuffle_questions) => onChange({ ...form, shuffle_questions })} label="Xáo thứ tự câu" />
+        <p className="type-body-s text-dim">Xáo phương án bật ở từng câu Một đáp án. Học viên nhận thứ tự mới ở mỗi lượt mới.</p>
       </div>
     </section>
   );
@@ -57,10 +78,11 @@ export function TestSummary({ form, rows }: { form: PolicyForm; rows: AdminQuest
   const pass = Number(form.pass_percent);
   const need = Number.isFinite(pass) ? Math.ceil((pass / 100) * graded) : 0;
   const lines: [string, string][] = [
-    ["Câu", `${rows.length}`],
+    ["Câu", form.questions_per_attempt.trim() ? `${form.questions_per_attempt.trim()}/${rows.length} mỗi lượt` : `${rows.length}`],
     ["Loại", `${count("choice")} một đáp án · ${count("text")} điền · ${count("code")} code`],
     ["Đạt khi", `≥ ${form.pass_percent}%${graded ? ` (${need}/${graded} câu)` : ""}`],
     ["Lượt", `${form.max_attempts} lượt · chờ ${form.cooldown_minutes} phút`],
+    ["Thứ tự", form.shuffle_questions ? "Xáo câu mỗi lượt" : "Giữ nguyên"],
   ];
   return (
     <section aria-labelledby="test-summary-title" className="flex flex-col gap-3 rounded-lg border border-line-subtle bg-raised p-5">

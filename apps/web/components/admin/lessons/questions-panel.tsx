@@ -630,9 +630,9 @@ function QuestionForm({
       </div>
 
       {draft.kind === "choice" && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Toggle checked={false} onChange={() => undefined} disabled label="Xáo thứ tự phương án" />
-          <span className="type-micro rounded-sm bg-surface-hover px-2 py-0.5 text-dim">Chờ Backend</span>
+        <div className="flex flex-col gap-1">
+          <Toggle checked={draft.shuffle} onChange={(shuffle) => set({ shuffle })} label="Xáo thứ tự phương án" />
+          <p className="type-body-s text-dim">Máy chủ xáo cho từng học viên; đáp án đúng vẫn theo id phương án.</p>
         </div>
       )}
 

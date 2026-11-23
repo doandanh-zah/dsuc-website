@@ -43,6 +43,7 @@ import {
   adminQuestionsApi,
   gradeLocally,
   learnerQuestions,
+  drawProblem,
   policyErrors,
   policyForm,
   type AdminQuestionRow,
@@ -66,7 +67,7 @@ const questionsApi = adminQuestionsApi(apiFetch);
 export const AUTOSAVE_MS = 1500;
 
 /** What the server has; `savedContent` is null for a test (no `content`), `savedPolicy` null for other kinds. */
-type Loaded = { kind: LessonKind; savedContent: ContentDraft | null; savedMeta: LessonMeta; savedPolicy: PolicyForm | null };
+type Loaded = { kind: LessonKind; savedContent: ContentDraft | null; savedMeta: LessonMeta; savedPolicy: PolicyForm | null; attempts: number };
 type Notice = { text: string; lessonId?: string; items?: string[] };
 type MobileTab = "edit" | "preview" | "settings";
 
@@ -141,11 +142,13 @@ export function LessonEditor() {
         }
         const kind = found.lesson.kind;
         const savedContent = isContentKind(kind) ? parseContentDraft(kind, row?.content ?? null) : null;
-        const savedPolicy = kind === "test" ? policyForm(await questionsApi.policy(lessonId)) : null;
+        const test = kind === "test" ? await questionsApi.policy(lessonId) : null;
+        const savedPolicy = test ? policyForm(test.policy) : null;
+        const attempts = test?.attempt_count ?? 0;
         if (!alive) return;
         const savedMeta = metaOf(found.lesson);
         setCourse(c);
-        setLoaded({ kind, savedContent, savedMeta, savedPolicy });
+        setLoaded({ kind, savedContent, savedMeta, savedPolicy, attempts });
         setContent(savedContent);
         setPolicy(savedPolicy);
         setQuestions(qs);
@@ -195,8 +198,9 @@ export function LessonEditor() {
         }
         if (sendPolicy && pol) {
           if (Object.keys(policyErrors(pol)).length) throw new Error("Cài đặt bài test chưa hợp lệ");
-          const saved = policyForm(await questionsApi.savePolicy(lessonId, pol));
-          setLoaded((x) => (x ? { ...x, savedPolicy: saved } : x));
+          const res = await questionsApi.savePolicy(lessonId, pol);
+          const saved = policyForm(res.policy);
+          setLoaded((x) => (x ? { ...x, savedPolicy: saved, attempts: res.attempt_count } : x));
         }
         if (sendContent || sendPolicy) {
           // A table write moves the course `updated_at`: reload it before saving the structure.
@@ -307,6 +311,7 @@ export function LessonEditor() {
     ...(content ? contentProblems(content) : []),
     ...(loaded?.kind === "test" && questions.length === 0 ? [{ field: "questions", message: "Bài test chưa có câu hỏi." }] : []),
     ...(policy ? Object.values(policyErrors(policy)).map((message) => ({ field: "policy", message })) : []),
+    ...(policy && drawProblem(policy, questions.length) ? [{ field: "policy", message: drawProblem(policy, questions.length)! }] : []),
   ];
   const errors = new Map(touched ? problems.map((p) => [p.field, p.message]) : []);
 
@@ -447,7 +452,7 @@ export function LessonEditor() {
     <>
       {policy && (
         <>
-          <TestPolicyCard form={policy} onChange={setPolicy} touched={touched} />
+          <TestPolicyCard form={policy} onChange={setPolicy} touched={touched} questionCount={questions.length} />
           <TestSummary form={policy} rows={questions} />
         </>
       )}
@@ -526,6 +531,15 @@ export function LessonEditor() {
         </p>
         <Toggle checked={meta.visible} onChange={(visible) => setMeta({ ...meta, visible })} label="Hiện với học viên" />
       </div>
+
+      {loaded.attempts > 0 && (
+        <div role="status" className="type-body-s flex items-start gap-3 rounded-md border border-(--warning)/60 bg-(--warning-bg) px-4 py-3 text-(--warning)">
+          <ClockIcon size={16} className="mt-0.5 shrink-0" />
+          <p className="flex-1">
+            Đã có {loaded.attempts.toLocaleString("vi-VN")} lượt làm. Sửa câu, điểm đạt hay cách bốc câu chỉ áp dụng cho lượt mới sau khi xuất bản; kết quả cũ giữ nguyên.
+          </p>
+        </div>
+      )}
 
       {stale && (
         <div role="alert" className="type-body-s flex flex-col gap-3 rounded-md border border-(--warning)/60 bg-(--warning-bg) px-4 py-3 text-(--warning) md:flex-row md:items-center">

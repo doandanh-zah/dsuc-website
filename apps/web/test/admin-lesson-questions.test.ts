@@ -27,6 +27,8 @@ import {
   sortQuestions,
   withKind,
   type AdminQuestionRow,
+  drawProblem,
+  parseAttemptCount,
 } from "@/lib/admin/lesson-questions";
 import type { ApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -45,6 +47,7 @@ const CHOICE_BODY = {
   correct_answer: "b",
   explanation: "Giải thích hiển thị sau khi nộp (hiện chưa trả cho học viên).",
   sort_order: 1,
+  shuffle_options: true,
 };
 
 const row = (over: Partial<AdminQuestionRow> = {}): AdminQuestionRow => ({
@@ -59,6 +62,7 @@ const row = (over: Partial<AdminQuestionRow> = {}): AdminQuestionRow => ({
   correct_answer: "a",
   explanation: null,
   sort_order: 1,
+  shuffle_options: false,
   ...over,
 });
 
@@ -70,9 +74,21 @@ describe("question drafts and wire shape (§4)", () => {
 
   it("serializes text and code questions as the backend requires", () => {
     const text = { ...emptyQuestion("text"), prompt: " Viết tắt? ", answers: [" ATA ", "", "Associated Token Account"] };
-    expect(questionFields(text)).toEqual({ prompt: "Viết tắt?", kind: "text", explanation: null, options: null, correct_answer: ["ATA", "Associated Token Account"] });
+    expect(questionFields(text)).toEqual({ prompt: "Viết tắt?", kind: "text", explanation: null, options: null, correct_answer: ["ATA", "Associated Token Account"], shuffle_options: false });
     expect(questionFields({ ...text, answers: ["ATA", " "] }).correct_answer).toBe("ATA");
-    expect(questionFields({ ...emptyQuestion("code"), prompt: "Chạy test" })).toEqual({ prompt: "Chạy test", kind: "code", explanation: null, options: null, correct_answer: null });
+    expect(questionFields({ ...emptyQuestion("code"), prompt: "Chạy test" })).toEqual({ prompt: "Chạy test", kind: "code", explanation: null, options: null, correct_answer: null, shuffle_options: false });
+  });
+
+  it("sends shuffle_options true only for a choice question", () => {
+    const choice = questionDraft(row({ shuffle_options: true }));
+    expect(choice.shuffle).toBe(true);
+    expect(questionFields(choice).shuffle_options).toBe(true);
+    // Switching kind drops it: true on text/code is a 422 from the backend.
+    expect(questionFields({ ...withKind(choice, "text"), answers: ["x"] }).shuffle_options).toBe(false);
+    expect(questionFields({ ...choice, kind: "code" }).shuffle_options).toBe(false);
+    expect(questionDraft(row({ kind: "text", options: null, shuffle_options: true })).shuffle).toBe(false);
+    expect(parseQuestionRow({ ...CHOICE_BODY, id: "q", shuffle_options: "yes" })?.shuffle_options).toBe(false);
+    expect(sameQuestion({ ...choice, shuffle: false }, row({ shuffle_options: true }))).toBe(false);
   });
 
   it("opens rows leniently, keeping one correct option", () => {
@@ -145,8 +161,33 @@ describe("test policy and exercises", () => {
       "cooldown_minutes",
     ]);
     expect(policyBody({ ...f, is_final: true })).toEqual({ ...DEFAULT_TEST_POLICY, is_final: true });
-    expect(Object.keys(policyBody(f))).toEqual(["time_limit_minutes", "pass_percent", "max_attempts", "cooldown_minutes", "is_final"]);
+    expect(Object.keys(policyBody(f))).toEqual([
+      "time_limit_minutes",
+      "pass_percent",
+      "max_attempts",
+      "cooldown_minutes",
+      "is_final",
+      "shuffle_questions",
+      "questions_per_attempt",
+    ]);
     expect(parseTestPolicy({ pass_percent: 80, title: "x" })).toEqual({ ...DEFAULT_TEST_POLICY, pass_percent: 80 });
+  });
+
+  it("handles questions per attempt (1–200 or all), shuffling and the read-only attempt count", () => {
+    const f = policyForm(DEFAULT_TEST_POLICY);
+    expect(f.questions_per_attempt).toBe("");
+    expect(policyBody(f).questions_per_attempt).toBeNull();
+    expect(policyBody({ ...f, questions_per_attempt: " 5 ", shuffle_questions: true })).toMatchObject({ questions_per_attempt: 5, shuffle_questions: true });
+    for (const bad of ["0", "201", "1.5", "-1", "abc"]) expect(policyErrors({ ...f, questions_per_attempt: bad })).toHaveProperty("questions_per_attempt");
+    expect(policyErrors({ ...f, questions_per_attempt: "200" })).toEqual({});
+    expect(drawProblem({ ...f, questions_per_attempt: "5" }, 4)).toContain("lớn hơn");
+    expect(drawProblem({ ...f, questions_per_attempt: "4" }, 4)).toBeNull();
+    expect(drawProblem(f, 0)).toBeNull();
+    const stored = { ...DEFAULT_TEST_POLICY, shuffle_questions: true, questions_per_attempt: 10, attempt_count: 31 };
+    expect(parseTestPolicy(stored)).toEqual({ ...DEFAULT_TEST_POLICY, shuffle_questions: true, questions_per_attempt: 10 });
+    expect(parseAttemptCount(stored)).toBe(31);
+    expect(parseAttemptCount({})).toBe(0);
+    expect(JSON.stringify(policyBody(policyForm(parseTestPolicy(stored)!)))).not.toContain("attempt_count");
   });
 
   it("links a free exercise through public_config.question_id, keeping the rest", () => {
@@ -197,7 +238,10 @@ describe("mock /admin/tables/{questions,tests,exercises}", () => {
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, correct_answer: " " })).rejects.toMatchObject({ field: "correct_answer" });
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "text" })).rejects.toMatchObject({ field: "options" });
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "code", options: null })).rejects.toMatchObject({ field: "correct_answer" });
-    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, shuffle_options: true })).rejects.toMatchObject({ code: "unknown_field" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, shuffle_options: true })).resolves.toMatchObject({ shuffle_options: true });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "text", options: null, shuffle_options: true })).rejects.toMatchObject({ status: 422, field: "shuffle_options" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, shuffle_options: "true" })).rejects.toMatchObject({ field: "shuffle_options" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, unknown: 1 })).rejects.toMatchObject({ code: "unknown_field" });
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, lesson_id: "nope" })).rejects.toMatchObject({ field: "lesson_id" });
     await expect(raw(ADMIN_QUESTION_PATHS.question("aq-3-3-1"), "PATCH", { lesson_id: "l-2-2" })).rejects.toMatchObject({ status: 409, code: "id_conflict" });
   });
@@ -220,12 +264,17 @@ describe("mock /admin/tables/{questions,tests,exercises}", () => {
   });
 
   it("reads and saves a test policy within the ranges", async () => {
-    expect(await api.policy("l-2-t")).toEqual(DEFAULT_TEST_POLICY);
-    const saved = await api.savePolicy("l-2-t", { ...policyForm(DEFAULT_TEST_POLICY), pass_percent: "80", is_final: true });
-    expect(saved).toMatchObject({ pass_percent: 80, is_final: true });
-    expect(await api.policy("l-2-t")).toMatchObject({ pass_percent: 80 });
+    expect(await api.policy("l-2-t")).toEqual({ policy: DEFAULT_TEST_POLICY, attempt_count: 31 });
+    const saved = await api.savePolicy("l-2-t", { ...policyForm(DEFAULT_TEST_POLICY), pass_percent: "80", is_final: true, shuffle_questions: true, questions_per_attempt: "2" });
+    expect(saved).toEqual({ policy: { ...DEFAULT_TEST_POLICY, pass_percent: 80, is_final: true, shuffle_questions: true, questions_per_attempt: 2 }, attempt_count: 31 });
+    expect((await api.policy("l-2-t")).policy).toMatchObject({ pass_percent: 80, questions_per_attempt: 2 });
     await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "PATCH", { pass_percent: 101 })).rejects.toMatchObject({ status: 422, field: "pass_percent" });
-    await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "PATCH", { questions_per_attempt: 5 })).rejects.toMatchObject({ code: "unknown_field" });
+    for (const bad of [0, 201, 1.5, "5"]) {
+      await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "PATCH", { questions_per_attempt: bad })).rejects.toMatchObject({ status: 422, field: "questions_per_attempt" });
+    }
+    await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "PATCH", { shuffle_questions: 1 })).rejects.toMatchObject({ field: "shuffle_questions" });
+    await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "PATCH", { attempt_count: 0 })).rejects.toMatchObject({ code: "unknown_field" });
+    await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "PATCH", { questions_per_attempt: null })).resolves.toMatchObject({ questions_per_attempt: null });
     await expect(raw(ADMIN_QUESTION_PATHS.testRow("l-2-t"), "DELETE")).rejects.toMatchObject({ status: 409, code: "record_in_use" });
   });
 
@@ -237,6 +286,10 @@ describe("mock /admin/tables/{questions,tests,exercises}", () => {
     await adminLessonsApi(fetcher).saveContent("pt-1-1", { type: "video", video_url: "https://youtu.be/dQw4w9WgXcQ", resources: [] });
     await expect(courses.publish("c-7")).rejects.toMatchObject({ status: 422, field: `lessons.${test.id}` });
     await api.create(test.id, { ...emptyQuestion("text"), prompt: "Một câu", answers: ["x"] }, 1);
+    // A draw larger than the questions saves, but publishing refuses it.
+    await api.savePolicy(test.id, { ...policyForm(DEFAULT_TEST_POLICY), questions_per_attempt: "2" });
+    await expect(courses.publish("c-7")).rejects.toMatchObject({ status: 422, code: "invalid_course", field: `lessons.${test.id}` });
+    await api.savePolicy(test.id, { ...policyForm(DEFAULT_TEST_POLICY), questions_per_attempt: "1" });
     await expect(courses.publish("c-7")).resolves.toMatchObject({ status: "published" });
   });
 });

@@ -88,6 +88,30 @@ describe("ExerciseEditor", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("vận hành duyệt");
   });
 
+  it("writes the reference solution in its own tab and saves it as solution_files only", async () => {
+    nav.path = "/admin/courses/c-1/lessons/l-3-3/exercises/ex-counter-limit";
+    nav.query = "";
+    await act(async () => root.render(<ExerciseEditor />));
+    await flush(20);
+    expect(button("Chạy test với lời giải mẫu").disabled).toBe(true);
+    const sample = (host.querySelector('textarea[aria-label="Code"]') as HTMLTextAreaElement).value;
+    await act(async () => button("Lời giải").click());
+    const editor = host.querySelector('textarea[aria-label="Code"]') as HTMLTextAreaElement;
+    expect(editor.value).toBe("");
+    await act(async () => input(editor, "export const SOLVED = 1;"));
+    expect(button("Chạy test với lời giải mẫu").disabled).toBe(false);
+    await act(async () => button("Code mẫu").click());
+    expect((host.querySelector('textarea[aria-label="Code"]') as HTMLTextAreaElement).value).toBe(sample);
+    calls.length = 0;
+    await act(async () => button("Lưu nháp").click());
+    await flush(20);
+    expect(calls).toEqual(["PATCH /admin/tables/exercises/ex-counter-limit", "GET /admin/courses/c-1"]);
+    const stored = readCatalog().courses.find((c) => c.id === "c-1")!.exercises!.find((x) => x.id === "ex-counter-limit")!;
+    expect(stored.solution_files).toEqual({ "client/increment.ts": "export const SOLVED = 1;" });
+    expect(JSON.stringify(stored.public_config)).not.toContain("SOLVED");
+    nav.path = "/admin/courses/c-1/lessons/l-3-3/exercises/new";
+  });
+
   it("refuses to save without a title and lists what blocks publishing", async () => {
     nav.query = "";
     await act(async () => root.render(<ExerciseEditor />));

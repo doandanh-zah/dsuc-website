@@ -13,8 +13,9 @@
 // Product decisions (owner, 2026-11-22): question kinds are "Một đáp án" (choice, one correct id), "Điền"
 // (text) and "Bài code"; no multi-select yet (issue #162). No shared bank: "Sao chép câu từ bài khác"
 // POSTs a new question with this lesson's id. Answer keys and explanations exist only in this admin API.
-// Fields waiting for the backend (shuffle, questions per attempt, attempt count, Playground solutions)
-// are not sent: the tables reject unknown fields.
+// Since backend #170 (issue #162): `shuffle_options` on choice questions, `shuffle_questions`,
+// `questions_per_attempt` and the read-only `attempt_count` on tests. Nothing else is sent: the tables
+// reject unknown fields.
 
 import { normalizeAnswer, type AnswerResult, type Question } from "@/lib/academy/lesson";
 import type { ApiFetch } from "@/lib/api/client";
@@ -58,6 +59,8 @@ export type AdminQuestionRow = {
   correct_answer: string | string[] | null;
   explanation: string | null;
   sort_order: number | null;
+  /** choice only: learners get the options in random order (server side). */
+  shuffle_options: boolean;
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -82,6 +85,7 @@ export function parseQuestionRow(v: unknown): AdminQuestionRow | null {
     correct_answer: correct,
     explanation: typeof v.explanation === "string" ? v.explanation : null,
     sort_order: typeof v.sort_order === "number" && Number.isFinite(v.sort_order) ? v.sort_order : null,
+    shuffle_options: v.shuffle_options === true,
   };
 }
 
@@ -105,6 +109,8 @@ export type QuestionDraft = {
   /** text: every accepted answer (matching trims, collapses spaces, ignores case). */
   answers: string[];
   explanation: string;
+  /** choice: "Xáo thứ tự phương án". */
+  shuffle: boolean;
 };
 
 export function emptyQuestion(kind: QuestionKind = "choice"): QuestionDraft {
@@ -115,6 +121,7 @@ export function emptyQuestion(kind: QuestionKind = "choice"): QuestionDraft {
     correct: null,
     answers: kind === "text" ? [""] : [],
     explanation: "",
+    shuffle: false,
   };
 }
 
@@ -128,6 +135,7 @@ export function questionDraft(row: AdminQuestionRow): QuestionDraft {
     correct: row.kind === "choice" ? (list.find((x) => row.options?.some((o) => o.id === x)) ?? null) : null,
     answers: row.kind === "text" ? (list.length ? [...list] : [""]) : [],
     explanation: row.explanation ?? "",
+    shuffle: row.kind === "choice" && row.shuffle_options,
   };
 }
 
@@ -156,13 +164,14 @@ export function nextOptionId(options: Option[]): string {
 export function questionFields(d: QuestionDraft): Record<string, unknown> {
   const base = { prompt: d.prompt.trim(), kind: d.kind, explanation: d.explanation.trim() || null };
   if (d.kind === "choice") {
-    return { ...base, options: d.options.map((o) => ({ id: o.id, text: o.text.trim() })), correct_answer: d.correct };
+    return { ...base, options: d.options.map((o) => ({ id: o.id, text: o.text.trim() })), correct_answer: d.correct, shuffle_options: d.shuffle };
   }
   if (d.kind === "text") {
     const answers = d.answers.map((a) => a.trim()).filter(Boolean);
-    return { ...base, options: null, correct_answer: answers.length === 1 ? answers[0] : answers };
+    return { ...base, options: null, correct_answer: answers.length === 1 ? answers[0] : answers, shuffle_options: false };
   }
-  return { ...base, options: null, correct_answer: null };
+  // shuffle_options is sent as false so a PATCH (merged onto the row) never keeps a stored true: 422 for non-choice.
+  return { ...base, options: null, correct_answer: null, shuffle_options: false };
 }
 
 /** POST body for a new question of `lessonId`. */
@@ -249,10 +258,25 @@ export type TestPolicy = {
   max_attempts: number;
   cooldown_minutes: number;
   is_final: boolean;
+  /** Server shuffles the question order for each new attempt. */
+  shuffle_questions: boolean;
+  /** Each new attempt draws N questions at random; null = all. */
+  questions_per_attempt: number | null;
 };
 
 /** What the backend creates for a new test lesson. */
-export const DEFAULT_TEST_POLICY: TestPolicy = { time_limit_minutes: 15, pass_percent: 70, max_attempts: 3, cooldown_minutes: 30, is_final: false };
+export const DEFAULT_TEST_POLICY: TestPolicy = {
+  time_limit_minutes: 15,
+  pass_percent: 70,
+  max_attempts: 3,
+  cooldown_minutes: 30,
+  is_final: false,
+  shuffle_questions: false,
+  questions_per_attempt: null,
+};
+
+/** questions_per_attempt: 1–200 (backend), and no more than the questions of the test to publish. */
+export const MAX_QUESTIONS_PER_ATTEMPT = 200;
 
 export const POLICY_RANGES = {
   time_limit_minutes: [1, 1440],
@@ -272,11 +296,23 @@ export function parseTestPolicy(v: unknown): TestPolicy | null {
     max_attempts: num("max_attempts"),
     cooldown_minutes: num("cooldown_minutes"),
     is_final: v.is_final === true,
+    shuffle_questions: v.shuffle_questions === true,
+    questions_per_attempt: typeof v.questions_per_attempt === "number" && Number.isInteger(v.questions_per_attempt) ? v.questions_per_attempt : null,
   };
 }
 
+/** Attempts learners already made (`attempt_count`, read-only); 0 when absent. */
+export function parseAttemptCount(v: unknown): number {
+  return isRecord(v) && typeof v.attempt_count === "number" && Number.isInteger(v.attempt_count) && v.attempt_count > 0 ? v.attempt_count : 0;
+}
+
 /** Text inputs of the policy form; numbers are checked against the backend ranges. */
-export type PolicyForm = Record<PolicyNumberField, string> & { is_final: boolean };
+export type PolicyForm = Record<PolicyNumberField, string> & {
+  is_final: boolean;
+  shuffle_questions: boolean;
+  /** "" = every question. */
+  questions_per_attempt: string;
+};
 
 export const policyForm = (p: TestPolicy): PolicyForm => ({
   time_limit_minutes: String(p.time_limit_minutes),
@@ -284,6 +320,8 @@ export const policyForm = (p: TestPolicy): PolicyForm => ({
   max_attempts: String(p.max_attempts),
   cooldown_minutes: String(p.cooldown_minutes),
   is_final: p.is_final,
+  shuffle_questions: p.shuffle_questions,
+  questions_per_attempt: p.questions_per_attempt === null ? "" : String(p.questions_per_attempt),
 });
 
 const POLICY_LABELS: Record<PolicyNumberField, string> = {
@@ -294,18 +332,28 @@ const POLICY_LABELS: Record<PolicyNumberField, string> = {
 };
 
 /** Errors by field; empty when the form can be saved. */
-export function policyErrors(f: PolicyForm): Partial<Record<PolicyNumberField, string>> {
-  const out: Partial<Record<PolicyNumberField, string>> = {};
+export function policyErrors(f: PolicyForm): Partial<Record<PolicyNumberField | "questions_per_attempt", string>> {
+  const out: Partial<Record<PolicyNumberField | "questions_per_attempt", string>> = {};
   for (const k of Object.keys(POLICY_RANGES) as PolicyNumberField[]) {
     const [min, max] = POLICY_RANGES[k];
     const s = f[k].trim();
     const n = Number(s);
     if (!/^\d+$/.test(s) || n < min || n > max) out[k] = `${POLICY_LABELS[k]} từ ${min} đến ${max.toLocaleString("vi-VN")}.`;
   }
+  const per = f.questions_per_attempt.trim();
+  if (per && (!/^\d+$/.test(per) || Number(per) < 1 || Number(per) > MAX_QUESTIONS_PER_ATTEMPT)) {
+    out.questions_per_attempt = `Số câu mỗi lượt từ 1 đến ${MAX_QUESTIONS_PER_ATTEMPT}, hoặc để trống (tất cả).`;
+  }
   return out;
 }
 
-/** PATCH body: exactly the five policy fields. */
+/** Publishing refuses a draw larger than the questions of the test (422 invalid_course). */
+export function drawProblem(f: PolicyForm, questionCount: number): string | null {
+  const per = Number(f.questions_per_attempt.trim());
+  return f.questions_per_attempt.trim() && per > questionCount ? `Số câu mỗi lượt (${per}) lớn hơn số câu của bài test (${questionCount}).` : null;
+}
+
+/** PATCH body: the writable policy fields (never the read-only attempt_count). */
 export function policyBody(f: PolicyForm): TestPolicy {
   return {
     time_limit_minutes: Number(f.time_limit_minutes),
@@ -313,6 +361,8 @@ export function policyBody(f: PolicyForm): TestPolicy {
     max_attempts: Number(f.max_attempts),
     cooldown_minutes: Number(f.cooldown_minutes),
     is_final: f.is_final,
+    shuffle_questions: f.shuffle_questions,
+    questions_per_attempt: f.questions_per_attempt.trim() ? Number(f.questions_per_attempt.trim()) : null,
   };
 }
 
@@ -378,8 +428,15 @@ export function adminQuestionsApi(fetcher: ApiFetch) {
     update: (questionId: string, d: QuestionDraft) => row(fetcher(ADMIN_QUESTION_PATHS.question(questionId), json("PATCH", questionFields(d)))),
     setOrder: (questionId: string, sortOrder: number) => row(fetcher(ADMIN_QUESTION_PATHS.question(questionId), json("PATCH", { sort_order: sortOrder }))),
     remove: (questionId: string) => fetcher(ADMIN_QUESTION_PATHS.question(questionId), { method: "DELETE" }).then(() => undefined),
-    policy: async (lessonId: string) => parseTestPolicy(items(await fetcher(ADMIN_QUESTION_PATHS.test(lessonId)))[0]) ?? DEFAULT_TEST_POLICY,
-    savePolicy: async (lessonId: string, f: PolicyForm) => parseTestPolicy(await fetcher(ADMIN_QUESTION_PATHS.testRow(lessonId), json("PATCH", policyBody(f)))) ?? policyBody(f),
+    /** The policy of a test lesson and how many attempts learners already made. */
+    policy: async (lessonId: string) => {
+      const row = items(await fetcher(ADMIN_QUESTION_PATHS.test(lessonId)))[0];
+      return { policy: parseTestPolicy(row) ?? DEFAULT_TEST_POLICY, attempt_count: parseAttemptCount(row) };
+    },
+    savePolicy: async (lessonId: string, f: PolicyForm) => {
+      const row: unknown = await fetcher(ADMIN_QUESTION_PATHS.testRow(lessonId), json("PATCH", policyBody(f)));
+      return { policy: parseTestPolicy(row) ?? policyBody(f), attempt_count: parseAttemptCount(row) };
+    },
     exercises: async (lessonId: string) => items(await fetcher(ADMIN_QUESTION_PATHS.exercises(lessonId))).map(parseExerciseRow).filter((r): r is AdminExerciseRow => r !== null),
     /** Deletes an exercise (the only way to free its question: the link cannot be changed). */
     removeExercise: (exerciseId: string) => fetcher(ADMIN_QUESTION_PATHS.exercise(exerciseId), { method: "DELETE" }).then(() => undefined),

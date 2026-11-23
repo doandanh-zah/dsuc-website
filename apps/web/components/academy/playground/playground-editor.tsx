@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Logo } from "@/components/site/logo";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ArrowLeftIcon, CloseIcon, DownloadIcon, InfoIcon, PlayIcon, TrashIcon, WalletIcon } from "@/components/ui/icons";
@@ -56,9 +56,18 @@ function lessonHref(ex: Exercise): string {
 /**
  * `preview`: the Admin "Xem như học viên" view of a draft (built in the browser). Running and testing work
  * as for a learner; submitting is hidden (it would call the learner API) and the page title is left alone.
+ * `autoTest`: run the tests once as soon as the playground wallet is ready (Admin "Chạy test với lời giải mẫu").
  */
-export function Playground({ exercise, preview = false }: { exercise: Exercise; preview?: boolean }) {
+export function Playground({ exercise, preview = false, autoTest = false }: { exercise: Exercise; preview?: boolean; autoTest?: boolean }) {
   const pg = usePlayground(exercise);
+  const autoRan = useRef(false);
+  const ready = pg.wallet.address !== null;
+  const { runTests } = pg;
+  useEffect(() => {
+    if (!autoTest || !ready || autoRan.current) return;
+    autoRan.current = true;
+    void runTests();
+  }, [autoTest, ready, runTests]);
   const desktop = useIsDesktop();
   const [confirm, setConfirm] = useState<"reset" | "wallet" | null>(null);
 
