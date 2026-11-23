@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { fullCaseFold } from "./case-fold.ts";
 import type { PoolClient, QueryResultRow } from "pg";
 
@@ -52,6 +53,8 @@ export interface PrivateQuestion {
   playground_url?: string | null;
   test_count?: number | null;
   exercise_id?: string;
+  /** Choice questions only; absent in older snapshots means false. */
+  shuffle_options?: boolean;
 }
 export interface Lesson {
   id: string;
@@ -74,6 +77,9 @@ export interface PrivateTest {
   cooldown_minutes: number;
   is_final: boolean;
   questions: PrivateQuestion[];
+  /** Absent in older snapshots: false / null (every question). */
+  shuffle_questions?: boolean;
+  questions_per_attempt?: number | null;
 }
 export interface Publication {
   slug: string;
@@ -152,13 +158,59 @@ function integer(value: unknown, min: number, max: number): value is number {
     Number.isInteger(value) && Number(value) >= min && Number(value) <= max
   );
 }
-export function publicQuestion(q: PrivateQuestion) {
+/** Unbiased Fisher-Yates over a copy; `pick` is injectable for tests. */
+export function shuffled<T>(
+  items: readonly T[],
+  pick: (maxExclusive: number) => number = (n) => randomInt(n),
+): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = pick(i + 1);
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+/** Number of questions one attempt draws from a published test. */
+export function drawSize(test: PrivateTest): number {
+  const n = test.questions_per_attempt;
+  return typeof n === "number" && n >= 1
+    ? Math.min(n, test.questions.length)
+    : test.questions.length;
+}
+/**
+ * Draw the question set for a new attempt: a random subset when
+ * questions_per_attempt is set, optionally reordered, with shuffled options for
+ * flagged choice questions. The result is persisted on the attempt, so resume,
+ * save, submit, grading and review all use exactly this set and order.
+ */
+export function drawAttemptQuestions(
+  test: PrivateTest,
+  pick?: (maxExclusive: number) => number,
+): PrivateQuestion[] {
+  const size = drawSize(test);
+  let qs = [...test.questions];
+  if (size < qs.length) {
+    // Draw first (random subset), then keep bank order unless shuffling.
+    const chosen = new Set(shuffled(qs, pick).slice(0, size).map((q) => q.id));
+    qs = qs.filter((q) => chosen.has(q.id));
+  }
+  if (test.shuffle_questions === true) qs = shuffled(qs, pick);
+  return qs.map((q) =>
+    q.type === "choice" && q.shuffle_options === true
+      ? { ...q, options: shuffled(q.options!, pick) }
+      : q,
+  );
+}
+export function publicQuestion(q: PrivateQuestion, shuffleNow = false) {
   if (q.type === "choice")
     return {
       id: q.id,
       type: q.type,
       prompt: q.prompt,
-      options: q.options!.map((o) => ({ id: o.id, text: o.text })),
+      options: (shuffleNow && q.shuffle_options === true
+        ? shuffled(q.options!)
+        : q.options!
+      ).map((o) => ({ id: o.id, text: o.text })),
     };
   if (q.type === "code")
     return {
@@ -177,6 +229,8 @@ function question(q: unknown, test: boolean): q is PrivateQuestion {
     !uuid.test(q.id) ||
     !safeText(q.prompt, 20000)
   )
+    return false;
+  if (q.shuffle_options !== undefined && typeof q.shuffle_options !== "boolean")
     return false;
   if (q.type === "code")
     return (
@@ -387,7 +441,11 @@ export function publication(
           !integer(t.max_attempts, 1, 100) ||
           !integer(t.cooldown_minutes, 0, 10080) ||
           typeof t.is_final !== "boolean" ||
+          (t.shuffle_questions !== undefined &&
+            typeof t.shuffle_questions !== "boolean") ||
           !Array.isArray(t.questions) ||
+          (t.questions_per_attempt != null &&
+            !integer(t.questions_per_attempt, 1, t.questions.length)) ||
           !t.questions.length ||
           t.questions.length > 200 ||
           !t.questions.every((q) => question(q, true)) ||

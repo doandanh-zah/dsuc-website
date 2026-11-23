@@ -179,6 +179,7 @@ export const specs: Record<AdminTableName, Spec> = {
       field("correct_answer", "json"),
       field("explanation"),
       field("sort_order", "number"),
+      field("shuffle_options", "bool"),
     ],
   },
   tests: {
@@ -194,6 +195,9 @@ export const specs: Record<AdminTableName, Spec> = {
       field("max_attempts", "number"),
       field("cooldown_minutes", "number"),
       field("is_final", "bool"),
+      field("shuffle_questions", "bool"),
+      field("questions_per_attempt", "number"),
+      field("attempt_count", "number"),
       field("questions_snapshot", "json"),
     ],
   },
@@ -208,6 +212,7 @@ export const specs: Record<AdminTableName, Spec> = {
       field("program_id"),
       field("public_config", "json"),
       field("official_tests", "json"),
+      field("solution_files", "json"),
     ],
   },
 };
@@ -238,6 +243,8 @@ function sqlColumn(name: AdminTableName, key: string) {
     };
     if (Object.hasOwn(projected, key)) return projected[key]!;
   }
+  if (name === "tests" && key === "attempt_count")
+    return "(SELECT count(*)::int FROM test_attempts a WHERE a.test_id=tests.id)";
   return name === "tracks" && key === "id" ? "key" : key;
 }
 function fields(name: AdminTableName) {
@@ -321,7 +328,13 @@ export async function listTable(
     ).rows[0]!.n;
     const n = values.length;
     const columns = spec.fields
-      .map((f) => (name === "tracks" && f.name === "id" ? "key AS id" : f.name))
+      .map((f) =>
+        name === "tracks" && f.name === "id"
+          ? "key AS id"
+          : name === "tests" && f.name === "attempt_count"
+            ? `${sqlColumn(name, f.name)} AS attempt_count`
+            : f.name,
+      )
       .join(",");
     const rows = (
       await client.query(

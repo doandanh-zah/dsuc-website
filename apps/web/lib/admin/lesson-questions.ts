@@ -347,7 +347,10 @@ export function parseExerciseRow(v: unknown): AdminExerciseRow | null {
   };
 }
 
-/** public_config pointing at `questionId` (null removes the link); every other key is kept. */
+/**
+ * public_config pointing at `questionId`; every other key is kept. Only for an exercise without a link:
+ * the backend refuses to change or remove `question_id` once set (409 `id_conflict`).
+ */
 export function linkedConfig(config: Record<string, unknown>, questionId: string | null): Record<string, unknown> {
   const next = { ...config };
   if (questionId) next.question_id = questionId;
@@ -378,6 +381,8 @@ export function adminQuestionsApi(fetcher: ApiFetch) {
     policy: async (lessonId: string) => parseTestPolicy(items(await fetcher(ADMIN_QUESTION_PATHS.test(lessonId)))[0]) ?? DEFAULT_TEST_POLICY,
     savePolicy: async (lessonId: string, f: PolicyForm) => parseTestPolicy(await fetcher(ADMIN_QUESTION_PATHS.testRow(lessonId), json("PATCH", policyBody(f)))) ?? policyBody(f),
     exercises: async (lessonId: string) => items(await fetcher(ADMIN_QUESTION_PATHS.exercises(lessonId))).map(parseExerciseRow).filter((r): r is AdminExerciseRow => r !== null),
+    /** Deletes an exercise (the only way to free its question: the link cannot be changed). */
+    removeExercise: (exerciseId: string) => fetcher(ADMIN_QUESTION_PATHS.exercise(exerciseId), { method: "DELETE" }).then(() => undefined),
     link: async (exercise: AdminExerciseRow, questionId: string | null) =>
       parseExerciseRow(await fetcher(ADMIN_QUESTION_PATHS.exercise(exercise.id), json("PATCH", { public_config: linkedConfig(exercise.public_config, questionId) }))),
   };

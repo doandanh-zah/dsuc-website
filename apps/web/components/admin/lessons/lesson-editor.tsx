@@ -414,6 +414,7 @@ export function LessonEditor() {
 
   const questionPanel = (
     <QuestionsPanel
+      courseId={course.id}
       lessonId={lessonId}
       lessonKind={loaded.kind}
       lessons={courseLessons}

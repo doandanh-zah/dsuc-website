@@ -353,3 +353,14 @@ Quyết định của chủ dự án (22/11), FE tự làm, không cần Backend
 | Câu hỏi (sau) | Chọn nhiều đáp án | Kiểu câu mới, chấm khớp đủ tập đáp án |
 
 Frontend không sửa `contracts/` hay `apps/api/`.
+
+## Admin · Cấu hình Playground (PR 3) · 22/11/2026
+
+Branch `fe/admin-lesson-playground`. Màn `/admin/courses/:course/lessons/:lesson/exercises/:id` (hoặc `new?question=<id>`), mở từ câu Bài code trong màn sửa bài ("Cấu hình Playground" / "Tạo bài Playground mới cho câu này").
+
+- Ghi: `POST` / `PATCH` / `DELETE /admin/tables/exercises/{id}` với `title`, `program_id`, `public_config` (`question_id`, `title`, `description`, `program {name, idl}`, `files[] {path, content, readonly, language}`, `entry`, `test_files`, `tests[] {name}`, `hints`), `official_tests` (`{ name, ...dữ liệu JSON }`). Đọc: `GET /admin/tables/exercises?filter[id]=`.
+- Kiểm tra trước ở trình duyệt theo luật `bundle` của backend (đường dẫn an toàn, ≤ 16 file, 32 KB/file, 64 KB tổng, entry sửa được, file test và .rs/.toml khoá, tên test duy nhất, ≤ 10 gợi ý, Program Id base58 32 byte, số test ẩn = số test công khai). Lưu nháp chỉ cần tên, Program Id hợp lệ hoặc trống, JSON hợp lệ.
+- Program Id: kiểm tra bằng RPC devnet (`createDevnetChain`, đã chặn genesis khác devnet), account phải executable. Mock: mô phỏng.
+- **Sửa PR 2:** backend không cho đổi hoặc gỡ `public_config.question_id` một khi đã gắn (409 `id_conflict`). Màn câu hỏi giờ chỉ gắn bài Playground chưa có câu; không còn "gỡ liên kết". Xoá câu code đang gắn bài Playground thì xoá bài Playground trước (hộp xác nhận nói rõ). Mock cũng chặn như backend.
+- "Lời giải mẫu" / "Chạy test với lời giải mẫu": ẩn, chờ `solution_files` (#162).
+- Chưa kiểm chứng: ghi thật trên `api.dsuc.website`; RPC devnet thật từ trình duyệt (sandbox không gọi ra ngoài; logic dùng chung với Playground học viên đã chạy production).
