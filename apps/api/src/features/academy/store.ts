@@ -32,6 +32,7 @@ import type {
   AttemptRow,
   Course,
   CourseRow,
+  LearnerAnswer,
   PrivateQuestion,
   Query,
   State,
@@ -141,10 +142,12 @@ async function state(
   const answers = await db.query<{
     question_id: string;
     answer: string;
+    answer_json: unknown;
     correct: boolean;
-  }>("SELECT question_id,answer,correct FROM lesson_answers WHERE user_id=$1", [
-    userId,
-  ]);
+  }>(
+    "SELECT question_id,answer,answer_json,correct FROM lesson_answers WHERE user_id=$1",
+    [userId],
+  );
   const attempts = await db.query<AttemptRow>(
     `SELECT ${attemptColumns} FROM test_attempts WHERE user_id=$1 AND test_id=ANY($2::uuid[]) ORDER BY attempt_number`,
     [userId, ids],
@@ -158,7 +161,17 @@ async function state(
     ).rows[0] ?? null;
   return {
     completed: new Map(progress.rows.map((p) => [p.lesson_id, p.completed_at])),
-    answers: new Map(answers.rows.map((a) => [a.question_id, a])),
+    answers: new Map(
+      answers.rows.map((a) => [
+        a.question_id,
+        {
+          answer: Array.isArray(a.answer_json)
+            ? (a.answer_json as string[])
+            : a.answer,
+          correct: a.correct,
+        },
+      ]),
+    ),
     attempts: attempts.rows,
     certificate,
   };
@@ -511,6 +524,32 @@ export async function getLesson(db: RouteDatabase, user: Account, id: string) {
     };
   });
 }
+function parseMultiChoiceAnswer(
+  q: PrivateQuestion,
+  value: unknown,
+  allowEmpty: boolean,
+  field: string,
+): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > 20 ||
+    (!allowEmpty && value.length === 0)
+  )
+    invalid(field);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (
+      !safeText(item, 100) ||
+      seen.has(item) ||
+      !q.options!.some((o) => o.id === item)
+    )
+      invalid(field);
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
+}
 export async function gradeAnswer(
   db: RouteDatabase,
   user: Account,
@@ -520,8 +559,7 @@ export async function gradeAnswer(
   if (
     !isObject(input) ||
     Object.keys(input).sort().join(",") !== "answer,question_id" ||
-    !safeText(input.question_id, 100) ||
-    !safeText(input.answer, 4000)
+    !safeText(input.question_id, 100)
   )
     invalid("answer");
   return userTransaction(db, user.id, async (client, actual) => {
@@ -538,14 +576,26 @@ export async function gradeAnswer(
         "grader_required",
         "Code answers require an accepted server grader result",
       );
-    const answer = input.answer as string;
-    if (q.type === "choice" && !q.options!.some((o) => o.id === answer))
-      invalid("answer");
+    let answer: LearnerAnswer;
+    if (q.type === "multi_choice") {
+      answer = parseMultiChoiceAnswer(q, input.answer, false, "answer");
+    } else {
+      if (!safeText(input.answer, 4000)) invalid("answer");
+      answer = input.answer;
+      if (q.type === "choice" && !q.options!.some((o) => o.id === answer))
+        invalid("answer");
+    }
     const result = correct(q, answer);
     await client.query(
-      `INSERT INTO lesson_answers(user_id,question_id,answer,correct) VALUES($1,$2,$3,$4)
-      ON CONFLICT(user_id,question_id) DO UPDATE SET answer=EXCLUDED.answer,correct=EXCLUDED.correct,submitted_at=clock_timestamp()`,
-      [user.id, q.id, answer, result],
+      `INSERT INTO lesson_answers(user_id,question_id,answer,answer_json,correct) VALUES($1,$2,$3,$4::jsonb,$5)
+      ON CONFLICT(user_id,question_id) DO UPDATE SET answer=EXCLUDED.answer,answer_json=EXCLUDED.answer_json,correct=EXCLUDED.correct,submitted_at=clock_timestamp()`,
+      [
+        user.id,
+        q.id,
+        Array.isArray(answer) ? JSON.stringify(answer) : answer,
+        Array.isArray(answer) ? JSON.stringify(answer) : null,
+        result,
+      ],
     );
     return {
       question_id: q.id,
@@ -779,7 +829,7 @@ async function finish(
     );
   if (a.submitted_at) return resultDto(a.result);
   const qs = privateQuestions(a.questions_snapshot);
-  const score = qs.filter((q) => correct(q, a.answers[q.id] ?? "")).length,
+  const score = qs.filter((q) => correct(q, a.answers[q.id])).length,
     total = qs.length,
     percentage = Math.floor((score * 100) / total),
     didPass = percentage >= policy.pass_percent;
@@ -814,7 +864,7 @@ async function finish(
       question_id: q.id,
       number: index + 1,
       prompt: q.prompt,
-      correct: correct(q, a.answers[q.id] ?? ""),
+      correct: correct(q, a.answers[q.id]),
       your_answer: a.answers[q.id] ?? null,
       correct_answer: null,
       explanation: null,
@@ -1021,14 +1071,19 @@ export async function patchAttempt(
         invalid("answers");
       for (const [key, value] of Object.entries(input.answers)) {
         const q = qs.find((q) => q.id === key);
-        if (!ids.has(key) || !safeText(value, 4000)) invalid("answers");
-        if (
-          q?.type === "choice" &&
-          value !== "" &&
-          !q.options!.some((o) => o.id === value)
-        )
-          invalid("answers");
-        answers[key] = value as string;
+        if (!q || !ids.has(key)) invalid("answers");
+        if (q.type === "multi_choice") {
+          answers[key] = parseMultiChoiceAnswer(q, value, true, "answers");
+        } else {
+          if (!safeText(value, 4000)) invalid("answers");
+          if (
+            q.type === "choice" &&
+            value !== "" &&
+            !q.options!.some((o) => o.id === value)
+          )
+            invalid("answers");
+          answers[key] = value;
+        }
       }
     }
     if (Object.hasOwn(input, "flagged")) {

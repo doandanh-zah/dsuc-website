@@ -5017,6 +5017,27 @@ components:
         - "type"
         - "prompt"
         - "options"
+    MultiChoiceQuestion:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        type:
+          type: "string"
+          enum:
+            - "multi_choice"
+        prompt:
+          type: "string"
+        options:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Option"
+      required:
+        - "id"
+        - "type"
+        - "prompt"
+        - "options"
     TextQuestion:
       type: "object"
       additionalProperties: false
@@ -5069,6 +5090,8 @@ components:
         -
           "$ref": "#/components/schemas/ChoiceQuestion"
         -
+          "$ref": "#/components/schemas/MultiChoiceQuestion"
+        -
           "$ref": "#/components/schemas/TextQuestion"
         -
           "$ref": "#/components/schemas/CodeQuestion"
@@ -5076,6 +5099,7 @@ components:
         propertyName: "type"
         mapping:
           choice: "#/components/schemas/ChoiceQuestion"
+          multi_choice: "#/components/schemas/MultiChoiceQuestion"
           text: "#/components/schemas/TextQuestion"
           code: "#/components/schemas/CodeQuestion"
     VideoContent:
@@ -5248,13 +5272,23 @@ components:
         question_id:
           type: "string"
         answer:
-          type: "string"
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "array"
+              items:
+                type: "string"
         correct:
           type: "boolean"
         correct_answer:
           anyOf:
             -
               type: "string"
+            -
+              type: "array"
+              items:
+                type: "string"
             -
               type: "null"
         explanation:
@@ -5355,7 +5389,13 @@ components:
         question_id:
           type: "string"
         answer:
-          type: "string"
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "array"
+              items:
+                type: "string"
       required:
         - "question_id"
         - "answer"
@@ -5377,11 +5417,14 @@ components:
         -
           "$ref": "#/components/schemas/ChoiceQuestion"
         -
+          "$ref": "#/components/schemas/MultiChoiceQuestion"
+        -
           "$ref": "#/components/schemas/TextQuestion"
       discriminator:
         propertyName: "type"
         mapping:
           choice: "#/components/schemas/ChoiceQuestion"
+          multi_choice: "#/components/schemas/MultiChoiceQuestion"
           text: "#/components/schemas/TextQuestion"
     ReviewItem:
       type: "object"
@@ -5401,11 +5444,19 @@ components:
             -
               type: "string"
             -
+              type: "array"
+              items:
+                type: "string"
+            -
               type: "null"
         correct_answer:
           anyOf:
             -
               type: "string"
+            -
+              type: "array"
+              items:
+                type: "string"
             -
               type: "null"
         explanation:
@@ -5647,7 +5698,13 @@ components:
         answers:
           type: "object"
           additionalProperties:
-            type: "string"
+            anyOf:
+              -
+                type: "string"
+              -
+                type: "array"
+                items:
+                  type: "string"
         flagged:
           type: "array"
           items:
@@ -5676,7 +5733,13 @@ components:
         answers:
           type: "object"
           additionalProperties:
-            type: "string"
+            anyOf:
+              -
+                type: "string"
+              -
+                type: "array"
+                items:
+                  type: "string"
         flagged:
           type: "array"
           items:
@@ -6191,7 +6254,7 @@ components:
           type: "string"
         kind:
           type: "string"
-          enum: ["choice", "text", "code"]
+          enum: ["choice", "multi_choice", "text", "code"]
         options:
           type: ["array", "null"]
         correct_answer: {}
@@ -6200,7 +6263,7 @@ components:
         sort_order:
           type: "integer"
         shuffle_options:
-          description: "Writable boolean, default false, true only for kind=choice (else 422 field=shuffle_options). When true the server returns this question's options to learners in random order (per request for quiz lessons; fixed per attempt for tests). Grading is by option id and the response never discloses correctness."
+          description: "Writable boolean, default false, true only for kind=choice or kind=multi_choice (else 422 field=shuffle_options). When true the server returns this question's options to learners in random order (per request for quiz lessons; fixed per attempt for tests). Grading is by option id and the response never discloses correctness."
           type: "boolean"
           default: false
     AdminTestRow:

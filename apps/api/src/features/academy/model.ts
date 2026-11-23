@@ -43,9 +43,10 @@ export function answerFold(value: string): string {
     value.normalize("NFC").trim().replace(/\s+/gu, " "),
   ).normalize("NFC");
 }
+export type LearnerAnswer = string | string[];
 export interface PrivateQuestion {
   id: string;
-  type: "choice" | "text" | "code";
+  type: "choice" | "multi_choice" | "text" | "code";
   prompt: string;
   options?: { id: string; text: string }[];
   correct_answer?: string | string[];
@@ -53,7 +54,7 @@ export interface PrivateQuestion {
   playground_url?: string | null;
   test_count?: number | null;
   exercise_id?: string;
-  /** Choice questions only; absent in older snapshots means false. */
+  /** Choice and multi_choice questions only; absent in older snapshots means false. */
   shuffle_options?: boolean;
 }
 export interface Lesson {
@@ -140,7 +141,7 @@ export interface AttemptRow extends QueryResultRow {
   expires_at: Date;
   questions_snapshot: unknown;
   policy_snapshot: unknown;
-  answers: Record<string, string>;
+  answers: Record<string, LearnerAnswer>;
   flagged: string[];
   saved_at: Date | null;
   submitted_at: Date | null;
@@ -148,7 +149,7 @@ export interface AttemptRow extends QueryResultRow {
 }
 export interface State {
   completed: Map<string, Date>;
-  answers: Map<string, { answer: string; correct: boolean }>;
+  answers: Map<string, { answer: LearnerAnswer; correct: boolean }>;
   attempts: AttemptRow[];
   certificate: { id: string; issued_at: Date; revoked_at: Date | null } | null;
 }
@@ -196,13 +197,14 @@ export function drawAttemptQuestions(
   }
   if (test.shuffle_questions === true) qs = shuffled(qs, pick);
   return qs.map((q) =>
-    q.type === "choice" && q.shuffle_options === true
+    (q.type === "choice" || q.type === "multi_choice") &&
+    q.shuffle_options === true
       ? { ...q, options: shuffled(q.options!, pick) }
       : q,
   );
 }
 export function publicQuestion(q: PrivateQuestion, shuffleNow = false) {
-  if (q.type === "choice")
+  if (q.type === "choice" || q.type === "multi_choice")
     return {
       id: q.id,
       type: q.type,
@@ -240,13 +242,22 @@ function question(q: unknown, test: boolean): q is PrivateQuestion {
       (q.playground_url == null || safeText(q.playground_url, 2000)) &&
       (q.test_count == null || integer(q.test_count, 0, 1000))
     );
-  if (q.type !== "choice" && q.type !== "text") return false;
+  if (q.type !== "choice" && q.type !== "multi_choice" && q.type !== "text")
+    return false;
+  if (q.type === "multi_choice" && !Array.isArray(q.correct_answer))
+    return false;
   const keys = Array.isArray(q.correct_answer)
     ? q.correct_answer
     : [q.correct_answer];
-  if (!keys.length || !keys.every((k) => safeText(k, 4000) && k.length > 0))
+  if (
+    !keys.length ||
+    keys.length > 20 ||
+    !keys.every((k) => safeText(k, 4000) && k.length > 0)
+  )
     return false;
-  if (q.type === "choice") {
+  if (q.type === "multi_choice" && new Set(keys).size !== keys.length)
+    return false;
+  if (q.type === "choice" || q.type === "multi_choice") {
     if (
       !Array.isArray(q.options) ||
       q.options.length < 2 ||
@@ -512,8 +523,22 @@ export function privateQuestions(value: unknown): PrivateQuestion[] {
     );
   return value as PrivateQuestion[];
 }
-export function correct(q: PrivateQuestion, answer: string): boolean {
-  if (q.type === "code") return false;
+export function correct(
+  q: PrivateQuestion,
+  answer: LearnerAnswer | undefined,
+): boolean {
+  if (q.type === "code" || answer === undefined) return false;
+  if (q.type === "multi_choice") {
+    if (!Array.isArray(answer) || !Array.isArray(q.correct_answer)) return false;
+    if (!answer.every((a) => typeof a === "string")) return false;
+    const given = new Set(answer);
+    if (given.size !== answer.length) return false;
+    const expected = new Set(q.correct_answer);
+    return (
+      given.size === expected.size && [...expected].every((k) => given.has(k))
+    );
+  }
+  if (typeof answer !== "string") return false;
   const keys = Array.isArray(q.correct_answer)
     ? q.correct_answer
     : [q.correct_answer!];

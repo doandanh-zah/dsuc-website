@@ -174,7 +174,7 @@ export const specs: Record<AdminTableName, Spec> = {
       ...base,
       field("lesson_id", "uuid"),
       field("prompt", "text", true),
-      field("kind", "enum", true, ["choice", "text", "code"]),
+      field("kind", "enum", true, ["choice", "multi_choice", "text", "code"]),
       field("options", "json"),
       field("correct_answer", "json"),
       field("explanation"),

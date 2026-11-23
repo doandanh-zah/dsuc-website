@@ -81,7 +81,7 @@ export async function buildPublication(
           prompt: q.prompt,
           explanation: q.explanation,
         };
-        if (q.kind === "choice") {
+        if (q.kind === "choice" || q.kind === "multi_choice") {
           privateQuestion.options = q.options;
           privateQuestion.shuffle_options = q.shuffle_options === true;
         }

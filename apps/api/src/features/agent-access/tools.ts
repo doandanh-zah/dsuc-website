@@ -119,12 +119,13 @@ const contentSchema: JsonSchema = {
 
 const questionProps: Record<string, JsonSchema> = {
   prompt: { type: "string", minLength: 1, maxLength: 20000 },
-  kind: { type: "string", enum: ["choice", "text", "code"] },
-  options: { type: ["array", "null"], description: "choice only: 2-20 {id, text}; must be null/omitted for text and code.",
+  kind: { type: "string", enum: ["choice", "multi_choice", "text", "code"] },
+  options: { type: ["array", "null"], description: "choice and multi_choice only: 2-20 {id, text}; must be null/omitted for text and code.",
     items: obj({ id: { type: "string", maxLength: 100 }, text: { type: "string", maxLength: 4000 } }, ["id", "text"]) },
-  correct_answer: { type: ["string", "array", "null"], description: "choice: an option id or an array of accepted option ids. text: a string or array of accepted strings. code: must be null." },
+  correct_answer: { type: ["string", "array", "null"], description: "choice: an option id or an array of accepted single-select option ids. multi_choice: a non-empty array of unique option ids (all must be selected). text: a string or array of accepted strings. code: must be null." },
   explanation: { type: ["string", "null"], maxLength: 20000 },
   sort_order: { type: "integer", minimum: 1 },
+  shuffle_options: { type: "boolean", description: "choice and multi_choice only (default false). Randomize option order for learners." },
 };
 const exerciseFile = obj({
   path: { type: "string", maxLength: 120, pattern: "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$", description: "Relative path, e.g. client/index.ts or tests/counter.test.ts." },
@@ -267,7 +268,7 @@ export const tools: ToolDef[] = [
   {
     name: "create_question", readOnly: false,
     inputSchema: obj({ lesson_id: uuid("Quiz or test lesson id."), ...questionProps }, ["lesson_id", "prompt", "kind"], true),
-    description: "Create a choice/text question on a quiz or test lesson. choice needs options and correct_answer(s) matching option ids; text needs correct_answer(s). A code question (kind code, options and correct_answer null) also needs exactly one exercise: call create_exercise next. Extra fields are accepted when the Academy API supports them.",
+    description: "Create a choice, multi_choice, text, or code question on a quiz or test lesson. choice needs options and correct_answer(s) matching option ids; multi_choice needs options and a non-empty array of unique option ids (all must be selected); text needs correct_answer(s). A code question (kind code, options and correct_answer null) also needs exactly one exercise: call create_exercise next. Extra fields are accepted when the Academy API supports them.",
     run: (ctx, a) => academyContentAdapters.questions.mutate({ db: ctx.db, actorId: ctx.actor, operation: "create", id: null, input: a }),
   },
   {
