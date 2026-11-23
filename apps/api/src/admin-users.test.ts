@@ -949,8 +949,10 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
             "before",
             "after",
             "created_at",
+            "via_agent",
           ].sort(),
         );
+        assert.equal(first.body.items[0].via_agent, null);
         assert.equal(first.body.items[0].created_at.endsWith("Z"), true);
         const next = await request(
           "/admin/audit-log?limit=2&cursor=" +

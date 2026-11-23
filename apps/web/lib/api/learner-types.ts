@@ -111,3 +111,23 @@ export type VerifiedCertificate = { id: string; course_slug: string; course_titl
 export type Department = { key: string; name: string; lead_user_id: string | null; lead: AdminPerson | null; member_count: number; };
 
 export type AdminPerson = { id: string; display_name: string | null; handle: string | null; email: string | null; avatar_url: string | null; };
+
+export type OAuthProtectedResource = { resource: string; authorization_servers: Array<string>; scopes_supported?: Array<string>; bearer_methods_supported?: Array<string>; resource_name?: string; };
+
+export type OAuthServerMetadata = { issuer: string; authorization_endpoint: string; token_endpoint: string; registration_endpoint: string; revocation_endpoint?: string; response_types_supported?: Array<string>; grant_types_supported?: Array<string>; code_challenge_methods_supported?: Array<string>; token_endpoint_auth_methods_supported?: Array<string>; scopes_supported?: Array<string>; };
+
+export type OAuthClientRegistration = { client_name: string; redirect_uris: Array<string>; token_endpoint_auth_method?: "none"; grant_types?: Array<"authorization_code" | "refresh_token">; response_types?: Array<"code">; scope?: "academy:write"; };
+
+export type OAuthClient = { client_id: string; client_id_issued_at?: number; client_name: string; redirect_uris: Array<string>; token_endpoint_auth_method: "none"; grant_types?: Array<string>; response_types?: Array<string>; scope?: string; };
+
+export type OAuthError = { error: string; error_description?: string; };
+
+export type OAuthTokenRequest = { grant_type: "authorization_code" | "refresh_token"; client_id: string; code?: string; redirect_uri?: string; code_verifier?: string; refresh_token?: string; resource?: string; };
+
+export type OAuthTokenResponse = { access_token: string; token_type: "Bearer"; expires_in: number; refresh_token: string; scope: string; };
+
+export type OAuthRevokeRequest = { token: string; token_type_hint?: string; client_id: string; };
+
+export type AgentConsentRequest = { client: { id: string; name: string; }; redirect_origin: string; redirect_origin_known: boolean; scope: "academy:write"; resource: string; expires_at: string; };
+
+export type AgentConsentRedirect = { redirect_to: string; };

@@ -34,6 +34,7 @@ test("system audit attribution is explicit, immutable and projected without priv
     assert.ok(projected);
     assert.equal(projected.actor_user_id, null);
     assert.equal(Object.hasOwn(projected, 'actor_source'), false);
-    assert.deepEqual(Object.keys(projected).sort(), ['id','actor_user_id','action','table_name','record_id','before','after','created_at'].sort());
+    assert.deepEqual(Object.keys(projected).sort(), ['id','actor_user_id','action','table_name','record_id','before','after','created_at','via_agent'].sort());
+    assert.equal(projected.via_agent, null);
   } finally { await client.query("ROLLBACK"); client.release(); await pool.end(); }
 });

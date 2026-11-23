@@ -30,6 +30,8 @@ tags:
     name: "Public"
   -
     name: "Admin"
+  -
+    name: "Agents"
 security:
   -
     privyBearer: []
@@ -3059,13 +3061,416 @@ paths:
           required: true
           schema:
             type: "string"
+  "/.well-known/oauth-protected-resource":
+    get:
+      tags:
+        - "Agents"
+      operationId: "agentProtectedResourceMetadata"
+      summary: "OAuth protected resource metadata (RFC 9728)"
+      description: "Also served at /.well-known/oauth-protected-resource/mcp. resource and authorization_servers come from server configuration (API_PUBLIC_URL)."
+      security: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthProtectedResource"
+  "/.well-known/oauth-authorization-server":
+    get:
+      tags:
+        - "Agents"
+      operationId: "agentAuthorizationServerMetadata"
+      summary: "OAuth authorization server metadata (RFC 8414)"
+      security: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthServerMetadata"
+  "/oauth/register":
+    post:
+      tags:
+        - "Agents"
+      operationId: "agentRegisterClient"
+      summary: "Dynamic client registration (RFC 7591), public clients only"
+      description: "Anonymous. redirect_uris: 1-5 distinct https URIs (http only for localhost/127.0.0.1/[::1]), no fragment. client_name required, max 100 characters. token_endpoint_auth_method must be none. Per-route budget 10/min per socket peer."
+      security: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/OAuthClientRegistration"
+      responses:
+        "201":
+          description: "Registered"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthClient"
+        "400":
+          description: "invalid_redirect_uri or invalid_client_metadata"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "503":
+          description: "temporarily_unavailable: client table is full"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthError"
+  "/oauth/authorize":
+    get:
+      tags:
+        - "Agents"
+      operationId: "agentAuthorize"
+      summary: "Authorization endpoint (code + PKCE S256)"
+      description: "Anonymous browser navigation. A valid request is stored as a short-lived (10 minute) pending request and answered with 302 to ADMIN_APP_URL/oauth/consent?request=<opaque id>. An unknown client_id or unregistered redirect_uri yields a 400 JSON error and never a redirect. Other errors redirect to the registered redirect_uri with error, error_description, state and iss. scope may be omitted (defaults to academy:write); resource, when sent, must equal the MCP resource."
+      security: []
+      parameters:
+        -
+          name: "response_type"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            enum: ["code"]
+        -
+          name: "client_id"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        -
+          name: "redirect_uri"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        -
+          name: "code_challenge"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^[A-Za-z0-9_-]{43}$"
+        -
+          name: "code_challenge_method"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            enum: ["S256"]
+        -
+          name: "state"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            maxLength: 512
+        -
+          name: "scope"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: ["academy:write"]
+        -
+          name: "resource"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "302":
+          description: "Redirect to the Admin consent page, or to the registered redirect_uri with an OAuth error"
+          headers:
+            Location:
+              schema:
+                type: "string"
+        "400":
+          description: "invalid_request: unknown client or unregistered redirect_uri"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+  "/oauth/token":
+    post:
+      tags:
+        - "Agents"
+      operationId: "agentToken"
+      summary: "Token endpoint: authorization_code (+code_verifier) and refresh_token grants"
+      description: "application/x-www-form-urlencoded. Access tokens last 1 hour, refresh tokens 30 days and rotate on every use; presenting an already-used refresh token or code revokes the whole grant. Tokens are opaque (>= 32 random bytes) and stored only as SHA-256 hashes."
+      security: []
+      requestBody:
+        required: true
+        content:
+          "application/x-www-form-urlencoded":
+            schema:
+              "$ref": "#/components/schemas/OAuthTokenRequest"
+      responses:
+        "200":
+          description: "Issued"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthTokenResponse"
+        "400":
+          description: "invalid_request, invalid_client, invalid_grant, unsupported_grant_type or invalid_target"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+  "/oauth/revoke":
+    post:
+      tags:
+        - "Agents"
+      operationId: "agentRevokeToken"
+      summary: "Token revocation (RFC 7009)"
+      description: "Revokes the whole grant behind a token of the given client. Always 200, including for unknown tokens."
+      security: []
+      requestBody:
+        required: true
+        content:
+          "application/x-www-form-urlencoded":
+            schema:
+              "$ref": "#/components/schemas/OAuthRevokeRequest"
+      responses:
+        "200":
+          description: "Done"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+        "400":
+          description: "invalid_request"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/OAuthError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+  "/oauth/requests/{request_id}":
+    get:
+      tags:
+        - "Agents"
+      operationId: "agentConsentRequest"
+      summary: "Consent hand-off: describe a pending authorization request"
+      description: "Called by the Admin consent page with the signed-in user's Privy bearer. Admin only (403 otherwise). 404 when the id is unknown, expired or already decided."
+      security:
+        -
+          privyBearer: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AgentConsentRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/oauth/requests/{request_id}/approve":
+    post:
+      tags:
+        - "Agents"
+      operationId: "agentConsentApprove"
+      summary: "Consent hand-off: approve"
+      description: "Admin only (role member and position president, vice_president or corelead; 403 otherwise). Creates the grant and a single-use 5 minute code, audits the grant, closes the request and returns the URL to send the browser to (registered redirect_uri + code, state, iss). No request body."
+      security:
+        -
+          privyBearer: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AgentConsentRedirect"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/oauth/requests/{request_id}/deny":
+    post:
+      tags:
+        - "Agents"
+      operationId: "agentConsentDeny"
+      summary: "Consent hand-off: deny"
+      description: "Admin only. Closes the request and returns the redirect with error=access_denied and state. No request body."
+      security:
+        -
+          privyBearer: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AgentConsentRedirect"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/agent-connections":
+    get:
+      tags:
+        - "Admin"
+        - "Agents"
+      operationId: "adminListAgentConnections"
+      summary: "List active agent connections"
+      description: "Up to 200 unrevoked grants, newest first."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AgentConnectionList"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/agent-connections/{id}":
+    delete:
+      tags:
+        - "Admin"
+        - "Agents"
+      operationId: "adminRevokeAgentConnection"
+      summary: "Revoke an agent connection"
+      description: "Revokes the grant and deletes all its codes and tokens; audited (action revoke, table oauth_grants). 409 already_revoked."
+      security:
+        -
+          privyBearer: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/Id"
+      responses:
+        "204":
+          description: "Revoked"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/mcp":
+    post:
+      tags:
+        - "Agents"
+      operationId: "agentMcp"
+      summary: "Remote MCP server (Streamable HTTP, stateless, JSON responses)"
+      description: "One JSON-RPC message per POST; no sessions, no SSE; GET returns 405. Send Accept: application/json, text/event-stream. Requires an access token with scope academy:write; the granting user must still be an active admin on every request or the response is 401 invalid_token. 401 carries WWW-Authenticate: Bearer resource_metadata=<API_PUBLIC_URL>/.well-known/oauth-protected-resource. Tools: list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, set_test_policy, validate_course, publish_course, unpublish_course. Tool errors are MCP tool results with isError true and text {error:{code,message,field?}} using the Admin API error codes. validate_course and publish_course spend the granting admin's expensive budget."
+      security:
+        -
+          agentBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "JSON-RPC response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "202":
+          description: "Notification accepted"
+        "400":
+          description: "Parse error or batch request"
+        "401":
+          description: "Missing or invalid access token"
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "405":
+          description: "Only POST is supported"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
 components:
   securitySchemes:
     privyBearer:
       type: "http"
       scheme: "bearer"
       bearerFormat: "Privy access token"
+    agentBearer:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "Opaque OAuth access token issued by this API (scope academy:write)"
   parameters:
+    RequestId:
+      name: "request_id"
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        pattern: "^[A-Za-z0-9_-]{43}$"
     Id:
       name: "id"
       in: "path"
@@ -5579,6 +5984,13 @@ components:
         created_at:
           type: "string"
           format: "date-time"
+        via_agent:
+          description: "Set when the write was made by an agent client through the remote MCP server on behalf of actor_user_id; null for human and system events."
+          anyOf:
+            -
+              "$ref": "#/components/schemas/AdminAuditAgent"
+            -
+              type: "null"
       required:
         - "id"
         - "actor_user_id"
@@ -5588,6 +6000,18 @@ components:
         - "before"
         - "after"
         - "created_at"
+        - "via_agent"
+    AdminAuditAgent:
+      type: "object"
+      additionalProperties: false
+      properties:
+        client_id:
+          type: "string"
+        client_name:
+          type: "string"
+      required:
+        - "client_id"
+        - "client_name"
     AdminAuditPage:
       type: "object"
       additionalProperties: false
@@ -6918,3 +7342,304 @@ components:
         hidden:
           type: "boolean"
       required: []
+    OAuthError:
+      type: "object"
+      additionalProperties: false
+      properties:
+        error:
+          type: "string"
+        error_description:
+          type: "string"
+      required:
+        - "error"
+    OAuthProtectedResource:
+      type: "object"
+      additionalProperties: false
+      properties:
+        resource:
+          type: "string"
+        authorization_servers:
+          type: "array"
+          items:
+            type: "string"
+        scopes_supported:
+          type: "array"
+          items:
+            type: "string"
+        bearer_methods_supported:
+          type: "array"
+          items:
+            type: "string"
+        resource_name:
+          type: "string"
+      required:
+        - "resource"
+        - "authorization_servers"
+    OAuthServerMetadata:
+      type: "object"
+      additionalProperties: true
+      properties:
+        issuer:
+          type: "string"
+        authorization_endpoint:
+          type: "string"
+        token_endpoint:
+          type: "string"
+        registration_endpoint:
+          type: "string"
+        revocation_endpoint:
+          type: "string"
+        response_types_supported:
+          type: "array"
+          items:
+            type: "string"
+        grant_types_supported:
+          type: "array"
+          items:
+            type: "string"
+        code_challenge_methods_supported:
+          type: "array"
+          items:
+            type: "string"
+        token_endpoint_auth_methods_supported:
+          type: "array"
+          items:
+            type: "string"
+        scopes_supported:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "issuer"
+        - "authorization_endpoint"
+        - "token_endpoint"
+        - "registration_endpoint"
+    OAuthClientRegistration:
+      type: "object"
+      additionalProperties: true
+      properties:
+        client_name:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        redirect_uris:
+          type: "array"
+          minItems: 1
+          maxItems: 5
+          items:
+            type: "string"
+            maxLength: 2000
+        token_endpoint_auth_method:
+          type: "string"
+          enum: ["none"]
+        grant_types:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["authorization_code", "refresh_token"]
+        response_types:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["code"]
+        scope:
+          type: "string"
+          enum: ["academy:write"]
+      required:
+        - "client_name"
+        - "redirect_uris"
+    OAuthClient:
+      type: "object"
+      additionalProperties: false
+      properties:
+        client_id:
+          type: "string"
+        client_id_issued_at:
+          type: "integer"
+        client_name:
+          type: "string"
+        redirect_uris:
+          type: "array"
+          items:
+            type: "string"
+        token_endpoint_auth_method:
+          type: "string"
+          enum: ["none"]
+        grant_types:
+          type: "array"
+          items:
+            type: "string"
+        response_types:
+          type: "array"
+          items:
+            type: "string"
+        scope:
+          type: "string"
+      required:
+        - "client_id"
+        - "client_name"
+        - "redirect_uris"
+        - "token_endpoint_auth_method"
+    OAuthTokenRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        grant_type:
+          type: "string"
+          enum: ["authorization_code", "refresh_token"]
+        client_id:
+          type: "string"
+        code:
+          type: "string"
+        redirect_uri:
+          type: "string"
+        code_verifier:
+          type: "string"
+          minLength: 43
+          maxLength: 128
+        refresh_token:
+          type: "string"
+        resource:
+          type: "string"
+      required:
+        - "grant_type"
+        - "client_id"
+    OAuthTokenResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        access_token:
+          type: "string"
+        token_type:
+          type: "string"
+          enum: ["Bearer"]
+        expires_in:
+          type: "integer"
+        refresh_token:
+          type: "string"
+        scope:
+          type: "string"
+      required:
+        - "access_token"
+        - "token_type"
+        - "expires_in"
+        - "refresh_token"
+        - "scope"
+    OAuthRevokeRequest:
+      type: "object"
+      additionalProperties: true
+      properties:
+        token:
+          type: "string"
+        token_type_hint:
+          type: "string"
+        client_id:
+          type: "string"
+      required:
+        - "token"
+        - "client_id"
+    AgentConsentRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        client:
+          type: "object"
+          additionalProperties: false
+          properties:
+            id:
+              type: "string"
+            name:
+              type: "string"
+          required:
+            - "id"
+            - "name"
+        redirect_origin:
+          type: "string"
+        redirect_origin_known:
+          type: "boolean"
+          description: "True only for loopback callbacks or origins in the server allow-list AGENT_REDIRECT_ORIGINS (default https://claude.ai, https://claude.com). When false the consent page must warn that the client is unverified and require an extra confirmation."
+        scope:
+          type: "string"
+          enum: ["academy:write"]
+        resource:
+          type: "string"
+        expires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "client"
+        - "redirect_origin"
+        - "redirect_origin_known"
+        - "scope"
+        - "resource"
+        - "expires_at"
+    AgentConsentRedirect:
+      type: "object"
+      additionalProperties: false
+      properties:
+        redirect_to:
+          type: "string"
+      required:
+        - "redirect_to"
+    AgentConnection:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        client:
+          type: "object"
+          additionalProperties: false
+          properties:
+            id:
+              type: "string"
+            name:
+              type: "string"
+          required:
+            - "id"
+            - "name"
+        granted_by:
+          type: "object"
+          additionalProperties: false
+          properties:
+            id:
+              type: "string"
+            display_name:
+              anyOf:
+                - type: "string"
+                - type: "null"
+            handle:
+              anyOf:
+                - type: "string"
+                - type: "null"
+          required:
+            - "id"
+            - "display_name"
+            - "handle"
+        scope:
+          type: "string"
+        created_at:
+          type: "string"
+          format: "date-time"
+        last_used_at:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+      required:
+        - "id"
+        - "client"
+        - "granted_by"
+        - "scope"
+        - "created_at"
+        - "last_used_at"
+    AgentConnectionList:
+      type: "object"
+      additionalProperties: false
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AgentConnection"
+      required:
+        - "items"

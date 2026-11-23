@@ -21,6 +21,7 @@
     "typecheck:vercel": "tsc -p tsconfig.vercel.json --noEmit --pretty false"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@privy-io/node": "0.34.0",
     "@vercel/functions": "3.11.3",
     "pg": "8.16.3"

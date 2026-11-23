@@ -146,18 +146,31 @@ export async function listAudit(db: RouteDatabase, params: URLSearchParams) {
     cursor = decodeCursor(params.get("cursor"), scope);
   const rows = (
     await db.query(
-      `SELECT id::text,actor_user_id::text,action,table_name,record_id,before,after,created_at,
-    ${cursorTime("created_at")} AS cursor_at FROM audit_log WHERE ($1::timestamptz IS NULL OR (created_at,id)<($1,$2::uuid)) ORDER BY created_at DESC,id DESC LIMIT $3`,
+      `SELECT a.id::text,a.actor_user_id::text,a.action,a.table_name,a.record_id,a.before,a.after,a.created_at,
+    c.id::text AS via_client_id,c.client_name AS via_client_name,
+    ${cursorTime("a.created_at")} AS cursor_at FROM audit_log a LEFT JOIN oauth_clients c ON c.id=a.via_client_id
+    WHERE ($1::timestamptz IS NULL OR (a.created_at,a.id)<($1,$2::uuid)) ORDER BY a.created_at DESC,a.id DESC LIMIT $3`,
       [cursor?.at ?? null, cursor?.id ?? null, limit + 1],
     )
   ).rows;
   const items = rows.slice(0, limit),
     last = items.at(-1);
   return {
-    items: items.map(({ cursor_at: _at, created_at, ...row }) => ({
-      ...row,
-      created_at: new Date(created_at).toISOString(),
-    })),
+    items: items.map(
+      ({
+        cursor_at: _at,
+        created_at,
+        via_client_id,
+        via_client_name,
+        ...row
+      }) => ({
+        ...row,
+        created_at: new Date(created_at).toISOString(),
+        via_agent: via_client_id
+          ? { client_id: via_client_id, client_name: via_client_name }
+          : null,
+      }),
+    ),
     next_cursor:
       rows.length > limit && last
         ? encodeCursor(scope, { id: last.id, cursor_at: last.cursor_at })

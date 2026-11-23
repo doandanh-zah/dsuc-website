@@ -7,6 +7,8 @@ import type { RouteContext, RouteDatabase, RouteRegistry } from "./routes/types.
 import { boundedRequest, HeaderBytesExceededError, ingressLimits, InvalidIngressError, operationDeadline, requestUrl, type IngressOptions } from "./ingress.ts";
 import { createRateLimiter, type RateGroup, type RateLimitOptions } from "./rate-limit.ts";
 import type { SharedRateGate } from "./shared-rate-limit.ts";
+import { defaultAgentAccess, oauthRouteBudgets, type AgentAccess } from "./features/agent-access/index.ts";
+import { oauthPublicRoute } from "./features/agent-access/oauth.ts";
 
 export interface HealthDatabase { query(sql: string): Promise<unknown> }
 export interface AuthServices {
@@ -18,6 +20,8 @@ export interface AuthServices {
 export interface AppRoutingOptions {
   database?: RouteDatabase;
   routes?: RouteRegistry;
+  /** OAuth server and remote MCP endpoint; defaults to the environment-configured instance. */
+  agents?: AgentAccess;
   hardening?: { ingress?: IngressOptions; rateLimit?: RateLimitOptions; sharedRateLimit?: SharedRateGate };
 }
 /** Native servers may ignore the return value; function entries must await it. */
@@ -69,6 +73,10 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
   const routes = routing.routes ?? routeRegistry;
   const limits = ingressLimits(routing.hardening?.ingress);
   const limiter = createRateLimiter(routing.hardening?.rateLimit);
+  const agentAccess = () => routing.agents ?? defaultAgentAccess();
+  // Conservative per-route budgets for the anonymous OAuth endpoints (socket peer only).
+  const oauthLimiters = new Map(Object.entries(oauthRouteBudgets).map(([route, max]) =>
+    [route, createRateLimiter({ ...routing.hardening?.rateLimit, limits: { auth: max } })] as const));
   let inFlight = 0, healthInFlight = 0;
   return async (incoming, res) => {
     let url: URL;
@@ -135,9 +143,19 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
     // budget shared behind proxy/NAT; verified account limits below are separate.
     const publicRequest = isPublicGet(path, incoming.method);
     const bootstrap = path === "/auth/session" && incoming.method === "POST";
-    const transportGroup = incoming.method === "OPTIONS" || publicRequest ? "public" : bootstrap ? "auth" : "protected";
+    const oauthRoute = oauthPublicRoute(path, incoming.method ?? "GET");
+    const transportGroup = incoming.method === "OPTIONS" || publicRequest || oauthRoute ? "public" : bootstrap ? "auth" : "protected";
     const peer = incoming.socket.remoteAddress ?? "unknown";
     if (path !== "/health" && limited(transportGroup, peer)) return;
+    if (oauthRoute) {
+      const retry = oauthLimiters.get(oauthRoute)!.take("auth", peer);
+      if (retry !== null) {
+        res.setHeader("Retry-After", String(retry));
+        res.setHeader("Connection", "close");
+        error(res, 429, "rate_limited", "Too many requests");
+        return;
+      }
+    }
 
     return (async () => {
       const req = await boundedRequest(incoming, {
@@ -188,6 +206,26 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         },
         empty: (status) => sendNoContent(res, status)
       };
+      if (oauthRoute) {
+        if (!(await agentAccess().handlePublic(routeContext)) && active()) error(res, 404, "not_found", "Resource not found");
+        return;
+      }
+      if (path === "/mcp") {
+        const agents = agentAccess();
+        const challenge = (invalid: boolean) => res.setHeader("WWW-Authenticate", agents.challenge(invalid));
+        const bearer = bearerToken(req.headers);
+        if (!bearer) { challenge(false); error(res, 401, "unauthorized", "Authentication required"); return; }
+        const principal = await agents.authenticate(routeContext, bearer);
+        if (!active()) return;
+        if (!principal) { challenge(true); error(res, 401, "invalid_token", "Invalid or expired access token"); return; }
+        // The granting admin's own budgets apply to everything an agent does.
+        const id = principal.account.id;
+        if (limited("account", id) || await sharedLimited("account", id) || await sharedLimited("protected", "ingress")) return;
+        await agents.handleMcp({ ...routeContext, account: principal.account }, principal, {
+          spendExpensive: async () => limited("expensive", id) || await sharedLimited("expensive", id),
+        });
+        return;
+      }
       if (publicRequest) {
         try {
           const handled = await routes.public(routeContext);
