@@ -33,6 +33,11 @@ const PAGES = [
   { name: "admin badge new", url: `${MEMBER_URL}/admin/badges/new` },
   { name: "admin badge history", url: `${MEMBER_URL}/admin/badges/history?range=all` },
   { name: "admin audit", url: `${MEMBER_URL}/admin/audit?range=all` },
+  { name: "admin agents", url: `${MEMBER_URL}/admin/agents` },
+  { name: "agent consent", url: `${MEMBER_URL}/oauth/authorize?request=req-demo` },
+  { name: "agent consent (expired)", url: `${MEMBER_URL}/oauth/authorize?request=req-expired` },
+  { name: "agent consent (not ready)", url: `${MEMBER_URL}/oauth/authorize?request=req-missing` },
+  { name: "agent consent (guest)", url: `${GUEST_URL}/oauth/authorize?request=req-demo` },
 ];
 
 /**
@@ -89,6 +94,14 @@ test.describe("axe: no serious or critical violations", () => {
         const row = page.getByRole("button", { expanded: false }).filter({ hasText: "rust-anchor" }).first();
         await row.click();
         await expect(page.getByRole("group", { name: "Thay đổi trước và sau" })).toBeVisible();
+      }
+      if (name === "agent consent") {
+        await expect(page.getByRole("button", { name: "Cho phép" })).toBeVisible();
+      }
+      if (name === "admin agents") {
+        // The revoke confirmation is scanned too.
+        await page.getByRole("button", { name: /^Thu hồi quyền của Agent soạn bài/ }).first().click();
+        await expect(page.getByRole("dialog", { name: "Thu hồi quyền agent" })).toBeVisible();
       }
       if (name === "playground") {
         // Read-only files too: the editor stays focusable so keyboard users can scroll and select.

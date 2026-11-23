@@ -5,8 +5,18 @@ const row = { id: "audit-1", actor_user_id: "user-1", action: "award", table_nam
 
 describe("audit actor contract", () => {
   it("keeps system actions with an explicit null actor and preserves user attribution", () => {
-    expect(parseAudit({ ...row, actor_user_id: null })).toEqual({ ...row, actor_user_id: null });
-    expect(parseAudit(row)).toEqual(row);
+    // Rows from the current API have no `agent` field: it parses as null.
+    expect(parseAudit({ ...row, actor_user_id: null })).toEqual({ ...row, actor_user_id: null, agent: null });
+    expect(parseAudit(row)).toEqual({ ...row, agent: null });
+  });
+
+  it("reads the optional agent label (tentative contract #166) and drops a malformed one", () => {
+    const agent = { connection_id: "ac-1", client_name: "Agent soạn bài" };
+    expect(parseAudit({ ...row, agent })).toEqual({ ...row, agent });
+    expect(parseAudit({ ...row, agent: { connection_id: 7, client_name: " Trợ lý A " } })?.agent).toEqual({ connection_id: "7", client_name: "Trợ lý A" });
+    for (const bad of [null, "x", {}, { connection_id: "ac-1" }, { client_name: "A" }, { connection_id: "", client_name: "A" }]) {
+      expect(parseAudit({ ...row, agent: bad })).toEqual({ ...row, agent: null });
+    }
   });
 
   it.each([undefined, "", "  ", 123, false, {}])("rejects a missing or malformed actor: %j", (actor) => {
@@ -33,7 +43,7 @@ import {
 } from "@/lib/admin/audit-view";
 import type { AdminAudit } from "@/lib/admin/audit";
 
-const base: AdminAudit = { id: "a", actor_user_id: "u-1", action: "update", table_name: "courses", record_id: "c-1", before: null, after: null, created_at: "2026-11-17T03:05:00Z" };
+const base: AdminAudit = { id: "a", actor_user_id: "u-1", action: "update", table_name: "courses", record_id: "c-1", before: null, after: null, created_at: "2026-11-17T03:05:00Z", agent: null };
 const at = (id: string, patch: Partial<AdminAudit>): AdminAudit => ({ ...base, id, ...patch });
 const people = new Map([["u-1", { id: "u-1", display_name: "Nguyễn Ánh Dương", handle: null, email: null, avatar_url: null }]]);
 
@@ -77,6 +87,14 @@ describe("audit filters (client side)", () => {
     expect(filterAudit(rows, { ...all, actor: "u-1" }, null).map((r) => r.id)).toEqual(["1", "2"]);
     expect(filterAudit(rows, { ...all, range: "7" }, auditSince("7", now)).map((r) => r.id)).toEqual(["1", "2"]);
     expect(auditSince("all", now)).toBeNull();
+  });
+
+  it("keeps only agent rows under the \"Do agent\" chip and reads it back from the URL", () => {
+    const all = { actor: null, table: null, kind: null, range: "all" } as const;
+    const withAgent = [at("x", {}), at("y", { agent: { connection_id: "ac-1", client_name: "Trợ lý A" } })];
+    expect(filterAudit(withAgent, { ...all, kind: "agent" }, null).map((r) => r.id)).toEqual(["y"]);
+    expect(readAuditFilters(new URLSearchParams("kind=agent")).kind).toBe("agent");
+    expect(auditToCsv(withAgent, new Map())).toContain(",Trợ lý A,");
   });
 });
 

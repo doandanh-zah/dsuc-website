@@ -14,6 +14,9 @@
 //
 // Admin · "Nội dung trang chủ" (/admin/site_stats, /admin/partners) reads and writes the same two
 // keys, so what an admin edits in mock mode shows up on the landing after a reload.
+//
+// Agent access (consent page, Admin · Kết nối agent): see ./mock-agent-access.ts for the request
+// ids and the localStorage switches that show every state.
 
 import { checkLearnerRequest } from "./learner-contract";
 import { isAdmin } from "@/lib/auth/roles";
@@ -23,6 +26,7 @@ import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
 import { mockAdminFetch } from "./mock-admin";
+import { mockAgentConnectionsFetch, mockOAuthFetch } from "./mock-agent-access";
 import { mockAdminCoursesFetch } from "./mock-admin-courses";
 import {
   mockAcademyFetch,
@@ -360,12 +364,22 @@ async function mockFetchRaw(
     return { items, next_cursor: next, total: matches.length };
   }
 
+  // Agent consent page (tentative contract in lib/admin/agent-access.ts): the server decides admin rights.
+  if (pathname.startsWith("/oauth/")) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const result = mockOAuthFetch(method, pathname, init, mockMe(identity));
+    if (result !== undefined) return result;
+  }
+
   // Admin screens (role requests, users, audit log, courses): tentative contracts in lib/admin/*.
   if (pathname.startsWith("/admin/")) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     const me = mockMe(identity);
     if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
     const params = new URLSearchParams(path.split("?")[1] ?? "");
+    if (pathname === "/admin/agent-connections" || pathname.startsWith("/admin/agent-connections/")) {
+      return mockAgentConnectionsFetch(method, pathname, params, me);
+    }
     const awards = mockBadgeAwardsFetch(method, pathname, params, init, me);
     if (awards !== undefined || pathname.startsWith("/admin/badge-awards")) return awards;
     const badges = mockBadgesAdminFetch(method, pathname, init, me);

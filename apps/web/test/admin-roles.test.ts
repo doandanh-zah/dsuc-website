@@ -149,7 +149,7 @@ describe("mock /admin/role-requests", () => {
 
     const [row] = readMockAudit();
     // Shape of `AdminAudit` in contracts/openapi.yaml; the note travels inside `after`.
-    expect(Object.keys(row).sort()).toEqual(["action", "actor_user_id", "after", "before", "created_at", "id", "record_id", "table_name"]);
+    expect(Object.keys(row).sort()).toEqual(["action", "actor_user_id", "after", "agent", "before", "created_at", "id", "record_id", "table_name"]);
     expect(row).toMatchObject({ actor_user_id: "mock-user", action: "approve", table_name: "role_requests", record_id: "rr-1" });
     expect(auditDiff(row.before, row.after)).toEqual([
       { field: "status", before: "pending", after: "approved" },

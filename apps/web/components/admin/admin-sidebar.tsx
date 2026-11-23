@@ -13,6 +13,7 @@ import {
   ShieldIcon,
   SparkleIcon,
   UsersIcon,
+  ZapIcon,
   type IconProps,
 } from "@/components/ui/icons";
 import { useNavCount } from "@/components/admin/admin-counts";
@@ -28,6 +29,7 @@ const ICONS: Record<AdminNavItem["icon"], (props: IconProps) => React.ReactNode>
   book: BookOpenIcon,
   award: AwardIcon,
   sparkle: SparkleIcon,
+  zap: ZapIcon,
 };
 
 /** Admin navigation (Figma "Admin/Sidebar"). `onNavigate` lets the mobile panel close itself. */
