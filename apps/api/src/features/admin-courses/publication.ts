@@ -6,11 +6,8 @@ import {
   type PrivateQuestion,
   type Publication,
 } from "../academy/model.ts";
-import {
-  bundle,
-  approvedBundle,
-  type ExerciseBundle,
-} from "../playground/model.ts";
+import { bundle, type ExerciseBundle } from "../playground/model.ts";
+import { approvalFor } from "../playground/approvals.ts";
 import type { CourseDraft } from "./model.ts";
 
 function invalidCourse(reason: string, field?: string): never {
@@ -119,9 +116,9 @@ export async function buildPublication(
               );
             throw error;
           }
-          if (!approvedBundle(exercise))
+          if (!(await approvalFor(client, exercise)))
             invalidCourse(
-              "Code exercise program and official tests require operator approval",
+              "Code exercise program and official tests require approval: operator approval in server settings, or a President/Vice President in Admin (Exercise approvals)",
               `lessons.${lesson.id}`,
             );
           snapshot._academy.exercises[e.id] = exercise;

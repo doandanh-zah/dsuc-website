@@ -1,6 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { AcademyError, isObject, safeText } from "../academy/model.ts";
 import { approvedBundle, devnetGenesis, digest, type ExerciseBundle } from "./model.ts";
+import type { Approval } from "./approvals.ts";
 
 export interface GradeRequest {
   version: 1;
@@ -15,17 +16,26 @@ export interface GradeRequest {
   genesis_hash: string;
   files: Record<string, string>;
   exercise: ExerciseBundle;
+  /** Who approved this exact program + official tests: operator settings, or a President/VP in Admin (the API attests it). */
+  approval: Approval;
   budget: { wall_seconds: 15; cpu_seconds: 10; memory_mib: 128; max_rpc_requests: 50; network: "devnet-broker-only" };
 }
 export type GradeResult = { accepted: boolean; passed: number; total: number; message: string | null };
 export type Grader = (request: GradeRequest) => Promise<GradeResult>;
-export function gradeRequest(submissionId: string, exerciseId: string, userId: string, files: Record<string, string>, exercise: ExerciseBundle): GradeRequest {
+export function gradeRequest(submissionId: string, exerciseId: string, userId: string, files: Record<string, string>, exercise: ExerciseBundle, approval: Approval): GradeRequest {
   return { version: 1, nonce: randomUUID(), submission_id: submissionId, exercise_id: exerciseId, user_id: userId,
     source_digest: digest(files), bundle_digest: digest(exercise), test_digest: digest(exercise.official_tests), program_id: exercise.program_id,
-    genesis_hash: devnetGenesis, files, exercise,
+    genesis_hash: devnetGenesis, files, exercise, approval,
     budget: { wall_seconds: 15, cpu_seconds: 10, memory_mib: 128, max_rpc_requests: 50, network: "devnet-broker-only" } };
 }
 export function signature(key: string, body: string): string { return createHmac("sha256", key).update(body).digest("hex"); }
+const uuidText = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Operator approval is re-checked here; an admin approval was verified in the database by the caller. */
+function approvedRequest(request: GradeRequest, env: NodeJS.ProcessEnv): boolean {
+  const a = request.approval as Approval | undefined;
+  if (a?.source === "operator") return approvedBundle(request.exercise, env);
+  return a?.source === "admin" && typeof a.id === "string" && uuidText.test(a.id);
+}
 function refused(): never { throw new AcademyError(409, "grader_unavailable", "Trusted grading is unavailable"); }
 function validEndpoint(raw: string): URL {
   try {
@@ -39,7 +49,7 @@ function validEndpoint(raw: string): URL {
 export function configuredGrader(env: NodeJS.ProcessEnv = process.env, transport: typeof fetch = fetch): Grader {
   return async (request) => {
     const key = env.DSUC_PLAYGROUND_GRADER_KEY, endpoint = env.DSUC_PLAYGROUND_GRADER_URL;
-    if (!key || Buffer.byteLength(key) < 32 || !endpoint || !approvedBundle(request.exercise, env) ||
+    if (!key || Buffer.byteLength(key) < 32 || !endpoint || !approvedRequest(request, env) ||
         request.program_id !== request.exercise.program_id || request.genesis_hash !== devnetGenesis ||
         request.source_digest !== digest(request.files) || request.bundle_digest !== digest(request.exercise) ||
         request.test_digest !== digest(request.exercise.official_tests)) refused();

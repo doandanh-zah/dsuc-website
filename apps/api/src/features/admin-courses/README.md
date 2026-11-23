@@ -22,7 +22,7 @@ Private draft `_content_revision` and publication `_academy.authoring_revision` 
 
 ## Code exercise approval
 
-Visible code questions require exactly one exercise with matching lesson/question ownership. Publishing copies the exercise title, program ID, public configuration and private official tests into `_academy.exercises[exerciseId]`. It reuses the shared Playground `bundle()` validator and `approvedBundle()` operator manifest check. Missing/invalid content or unapproved program/test digests return 422 `invalid_course` with the affected lesson field; draft authoring can retain incomplete or unapproved metadata for review.
+Visible code questions require exactly one exercise with matching lesson/question ownership. Publishing copies the exercise title, program ID, public configuration and private official tests into `_academy.exercises[exerciseId]`. It reuses the shared Playground `bundle()` validator and the `approvalFor()` gate (operator manifests, or a President/Vice President approval of the exact program + official-test digest in `exercise_approvals`). Missing/invalid content or unapproved program/test digests return 422 `invalid_course` with the affected lesson field; draft authoring can retain incomplete or unapproved metadata for review.
 
 Operator approval uses the server-only `DSUC_PLAYGROUND_PROGRAM_ALLOWLIST` and `DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST`, with the latter containing canonical digests of private official-test arrays. Publishing requires neither grader credentials nor a network request and never executes student code. Grading has its own infrastructure/readiness gate. These checks do not establish that an unreviewed devnet program or test suite is trustworthy.
 

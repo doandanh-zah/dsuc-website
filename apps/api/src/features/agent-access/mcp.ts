@@ -39,7 +39,7 @@ function buildServer(ctx: RouteContext, principal: AgentPrincipal) {
       annotations: {
         readOnlyHint: t.readOnly,
         // Replacing structure, deleting questions and (un)publishing change what learners see.
-        destructiveHint: ["update_course", "delete_question", "publish_course", "unpublish_course"].includes(t.name),
+        destructiveHint: ["update_course", "delete_question", "delete_exercise", "publish_course", "unpublish_course"].includes(t.name),
         openWorldHint: false,
       },
     })),
