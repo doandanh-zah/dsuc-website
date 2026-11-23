@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import {
-  approvedBundle,
   bundle,
   devnetGenesis,
   digest,
 } from "../playground/model.ts";
 import type { PoolClient } from "pg";
+import { approvalFor } from "../playground/approvals.ts";
 import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import { reconcileForUser } from "../admin-badges/service.ts";
@@ -430,7 +430,7 @@ async function acceptedCode(
   } catch {
     return false;
   }
-  if (exercise.public_config.question_id !== q.id || !approvedBundle(exercise))
+  if (exercise.public_config.question_id !== q.id || !(await approvalFor(db, exercise)))
     return false;
   const bundleDigest = digest(exercise),
     testDigest = digest(exercise.official_tests);

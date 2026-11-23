@@ -2587,6 +2587,112 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/RevokeAwardInput"
+  "/admin/exercise-approvals":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListExerciseApprovals"
+      summary: "adminListExerciseApprovals"
+      description: "Any admin. Review queue of every authored code exercise (status approved | pending | incomplete, the exact program_id, test_digest and private official_tests to review) plus the approval history. can_approve tells whether the caller (President or Vice President) may approve or revoke."
+      security:
+        -
+          privyBearer: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ExerciseApprovalQueue"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminApproveExercise"
+      summary: "adminApproveExercise"
+      description: "President or Vice President only (other admins 403 forbidden); never available to agents (remote MCP). Approves the exercise's current program_id + official tests as one pair; the reviewer sends the test_digest they reviewed and gets 409 stale_exercise if it changed. 201 creates the approval, 200 returns the existing active approval for the same pair. 422 invalid_exercise when the exercise content is incomplete. Audited (exercise_approvals, create). Publishing and grading then accept the pair like the operator allowlists."
+      security:
+        -
+          privyBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/ExerciseApprovalRequest"
+      responses:
+        "200":
+          description: "Already approved"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ExerciseApproval"
+        "201":
+          description: "Approved"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ExerciseApproval"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/exercise-approvals/{id}":
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminRevokeExerciseApproval"
+      summary: "adminRevokeExerciseApproval"
+      description: "President or Vice President only. Revokes an approval (kept as history). Published courses relying on it stop serving that exercise (409 exercise_unavailable) and new publishes fail until it is approved again. 409 already_revoked. Audited (exercise_approvals, revoke)."
+      security:
+        -
+          privyBearer: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Revoked"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ExerciseApproval"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
   "/admin/tracks":
     get:
       tags:
@@ -3415,7 +3521,7 @@ paths:
         - "Agents"
       operationId: "agentMcp"
       summary: "Remote MCP server (Streamable HTTP, stateless, JSON responses)"
-      description: "One JSON-RPC message per POST; no sessions, no SSE; GET returns 405. Send Accept: application/json, text/event-stream. Requires an access token with scope academy:write; the granting user must still be an active admin on every request or the response is 401 invalid_token. 401 carries WWW-Authenticate: Bearer resource_metadata=<API_PUBLIC_URL>/.well-known/oauth-protected-resource. Tools: list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, set_test_policy, validate_course, publish_course, unpublish_course. Tool errors are MCP tool results with isError true and text {error:{code,message,field?}} using the Admin API error codes. validate_course and publish_course spend the granting admin's expensive budget."
+      description: "One JSON-RPC message per POST; no sessions, no SSE; GET returns 405. Send Accept: application/json, text/event-stream. Requires an access token with scope academy:write; the granting user must still be an active admin on every request or the response is 401 invalid_token. 401 carries WWW-Authenticate: Bearer resource_metadata=<API_PUBLIC_URL>/.well-known/oauth-protected-resource. Tools: list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, get_exercise, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, create_exercise, update_exercise, delete_exercise, set_test_policy, validate_course, publish_course, unpublish_course. Tool errors are MCP tool results with isError true and text {error:{code,message,field?}} using the Admin API error codes. validate_course and publish_course spend the granting admin's expensive budget."
       security:
         -
           agentBearer: []
@@ -3558,6 +3664,175 @@ components:
           schema:
             "$ref": "#/components/schemas/ErrorEnvelope"
   schemas:
+    ExerciseApprovalRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "exercise_id"
+        - "test_digest"
+      properties:
+        exercise_id:
+          type: "string"
+          format: "uuid"
+        test_digest:
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+          description: "SHA-256 of the canonical official_tests JSON, as shown in the review queue."
+    ExerciseApprovalActor:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "display_name"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        display_name:
+          type:
+            - "string"
+            - "null"
+    ExerciseApproval:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "program_id"
+        - "test_digest"
+        - "exercise_id"
+        - "approved_by"
+        - "approved_at"
+        - "revoked_by"
+        - "revoked_at"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        program_id:
+          type: "string"
+        test_digest:
+          type: "string"
+        exercise_id:
+          type:
+            - "string"
+            - "null"
+          description: "The exercise that was reviewed; null if it was deleted later."
+        approved_by:
+          "$ref": "#/components/schemas/ExerciseApprovalActor"
+        approved_at:
+          type: "string"
+          format: "date-time"
+        revoked_by:
+          oneOf:
+            -
+              "$ref": "#/components/schemas/ExerciseApprovalActor"
+            -
+              type: "null"
+        revoked_at:
+          type:
+            - "string"
+            - "null"
+          format: "date-time"
+    ExerciseApprovalItem:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "exercise_id"
+        - "title"
+        - "course_id"
+        - "course_title"
+        - "lesson_id"
+        - "lesson_title"
+        - "question_id"
+        - "question_prompt"
+        - "program_id"
+        - "test_digest"
+        - "status"
+        - "source"
+        - "approval_id"
+        - "official_tests"
+        - "public_tests"
+      properties:
+        exercise_id:
+          type: "string"
+          format: "uuid"
+        title:
+          type: "string"
+        course_id:
+          type: "string"
+          format: "uuid"
+        course_title:
+          type:
+            - "string"
+            - "null"
+        lesson_id:
+          type: "string"
+          format: "uuid"
+        lesson_title:
+          type:
+            - "string"
+            - "null"
+        question_id:
+          type:
+            - "string"
+            - "null"
+        question_prompt:
+          type:
+            - "string"
+            - "null"
+        program_id:
+          type:
+            - "string"
+            - "null"
+        test_digest:
+          type:
+            - "string"
+            - "null"
+        status:
+          type: "string"
+          enum:
+            - "approved"
+            - "pending"
+            - "incomplete"
+          description: "pending = complete and waiting for a President/VP; incomplete = cannot be approved yet."
+        source:
+          type:
+            - "string"
+            - "null"
+          enum:
+            - "operator"
+            - "admin"
+            - null
+        approval_id:
+          type:
+            - "string"
+            - "null"
+        official_tests:
+          description: "Private grader tests being approved (admin only, never sent to learners)."
+        public_tests:
+          type: "array"
+          items:
+            type: "object"
+    ExerciseApprovalQueue:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "can_approve"
+        - "exercises"
+        - "approvals"
+      properties:
+        can_approve:
+          type: "boolean"
+        exercises:
+          type: "array"
+          maxItems: 500
+          items:
+            "$ref": "#/components/schemas/ExerciseApprovalItem"
+        approvals:
+          type: "array"
+          maxItems: 200
+          items:
+            "$ref": "#/components/schemas/ExerciseApproval"
     Role:
       type: "string"
       enum:

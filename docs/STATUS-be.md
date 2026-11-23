@@ -2,6 +2,12 @@
 
 Cập nhật 2026-11-22 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Code exercise qua MCP + duyệt bởi President/VP · 23/11/2026
+
+- Agent tạo/sửa/xoá exercise của câu `code` qua MCP (`get_exercise`, `create_exercise`, `update_exercise`, `delete_exercise`; tổng 22 tool). Agent không duyệt được.
+- Duyệt: migration `20261123150000_exercise_approvals` (bảng thứ 32), `GET/POST /admin/exercise-approvals`, `DELETE /admin/exercise-approvals/{id}`; chỉ President/VP duyệt/thu hồi, mọi admin xem hàng chờ. Publish, đọc bài của học viên, chứng nhận hoàn thành bài code và grader dùng chung một cổng kiểm tra.
+- Còn chờ FE: màn "Duyệt bài code" trong Admin (đọc `official_tests`, bấm duyệt gửi `test_digest`, thu hồi). Còn chờ chủ dự án: grader Playground thật (#56), nên học viên chưa được chấm bài code.
+
 ## Agent MCP và tuỳ chọn câu hỏi/test · 23/11/2026
 
 - #170 (issue #162) đã merge `0d99cf2`: `shuffle_options`, `shuffle_questions`, `questions_per_attempt` (bộ câu rút được lưu theo lượt), `attempt_count` chỉ đọc, `solution_files` chỉ admin. Migration `20261122120000` đã apply hosted qua connector, kiểm cột/grant/RLS. Review độc lập APPROVE WITH NITS; CI exact head xanh.

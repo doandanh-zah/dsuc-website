@@ -4,7 +4,8 @@ import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import { AcademyError, isObject, missing, publication, uuid, visibleLessons } from "../academy/model.ts";
 import { userTransaction } from "../academy/store.ts";
-import { approvedBundle, bundle, digest, limits, unavailable, validateSubmission } from "./model.ts";
+import { bundle, digest, limits, unavailable, validateSubmission } from "./model.ts";
+import { approvalFor } from "./approvals.ts";
 import { configuredGrader, gradeRequest, type GradeResult, type Grader } from "./grader.ts";
 import { gradedProof, pendingProof, type ProofContext } from "./proof.ts";
 
@@ -38,8 +39,10 @@ async function accessible(client: PoolClient, user: Identity, id: string) {
   const privateMeta = (course.published as Record<string, unknown>)._academy;
   if (!isObject(privateMeta) || !isObject(privateMeta.exercises)) unavailable();
   const exercise = bundle(privateMeta.exercises[id]);
-  if (exercise.public_config.question_id !== q.id || !approvedBundle(exercise)) unavailable();
-  return { course, publication: p, item, question: q, exercise };
+  if (exercise.public_config.question_id !== q.id) unavailable();
+  const approval = await approvalFor(client, exercise);
+  if (!approval) unavailable();
+  return { course, publication: p, item, question: q, exercise, approval };
 }
 function dto(row: SubmissionRow, context: ProofContext) {
   const proof = gradedProof(row, context);
@@ -86,7 +89,7 @@ export async function submitExercise(db: RouteDatabase, user: Account, id: strin
     const counts = (await client.query<{ minute: number; hour: number }>(`SELECT count(*) FILTER(WHERE submitted_at > $2::timestamptz - interval '1 minute')::int AS minute,
       count(*)::int AS hour FROM exercise_submissions WHERE user_id=$1 AND submitted_at > $2::timestamptz - interval '1 hour'`, [user.id, at])).rows[0]!;
     if (counts.minute >= limits.perMinute || counts.hour >= limits.perHour) throw new AcademyError(429, "submission_rate_limited", "Wait before submitting again", undefined, counts.minute >= limits.perMinute ? 60 : 3600);
-    const request = gradeRequest(randomUUID(), id, user.id, files, a.exercise);
+    const request = gradeRequest(randomUUID(), id, user.id, files, a.exercise, a.approval);
     const metadata = { version: 1, status: "pending", nonce: request.nonce, source_digest: sourceDigest, bundle_digest: bundleDigest,
       test_digest: request.test_digest, program_id: request.program_id, genesis_hash: request.genesis_hash,
       lesson_id: a.item.lesson.id, question_id: a.question.id };

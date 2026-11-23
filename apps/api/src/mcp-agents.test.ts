@@ -47,10 +47,10 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
   });
   assert.equal(migrate.status, 0, "Canonical CLI must initialize isolated fixture database");
 
-  const users = { admin: randomUUID(), second: randomUUID(), member: randomUUID(), community: randomUUID(), locked: randomUUID() };
+  const users = { admin: randomUUID(), second: randomUUID(), member: randomUUID(), community: randomUUID(), locked: randomUUID(), corelead: randomUUID() };
   for (const [id, role, position] of [
     [users.admin, "member", "president"], [users.second, "member", "vice_president"],
-    [users.member, "member", null], [users.community, "community", null], [users.locked, "member", "corelead"],
+    [users.member, "member", null], [users.community, "community", null], [users.locked, "member", "corelead"], [users.corelead, "member", "corelead"],
   ])
     await admin.query("INSERT INTO users(id,privy_did,display_name,handle,role,position) VALUES($1,$2,'MCP fixture',$3,$4,$5)",
       [id, `did:privy:mcp-${id}`, `u_${String(id).slice(0, 8)}`, role, position]);
@@ -304,14 +304,14 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
     const list = await rpc(token, "tools/list");
     const names = list.body.result.tools.map((x: { name: string }) => x.name).sort();
-    assert.deepEqual(names, ["create_course", "create_question", "create_track", "delete_question", "get_course", "get_lesson", "get_test", "list_courses", "list_questions", "list_tracks", "publish_course", "set_lesson_content", "set_test_policy", "unpublish_course", "update_course", "update_question", "update_track", "validate_course"]);
+    assert.deepEqual(names, ["create_course", "create_exercise", "create_question", "create_track", "delete_exercise", "delete_question", "get_course", "get_exercise", "get_lesson", "get_test", "list_courses", "list_questions", "list_tracks", "publish_course", "set_lesson_content", "set_test_policy", "unpublish_course", "update_course", "update_exercise", "update_question", "update_track", "validate_course"]);
     for (const tool of list.body.result.tools) {
       assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 20); assert.ok(Array.isArray(tool.inputSchema.required));
     }
     assert.ok(!names.some((n: string) => /user|role|badge|department|member/.test(n)), "no tool reaches non-Academy tables");
     assert.equal(tools.length, names.length);
     const destructive = list.body.result.tools.filter((x: { annotations?: { destructiveHint?: boolean } }) => x.annotations?.destructiveHint).map((x: { name: string }) => x.name).sort();
-    assert.deepEqual(destructive, ["delete_question", "publish_course", "unpublish_course", "update_course"]);
+    assert.deepEqual(destructive, ["delete_exercise", "delete_question", "publish_course", "unpublish_course", "update_course"]);
     assert.equal((await rpc(token, "tools/call", { name: "list_users", arguments: {} })).body.error.code, -32602);
     const batch = await http("/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` }, body: "[]" });
     assert.equal(batch.status, 400);
@@ -449,6 +449,106 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     // generic tool failures never leak internals
     const body = JSON.stringify(await rpc(token, "tools/call", { name: "get_course", arguments: { course_id: randomUUID() } }));
     assert.equal(/stack|select |pg_|syntax/i.test(body), false);
+  });
+
+  await t.test("code exercises: agents author them, only a President/VP approves the exact program + tests in Admin", async () => {
+    const saved = [process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST, process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST];
+    delete process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST; delete process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST;
+    try {
+      const { tokens } = await connect(clientId);
+      const token = tokens.body.access_token as string;
+      const course = await call(token, "create_course", { title: "Solana 101", slug: `solana-101-code-${randomUUID().slice(0, 8)}`, track_key: trackKey });
+      const chapterId = randomUUID(), quizId = randomUUID();
+      const saved1 = await call(token, "update_course", { course_id: course.data.id, base_updated_at: course.data.updated_at, certificate: false,
+        chapters: [{ id: chapterId, title: "Thực hành", lessons: [{ id: quizId, title: "Counter", kind: "quiz", visible: true, duration_minutes: 10, question_count: null }] }] });
+      assert.equal(saved1.isError, false, JSON.stringify(saved1.data));
+      assert.equal((await call(token, "set_lesson_content", { lesson_id: quizId, content: { type: "quiz", intro: "Gọi chương trình counter" } })).isError, false);
+      const question = await call(token, "create_question", { lesson_id: quizId, prompt: "Tăng counter lên 1", kind: "code", options: null, correct_answer: null });
+      assert.equal(question.isError, false, JSON.stringify(question.data));
+      const config = {
+        description: "Gọi instruction increment.",
+        program: { name: "counter", idl: { instructions: [] } },
+        files: [
+          { path: "client.ts", content: "export async function run() {}", readonly: false, language: "typescript" },
+          { path: "tests/counter.test.ts", content: "// visible test", readonly: true, language: "typescript" },
+        ],
+        entry: "client.ts", test_files: ["tests/counter.test.ts"], tests: [{ name: "increments" }], hints: ["Dùng program.methods.increment()"],
+      };
+      const args = { question_id: question.data.id, title: "Counter increment", program_id: "11111111111111111111111111111111", public_config: config, official_tests: [{ name: "increments", expect: "PRIVATE" }] };
+      assert.equal((await call(token, "create_exercise", { ...args, question_id: randomUUID() })).data.error.code, "invalid_field");
+      assert.equal((await call(token, "create_exercise", { ...args, public_config: { ...config, files: "x" } })).data.error.field, "public_config.files");
+      const exercise = await call(token, "create_exercise", args);
+      assert.equal(exercise.isError, false, JSON.stringify(exercise.data));
+      const ex = exercise.data;
+      assert.equal(ex.public_config.question_id, question.data.id);
+      assert.equal(ex.approval.status, "pending"); assert.equal(ex.approval.source, null);
+      assert.match(ex.approval.test_digest, /^[0-9a-f]{64}$/); assert.match(ex.approval.next_step, /President or Vice President/);
+      assert.deepEqual((await call(token, "get_exercise", { question_id: question.data.id })).data.id, ex.id);
+      assert.equal((await call(token, "get_exercise", {})).data.error.code, "invalid_field");
+      const blocked = await call(token, "validate_course", { course_id: course.data.id });
+      assert.equal(blocked.data.valid, false); assert.equal(blocked.data.error.field, `lessons.${quizId}`);
+      assert.match(blocked.data.error.message, /President\/Vice President/);
+
+      // No tool approves; the approval service itself refuses agent context.
+      assert.ok(!tools.some((x) => /approv/.test(x.name)));
+      const { approveExercise } = await import("./features/playground/approvals.ts");
+      const { auditVia } = await import("./features/admin-users/audit.ts");
+      await assert.rejects(auditVia.run({ clientId }, () => approveExercise(runtime, users.admin, { exercise_id: ex.id, test_digest: ex.approval.test_digest })),
+        (e: Json) => e.code === "forbidden" && /Agents/.test(e.message));
+
+      // Review queue is visible to every admin; only President/VP may approve.
+      const queue = await privy(users.corelead, "/admin/exercise-approvals");
+      assert.equal(queue.status, 200, JSON.stringify(queue.body)); assert.equal(queue.body.can_approve, false);
+      const item = queue.body.exercises.find((x: Json) => x.exercise_id === ex.id);
+      assert.deepEqual([item.status, item.test_digest, item.official_tests[0].expect, item.question_id], ["pending", ex.approval.test_digest, "PRIVATE", question.data.id]);
+      assert.equal((await privy(users.member, "/admin/exercise-approvals")).status, 403);
+      assert.equal((await privy(users.corelead, "/admin/exercise-approvals", "POST", { exercise_id: ex.id, test_digest: ex.approval.test_digest })).body.error.code, "forbidden");
+      const stale = await privy(users.admin, "/admin/exercise-approvals", "POST", { exercise_id: ex.id, test_digest: "0".repeat(64) });
+      assert.deepEqual([stale.status, stale.body.error.code], [409, "stale_exercise"]);
+      assert.equal((await privy(users.admin, "/admin/exercise-approvals", "POST", { exercise_id: ex.id })).status, 422);
+      const approved = await privy(users.admin, "/admin/exercise-approvals", "POST", { exercise_id: ex.id, test_digest: ex.approval.test_digest });
+      assert.equal(approved.status, 201, JSON.stringify(approved.body));
+      assert.deepEqual([approved.body.program_id, approved.body.test_digest, approved.body.exercise_id, approved.body.approved_by.id], [args.program_id, ex.approval.test_digest, ex.id, users.admin]);
+      assert.equal((await privy(users.second, "/admin/exercise-approvals", "POST", { exercise_id: ex.id, test_digest: ex.approval.test_digest })).status, 200, "idempotent");
+      const audit = (await admin.query("SELECT actor_user_id::text,action,via_client_id FROM audit_log WHERE table_name='exercise_approvals' AND record_id=$1", [approved.body.id])).rows;
+      assert.deepEqual(audit, [{ actor_user_id: users.admin, action: "create", via_client_id: null }]);
+
+      const now = await call(token, "get_exercise", { exercise_id: ex.id });
+      assert.deepEqual([now.data.approval.status, now.data.approval.source, now.data.approval.approval_id], ["approved", "admin", approved.body.id]);
+      const ok = await call(token, "validate_course", { course_id: course.data.id });
+      assert.equal(ok.data.valid, true, JSON.stringify(ok.data));
+      const published = await call(token, "publish_course", { course_id: course.data.id });
+      assert.equal(published.isError, false, JSON.stringify(published.data));
+
+      // Learners get the admin-approved published exercise without private tests.
+      const learner = await privy(users.member, `/exercises/${ex.id}`);
+      assert.equal(learner.status, 200, JSON.stringify(learner.body));
+      assert.equal(JSON.stringify(learner.body).includes("PRIVATE"), false);
+
+      // Editing the official tests needs a fresh approval.
+      const edited = await call(token, "update_exercise", { exercise_id: ex.id, official_tests: [{ name: "increments", expect: "CHANGED" }] });
+      assert.equal(edited.isError, false, JSON.stringify(edited.data));
+      assert.equal(edited.data.approval.status, "pending"); assert.notEqual(edited.data.approval.test_digest, ex.approval.test_digest);
+      assert.equal(edited.data.public_config.question_id, question.data.id);
+      const kept = await call(token, "update_exercise", { exercise_id: ex.id, public_config: { ...config, hints: [] } });
+      assert.equal(kept.data.public_config.question_id, question.data.id, "question ownership survives a public_config replace");
+      assert.equal((await call(token, "validate_course", { course_id: course.data.id })).data.valid, false);
+
+      // Revocation: President/VP only, once; the published exercise stops being served.
+      assert.equal((await privy(users.corelead, `/admin/exercise-approvals/${approved.body.id}`, "DELETE")).status, 403);
+      const revoked = await privy(users.second, `/admin/exercise-approvals/${approved.body.id}`, "DELETE");
+      assert.equal(revoked.status, 200, JSON.stringify(revoked.body)); assert.equal(revoked.body.revoked_by.id, users.second);
+      assert.equal((await privy(users.second, `/admin/exercise-approvals/${approved.body.id}`, "DELETE")).body.error.code, "already_revoked");
+      assert.equal((await privy(users.second, "/admin/exercise-approvals/not-a-uuid", "DELETE")).status, 404);
+      assert.equal((await privy(users.member, `/exercises/${ex.id}`)).body.error.code, "exercise_unavailable");
+      const history = (await privy(users.admin, "/admin/exercise-approvals")).body.approvals.find((x: Json) => x.id === approved.body.id);
+      assert.ok(history.revoked_at);
+
+      assert.equal((await call(token, "delete_exercise", { exercise_id: ex.id })).data.error.code, "record_in_use");
+    } finally {
+      if (saved[0] === undefined) delete process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST; else process.env.DSUC_PLAYGROUND_PROGRAM_ALLOWLIST = saved[0];
+      if (saved[1] === undefined) delete process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST; else process.env.DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST = saved[1];
+    }
   });
 
   await t.test("refresh tokens rotate; reuse of a rotated token revokes the grant", async () => {

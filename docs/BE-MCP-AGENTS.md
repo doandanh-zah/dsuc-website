@@ -66,14 +66,14 @@ Mỗi tool có mô tả và JSON schema đầy đủ (`tools/list`); tham số �
 
 | Loại | Tool |
 |---|---|
-| Đọc | `list_tracks`, `list_courses` (lọc `track_key`), `get_course` (draft + published + `pending_changes` + `updated_at`), `get_lesson` (kèm `content`), `list_questions`, `get_test` |
-| Ghi | `create_track` (chỉ `title`, `description` tuỳ chọn; trả `key` để dùng làm `track_key`), `update_track` (đổi tên/mô tả), `create_course`, `update_course` (`base_updated_at` bắt buộc, `chapters` thay toàn bộ cấu trúc), `set_lesson_content`, `create_question`, `update_question`, `delete_question`, `set_test_policy` |
+| Đọc | `list_tracks`, `list_courses` (lọc `track_key`), `get_course` (draft + published + `pending_changes` + `updated_at`), `get_lesson` (kèm `content`), `list_questions`, `get_test`, `get_exercise` (theo `exercise_id` hoặc `question_id`, kèm `approval`) |
+| Ghi | `create_track` (chỉ `title`, `description` tuỳ chọn; trả `key` để dùng làm `track_key`), `update_track` (đổi tên/mô tả), `create_course`, `update_course` (`base_updated_at` bắt buộc, `chapters` thay toàn bộ cấu trúc), `set_lesson_content`, `create_question`, `update_question`, `delete_question`, `create_exercise` / `update_exercise` / `delete_exercise` (bài code Playground của câu `kind = code`), `set_test_policy` |
 | Kiểm tra / xuất bản | `validate_course` (chạy thử publish trong transaction rồi rollback: không đổi gì, không audit; trả `{valid:true}` hoặc `{valid:false, error:{code:"invalid_course", message, field}}`), `publish_course`, `unpublish_course` |
 
 - Không có tool nào chạm users, roles, badges, departments hay bảng ngoài Academy; không có tool xoá khoá học hay xoá/sắp xếp track (vẫn ở Admin UI).
 - Ảnh/tệp: chỉ nhận **URL https** (mọi trường `*_url` trong `content` và `cover_url`); không có tool upload.
 - Lỗi tool là kết quả MCP `isError: true`, nội dung `{"error":{"code","message","field?"}}` với mã của API Admin (`stale_draft`, `slug_taken`, `invalid_field`, `invalid_course`, `record_in_use`, `not_found`…). Lỗi không lường trước chỉ trả `service_unavailable`, không bao giờ có stack trace hay SQL.
-- Câu hỏi `code` cần exercise đã được operator duyệt (xem `BE-ACADEMY-AUTHORING.md`), nên agent chưa publish được loại này.
+- Câu hỏi `code`: agent tạo câu hỏi (`create_question`, `kind: "code"`, `options`/`correct_answer` null) rồi `create_exercise` (program devnet, `public_config` với file/entry/test, `official_tests` riêng tư). Kết quả có `approval` {`status`: `approved` | `pending` | `incomplete`, `source`, `program_id`, `test_digest`, `next_step`}. **Agent không duyệt được**: không có tool duyệt, và dịch vụ duyệt từ chối mọi lời gọi trong ngữ cảnh agent. President hoặc Vice President duyệt đúng cặp program + bộ test trong Admin (`/admin/exercise-approvals`, xem [BE-ACADEMY-AUTHORING.md](BE-ACADEMY-AUTHORING.md)); trước đó `validate_course`/`publish_course` báo lỗi ở bài đó. Sửa `program_id`/`official_tests` → `pending` lại.
 
 ## 7. Giới hạn tần suất
 

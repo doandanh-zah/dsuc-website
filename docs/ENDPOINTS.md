@@ -148,6 +148,9 @@ The following paths extend the B0 contract to match merged Frontend screens. **T
 | GET/POST | `/admin/tracks` | `AdminTrack[]` / `TrackInput` → `AdminTrack` | Ordered; no raw SQL |
 | PATCH/DELETE | `/admin/tracks/{key}` | `TrackPatch` → `AdminTrack` / 204 | 409 track_not_empty when a course uses track |
 | PUT | `/admin/tracks/order` | `TrackOrder` → `AdminTrack[]` | Validate all keys, apply atomic reorder, audit |
+| GET | `/admin/exercise-approvals` | → `ExerciseApprovalQueue` | Mọi admin: hàng chờ duyệt code exercise (`status` approved/pending/incomplete, `program_id`, `test_digest`, `official_tests` để đọc) + lịch sử duyệt; `can_approve` |
+| POST | `/admin/exercise-approvals` | `ExerciseApprovalRequest` {`exercise_id`, `test_digest`} → `ExerciseApproval` 201/200 | **Chỉ President/Vice President**, không bao giờ qua agent. Duyệt đúng cặp program + bộ test hiện tại; digest lệch → 409 `stale_exercise`; chưa đủ nội dung → 422 `invalid_exercise`; audit |
+| DELETE | `/admin/exercise-approvals/{id}` | → `ExerciseApproval` | Chỉ President/VP. Thu hồi (giữ lịch sử); bài đã xuất bản dựa vào bản duyệt này trả `exercise_unavailable`; 409 `already_revoked`; audit |
 | GET/POST | `/admin/courses?track=` | `AdminCourseRow[]` / `CourseCreate` → `AdminCourse` | Draft/published/hidden states; 409 slug_taken |
 | GET/PATCH/DELETE | `/admin/courses/{id}` | `AdminCourse` / `CourseDraftPatch` → `AdminCourse` / 204 | Optimistic check base_updated_at, 409 stale_draft; update draft only |
 | POST | `/admin/courses/{id}/publish`, `/unpublish` | `AdminCourse` | On publish 422 `invalid_course` with `field` = `lessons.{lessonId}` when that lesson's body, questions, test policy or code exercise is invalid; student APIs read published snapshot only |
@@ -184,5 +187,5 @@ Chi tiết luồng, hợp đồng chuyển giao cho trang consent và mô hình 
 | DELETE | `/admin/agent-connections/{id}` | Admin | — | 204 + audit; 409 `already_revoked` |
 
 - `AdminAudit.via_agent` (mới, luôn có mặt): `{client_id, client_name}` khi thao tác được agent thực hiện qua MCP thay mặt `actor_user_id`; `null` với thao tác của người và hệ thống.
-- Tool MCP: `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, set_test_policy, validate_course, publish_course, unpublish_course`. Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin.
+- Tool MCP: `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, get_exercise, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, create_exercise, update_exercise, delete_exercise, set_test_policy, validate_course, publish_course, unpublish_course`. Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin.
 

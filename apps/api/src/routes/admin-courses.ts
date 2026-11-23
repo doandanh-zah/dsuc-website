@@ -18,13 +18,24 @@ import {
   saveCourse,
   unpublishCourse,
 } from "../features/admin-courses/store.ts";
+import {
+  approveExercise,
+  listExerciseApprovals,
+  revokeExerciseApproval,
+} from "../features/playground/approvals.ts";
 
 export const handleAdminCourses: RouteHandler = async (ctx) => {
   const track = /^\/admin\/tracks\/([^/]+)$/.exec(ctx.path);
   const course = /^\/admin\/courses\/([^/]+)(?:\/(publish|unpublish))?$/.exec(
     ctx.path,
   );
+  const approval = /^\/admin\/exercise-approvals\/([^/]+)$/.exec(ctx.path);
+  const approvals =
+    (ctx.path === "/admin/exercise-approvals" &&
+      ["GET", "POST"].includes(ctx.method)) ||
+    (!!approval && ctx.method === "DELETE");
   const owned =
+    approvals ||
     (ctx.path === "/admin/tracks" && ["GET", "POST"].includes(ctx.method)) ||
     (ctx.path === "/admin/tracks/order" && ctx.method === "PUT") ||
     (track &&
@@ -58,7 +69,27 @@ export const handleAdminCourses: RouteHandler = async (ctx) => {
         "invalid_request",
         "This operation does not accept a body",
       );
-    if (ctx.path === "/admin/tracks/order")
+    if (ctx.path === "/admin/exercise-approvals") {
+      if (ctx.method === "GET")
+        ctx.send(200, await listExerciseApprovals(ctx.db, actor));
+      else {
+        const result = await approveExercise(
+          ctx.db,
+          actor,
+          await readAdminJson(ctx.req),
+        );
+        ctx.send(result.created ? 201 : 200, result.approval);
+      }
+    } else if (approval) {
+      ctx.send(
+        200,
+        await revokeExerciseApproval(
+          ctx.db,
+          actor,
+          decodeURIComponent(approval[1]!),
+        ),
+      );
+    } else if (ctx.path === "/admin/tracks/order")
       ctx.send(
         200,
         await reorderTracks(ctx.db, actor, await readAdminJson(ctx.req)),

@@ -43,7 +43,7 @@ function response(body: unknown, key: string) {
   const raw = JSON.stringify(body);
   return new Response(raw, { status: 200, headers: { "Content-Type": "application/json", "X-DSUC-Signature": signature(key, raw) } });
 }
-function request() { return gradeRequest(randomUUID(), randomUUID(), randomUUID(), { "client/index.ts": "UNTRUSTED_SOURCE" }, fixture()); }
+function request() { return gradeRequest(randomUUID(), randomUUID(), randomUUID(), { "client/index.ts": "UNTRUSTED_SOURCE" }, fixture(), { source: "operator" }); }
 
 test("published exercise bundle validates immutable metadata, exact program address and private tests", () => {
   const original = fixture();
@@ -151,6 +151,20 @@ test("publisher and grader share program/test approval without credential or net
     { test_digest: "0".repeat(64) }, { bundle_digest: "0".repeat(64) }])
     await assert.rejects(configuredGrader(env, transport)({ ...r, ...altered }), unavailable);
   assert.equal(calls, 0);
+});
+
+test("an admin-attested approval passes the grader pre-check without operator allowlists; operator source still needs them", async () => {
+  const r = request(), env = settings(r);
+  const bare = { DSUC_PLAYGROUND_GRADER_URL: env.DSUC_PLAYGROUND_GRADER_URL, DSUC_PLAYGROUND_GRADER_KEY: env.DSUC_PLAYGROUND_GRADER_KEY };
+  let calls = 0;
+  const transport = (async () => { calls++; throw new Error("stop after pre-check"); }) as typeof fetch;
+  await assert.rejects(configuredGrader(bare, transport)(r), unavailable);
+  assert.equal(calls, 0, "operator source without allowlists is refused before any network call");
+  await assert.rejects(configuredGrader(bare, transport)({ ...r, approval: { source: "admin", id: "not-a-uuid" } }), unavailable);
+  await assert.rejects(configuredGrader(bare, transport)({ ...r, approval: undefined as never }), unavailable);
+  assert.equal(calls, 0);
+  await assert.rejects(configuredGrader(bare, transport)({ ...r, approval: { source: "admin", id: randomUUID() } }), unavailable);
+  assert.equal(calls, 1, "admin approval reaches the control plane");
 });
 
 // The following suite tests actual API/PostgreSQL persistence with a deliberately

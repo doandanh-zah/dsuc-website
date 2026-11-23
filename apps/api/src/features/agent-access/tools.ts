@@ -7,6 +7,7 @@ import { academyContentAdapters } from "../admin-courses/table-adapter.ts";
 import {
   createCourse, getCourse, listCourses, listTracks, mutateTrack, publishCourse, saveCourse, unpublishCourse,
 } from "../admin-courses/store.ts";
+import { approvalHint, exerciseApprovalState } from "../playground/approvals.ts";
 import { validate, type JsonSchema } from "./schema.ts";
 
 export interface ToolContext { db: RouteDatabase; actor: string; account: Account }
@@ -125,6 +126,41 @@ const questionProps: Record<string, JsonSchema> = {
   explanation: { type: ["string", "null"], maxLength: 20000 },
   sort_order: { type: "integer", minimum: 1 },
 };
+const exerciseFile = obj({
+  path: { type: "string", maxLength: 120, pattern: "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$", description: "Relative path, e.g. client/index.ts or tests/counter.test.ts." },
+  content: { type: "string", maxLength: 32768, description: "File content (max 32 KiB; all files together max 64 KiB)." },
+  readonly: { type: "boolean", description: "true for test files and every .rs/.toml file; the entry file must be editable (false)." },
+  language: { type: "string", enum: ["typescript", "rust", "toml", "json", "markdown", "text"] },
+}, ["path", "content", "readonly", "language"]);
+const exerciseConfig: JsonSchema = {
+  type: "object", additionalProperties: false,
+  description: "What the learner sees in the Playground. question_id is set by the server (from question_id / the existing row).",
+  properties: {
+    description: { type: "string", maxLength: 20000, description: "Task statement (markdown)." },
+    program: obj({ name: { type: "string", minLength: 1, maxLength: 100 }, idl: { type: "object", description: "Anchor IDL JSON of the deployed devnet program." } }, ["name", "idl"]),
+    files: { type: "array", minItems: 1, maxItems: 16, items: exerciseFile },
+    entry: { type: "string", maxLength: 120, description: "Path of the editable file the learner starts in; must be one of files." },
+    test_files: { type: "array", minItems: 1, items: { type: "string", maxLength: 120 }, description: "Paths (from files, readonly) of the visible test files." },
+    tests: { type: "array", minItems: 1, maxItems: 100, items: obj({ name: { type: "string", minLength: 1, maxLength: 200 } }, ["name"]), description: "Public test names, unique; same count as official_tests." },
+    hints: { type: "array", maxItems: 10, items: { type: "string", maxLength: 4000 } },
+    playground_url: { type: ["string", "null"], maxLength: 2048, description: "Optional https link shown with the question." },
+  },
+};
+const exerciseProps: Record<string, JsonSchema> = {
+  title: { type: "string", minLength: 1, maxLength: 120 },
+  program_id: { type: ["string", "null"], pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$", description: "Base58 address of the program deployed on Solana devnet." },
+  public_config: exerciseConfig,
+  official_tests: { type: "array", minItems: 1, maxItems: 100, description: "Private grader test specs (JSON, never shown to learners), one per public test. These and program_id are what a human approves." },
+  solution_files: { type: ["object", "null"], description: "Optional admin-only reference solution {\"<path>\": \"<source>\"}, same limits as a learner submission; never published." },
+};
+const exerciseColumns = "id,lesson_id,title,cluster,program_id,public_config,official_tests,solution_files";
+async function exerciseView(c: PoolClient, id: string) {
+  const row = (await c.query(`SELECT ${exerciseColumns} FROM exercises WHERE id=$1`, [id])).rows[0];
+  if (!row) missing();
+  const approval = await exerciseApprovalState(c, row);
+  return { ...row, approval: { ...approval, ...(approval.status === "approved" ? {} : { next_step: approval.status === "pending" ? approvalHint : "Complete the exercise (see create_exercise rules); then a President or Vice President approves it in Admin." }) } };
+}
+
 const policyProps: Record<string, JsonSchema> = {
   time_limit_minutes: { type: "integer", minimum: 1, maximum: 1440 },
   pass_percent: { type: "integer", minimum: 0, maximum: 100 },
@@ -231,7 +267,7 @@ export const tools: ToolDef[] = [
   {
     name: "create_question", readOnly: false,
     inputSchema: obj({ lesson_id: uuid("Quiz or test lesson id."), ...questionProps }, ["lesson_id", "prompt", "kind"], true),
-    description: "Create a choice/text question on a quiz or test lesson. choice needs options and correct_answer(s) matching option ids; text needs correct_answer(s). Code questions need operator-approved exercises and cannot be published from here. Extra fields are accepted when the Academy API supports them.",
+    description: "Create a choice/text question on a quiz or test lesson. choice needs options and correct_answer(s) matching option ids; text needs correct_answer(s). A code question (kind code, options and correct_answer null) also needs exactly one exercise: call create_exercise next. Extra fields are accepted when the Academy API supports them.",
     run: (ctx, a) => academyContentAdapters.questions.mutate({ db: ctx.db, actorId: ctx.actor, operation: "create", id: null, input: a }),
   },
   {
@@ -245,6 +281,57 @@ export const tools: ToolDef[] = [
     description: "Delete a question. Refused (record_in_use) when it was answered or is part of a published snapshot.",
     run: async (ctx, a) => {
       await academyContentAdapters.questions.mutate({ db: ctx.db, actorId: ctx.actor, operation: "delete", id: idOf(a, "question_id"), input: null });
+      return { deleted: true };
+    },
+  },
+  {
+    name: "get_exercise", readOnly: true,
+    inputSchema: obj({ exercise_id: uuid("Exercise id."), question_id: uuid("Or: the code question's id.") }, []),
+    description: "Get a code exercise (draft row incl. official_tests and solution_files) by exercise_id or by its code question_id, with `approval` {status: approved|pending|incomplete, source, program_id, test_digest, next_step}.",
+    run: (ctx, a) => read(ctx, async (c) => {
+      if ((a.exercise_id === undefined) === (a.question_id === undefined))
+        throw new AdminInputError(422, "invalid_field", "Give exactly one of exercise_id or question_id", "exercise_id");
+      const id = a.exercise_id !== undefined ? idOf(a, "exercise_id")
+        : (await c.query<{ id: string }>("SELECT id::text FROM exercises WHERE public_config->>'question_id'=$1", [idOf(a, "question_id")])).rows[0]?.id ?? missing();
+      return exerciseView(c, id);
+    }),
+  },
+  {
+    name: "create_exercise", readOnly: false,
+    inputSchema: obj({ question_id: uuid("The code question (kind code) this exercise grades; one exercise per question."), ...exerciseProps }, ["question_id", "title", "program_id", "public_config", "official_tests"]),
+    description: "Create the Playground exercise of a code question. Publish rules: program_id deployed on devnet; files 1-16 with unique safe paths; entry is an editable file; test_files are readonly files; .rs/.toml files readonly; tests names unique and tests.length == official_tests.length. Agents cannot approve: the result's approval.status is pending until a President or Vice President approves this exact program_id + official_tests in Admin; until then validate_course/publish_course fail for that lesson. All *_url must be https.",
+    run: async (ctx, a) => {
+      const questionId = idOf(a, "question_id");
+      assertHttpsUrls(a.public_config, "public_config");
+      const lesson = (await read(ctx, async (c) => (await c.query<{ lesson_id: string }>("SELECT lesson_id::text FROM questions WHERE id=$1 AND kind='code'", [questionId])).rows[0]?.lesson_id)) as string | undefined;
+      if (!lesson) throw new AdminInputError(422, "invalid_field", "Not a code question", "question_id");
+      const row = await academyContentAdapters.exercises.mutate({ db: ctx.db, actorId: ctx.actor, operation: "create", id: null,
+        input: { ...without(a, "question_id"), lesson_id: lesson, public_config: { ...(a.public_config as object), question_id: questionId } } }) as { id: string };
+      return read(ctx, (c) => exerciseView(c, row.id));
+    },
+  },
+  {
+    name: "update_exercise", readOnly: false,
+    inputSchema: obj({ exercise_id: uuid("Exercise id."), ...exerciseProps }, ["exercise_id"]),
+    description: "Update an exercise; omitted fields keep their value and public_config replaces the whole object. Changing program_id or official_tests needs a new human approval (approval.status returns to pending); a published course keeps serving its last published, approved snapshot until republished.",
+    run: async (ctx, a) => {
+      const id = idOf(a, "exercise_id");
+      const input = without(a, "exercise_id");
+      if (input.public_config !== undefined) {
+        assertHttpsUrls(input.public_config, "public_config");
+        const questionId = (await read(ctx, async (c) => (await c.query<{ q: string | null }>("SELECT public_config->>'question_id' AS q FROM exercises WHERE id=$1", [id])).rows[0]?.q)) as string | null | undefined;
+        if (questionId === undefined) missing();
+        input.public_config = { ...(input.public_config as object), ...(questionId ? { question_id: questionId } : {}) };
+      }
+      await academyContentAdapters.exercises.mutate({ db: ctx.db, actorId: ctx.actor, operation: "update", id, input });
+      return read(ctx, (c) => exerciseView(c, id));
+    },
+  },
+  {
+    name: "delete_exercise", readOnly: false, inputSchema: obj({ exercise_id: uuid("Exercise id.") }, ["exercise_id"]),
+    description: "Delete an exercise (needed before deleting its code question). Refused (record_in_use) when it is published or has submissions.",
+    run: async (ctx, a) => {
+      await academyContentAdapters.exercises.mutate({ db: ctx.db, actorId: ctx.actor, operation: "delete", id: idOf(a, "exercise_id"), input: null });
       return { deleted: true };
     },
   },
