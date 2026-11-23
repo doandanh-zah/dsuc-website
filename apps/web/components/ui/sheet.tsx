@@ -19,8 +19,8 @@ export function Sheet({
   open: boolean;
   onClose: () => void;
   label: string;
-  /** "responsive": right drawer from 768px, bottom sheet below. "wide": right drawer up to 1200px. */
-  variant?: "right" | "left" | "confirm" | "responsive" | "wide";
+  /** "responsive": right drawer from 768px, bottom sheet below. "wide": right drawer up to 1200px. "review": 600px drawer. */
+  variant?: "right" | "left" | "confirm" | "responsive" | "wide" | "review";
   /** Bottom sheet only as tall as its content (variant "responsive", under 768px). */
   fit?: boolean;
   /** Variant "confirm" only: a bottom sheet under 768px (Figma 161:7288), the centred box above. */
@@ -51,6 +51,8 @@ export function Sheet({
         ? "sheet sheet-left"
         : variant === "wide"
           ? "sheet sheet-wide"
+        : variant === "review"
+          ? "sheet sheet-review"
         : variant === "responsive"
           ? `sheet sheet-bottom${fit ? " sheet-fit" : ""}`
           : "sheet";

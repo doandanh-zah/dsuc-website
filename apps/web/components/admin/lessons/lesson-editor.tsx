@@ -340,7 +340,7 @@ export function LessonEditor() {
       const bad = e instanceof ApiError ? invalidLessonId(e) : null;
       if (bad === lessonId && questions.some((q) => q.kind === "code")) {
         setNotice({
-          text: "Bài này có câu Bài code: máy chủ chỉ xuất bản khi bài Playground liên kết có program và bộ test chính thức đã được vận hành duyệt. Liên hệ vận hành, hoặc ẩn bài / bỏ câu code để xuất bản phần còn lại.",
+          text: "Bài này có câu Bài code: máy chủ chỉ xuất bản khi program và bộ test chính thức của bài Playground liên kết đã được duyệt (Chủ nhiệm hoặc Phó chủ nhiệm, ở Duyệt bài code). Duyệt trước, hoặc ẩn bài / bỏ câu code để xuất bản phần còn lại.",
         });
       } else if (bad === lessonId) {
         setNotice({ text: "Máy chủ chưa nhận nội dung bài này. Kiểm tra lại các ô báo đỏ rồi xuất bản lại." });

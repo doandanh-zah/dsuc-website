@@ -171,11 +171,11 @@ describe("LessonEditor", () => {
     await act(async () => button("Thêm câu").click());
     await act(async () => [...host.querySelectorAll('[role="radio"]')].find((b) => b.textContent === "Bài code")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await act(async () => input(byLabel("Nội dung câu hỏi"), "Viết counter"));
-    expect(host.textContent).toContain("Cần vận hành duyệt");
+    expect(host.textContent).toContain("Cần duyệt");
     await act(async () => [...host.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Thêm câu").at(-1)!.click());
     await flush(20);
     await act(async () => button("Xuất bản").click());
     await flush(20);
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("vận hành duyệt");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Duyệt bài code");
   });
 });

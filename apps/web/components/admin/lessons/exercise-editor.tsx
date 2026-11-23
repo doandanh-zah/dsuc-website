@@ -33,6 +33,7 @@ import {
   type FileRole,
   type SampleFile,
 } from "@/lib/admin/exercise-config";
+import { approvalsPath, exerciseApprovalsApi, type ApprovalStatus } from "@/lib/admin/exercise-approvals";
 import { invalidLessonId, lessonEditPath } from "@/lib/admin/lesson-content";
 import { adminQuestionsApi, questionSummary, type AdminQuestionRow } from "@/lib/admin/lesson-questions";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -52,6 +53,7 @@ const Playground = dynamic(() => import("@/components/academy/playground/playgro
 const courses = adminCoursesApi(apiFetch);
 const exercisesApi = adminExercisesApi(apiFetch);
 const questionsApi = adminQuestionsApi(apiFetch);
+const approvalsApi = exerciseApprovalsApi(apiFetch);
 
 const ROLE_STYLES: Record<FileRole, string> = {
   editable: "bg-success/12 text-(--success-text)",
@@ -149,6 +151,8 @@ export function ExerciseEditor() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editingFile, setEditingFile] = useState<number | "new" | null>(null);
   const questionParam = search.get("question");
+  /** Approval state of the saved exercise ("Duyệt bài code"); null while unknown or unsaved. */
+  const [approval, setApproval] = useState<ApprovalStatus | null>(null);
 
   useEffect(() => {
     if (!route) return;
@@ -185,6 +189,19 @@ export function ExerciseEditor() {
     // The route identifies the record; the query only matters when creating.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.courseId, route?.lessonId, route?.exerciseId]);
+
+  // The queue says whether the saved program + official tests pair is approved; refreshed after each save.
+  useEffect(() => {
+    if (!exerciseId) return;
+    let alive = true;
+    approvalsApi.queue().then(
+      (q) => alive && setApproval(q.exercises.find((x) => x.exercise_id === exerciseId)?.status ?? null),
+      () => alive && setApproval(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [exerciseId, savedAt]);
 
   const dirty = Boolean(draft && (saved ? !sameExercise(saved, draft) : true));
   const problems = useMemo(() => (draft ? exerciseProblems(draft) : []), [draft]);
@@ -275,7 +292,7 @@ export function ExerciseEditor() {
       const bad = e instanceof ApiError ? invalidLessonId(e) : null;
       setNotice(
         bad === route.lessonId
-          ? { text: "Chưa xuất bản được: câu Bài code của bài này cần vận hành duyệt program và bộ test ẩn (hoặc cấu hình còn thiếu). Admin không tự duyệt được.", lessonId: bad }
+          ? { text: "Chưa xuất bản được: câu Bài code của bài này cần Chủ nhiệm hoặc Phó chủ nhiệm duyệt program và bộ test ẩn ở Duyệt bài code (hoặc cấu hình còn thiếu).", lessonId: bad }
           : bad
             ? { text: "Một bài khác trong khoá chưa đủ điều kiện xuất bản.", lessonId: bad }
             : { text: e instanceof Error ? e.message : "Xuất bản không thành công." },
@@ -387,16 +404,37 @@ export function ExerciseEditor() {
 
       <p className="type-micro flex flex-wrap items-center gap-2 text-dim">
         <span className="rounded-sm bg-(--blue-muted) px-2 py-1 text-(--role-member)">Devnet</span>
-        <span className="rounded-sm bg-(--warning-bg) px-2 py-1 text-(--warning)">Cần vận hành duyệt</span>
+        {approval === "approved" ? (
+          <span className="rounded-sm bg-success/12 px-2 py-1 text-(--success-text)">Đã duyệt</span>
+        ) : (
+          <span className="rounded-sm bg-(--warning-bg) px-2 py-1 text-(--warning)">Cần duyệt</span>
+        )}
         {questionNumber ? `Gắn với câu ${questionNumber} của bài ${number}` : "Chưa gắn với câu Bài code"}
       </p>
 
-      <div role="note" className="type-body-s flex items-start gap-3 rounded-md border border-(--warning)/60 bg-(--warning-bg) px-4 py-3 text-(--warning)">
-        <AlertCircleIcon size={18} className="mt-[2px] shrink-0" />
-        <p>
-          <span className="type-micro block">Cần vận hành duyệt</span>
-          Program và bộ test ẩn phải được vận hành duyệt (allowlist) thì mới xuất bản được câu code. Chưa duyệt: Xuất bản báo lỗi 422 &quot;invalid_course&quot; và trỏ tới bài này. Admin không tự duyệt được.
-        </p>
+      {/* Figma 164:7393: the banner leads to "Duyệt bài code". */}
+      <div
+        role="note"
+        className={`type-body-s flex flex-col gap-3 rounded-md border px-4 py-3 md:flex-row md:items-center ${
+          approval === "approved" ? "border-success/40 bg-success/10 text-(--success-text)" : "border-(--warning)/60 bg-(--warning-bg) text-(--warning)"
+        }`}
+      >
+        <div className="flex flex-1 items-start gap-3">
+          {approval === "approved" ? <CheckCircleIcon size={18} className="mt-[2px] shrink-0" /> : <AlertCircleIcon size={18} className="mt-[2px] shrink-0" />}
+          <p>
+            <span className="type-micro block">{approval === "approved" ? "Đã duyệt" : approval === "incomplete" ? "Cần duyệt · chưa đủ" : "Cần duyệt · đang chờ"}</span>
+            {approval === "approved"
+              ? "Cặp program + bộ test chính thức đang lưu đã được duyệt; khoá xuất bản được câu code này. Sửa program hay bộ test ẩn là phải duyệt lại."
+              : "Chủ nhiệm hoặc Phó chủ nhiệm phải duyệt cặp program + bộ test chính thức trước khi xuất bản câu code. Chưa duyệt: Xuất bản báo lỗi 422 và trỏ tới bài này."}
+          </p>
+        </div>
+        {exerciseId ? (
+          <Link href={approvalsPath(exerciseId)} className="type-micro shrink-0 self-start rounded-sm border border-line bg-graphite px-4 py-2 text-fg hover:border-accent md:self-center">
+            Mở Duyệt bài code
+          </Link>
+        ) : (
+          <span className="type-micro shrink-0 text-soft">Lưu nháp để gửi duyệt</span>
+        )}
       </div>
 
       {notice && (
@@ -573,7 +611,7 @@ export function ExerciseEditor() {
           <Card title="Kiểm tra trước khi xuất bản">
             {publishBlockers.length === 0 ? (
               <p className="type-body-s flex items-center gap-2 text-(--success-text)">
-                <CheckCircleIcon size={16} /> Cấu hình đủ. Còn chờ vận hành duyệt program và bộ test ẩn.
+                <CheckCircleIcon size={16} /> {approval === "approved" ? "Cấu hình đủ và đã được duyệt." : "Cấu hình đủ. Còn chờ Chủ nhiệm hoặc Phó chủ nhiệm duyệt program và bộ test ẩn."}
               </p>
             ) : (
               <ul className="flex flex-col gap-1.5">

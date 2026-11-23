@@ -555,6 +555,10 @@ main:focus {
     height: fit-content;
   }
 }
+/* Review drawer (Admin · "Duyệt bài code", Figma 163:6937). */
+.sheet.sheet-review {
+  width: min(600px, 100%);
+}
 /* Wide drawer for a full-page preview (Admin · "Xem như học viên"). */
 .sheet.sheet-wide {
   width: min(1200px, 100%);

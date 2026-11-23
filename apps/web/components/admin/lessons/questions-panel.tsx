@@ -248,7 +248,7 @@ export function QuestionsPanel({
                   <button type="button" onClick={() => select(r.id)} aria-current={selected === r.id ? "true" : undefined} className="flex min-w-0 flex-1 flex-col gap-1 rounded-sm text-left">
                     <span className="type-micro flex flex-wrap items-center gap-2 text-dim">
                       {i + 1} · {QUESTION_KIND_LABELS[r.kind]}
-                      {r.kind === "code" && <span className="rounded-sm bg-(--warning-bg) px-1.5 text-(--warning)">Cần vận hành duyệt</span>}
+                      {r.kind === "code" && <span className="rounded-sm bg-(--warning-bg) px-1.5 text-(--warning)">Cần duyệt</span>}
                     </span>
                     <span className="type-body-s line-clamp-2 text-fg">{questionSummary(r)}</span>
                   </button>
@@ -574,7 +574,7 @@ function QuestionForm({
         <div className="flex flex-col gap-3 rounded-md border border-line-subtle bg-surface p-4">
           <p className="type-body-s flex items-start gap-2 rounded-md bg-(--warning-bg) px-3 py-2 text-(--warning)">
             <AlertCircleIcon size={16} className="mt-[2px] shrink-0" />
-            Cần vận hành duyệt: câu Bài code chỉ xuất bản được khi program và bộ test chính thức của bài Playground đã được vận hành duyệt. Chưa duyệt thì nút Xuất bản báo lỗi cho bài này.
+            Cần duyệt: câu Bài code chỉ xuất bản được khi Chủ nhiệm hoặc Phó chủ nhiệm đã duyệt program và bộ test chính thức của bài Playground (Admin · Duyệt bài code). Chưa duyệt thì nút Xuất bản báo lỗi cho bài này.
           </p>
           {exercises === null ? (
             <p className="type-body-s text-soft">Đang tải bài Playground…</p>
