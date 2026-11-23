@@ -5,7 +5,7 @@ import { withAdminTransaction } from "../admin-users/audit.ts";
 import { AdminInputError, missing, uuidPattern } from "../admin-users/common.ts";
 import { academyContentAdapters } from "../admin-courses/table-adapter.ts";
 import {
-  createCourse, getCourse, listCourses, listTracks, publishCourse, saveCourse, unpublishCourse,
+  createCourse, getCourse, listCourses, listTracks, mutateTrack, publishCourse, saveCourse, unpublishCourse,
 } from "../admin-courses/store.ts";
 import { validate, type JsonSchema } from "./schema.ts";
 
@@ -138,6 +138,28 @@ export const tools: ToolDef[] = [
     name: "list_tracks", readOnly: true, inputSchema: obj({}, []),
     description: "List Academy tracks (key, title, description, course_count). A course needs a track_key from this list.",
     run: (ctx) => listTracks(ctx.db, ctx.actor),
+  },
+  {
+    name: "create_track", readOnly: false,
+    inputSchema: obj({
+      title: { type: "string", minLength: 1, maxLength: 120, description: "Track title shown to learners, e.g. \"Solana cơ bản\"." },
+      description: { type: ["string", "null"], maxLength: 300, description: "Short description (null for none)." },
+    }, ["title"]),
+    description: "Create an Academy track (a group of courses) and return it with its server-generated `key`; pass that key as track_key to create_course. Check list_tracks first to avoid duplicates. Deleting or reordering tracks stays in the Admin UI.",
+    run: (ctx, a) => mutateTrack(ctx.db, ctx.actor, "create", null, { title: a.title, description: a.description ?? null }),
+  },
+  {
+    name: "update_track", readOnly: false,
+    inputSchema: obj({
+      track_key: { type: "string", description: "Key of an existing track (see list_tracks)." },
+      title: { type: "string", minLength: 1, maxLength: 120 },
+      description: { type: ["string", "null"], maxLength: 300 },
+    }, ["track_key"]),
+    description: "Rename a track or change its description. Omitted fields keep their value.",
+    run: (ctx, a) => {
+      if (typeof a.track_key !== "string" || !a.track_key) throw new AdminInputError(422, "invalid_field", "track_key is required", "track_key");
+      return mutateTrack(ctx.db, ctx.actor, "update", a.track_key, without(a, "track_key"));
+    },
   },
   {
     name: "list_courses", readOnly: true,
