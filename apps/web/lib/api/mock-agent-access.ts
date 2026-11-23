@@ -1,15 +1,15 @@
-// Mock of the agent access endpoints (tentative contract in lib/admin/agent-access.ts, issue #166).
+// Mock of the agent access endpoints (contract: Backend PR #169, see lib/admin/agent-access.ts).
 //
-// Consent page: /oauth/authorize?request=<id> with one of these ids
-//   req-demo        a valid request (any other unknown id is 404 request_not_found)
-//   req-expired     410 request_expired
-//   req-locked      403 account_locked
-//   req-missing     the API without the endpoint yet (generic 404 not_found)
-// A signed-in non-admin always gets 403 not_admin.
+// Consent page: /oauth/consent?request=<id>. Ids are 43 characters, like the real ones:
+//   MOCK_REQUESTS.known     a client returning to an allow-listed origin
+//   MOCK_REQUESTS.unknown   an unverified origin: the page must warn and ask for a confirmation
+//   MOCK_REQUESTS.locked    403 account_locked
+//   any other id            404 not_found (unknown, expired or already decided)
+// A signed-in non-admin always gets 403 forbidden.
 //
 // Admin · Kết nối agent: connections live in localStorage ("dsuc.mockAgentConnections").
-// Pretend the server is not ready or failing, then reload:
-//   localStorage.setItem("dsuc.mockAgentApi", "missing")   // every new endpoint answers 404 not_found
+// Pretend the server is not deployed yet or failing, then reload:
+//   localStorage.setItem("dsuc.mockAgentApi", "missing")   // every agent path, metadata included, answers 404 not_found
 //   localStorage.setItem("dsuc.mockAgentApi", "error")     // 500 on the list
 //   localStorage.setItem("dsuc.mockAgentConnections", "[]")   // empty list
 //   localStorage.removeItem("dsuc.mockAgentApi")
@@ -22,16 +22,25 @@ import type { Me } from "./types";
 export const MOCK_AGENT_CONNECTIONS_KEY = "dsuc.mockAgentConnections";
 export const MOCK_AGENT_API_KEY = "dsuc.mockAgentApi";
 
-/** Where the mock "client" receives the user after a decision (never opened by tests). */
-const MOCK_CALLBACK = "https://agent.example/oauth/callback";
+const pad = (prefix: string) => prefix.padEnd(43, "0");
+export const MOCK_REQUESTS = {
+  known: pad("mock-request-known-"),
+  unknown: pad("mock-request-unknown-"),
+  locked: pad("mock-request-locked-"),
+  expired: pad("mock-request-expired-"),
+} as const;
+
+const KNOWN_ORIGIN = "https://agent.example";
+const UNKNOWN_ORIGIN = "https://agent-la.example";
+const CLIENT = { id: "client-1", name: "Agent soạn bài" };
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 function seedConnections(): unknown[] {
   return [
-    { id: "ac-1", client: { name: "Agent soạn bài", uri: "https://agent.example" }, granted_by: { user_id: "u-khoa", display_name: "Trần Minh Khoa", handle: "minhkhoa" }, granted_at: ago(60 * 24), last_used_at: ago(5), scopes: ["academy:write"] },
-    { id: "ac-2", client: { name: "Trợ lý A", uri: "https://tro-ly-a.example" }, granted_by: { user_id: "u-duong", display_name: "Nguyễn Ánh Dương", handle: "anhduong" }, granted_at: ago(60 * 24 * 3), last_used_at: ago(60 * 24 * 2), scopes: ["academy:write"] },
-    { id: "ac-3", client: { name: "Trợ lý B", uri: "https://tro-ly-b.example" }, granted_by: { user_id: "u-thu", display_name: "Lê Thu", handle: "lethu" }, granted_at: ago(60 * 24 * 5), last_used_at: null, scopes: ["academy:write"] },
+    { id: "ac-1", client: { id: "client-1", name: "Agent soạn bài" }, granted_by: { id: "u-khoa", display_name: "Trần Minh Khoa", handle: "minhkhoa" }, scope: "academy:write", created_at: ago(60 * 24), last_used_at: ago(5) },
+    { id: "ac-2", client: { id: "client-2", name: "Trợ lý A" }, granted_by: { id: "u-duong", display_name: "Nguyễn Ánh Dương", handle: "anhduong" }, scope: "academy:write", created_at: ago(60 * 24 * 3), last_used_at: ago(60 * 24 * 2) },
+    { id: "ac-3", client: { id: "client-3", name: "Trợ lý B" }, granted_by: { id: "u-thu", display_name: "Lê Thu", handle: "lethu" }, scope: "academy:write", created_at: ago(60 * 24 * 5), last_used_at: null },
   ];
 }
 
@@ -70,75 +79,73 @@ function writeConnections(rows: unknown[]): void {
   }
 }
 
+/** The router's answer for a path it does not know (the API before #169 is deployed). */
 const missing = () => new ApiError(404, "not_found", "Resource not found");
 
-/** GET /oauth/requests/{id} and POST /oauth/requests/{id}/decision. `undefined` = not handled. */
-export function mockOAuthFetch(method: string, pathname: string, init: RequestInit | undefined, me: Me): unknown {
-  const m = /^\/oauth\/requests\/([^/]+)(\/decision)?$/.exec(pathname);
+/** GET /.well-known/oauth-authorization-server (public). `undefined` = not handled. */
+export function mockOAuthMetadataFetch(method: string, pathname: string): unknown {
+  if (pathname !== "/.well-known/oauth-authorization-server" || method !== "GET") return undefined;
+  if (mode() === "missing") throw missing();
+  return { issuer: "https://api.dsuc.website", authorization_endpoint: "https://api.dsuc.website/oauth/authorize", token_endpoint: "https://api.dsuc.website/oauth/token" };
+}
+
+/** GET /oauth/requests/{id}, POST …/approve, POST …/deny. `undefined` = not handled. */
+export function mockOAuthFetch(method: string, pathname: string, me: Me): unknown {
+  const m = /^\/oauth\/requests\/([^/]+)(?:\/(approve|deny))?$/.exec(pathname);
   if (!m) return undefined;
+  if (mode() === "missing") throw missing();
   const id = decodeURIComponent(m[1]);
-  if (mode() === "missing" || id === "req-missing") throw missing();
-  if (id === "req-locked") throw new ApiError(403, "account_locked", "Tài khoản đã bị khoá.");
-  if (!isAdmin(me)) throw new ApiError(403, "not_admin", "Chỉ admin mới cho phép agent.");
-  if (id === "req-expired") throw new ApiError(410, "request_expired", "Yêu cầu đã hết hạn.");
-  if (id !== "req-demo") throw new ApiError(404, "request_not_found", "Không có yêu cầu này.");
+  if (id === MOCK_REQUESTS.locked) throw new ApiError(403, "account_locked", "Account locked");
+  if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Admin access required");
+  if (id !== MOCK_REQUESTS.known && id !== MOCK_REQUESTS.unknown) throw missing();
+  const origin = id === MOCK_REQUESTS.known ? KNOWN_ORIGIN : UNKNOWN_ORIGIN;
 
   if (!m[2] && method === "GET") {
     return {
-      request_id: id,
-      client: { name: "Agent soạn bài", uri: "https://agent.example", logo_url: null },
-      scopes: ["academy:write"],
+      client: CLIENT,
+      redirect_origin: origin,
+      redirect_origin_known: id === MOCK_REQUESTS.known,
+      scope: "academy:write",
+      resource: "https://api.dsuc.website/mcp",
       expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     };
   }
   if (m[2] && method === "POST") {
-    let decision: unknown;
-    try {
-      decision = typeof init?.body === "string" ? (JSON.parse(init.body) as { decision?: unknown }).decision : undefined;
-    } catch {
-      decision = undefined;
-    }
-    if (decision !== "allow" && decision !== "deny") throw new ApiError(422, "validation_error", "decision phải là allow hoặc deny.");
-    if (decision === "deny") return { redirect_to: `${MOCK_CALLBACK}?error=access_denied&state=mock` };
-    const connection = {
-      id: `ac-${Date.now().toString(36)}`,
-      client: { name: "Agent soạn bài", uri: "https://agent.example" },
-      granted_by: { user_id: me.id, display_name: me.display_name ?? null, handle: me.handle ?? null },
-      granted_at: new Date().toISOString(),
-      last_used_at: null,
-      scopes: ["academy:write"],
-    };
-    writeConnections([connection, ...readConnections()]);
-    return { redirect_to: `${MOCK_CALLBACK}?code=mock-code&state=mock` };
+    const params = `state=mock&iss=${encodeURIComponent("https://api.dsuc.website")}`;
+    if (m[2] === "deny") return { redirect_to: `${origin}/oauth/callback?error=access_denied&${params}` };
+    const grantId = `ac-${Date.now().toString(36)}`;
+    writeConnections([
+      { id: grantId, client: CLIENT, granted_by: { id: me.id, display_name: me.display_name ?? null, handle: me.handle ?? null }, scope: "academy:write", created_at: new Date().toISOString(), last_used_at: null },
+      ...readConnections(),
+    ]);
+    writeAudit({ actor_user_id: me.id, action: "create", table_name: "oauth_grants", record_id: grantId, before: null, after: { client_name: CLIENT.name, scope: "academy:write" } });
+    return { redirect_to: `${origin}/oauth/callback?code=mock-code&${params}` };
   }
   throw new ApiError(405, "method_not_allowed", `Mock không hỗ trợ ${method} ở đây.`);
 }
 
 /** GET /admin/agent-connections and DELETE /admin/agent-connections/{id}. Caller checked admin. */
-export function mockAgentConnectionsFetch(method: string, pathname: string, params: URLSearchParams, me: Me): unknown {
+export function mockAgentConnectionsFetch(method: string, pathname: string, me: Me): unknown {
   if (pathname !== "/admin/agent-connections" && !pathname.startsWith("/admin/agent-connections/")) return undefined;
   if (mode() === "missing") throw missing();
   if (pathname === "/admin/agent-connections" && method === "GET") {
     if (mode() === "error") throw new ApiError(500, "server_error", "Lỗi mock.");
-    const rows = readConnections();
-    const offset = Math.max(0, Number(params.get("cursor")) || 0);
-    const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
-    return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
+    return { items: readConnections().slice(0, 200) };
   }
   const id = decodeURIComponent(pathname.slice("/admin/agent-connections/".length));
   if (method === "DELETE" && id) {
     const rows = readConnections();
     const found = rows.find((r) => r.id === id);
-    if (!found) throw new ApiError(404, "connection_not_found", "Không có kết nối này.");
+    if (!found) throw new ApiError(404, "not_found", "Resource not found");
     writeConnections(rows.filter((r) => r !== found));
     const client = found.client as { name?: unknown } | undefined;
     writeAudit({
       actor_user_id: me.id,
-      action: "delete",
-      table_name: "agent_connections",
+      action: "revoke",
+      table_name: "oauth_grants",
       record_id: id,
-      before: { client_name: typeof client?.name === "string" ? client.name : null, scopes: found.scopes },
-      after: null,
+      before: { client_name: typeof client?.name === "string" ? client.name : null, revoked: false },
+      after: { revoked: true },
     });
     return undefined;
   }

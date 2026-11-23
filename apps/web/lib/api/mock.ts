@@ -26,7 +26,7 @@ import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
 import { mockAdminFetch } from "./mock-admin";
-import { mockAgentConnectionsFetch, mockOAuthFetch } from "./mock-agent-access";
+import { mockAgentConnectionsFetch, mockOAuthFetch, mockOAuthMetadataFetch } from "./mock-agent-access";
 import { mockAdminCoursesFetch } from "./mock-admin-courses";
 import {
   mockAcademyFetch,
@@ -364,10 +364,12 @@ async function mockFetchRaw(
     return { items, next_cursor: next, total: matches.length };
   }
 
-  // Agent consent page (tentative contract in lib/admin/agent-access.ts): the server decides admin rights.
+  // Agent consent page (contract #169, lib/admin/agent-access.ts): the server decides admin rights.
+  const metadata = mockOAuthMetadataFetch(method, pathname);
+  if (metadata !== undefined) return metadata;
   if (pathname.startsWith("/oauth/")) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const result = mockOAuthFetch(method, pathname, init, mockMe(identity));
+    const result = mockOAuthFetch(method, pathname, mockMe(identity));
     if (result !== undefined) return result;
   }
 
@@ -378,7 +380,7 @@ async function mockFetchRaw(
     if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Cần quyền admin (mock).");
     const params = new URLSearchParams(path.split("?")[1] ?? "");
     if (pathname === "/admin/agent-connections" || pathname.startsWith("/admin/agent-connections/")) {
-      return mockAgentConnectionsFetch(method, pathname, params, me);
+      return mockAgentConnectionsFetch(method, pathname, me);
     }
     const awards = mockBadgeAwardsFetch(method, pathname, params, init, me);
     if (awards !== undefined || pathname.startsWith("/admin/badge-awards")) return awards;

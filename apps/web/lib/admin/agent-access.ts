@@ -1,97 +1,103 @@
-// Agent access over remote MCP: the consent page (admin host /oauth/authorize) and the Admin
-// "Kết nối agent" screen. Tentative contract proposed by Frontend in issue #166 (comment
-// "hợp đồng tạm"); contracts/openapi.yaml does not have these endpoints yet. Backend may rename
-// or reshape them; only this file needs to follow.
+// Agent access over remote MCP: the consent page (admin host /oauth/consent) and the Admin
+// "Kết nối agent" screen. Contract: Backend PR #169 (`contracts/openapi.yaml`, tag Agents;
+// docs/BE-MCP-AGENTS.md), issue #166.
 //
-//   GET    /oauth/requests/{id}            -> { request_id, client: { name, uri, logo_url|null }, scopes, expires_at }
-//          404 request_not_found · 410 request_expired · 403 not_admin · 403 account_locked
-//   POST   /oauth/requests/{id}/decision   { decision: "allow" | "deny" } -> { redirect_to }
-//   GET    /admin/agent-connections?cursor=&limit= -> { items: AgentConnection[], next_cursor }
-//   DELETE /admin/agent-connections/{id}   -> 204
+//   GET    /oauth/requests/{id}          -> AgentConsentRequest
+//          { client: { id, name }, redirect_origin, redirect_origin_known, scope, resource, expires_at }
+//          403 forbidden (not an admin) · 403 account_locked · 404 not_found (unknown, expired or decided)
+//   POST   /oauth/requests/{id}/approve  -> { redirect_to }   (no body)
+//   POST   /oauth/requests/{id}/deny     -> { redirect_to }   (no body)
+//   GET    /admin/agent-connections      -> { items: AgentConnection[] }   (up to 200, newest first)
+//   DELETE /admin/agent-connections/{id} -> 204 · 404 · 409 already_revoked
 //
-// Until Backend ships them, the real API answers the new paths with its generic 404 `not_found`
-// (any route it does not know). That case is "not ready yet", told apart from the contract's
-// own `request_not_found`, and is never retried automatically.
+// Until #169 is deployed the real API answers these paths with its generic 404 `not_found`. The
+// consent page cannot tell that from "request expired" (same status and code), so on a 404 it asks
+// the public OAuth metadata once: present = expired request, missing = "Chưa sẵn sàng". Nothing is
+// retried automatically.
 
 import type { ApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { isRecord, parseList, text, timestamp } from "./parse";
 
-/** Shown on the Admin screen; Backend may later return it from a config endpoint. */
+/** Shown on the Admin screen (Backend: API_PUBLIC_URL + /mcp). */
 export const MCP_SERVER_URL = "https://api.dsuc.website/mcp";
-export const AGENT_PAGE_SIZE = 20;
 export const ACADEMY_WRITE_SCOPE = "academy:write";
+/** Public OAuth metadata: exists only once the MCP server is deployed. */
+export const OAUTH_METADATA_PATH = "/.well-known/oauth-authorization-server";
 
-export type OAuthClient = { name: string; uri: string | null; logo_url: string | null };
-
-export type OAuthRequest = {
-  request_id: string;
-  client: OAuthClient;
-  scopes: string[];
+export type ConsentRequest = {
+  client: { id: string; name: string };
+  /** Where the browser returns after a decision: the only trustworthy part of the request. */
+  redirect_origin: string;
+  /** True only for loopback callbacks or origins on the server allow-list. */
+  redirect_origin_known: boolean;
+  scope: string;
+  resource: string | null;
   expires_at: string | null;
 };
 
-export type AgentGrantor = { user_id: string; display_name: string | null; handle: string | null };
+export type AgentGrantor = { id: string; display_name: string | null; handle: string | null };
 
 export type AgentConnection = {
   id: string;
-  client: { name: string; uri: string | null };
+  client: { id: string; name: string };
   granted_by: AgentGrantor;
-  granted_at: string;
+  scope: string;
+  created_at: string;
   last_used_at: string | null;
-  scopes: string[];
 };
 
 export type AgentConnectionPage = { items: AgentConnection[]; next_cursor: string | null };
 
-/** An https URL without credentials, else null. Used for display links, never for navigation. */
-function httpsUrl(v: unknown): string | null {
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** An origin the browser may be sent back to: https, or http to a loopback host (local MCP clients). */
+export function returnOrigin(v: unknown): string | null {
   const s = text(v);
   if (!s) return null;
   try {
     const url = new URL(s);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+    if (url.username || url.password) return null;
+    if (url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname))) return url.origin;
+    return null;
   } catch {
     return null;
   }
 }
 
-function scopes(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && s.trim() !== "").map((s) => s.trim()) : [];
+export function parseConsentRequest(v: unknown): ConsentRequest | null {
+  if (!isRecord(v) || !isRecord(v.client)) return null;
+  const clientId = text(v.client.id);
+  const name = text(v.client.name);
+  const origin = returnOrigin(v.redirect_origin);
+  const scope = text(v.scope);
+  if (!clientId || !name || !origin || !scope || typeof v.redirect_origin_known !== "boolean") return null;
+  return {
+    client: { id: clientId, name },
+    redirect_origin: origin,
+    redirect_origin_known: v.redirect_origin_known,
+    scope,
+    resource: text(v.resource),
+    expires_at: timestamp(v.expires_at),
+  };
 }
 
-function parseClient(v: unknown): OAuthClient | null {
-  if (!isRecord(v)) return null;
-  const name = text(v.name);
-  if (!name) return null;
-  return { name, uri: httpsUrl(v.uri), logo_url: httpsUrl(v.logo_url) };
-}
-
-export function parseOAuthRequest(v: unknown): OAuthRequest | null {
-  if (!isRecord(v)) return null;
-  const id = text(v.request_id);
-  const client = parseClient(v.client);
-  if (!id || !client) return null;
-  return { request_id: id, client, scopes: scopes(v.scopes), expires_at: timestamp(v.expires_at) };
-}
-
-/** Host of a client uri ("agent.example"), for the mono line under the client name. */
-export function clientHost(uri: string | null): string | null {
-  if (!uri) return null;
+/** "agent.example" / "localhost:6274" for display. */
+export function originHost(origin: string): string {
   try {
-    return new URL(uri).host;
+    return new URL(origin).host;
   } catch {
-    return null;
+    return origin;
   }
 }
 
 /**
  * The only navigation target the consent page follows: `redirect_to` exactly as Backend returned
- * it, when it is an absolute https URL without embedded credentials. Nothing is read from the
- * page's own query string and nothing is assembled here, so the page cannot become an open
- * redirect. Loopback http is accepted only outside production, for local MCP clients in tests.
+ * it, when it is an absolute URL on the same origin the request named (`redirect_origin`) and that
+ * origin is https or loopback http. Nothing is read from the page's query string and nothing is
+ * assembled here, so the page cannot become an open redirect.
  */
-export function safeRedirect(v: unknown, allowLoopbackHttp = process.env.NODE_ENV !== "production"): string | null {
+export function safeRedirect(v: unknown, expectedOrigin: string): string | null {
   if (typeof v !== "string" || v.trim() !== v || v === "" || v.length > 4096) return null;
   let url: URL;
   try {
@@ -100,39 +106,35 @@ export function safeRedirect(v: unknown, allowLoopbackHttp = process.env.NODE_EN
     return null;
   }
   if (url.username || url.password) return null;
-  if (url.protocol === "https:") return url.href;
-  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
-  return allowLoopbackHttp && url.protocol === "http:" && loopback ? url.href : null;
-}
-
-export function parseDecision(v: unknown): string | null {
-  return isRecord(v) ? safeRedirect(v.redirect_to) : null;
+  const origin = returnOrigin(url.href);
+  return origin !== null && origin === returnOrigin(expectedOrigin) ? url.href : null;
 }
 
 function parseGrantor(v: unknown): AgentGrantor | null {
   if (!isRecord(v)) return null;
-  const userId = text(v.user_id);
-  if (!userId) return null;
-  return { user_id: userId, display_name: text(v.display_name), handle: text(v.handle) };
+  const id = text(v.id);
+  return id ? { id, display_name: text(v.display_name), handle: text(v.handle) } : null;
 }
 
 export function parseAgentConnection(v: unknown): AgentConnection | null {
-  if (!isRecord(v)) return null;
+  if (!isRecord(v) || !isRecord(v.client)) return null;
   const id = typeof v.id === "number" ? String(v.id) : text(v.id);
-  const client = isRecord(v.client) ? { name: text(v.client.name), uri: httpsUrl(v.client.uri) } : null;
+  const clientId = text(v.client.id);
+  const name = text(v.client.name);
   const grantor = parseGrantor(v.granted_by);
-  const grantedAt = timestamp(v.granted_at);
-  if (!id || !client?.name || !grantor || !grantedAt) return null;
+  const createdAt = timestamp(v.created_at);
+  if (!id || !clientId || !name || !grantor || !createdAt) return null;
   return {
     id,
-    client: { name: client.name, uri: client.uri },
+    client: { id: clientId, name },
     granted_by: grantor,
-    granted_at: grantedAt,
+    scope: text(v.scope) ?? ACADEMY_WRITE_SCOPE,
+    created_at: createdAt,
     last_used_at: timestamp(v.last_used_at),
-    scopes: scopes(v.scopes),
   };
 }
 
+/** The list has no cursor today (up to 200 rows); one is read if Backend adds it later. */
 export function parseAgentConnectionPage(v: unknown): AgentConnectionPage {
   if (!isRecord(v)) return { items: [], next_cursor: null };
   const next = typeof v.next_cursor === "string" && v.next_cursor !== "" ? v.next_cursor : null;
@@ -148,59 +150,68 @@ export function mergeAgentPage(current: AgentConnectionPage, cursor: string, pag
   };
 }
 
-/** True when the API does not know the route at all (Backend has not shipped it yet). */
+/** True when the API does not know the route (the Admin list never 404s once deployed). */
 export function isEndpointMissing(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
   if (e.status === 404) return e.code === "not_found" || e.code === "mock_not_implemented";
   return e.status === 405 || e.status === 501;
 }
 
-export type OAuthProblem = "unavailable" | "not_found" | "expired" | "not_admin" | "locked" | "signed_out" | "error";
+export type OAuthProblem = "unavailable" | "expired" | "not_admin" | "locked" | "signed_out" | "error";
 
-/** Which consent-page state an API failure maps to. */
+/** Which consent-page state an API failure maps to. A 404 here means the request is closed. */
 export function oauthProblem(e: unknown): OAuthProblem {
-  if (isEndpointMissing(e)) return "unavailable";
   if (!(e instanceof ApiError)) return "error";
   if (e.code === "account_locked") return "locked";
-  if (e.code === "not_admin" || e.status === 403) return "not_admin";
-  if (e.code === "request_expired" || e.status === 410) return "expired";
-  if (e.code === "request_not_found" || e.status === 404) return "not_found";
+  if (e.status === 403) return "not_admin";
+  if (e.status === 404 || e.status === 410) return "expired";
+  if (e.status === 405 || e.status === 501) return "unavailable";
   if (e.status === 401) return "signed_out";
   return "error";
 }
 
-/** The `request` query value when it looks like an opaque id (no slashes or spaces), else null. */
+/** The `request` query value when it has the contract's shape (43 base64url characters), else null. */
 export function readRequestId(params: URLSearchParams): string | null {
   const values = params.getAll("request");
-  if (values.length !== 1) return null;
-  const v = values[0];
-  return /^[A-Za-z0-9._~-]{1,200}$/.test(v) ? v : null;
+  return values.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(values[0]) ? values[0] : null;
 }
 
-export function agentConnectionsPath(cursor: string | null, limit = AGENT_PAGE_SIZE): string {
-  const q = new URLSearchParams();
-  if (cursor) q.set("cursor", cursor);
-  q.set("limit", String(limit));
-  return `/admin/agent-connections?${q}`;
+export function agentConnectionsPath(cursor: string | null): string {
+  return cursor ? `/admin/agent-connections?${new URLSearchParams({ cursor })}` : "/admin/agent-connections";
 }
 
 export function oauthApi(fetcher: ApiFetch) {
+  const path = (id: string) => `/oauth/requests/${encodeURIComponent(id)}`;
   return {
-    get: async (id: string): Promise<OAuthRequest> => {
-      const parsed = parseOAuthRequest(await fetcher<unknown>(`/oauth/requests/${encodeURIComponent(id)}`));
+    get: async (id: string): Promise<ConsentRequest> => {
+      let raw: unknown;
+      try {
+        raw = await fetcher<unknown>(path(id));
+      } catch (e) {
+        // 404 is both "request closed" and "route not deployed yet": the metadata tells them apart.
+        if (e instanceof ApiError && e.status === 404) {
+          // Only a 404/405 on the metadata means "not deployed"; any other answer means it is.
+          const missing = await fetcher<unknown>(OAUTH_METADATA_PATH).then(() => false, (m: unknown) => m instanceof ApiError && (m.status === 404 || m.status === 405));
+          throw missing ? new ApiError(404, "endpoint_missing", e.message) : e;
+        }
+        throw e;
+      }
+      const parsed = parseConsentRequest(raw);
       if (!parsed) throw new ApiError(0, "invalid_response", "Phản hồi từ máy chủ không hợp lệ.");
       return parsed;
     },
-    decide: async (id: string, decision: "allow" | "deny"): Promise<string> => {
-      const body = await fetcher<unknown>(`/oauth/requests/${encodeURIComponent(id)}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ decision }),
-      });
-      const target = parseDecision(body);
+    decide: async (id: string, decision: "approve" | "deny", expectedOrigin: string): Promise<string> => {
+      const body = await fetcher<unknown>(`${path(id)}/${decision}`, { method: "POST" });
+      const target = isRecord(body) ? safeRedirect(body.redirect_to, expectedOrigin) : null;
       if (!target) throw new ApiError(0, "invalid_redirect", "Máy chủ trả địa chỉ chuyển về không hợp lệ. Không chuyển trang.");
       return target;
     },
   };
+}
+
+/** `oauthApi().get` rejection for an API that does not have the consent endpoints yet. */
+export function isConsentUnavailable(e: unknown): boolean {
+  return e instanceof ApiError && (e.code === "endpoint_missing" || e.code === "mock_not_implemented");
 }
 
 export function agentConnectionsApi(fetcher: ApiFetch) {
@@ -210,12 +221,17 @@ export function agentConnectionsApi(fetcher: ApiFetch) {
   };
 }
 
-/** Name shown for whoever granted a connection. */
-export function grantorName(g: AgentGrantor): string {
-  return g.display_name ?? (g.handle ? `@${g.handle}` : `Người dùng ${g.user_id.length > 10 ? `${g.user_id.slice(0, 8)}…` : g.user_id}`);
+/** A revoke that failed only because the connection is already gone (404 / 409 already_revoked). */
+export function isAlreadyRevoked(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 404 || e.status === 409);
 }
 
-/** Scope chips: the one scope the design has a label for, else the raw scope. */
+/** Name shown for whoever granted a connection. */
+export function grantorName(g: AgentGrantor): string {
+  return g.display_name ?? (g.handle ? `@${g.handle}` : `Người dùng ${g.id.length > 10 ? `${g.id.slice(0, 8)}…` : g.id}`);
+}
+
+/** Scope chip: the one scope the design has a label for, else the raw scope. */
 export function scopeLabel(scope: string): string {
   return scope === ACADEMY_WRITE_SCOPE ? "Khoá học" : scope;
 }

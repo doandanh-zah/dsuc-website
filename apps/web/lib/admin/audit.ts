@@ -1,8 +1,8 @@
 // Audit rows, as the Backend contract defines them (contracts/openapi.yaml `AdminAudit`):
-//   { id, actor_user_id, action, table_name, record_id, before, after, created_at, agent? }
-// `agent` (tentative contract, issue #166) labels a change made by an agent over MCP:
-// `{ connection_id, client_name }`; `actor_user_id` is then the admin who granted it. Missing or
-// malformed = null, so rows from the current API (no such field) parse unchanged.
+//   { id, actor_user_id, action, table_name, record_id, before, after, created_at, via_agent }
+// `via_agent` (#169, `AdminAuditAgent`) labels a write an agent made over MCP: `{ client_id,
+// client_name }`; `actor_user_id` is then the admin who granted it. Missing or malformed = null,
+// so rows from an API without the field yet parse unchanged.
 // `before` / `after` are snapshots of the changed record (null on create / delete); the screen
 // diffs them in the browser. Every admin write adds one row in the same transaction.
 //
@@ -25,10 +25,10 @@ export type AdminAudit = {
   after: Record<string, unknown> | null;
   created_at: string;
   /** Null = the actor did it directly. */
-  agent: AuditAgent | null;
+  via_agent: AuditAgent | null;
 };
 
-export type AuditAgent = { connection_id: string; client_name: string };
+export type AuditAgent = { client_id: string; client_name: string };
 
 /** One changed field, values as text (null = empty). */
 export type AuditChange = { field: string; before: string | null; after: string | null };
@@ -47,15 +47,18 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   revoke: "Thu hồi huy hiệu",
 };
 
+/** Agent grants (#169): created when an admin approves an agent, revoked from Admin · Kết nối agent. */
+export const AGENT_GRANT_TABLE = "oauth_grants";
+
 function snapshot(v: unknown): Record<string, unknown> | null {
   return isRecord(v) ? v : null;
 }
 
 function parseAgent(v: unknown): AuditAgent | null {
   if (!isRecord(v)) return null;
-  const connection = typeof v.connection_id === "number" ? String(v.connection_id) : text(v.connection_id);
+  const client = typeof v.client_id === "number" ? String(v.client_id) : text(v.client_id);
   const name = text(v.client_name);
-  return connection && name ? { connection_id: connection, client_name: name } : null;
+  return client && name ? { client_id: client, client_name: name } : null;
 }
 
 export function parseAudit(v: unknown): AdminAudit | null {
@@ -67,7 +70,7 @@ export function parseAudit(v: unknown): AdminAudit | null {
   const record = typeof v.record_id === "number" ? String(v.record_id) : text(v.record_id);
   const at = timestamp(v.created_at);
   if (!id || (!actor && v.actor_user_id !== null) || !action || !table || !record || !at) return null;
-  return { id, actor_user_id: actor, action, table_name: table, record_id: record, before: snapshot(v.before), after: snapshot(v.after), created_at: at, agent: parseAgent(v.agent) };
+  return { id, actor_user_id: actor, action, table_name: table, record_id: record, before: snapshot(v.before), after: snapshot(v.after), created_at: at, via_agent: parseAgent(v.via_agent) };
 }
 
 function show(v: unknown): string | null {

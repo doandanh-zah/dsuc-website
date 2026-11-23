@@ -9,9 +9,9 @@ import { Toast } from "@/components/ui/toast";
 import {
   MCP_SERVER_URL,
   agentConnectionsApi,
-  clientHost,
   formatDay,
   grantorName,
+  isAlreadyRevoked,
   isEndpointMissing,
   lastUsedLabel,
   mergeAgentPage,
@@ -89,8 +89,8 @@ export function AgentConnections() {
     try {
       await api.revoke(target.id);
     } catch (e) {
-      // Already revoked elsewhere: the row is gone either way.
-      if (!(e instanceof ApiError && e.status === 404 && !isEndpointMissing(e))) {
+      // Already revoked elsewhere (404, 409 already_revoked): the row is gone either way.
+      if (!isAlreadyRevoked(e)) {
         setBusy(false);
         setRevoking(null);
         setNotice(`Chưa thu hồi được ${target.client.name}: ${message(e)}`);
@@ -194,11 +194,11 @@ export function AgentConnections() {
                         <span className="type-label-s truncate text-fg">{grantorName(c.granted_by)}</span>
                       </span>
                     </td>
-                    <td className="type-body-s px-4 py-3 text-fg"><time dateTime={c.granted_at}>{formatDay(c.granted_at)}</time></td>
+                    <td className="type-body-s px-4 py-3 text-fg"><time dateTime={c.created_at}>{formatDay(c.created_at)}</time></td>
                     <td className={`type-body-s px-4 py-3 ${c.last_used_at ? "text-fg" : "text-dim"}`}>
                       {c.last_used_at ? <time dateTime={c.last_used_at}>{lastUsedLabel(c.last_used_at)}</time> : lastUsedLabel(null)}
                     </td>
-                    <td className="px-4 py-3 text-right"><Scopes scopes={c.scopes} /></td>
+                    <td className="px-4 py-3 text-right"><Scopes scopes={[c.scope]} /></td>
                     <td className="px-4 py-3 text-right">
                       <Button variant="danger" size="s" onClick={() => setRevoking(c)} aria-label={`Thu hồi quyền của ${c.client.name}, cấp bởi ${grantorName(c.granted_by)}`}>
                         Thu hồi
@@ -216,13 +216,13 @@ export function AgentConnections() {
               <li key={c.id} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <ClientCell connection={c} />
-                  <Scopes scopes={c.scopes} />
+                  <Scopes scopes={[c.scope]} />
                 </div>
                 <dl className="type-body-s grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                   <dt className="type-micro self-center text-dim uppercase">Người cấp</dt>
                   <dd className="truncate text-right text-fg">{grantorName(c.granted_by)}</dd>
                   <dt className="type-micro self-center text-dim uppercase">Ngày cấp</dt>
-                  <dd className="text-right text-fg">{formatDay(c.granted_at)}</dd>
+                  <dd className="text-right text-fg">{formatDay(c.created_at)}</dd>
                   <dt className="type-micro self-center text-dim uppercase">Dùng cuối</dt>
                   <dd className="text-right text-fg">{lastUsedLabel(c.last_used_at)}</dd>
                 </dl>
@@ -251,8 +251,7 @@ export function AgentConnections() {
           <div className="flex flex-col gap-3 p-6">
             <h2 className="type-h4 text-fg">Thu hồi quyền của {revoking.client.name}?</h2>
             <p className="type-body-s text-soft">
-              {revoking.client.name}
-              {clientHost(revoking.client.uri) ? ` (${clientHost(revoking.client.uri)})` : ""}, cấp bởi {grantorName(revoking.granted_by)} ngày {formatDay(revoking.granted_at)}, mất quyền ngay. Lần gọi tiếp theo bị từ chối; muốn dùng lại phải cho phép từ đầu. Thay đổi đã làm vẫn giữ trong khoá học và Audit log.
+              {revoking.client.name}, cấp bởi {grantorName(revoking.granted_by)} ngày {formatDay(revoking.created_at)}, mất quyền ngay. Lần gọi tiếp theo bị từ chối; muốn dùng lại phải cho phép từ đầu. Thay đổi đã làm vẫn giữ trong khoá học và Audit log.
             </p>
             <div className="mt-3 flex flex-col gap-3 md:flex-row md:justify-end">
               <Button variant="danger" disabled={busy} aria-busy={busy || undefined} onClick={() => void confirmRevoke()} className="max-md:w-full max-md:justify-start md:order-2">
@@ -311,13 +310,12 @@ function ZapBadge() {
 }
 
 function ClientCell({ connection }: { connection: AgentConnection }) {
-  const host = clientHost(connection.client.uri);
   return (
     <span className="flex min-w-0 items-center gap-3">
       <ZapBadge />
       <span className="flex min-w-0 flex-col">
         <span className="type-label-s truncate text-fg">{connection.client.name}</span>
-        {host && <span className="type-micro truncate text-dim uppercase">{host}</span>}
+        <span className="type-micro truncate text-dim uppercase">MCP client</span>
       </span>
     </span>
   );

@@ -35,10 +35,12 @@ const PAGES = [
   { name: "admin badge history", url: `${MEMBER_URL}/admin/badges/history?range=all` },
   { name: "admin audit", url: `${MEMBER_URL}/admin/audit?range=all` },
   { name: "admin agents", url: `${MEMBER_URL}/admin/agents` },
-  { name: "agent consent", url: `${MEMBER_URL}/oauth/authorize?request=req-demo` },
-  { name: "agent consent (expired)", url: `${MEMBER_URL}/oauth/authorize?request=req-expired` },
-  { name: "agent consent (not ready)", url: `${MEMBER_URL}/oauth/authorize?request=req-missing` },
-  { name: "agent consent (guest)", url: `${GUEST_URL}/oauth/authorize?request=req-demo` },
+  // Request ids: MOCK_REQUESTS in lib/api/mock-agent-access.ts.
+  { name: "agent consent", url: `${MEMBER_URL}/oauth/consent?request=mock-request-known-000000000000000000000000` },
+  { name: "agent consent (unknown origin)", url: `${MEMBER_URL}/oauth/consent?request=mock-request-unknown-0000000000000000000000` },
+  { name: "agent consent (expired)", url: `${MEMBER_URL}/oauth/consent?request=mock-request-expired-0000000000000000000000` },
+  { name: "agent consent (not ready)", url: `${MEMBER_URL}/oauth/consent?request=mock-request-known-000000000000000000000000` },
+  { name: "agent consent (guest)", url: `${GUEST_URL}/oauth/consent?request=mock-request-known-000000000000000000000000` },
 ];
 
 /**
@@ -87,6 +89,10 @@ test.describe("axe: no serious or critical violations", () => {
   for (const { name, url } of PAGES) {
     test(name, async ({ page }) => {
       await signInAsAdmin(page);
+      if (name === "agent consent (not ready)") {
+        // The API before the MCP server is deployed: every agent path answers 404.
+        await page.addInitScript(() => localStorage.setItem("dsuc.mockAgentApi", "missing"));
+      }
       await page.goto(url, { waitUntil: "networkidle" });
       await expect(page.locator("main").first()).toBeVisible();
       await page.waitForTimeout(500);
@@ -97,7 +103,16 @@ test.describe("axe: no serious or critical violations", () => {
         await expect(page.getByRole("group", { name: "Thay đổi trước và sau" })).toBeVisible();
       }
       if (name === "agent consent") {
-        await expect(page.getByRole("button", { name: "Cho phép" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Cho phép" })).toBeEnabled();
+      }
+      if (name === "agent consent (unknown origin)") {
+        // Unverified return origin: "Cho phép" stays off until the admin confirms the host.
+        await expect(page.getByRole("button", { name: "Cho phép" })).toBeDisabled();
+        await page.getByRole("checkbox").check();
+        await expect(page.getByRole("button", { name: "Cho phép" })).toBeEnabled();
+      }
+      if (name === "agent consent (not ready)") {
+        await expect(page.getByRole("heading", { name: "Chưa sẵn sàng" })).toBeVisible();
       }
       if (name === "admin agents") {
         // The revoke confirmation is scanned too.
