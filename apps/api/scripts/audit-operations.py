@@ -92,6 +92,18 @@ IMPLEMENTED = {
     "listDepartments": ("apps/api/src/routes/public-content.ts", "apps/api/src/public-content.test.ts"),
     "getHealth": ("apps/api/src/app.ts", "apps/api/src/app.test.ts"),
     "upsertAuthSession": ("apps/api/src/app.ts", "apps/api/src/auth.test.ts"),
+    "agentProtectedResourceMetadata": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentAuthorizationServerMetadata": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentRegisterClient": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentAuthorize": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentToken": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentRevokeToken": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentConsentRequest": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentConsentApprove": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentConsentDeny": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "adminListAgentConnections": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "adminRevokeAgentConnection": ("apps/api/src/features/agent-access/oauth.ts", "apps/api/src/mcp-agents.test.ts"),
+    "agentMcp": ("apps/api/src/features/agent-access/mcp.ts", "apps/api/src/mcp-agents.test.ts"),
 }
 
 
