@@ -3,7 +3,7 @@ import { adminInternalPath } from "@/lib/admin-url";
 export type AdminNavItem = {
   href: string;
   label: string;
-  icon: "shield" | "users" | "file" | "book" | "award" | "sparkle";
+  icon: "shield" | "users" | "file" | "book" | "award" | "sparkle" | "zap";
   /** False while the screen is only a "Sắp có" placeholder. */
   ready: boolean;
 };
@@ -16,7 +16,11 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/badges", label: "Huy hiệu", icon: "award", ready: true },
   { href: "/admin/content", label: "Nội dung trang chủ", icon: "sparkle", ready: true },
   { href: "/admin/audit", label: "Audit log", icon: "file", ready: false },
+  { href: "/admin/agents", label: "Kết nối agent", icon: "zap", ready: true },
 ];
+
+/** Sidebar label of the agent screen, also named on the consent page ("Admin › Kết nối agent"). */
+export const ADMIN_NAV_LABEL_AGENTS = "Kết nối agent";
 
 export const POSITION_LABELS: Record<string, string> = {
   president: "Chủ nhiệm",

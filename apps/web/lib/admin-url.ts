@@ -38,6 +38,13 @@ export function adminInternalPath(path: string): string {
   return isInternalAdminPath(path) ? path : path === "/" ? "/admin/content" : `/admin${path}`;
 }
 
+/** Agent consent page (issue #166). Served as-is on the admin host, never rewritten under /admin. */
+export const OAUTH_CONSENT_PATH = "/oauth/authorize";
+
+export function isOAuthConsentPath(path: string): boolean {
+  return path === OAUTH_CONSENT_PATH || path === `${OAUTH_CONSENT_PATH}/`;
+}
+
 export function canonicalAdminUrl(path: string, search = ""): URL {
   const target = new URL(ADMIN_ORIGIN);
   target.pathname = adminPath(path);

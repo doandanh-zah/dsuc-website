@@ -461,3 +461,21 @@ export function MoreIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** Lightning bolt: agent / MCP client (Admin · Kết nối agent, Audit "Agent · …" chip). */
+export function ZapIcon(props: IconProps) {
+  return (
+    <Icon24 {...props}>
+      <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+    </Icon24>
+  );
+}
+
+/** Small cross for the "Không được" list of the agent consent page. */
+export function XSmallIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 6l6 6M12 6l-6 6" />
+    </Icon>
+  );
+}

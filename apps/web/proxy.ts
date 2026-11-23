@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { canonicalAdminUrl, isAdminHost, isInternalAdminPath, isPublicHost } from "@/lib/admin-url";
+import { ADMIN_ORIGIN, OAUTH_CONSENT_PATH, canonicalAdminUrl, isAdminHost, isInternalAdminPath, isOAuthConsentPath, isPublicHost } from "@/lib/admin-url";
 
 const ASSET = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|pdf|css|js|map|txt|xml|webmanifest)$/i;
 
@@ -11,6 +11,19 @@ export function proxy(request: NextRequest) {
   const rawHost = request.headers.get("host");
   const hostMatch = rawHost?.match(/^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i);
   const hostname = rawHost === null ? request.nextUrl.hostname : hostMatch?.[1].toLowerCase() ?? "";
+  // Agent consent page: lives on the admin origin only; never cached or indexed.
+  if (isOAuthConsentPath(pathname)) {
+    if (isPublicHost(hostname)) {
+      const target = new URL(OAUTH_CONSENT_PATH, ADMIN_ORIGIN);
+      target.search = search;
+      return NextResponse.redirect(target, 308);
+    }
+    const res = NextResponse.next();
+    res.headers.set("Cache-Control", "private, no-store, max-age=0");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    return res;
+  }
   if (isPublicHost(hostname) && isInternalAdminPath(pathname)) {
     return NextResponse.redirect(canonicalAdminUrl(pathname, search), 308);
   }

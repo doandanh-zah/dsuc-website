@@ -8,7 +8,7 @@ describe("robots", () => {
     const { rules, sitemap: map } = robots();
     expect(rules).toMatchObject({ userAgent: "*", allow: "/" });
     const disallow = Array.isArray(rules) ? [] : rules.disallow;
-    expect(disallow).toEqual(["/admin", "/profile", "/playground", "/api"]);
+    expect(disallow).toEqual(["/admin", "/oauth", "/profile", "/playground", "/api"]);
     expect(map).toBe("https://dsuc.website/sitemap.xml");
   });
 });

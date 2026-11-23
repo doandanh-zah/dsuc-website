@@ -50,12 +50,13 @@ export async function collectAuditPages(load: (cursor: string | null) => Promise
 
 // ---- filters --------------------------------------------------------------------------------
 
-/** Figma chips: Tất cả · Tạo · Sửa · Xoá · Duyệt role. Other actions show under "Tất cả" only. */
+/** Figma chips: Tất cả · Tạo · Sửa · Xoá · Duyệt role · Do agent (161:7411). Other actions show under "Tất cả" only. */
 export const AUDIT_KINDS = [
   { value: "create", label: "Tạo" },
   { value: "update", label: "Sửa" },
   { value: "delete", label: "Xoá" },
   { value: "role", label: "Duyệt role" },
+  { value: "agent", label: "Do agent" },
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number]["value"];
 
@@ -104,6 +105,7 @@ export function auditSince(range: AuditRange, now: number = Date.now()): number 
 
 function matchesKind(row: AdminAudit, kind: AuditKind): boolean {
   if (kind === "role") return row.table_name === "role_requests";
+  if (kind === "agent") return row.agent !== null;
   return row.action === kind;
 }
 
@@ -291,7 +293,7 @@ export function auditDiffLines(before: Record<string, unknown> | null, after: Re
 
 // ---- CSV ------------------------------------------------------------------------------------
 
-export const AUDIT_CSV_HEADER = ["Thời gian", "Người làm", "Hành động", "Bảng", "Bản ghi", "Tóm tắt", "Trước", "Sau"];
+export const AUDIT_CSV_HEADER = ["Thời gian", "Người làm", "Agent", "Hành động", "Bảng", "Bản ghi", "Tóm tắt", "Trước", "Sau"];
 
 /** UTF-8 BOM, CRLF, RFC 4180 cells with the formula-injection guard of `csvCell`. */
 export function auditToCsv(rows: readonly AdminAudit[], people: People): string {
@@ -300,6 +302,7 @@ export function auditToCsv(rows: readonly AdminAudit[], people: People): string 
     ...rows.map((r) => [
       formatDateTime(r.created_at),
       actorName(r.actor_user_id, people),
+      r.agent ? r.agent.client_name : "",
       actionLabel(r),
       r.table_name,
       r.record_id,
