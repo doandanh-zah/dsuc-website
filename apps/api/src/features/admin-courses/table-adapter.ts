@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { programAddress } from "../playground/model.ts";
+import {
+  limits,
+  programAddress,
+  safePath,
+} from "../playground/model.ts";
 import type { PoolClient } from "pg";
 import type {
   AdminField,
@@ -83,6 +87,7 @@ const contentFields: Record<ContentTable, readonly AdminField[]> = {
     field("correct_answer", "json"),
     field("explanation", "text"),
     field("sort_order", "number"),
+    field("shuffle_options", "bool"),
   ],
   tests: [
     field("id", "uuid", true),
@@ -91,6 +96,10 @@ const contentFields: Record<ContentTable, readonly AdminField[]> = {
     field("max_attempts", "number"),
     field("cooldown_minutes", "number"),
     field("is_final", "bool"),
+    field("shuffle_questions", "bool"),
+    field("questions_per_attempt", "number"),
+    // Read-only derived count; never accepted as input.
+    { ...field("attempt_count", "number"), editable: false },
   ],
   exercises: [
     identity,
@@ -99,18 +108,49 @@ const contentFields: Record<ContentTable, readonly AdminField[]> = {
     field("program_id", "text"),
     field("public_config", "json"),
     field("official_tests", "json"),
+    field("solution_files", "json"),
   ],
 };
 const columns: Record<ContentTable, string> = {
   chapters: "id,course_id,title,sort_order,visible",
   lessons: "id,course_id,chapter_id,title,kind,content,sort_order,visible",
   questions:
-    "id,lesson_id,prompt,kind,options,correct_answer,explanation,sort_order",
+    "id,lesson_id,prompt,kind,options,correct_answer,explanation,sort_order,shuffle_options",
   tests:
-    "id,course_id,chapter_id,title,time_limit_minutes,pass_percent,max_attempts,cooldown_minutes,is_final",
+    "id,course_id,chapter_id,title,time_limit_minutes,pass_percent,max_attempts,cooldown_minutes,is_final,shuffle_questions,questions_per_attempt,(SELECT count(*)::int FROM test_attempts a WHERE a.test_id=tests.id) AS attempt_count",
   exercises:
-    "id,lesson_id,title,cluster,program_id,public_config,official_tests",
+    "id,lesson_id,title,cluster,program_id,public_config,official_tests,solution_files",
 };
+/** Admin-only reference solution: same shape and limits as a learner submission. */
+function solutionFiles(value: unknown): Record<string, string> | null {
+  if (value === undefined || value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    invalid("solution_files");
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (!entries.length || entries.length > limits.files)
+    invalid("solution_files");
+  const out: Record<string, string> = Object.create(null);
+  let bytes = 0;
+  for (const [path, source] of entries) {
+    if (
+      !safePath(path) ||
+      typeof source !== "string" ||
+      !validUnicode(source) ||
+      Buffer.byteLength(source, "utf8") > limits.fileBytes
+    )
+      invalid("solution_files");
+    bytes += Buffer.byteLength(source, "utf8");
+    out[path] = source;
+  }
+  if (bytes > limits.totalBytes) invalid("solution_files");
+  return out;
+}
+/** Keep reference solutions and derived counts out of the audit trail. */
+function redactRow(row: Record<string, unknown> | null) {
+  if (!row) return row;
+  const { attempt_count: _count, solution_files, ...rest } = row;
+  return solution_files == null ? rest : { ...rest, solution_files: "[redacted]" };
+}
 function boundedJson(value: unknown, name: string): unknown {
   let nodes = 0;
   const visit = (v: unknown, depth: number) => {
@@ -182,8 +222,13 @@ function validateQuestion(v: Record<string, unknown>) {
         : text(v.explanation, "explanation", 20000),
     sort_order:
       v.sort_order === undefined ? 1 : integer(v.sort_order, "sort_order"),
+    shuffle_options:
+      v.shuffle_options === undefined || v.shuffle_options === null
+        ? false
+        : bool(v.shuffle_options, "shuffle_options"),
   };
   if (!["choice", "text", "code"].includes(q.kind)) invalid("kind");
+  if (q.shuffle_options && q.kind !== "choice") invalid("shuffle_options");
   if (q.kind !== "code") {
     const answers = Array.isArray(q.correct_answer)
       ? q.correct_answer
@@ -229,7 +274,9 @@ async function mutateContent(
   ctx: Context,
   table: ContentTable,
 ): Promise<Record<string, unknown> | null> {
-  const allowed = contentFields[table].map((f) => f.name);
+  const allowed = contentFields[table]
+    .filter((f) => f.editable)
+    .map((f) => f.name);
   const required =
     ctx.operation === "create"
       ? contentFields[table].filter((f) => f.required).map((f) => f.name)
@@ -412,7 +459,7 @@ async function mutateContent(
           const q = validateQuestion({ ...(existing ?? {}), ...input });
           if (ctx.operation === "create")
             await client.query(
-              "INSERT INTO questions(id,lesson_id,prompt,kind,options,correct_answer,explanation,sort_order) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8)",
+              "INSERT INTO questions(id,lesson_id,prompt,kind,options,correct_answer,explanation,sort_order,shuffle_options) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9)",
               [
                 id,
                 lessonId,
@@ -422,11 +469,12 @@ async function mutateContent(
                 JSON.stringify(q.correct_answer),
                 q.explanation,
                 q.sort_order,
+                q.shuffle_options,
               ],
             );
           else
             await client.query(
-              "UPDATE questions SET prompt=$2,kind=$3,options=$4::jsonb,correct_answer=$5::jsonb,explanation=$6,sort_order=$7 WHERE id=$1",
+              "UPDATE questions SET prompt=$2,kind=$3,options=$4::jsonb,correct_answer=$5::jsonb,explanation=$6,sort_order=$7,shuffle_options=$8 WHERE id=$1",
               [
                 id,
                 q.prompt,
@@ -435,6 +483,7 @@ async function mutateContent(
                 JSON.stringify(q.correct_answer),
                 q.explanation,
                 q.sort_order,
+                q.shuffle_options,
               ],
             );
         }
@@ -451,6 +500,8 @@ async function mutateContent(
           max_attempts: 3,
           cooldown_minutes: 30,
           is_final: false,
+          shuffle_questions: false,
+          questions_per_attempt: null,
         };
         const time =
           input.time_limit_minutes === undefined
@@ -472,9 +523,26 @@ async function mutateContent(
           input.is_final === undefined
             ? old.is_final
             : bool(input.is_final, "is_final");
+        const shuffleQuestions =
+          input.shuffle_questions === undefined
+            ? old.shuffle_questions
+            : bool(input.shuffle_questions, "shuffle_questions");
+        const perAttempt =
+          input.questions_per_attempt === undefined
+            ? old.questions_per_attempt
+            : input.questions_per_attempt === null
+              ? null
+              : integer(
+                  input.questions_per_attempt,
+                  "questions_per_attempt",
+                  1,
+                  200,
+                );
+        // The draft may hold fewer questions now; the hard bound is enforced at
+        // publish time against the questions actually published.
         await client.query(
-          "UPDATE tests SET time_limit_minutes=$2,pass_percent=$3,max_attempts=$4,cooldown_minutes=$5,is_final=$6 WHERE id=$1",
-          [id, time, pass, max, cooldown, final],
+          "UPDATE tests SET time_limit_minutes=$2,pass_percent=$3,max_attempts=$4,cooldown_minutes=$5,is_final=$6,shuffle_questions=$7,questions_per_attempt=$8 WHERE id=$1",
+          [id, time, pass, max, cooldown, final, shuffleQuestions, perAttempt],
         );
       } else {
         if (ctx.operation === "delete") {
@@ -526,9 +594,10 @@ async function mutateContent(
           );
           if (!Array.isArray(official) || official.length > 200)
             invalid("official_tests");
+          const solution = solutionFiles(v.solution_files);
           if (ctx.operation === "create")
             await client.query(
-              "INSERT INTO exercises(id,lesson_id,title,program_id,public_config,official_tests) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)",
+              "INSERT INTO exercises(id,lesson_id,title,program_id,public_config,official_tests,solution_files) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)",
               [
                 id,
                 lessonId,
@@ -536,17 +605,19 @@ async function mutateContent(
                 program,
                 JSON.stringify(config),
                 JSON.stringify(official),
+                solution === null ? null : JSON.stringify(solution),
               ],
             );
           else
             await client.query(
-              "UPDATE exercises SET title=$2,program_id=$3,public_config=$4::jsonb,official_tests=$5::jsonb WHERE id=$1",
+              "UPDATE exercises SET title=$2,program_id=$3,public_config=$4::jsonb,official_tests=$5::jsonb,solution_files=$6::jsonb WHERE id=$1",
               [
                 id,
                 title,
                 program,
                 JSON.stringify(config),
                 JSON.stringify(official),
+                solution === null ? null : JSON.stringify(solution),
               ],
             );
         }
@@ -565,8 +636,8 @@ async function mutateContent(
       ctx.operation,
       table,
       id,
-      existing ?? null,
-      after ?? null,
+      redactRow(existing ?? null),
+      redactRow(after ?? null),
     );
     return after ?? null;
   });

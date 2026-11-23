@@ -21,6 +21,8 @@ import {
   publication,
   publicContent,
   publicQuestion,
+  drawAttemptQuestions,
+  drawSize,
   safeText,
   uuid,
   visibleLessons,
@@ -331,7 +333,7 @@ async function courseDetail(db: Query, user: User, course: Course, s: State) {
           ...lessonRef(i),
           question_count:
             i.lesson.kind === "test"
-              ? course.published._academy.tests[i.lesson.id]!.questions.length
+              ? drawSize(course.published._academy.tests[i.lesson.id]!)
               : course.published._academy.lessons[i.lesson.id]!.questions
                   .length,
           completed: !isLocked && done(s, i, course),
@@ -504,7 +506,7 @@ export async function getLesson(db: RouteDatabase, user: Account, id: string) {
       prev: neighbor(-1),
       next: neighbor(1),
       content: publicContent(body.content, item.lesson.kind),
-      questions: body.questions.map(publicQuestion),
+      questions: body.questions.map((q) => publicQuestion(q, true)),
       answers,
     };
   });
@@ -702,7 +704,7 @@ function attemptDto(a: AttemptRow) {
     attempt_number: a.attempt_number,
     started_at: a.started_at.toISOString(),
     expires_at: a.expires_at.toISOString(),
-    questions: privateQuestions(a.questions_snapshot).map(publicQuestion),
+    questions: privateQuestions(a.questions_snapshot).map((q) => publicQuestion(q)),
     answers: a.answers,
     flagged: a.flagged,
     saved_at: a.saved_at?.toISOString() ?? null,
@@ -887,7 +889,7 @@ export async function getTest(db: RouteDatabase, user: Account, id: string) {
       chapter: { number: item.chapterIndex + 1, title: item.chapter.title },
       title: item.lesson.title,
       description: test.description,
-      question_count: test.questions.length,
+      question_count: drawSize(test),
       time_limit_minutes: test.time_limit_minutes,
       pass_percent: test.pass_percent,
       max_attempts: test.max_attempts,
@@ -948,7 +950,9 @@ export async function startAttempt(
           attempts.length + 1,
           now,
           new Date(now.getTime() + policy.time_limit_minutes * 60000),
-          JSON.stringify(course.published._academy.tests[id]!.questions),
+          JSON.stringify(
+            drawAttemptQuestions(course.published._academy.tests[id]!),
+          ),
           JSON.stringify(policy),
         ],
       )

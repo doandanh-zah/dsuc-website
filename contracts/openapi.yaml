@@ -1245,7 +1245,7 @@ paths:
         - "Admin"
       operationId: "adminListTableRows"
       summary: "admin List Table Rows"
-      description: "Allowlisted table names, no raw SQL."
+      description: "Allowlisted table names, no raw SQL. Rows of questions, tests and exercises follow AdminQuestionRow, AdminTestRow (with read-only attempt_count) and AdminExerciseRow (with admin-only solution_files)."
       security:
         -
           privyBearer: []
@@ -5462,6 +5462,88 @@ components:
     AdminRecord:
       type: "object"
       additionalProperties: true
+    AdminQuestionRow:
+      description: "Row shape of /admin/tables/questions (extends AdminRecord). Admin only; learners never receive correct_answer or explanation."
+      type: "object"
+      additionalProperties: true
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        lesson_id:
+          type: "string"
+          format: "uuid"
+        prompt:
+          type: "string"
+        kind:
+          type: "string"
+          enum: ["choice", "text", "code"]
+        options:
+          type: ["array", "null"]
+        correct_answer: {}
+        explanation:
+          type: ["string", "null"]
+        sort_order:
+          type: "integer"
+        shuffle_options:
+          description: "Writable boolean, default false, true only for kind=choice (else 422 field=shuffle_options). When true the server returns this question's options to learners in random order (per request for quiz lessons; fixed per attempt for tests). Grading is by option id and the response never discloses correctness."
+          type: "boolean"
+          default: false
+    AdminTestRow:
+      description: "Row shape of /admin/tables/tests (extends AdminRecord). Policy fields are writable via PATCH; attempt_count is derived and read-only (sending it yields 422 unknown_field)."
+      type: "object"
+      additionalProperties: true
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        time_limit_minutes:
+          type: "integer"
+        pass_percent:
+          type: "integer"
+        max_attempts:
+          type: "integer"
+        cooldown_minutes:
+          type: "integer"
+        is_final:
+          type: "boolean"
+        shuffle_questions:
+          description: "Writable boolean, default false. When true the server shuffles question order for each new attempt; the order is persisted with the attempt."
+          type: "boolean"
+          default: false
+        questions_per_attempt:
+          description: "Writable integer >= 1 or null (default null = all questions). Each new attempt draws this many random questions from the test; the drawn set is persisted with the attempt and score/percent/review use exactly that set. Publish fails with 422 invalid_course, field=lessons.{id}, when the value exceeds the number of test questions."
+          type: ["integer", "null"]
+          minimum: 1
+        attempt_count:
+          description: "Read-only count of learner attempts (open and submitted) on this test, for warning admins before they change policy."
+          type: "integer"
+          minimum: 0
+          readOnly: true
+    AdminExerciseRow:
+      description: "Row shape of /admin/tables/exercises (extends AdminRecord)."
+      type: "object"
+      additionalProperties: true
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        lesson_id:
+          type: "string"
+          format: "uuid"
+        title:
+          type: "string"
+        program_id:
+          type: ["string", "null"]
+        public_config:
+          type: "object"
+        official_tests:
+          type: "array"
+        solution_files:
+          description: "Admin-only reference solution, null when unset. Map of file path to source text with the same limits as a learner submission (1-16 files, safe relative paths, 32768 bytes per file, 65536 total; else 422 field=solution_files). Stored only in the exercises row: never copied into the publication (not even _academy), any learner payload, audit_log (redacted) or logs."
+          type: ["object", "null"]
+          additionalProperties:
+            type: "string"
     AdminAudit:
       type: "object"
       additionalProperties: false
