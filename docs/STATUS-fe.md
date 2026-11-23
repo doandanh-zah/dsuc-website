@@ -314,7 +314,7 @@ Branch `fe/admin-lesson-questions` (dựng trên PR 1 `fe/admin-lesson-content`)
 - Đổi thứ tự: chỉ `PATCH sort_order` các câu có vị trí đổi. Mỗi lần ghi bảng xong nạp lại `GET /admin/courses/{id}` (`updated_at`, `pending_changes`).
 - Xoá câu code: gỡ `question_id` khỏi exercise trước rồi `DELETE` (backend trả 409 `record_in_use` nếu còn tham chiếu). Chưa kiểm chứng trên API thật rằng exercise không có `question_id` vẫn hợp lệ khi publish (bài đó không còn câu code nào trỏ tới).
 - Publish 422 `invalid_course` trên bài có câu code: thông báo cần vận hành duyệt program + bộ test chính thức.
-- Ô chờ Backend (#162): xáo phương án, xáo câu, số câu mỗi lượt hiện tắt kèm "Chờ Backend", không gửi. Bỏ "Hết giờ tự nộp" (server luôn tự nộp) và cảnh báo số lượt đã làm (API chưa có `attempt_count`). Cấu hình Playground đầy đủ chưa làm.
+- Ô chờ Backend (#162): xáo phương án, xáo câu, số câu mỗi lượt hiện tắt kèm "Chờ Backend", không gửi. Bỏ "Hết giờ tự nộp" (server luôn tự nộp) và cảnh báo số lượt đã làm (API chưa có `attempt_count`). Cấu hình Playground đầy đủ chưa làm. (Cập nhật 23/11: các ô này đã bật ở `fe/admin-authoring-options`.)
 - Mock: `questions` / `tests` / `exercises` theo catalog khoá (đáp án chỉ ở phía admin; câu hỏi phía học viên mock vẫn lấy từ nội dung mẫu, không lấy từ bảng admin), kiểm tra như backend (422 `invalid_field` theo field, `unknown_field`, 409 `id_conflict` / `record_in_use`), publish luôn 422 cho câu code (mock không có duyệt vận hành).
 - Chưa kiểm chứng: ghi thật trên `api.dsuc.website`.
 ## RPC ví qua server · 22/11/2026
@@ -341,15 +341,10 @@ Quyết định của chủ dự án (22/11), FE tự làm, không cần Backend
 - Banner 409 `stale_draft` chỉ khi lưu cấu trúc khoá; sau mỗi lần ghi bảng FE nạp lại `updated_at` của khoá.
 - "Xem như học viên" dựng ở trình duyệt từ dữ liệu admin bằng component học viên.
 
-**Còn cần Backend (issue #162)**, frame giữ ô và gắn nhãn "Chờ Backend #162"; FE ẩn hoặc vô hiệu các ô này cho tới khi API có:
+**Còn cần Backend (issue #162).** Xáo phương án, xáo câu, số câu mỗi lượt, `attempt_count` và lời giải mẫu đã có từ backend #170 và đã bật ở `fe/admin-authoring-options` (xem mục dưới). Còn lại:
 
 | Màn | Ô trên frame | Đề nghị trường |
 |---|---|---|
-| Câu hỏi | Xáo thứ tự phương án (mỗi câu) | `questions.shuffle_options` (server xáo khi trả câu) |
-| Bài test | Xáo thứ tự câu, xáo phương án | `tests.shuffle_questions`, `tests.shuffle_options` |
-| Bài test | Số câu mỗi lượt | `tests.questions_per_attempt` (null = tất cả) |
-| Bài test | Cảnh báo "Đã có N lượt làm" | `attempt_count` (chỉ đọc) ở dòng `tests` trong API admin |
-| Playground | Lời giải mẫu + "Chạy test với lời giải mẫu" | Trường chỉ admin trên `exercises` (ví dụ `solution_files`), không đi vào `public_config` |
 | Câu hỏi (sau) | Chọn nhiều đáp án | Kiểu câu mới, chấm khớp đủ tập đáp án |
 
 Frontend không sửa `contracts/` hay `apps/api/`.
@@ -362,5 +357,17 @@ Branch `fe/admin-lesson-playground`. Màn `/admin/courses/:course/lessons/:lesso
 - Kiểm tra trước ở trình duyệt theo luật `bundle` của backend (đường dẫn an toàn, ≤ 16 file, 32 KB/file, 64 KB tổng, entry sửa được, file test và .rs/.toml khoá, tên test duy nhất, ≤ 10 gợi ý, Program Id base58 32 byte, số test ẩn = số test công khai). Lưu nháp chỉ cần tên, Program Id hợp lệ hoặc trống, JSON hợp lệ.
 - Program Id: kiểm tra bằng RPC devnet (`createDevnetChain`, đã chặn genesis khác devnet), account phải executable. Mock: mô phỏng.
 - **Sửa PR 2:** backend không cho đổi hoặc gỡ `public_config.question_id` một khi đã gắn (409 `id_conflict`). Màn câu hỏi giờ chỉ gắn bài Playground chưa có câu; không còn "gỡ liên kết". Xoá câu code đang gắn bài Playground thì xoá bài Playground trước (hộp xác nhận nói rõ). Mock cũng chặn như backend.
-- "Lời giải mẫu" / "Chạy test với lời giải mẫu": ẩn, chờ `solution_files` (#162).
+- "Lời giải mẫu" / "Chạy test với lời giải mẫu": đã bật ở `fe/admin-authoring-options` (`solution_files`, backend #170).
 - Chưa kiểm chứng: ghi thật trên `api.dsuc.website`; RPC devnet thật từ trình duyệt (sandbox không gọi ra ngoài; logic dùng chung với Playground học viên đã chạy production).
+
+## Admin · Tuỳ chọn soạn câu, bài test và lời giải mẫu · 23/11/2026
+
+Branch `fe/admin-authoring-options`, theo backend #170 (issue #162; `contracts/openapi.yaml`, `docs/BE-ACADEMY-AUTHORING.md`). Bỏ các nhãn "Chờ Backend #162" trên màn soạn câu, bài test và Cấu hình Playground.
+
+- Câu Một đáp án: công tắc **Xáo thứ tự phương án** → `questions.shuffle_options`. FE chỉ gửi `true` cho `kind=choice`; câu Điền / Bài code luôn gửi `false` (PATCH được ghép lên dòng cũ, `true` ở loại khác là 422). Sao chép câu giữ giá trị.
+- Bài test: **Số câu mỗi lượt** (trống = tất cả, 1–200 → `tests.questions_per_attempt`, null khi trống), **Xáo thứ tự câu** (`tests.shuffle_questions`), cùng tự lưu với cài đặt test. Số câu mỗi lượt lớn hơn số câu của bài: lưu được nhưng báo lỗi tại ô và chặn xuất bản (backend 422 `invalid_course` `lessons.{id}`). Xáo phương án đặt ở từng câu, không ở cấp bài test. Tóm tắt hiện "N/M mỗi lượt" và thứ tự.
+- `attempt_count` (chỉ đọc) đọc từ dòng `tests`; > 0 thì màn sửa bài hiện "Đã có N lượt làm. Sửa câu, điểm đạt hay cách bốc câu chỉ áp dụng cho lượt mới sau khi xuất bản; kết quả cũ giữ nguyên." FE không bao giờ gửi `attempt_count`.
+- Cấu hình Playground: tab **Code mẫu / Lời giải** cho file sửa được; lời giải lưu cùng "Lưu nháp" thành `exercises.solution_files` (`{ path: source }`, chỉ file sửa được có nội dung, `null` khi không còn), kiểm trước giới hạn 16 file / 32 KB / 64 KB / đường dẫn an toàn. Đổi tên file chuyển lời giải theo, xoá file xoá lời giải. `solution_files` không vào `public_config`, "Xem như học viên" hay dữ liệu học viên (unit test).
+- **Chạy test với lời giải mẫu**: mở Playground học viên (chế độ xem trước, không nộp) với file sửa được thay bằng lời giải, tự chạy `npm test` khi ví playground sẵn sàng; sandbox và chain devnet như Playground hiện có (mock: chain mô phỏng). Không ghi gì lên máy chủ.
+- Mock: kiểm `shuffle_options` (chỉ choice), `shuffle_questions`, `questions_per_attempt` (1–200 hoặc null), `attempt_count` gửi lên → `unknown_field`, seed 31 lượt cho `l-2-t`; `solution_files` theo giới hạn, che trong audit; publish từ chối số câu mỗi lượt lớn hơn số câu.
+- Chưa kiểm chứng: ghi thật trên `api.dsuc.website`; chạy lời giải trên devnet thật từ trình duyệt (sandbox ở đây không gọi ra ngoài).

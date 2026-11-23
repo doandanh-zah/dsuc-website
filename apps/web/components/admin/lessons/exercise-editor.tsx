@@ -26,7 +26,8 @@ import {
   languageOfPath,
   publicConfig,
   sameExercise,
-
+  solutionFiles,
+  withSolution,
   type ExerciseDraft,
   type FileLanguage,
   type FileRole,
@@ -104,6 +105,18 @@ export function previewExercise(id: string, d: ExerciseDraft): Exercise {
 }
 
 /**
+ * "Chạy test với lời giải mẫu": the learner exercise with each editable file replaced by its solution. The id
+ * carries a hash of the files so a changed solution never reopens an older playground draft.
+ */
+export function solutionRun(id: string, d: ExerciseDraft): Exercise {
+  const run = previewExercise(id, withSolution(d));
+  const all = JSON.stringify(run.files);
+  let h = 0;
+  for (let i = 0; i < all.length; i++) h = (Math.imul(31, h) + all.charCodeAt(i)) | 0;
+  return { ...run, id: `solution-${id}-${(h >>> 0).toString(36)}` };
+}
+
+/**
  * Figma 149:5901 / 149:6274 "Cấu hình Playground": the exercise of a code question. Saved with "Lưu nháp"
  * (or Ctrl+S) through /admin/tables/exercises; "Xuất bản" saves, then publishes the course, which the
  * server refuses (422 `invalid_course`, `field = lessons.<id>`) until operators approve the program and
@@ -129,7 +142,9 @@ export function ExerciseEditor() {
   const [publishing, setPublishing] = useState(false);
   const [selected, setSelected] = useState(0);
   const [check, setCheck] = useState<ProgramCheck>({ state: "idle" });
-  const [previewOpen, setPreviewOpen] = useState(false);
+  // "learner": Xem như học viên (code mẫu); "solution": Chạy test với lời giải mẫu.
+  const [previewOpen, setPreviewOpen] = useState<"learner" | "solution" | false>(false);
+  const [codeView, setCodeView] = useState<"sample" | "solution">("sample");
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editingFile, setEditingFile] = useState<number | "new" | null>(null);
@@ -318,6 +333,9 @@ export function ExerciseEditor() {
   const set = (patch: Partial<ExerciseDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const state: SaveState = saveState === "saving" || saveState === "error" ? saveState : dirty ? "dirty" : "saved";
   const file = draft.files[selected] ?? draft.files[0];
+  const showSolution = codeView === "solution" && file?.role === "editable";
+  const solution = solutionFiles(draft);
+  const solutionErrors = problems.filter((p) => p.field === "solution");
   const publishBlockers = problems;
 
   const actions = (
@@ -359,7 +377,7 @@ export function ExerciseEditor() {
         <div className="flex min-w-0 flex-wrap items-center gap-3 lg:max-w-[60%] lg:justify-end">
           <SaveStatus state={state} savedAt={savedAt} error={saveError} pending={course.pending_changes} onRetry={() => void save()} />
           <div className="flex items-center gap-3 max-lg:hidden">
-            <Button variant="ghost" size="s" onClick={() => setPreviewOpen(true)}>
+            <Button variant="ghost" size="s" onClick={() => setPreviewOpen("learner")}>
               Xem như học viên
             </Button>
             {actions}
@@ -492,19 +510,63 @@ export function ExerciseEditor() {
                   </button>
                 ))}
               </div>
+              {file.role === "editable" && (
+                <div role="group" aria-label="Nội dung file" className="flex items-center gap-1 border-b border-line-subtle px-2 py-1.5">
+                  {(
+                    [
+                      ["sample", "Code mẫu"],
+                      ["solution", "Lời giải"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={showSolution === (v === "solution")}
+                      onClick={() => setCodeView(v)}
+                      className={`type-micro whitespace-nowrap rounded-sm px-2.5 py-1.5 ${showSolution === (v === "solution") ? "bg-surface-selected text-fg" : "text-soft hover:text-fg"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <span className="type-micro ml-auto min-w-0 truncate px-2 text-dim">{showSolution ? "Chỉ admin thấy, học viên không nhận" : "Học viên nhận file này"}</span>
+                </div>
+              )}
               <CodeEditor
-                path={`${selected}:${file.path}`}
-                value={file.content}
+                path={`${selected}:${showSolution ? "solution" : "sample"}:${file.path}`}
+                value={showSolution ? (draft.solution[file.path] ?? "") : file.content}
                 language={file.language}
-                onChange={(_, content) => set({ files: draft.files.map((f, i) => (i === selected ? { ...f, content } : f)) })}
+                onChange={(_, content) =>
+                  showSolution
+                    ? set({ solution: { ...draft.solution, [file.path]: content } })
+                    : set({ files: draft.files.map((f, i) => (i === selected ? { ...f, content } : f)) })
+                }
                 className="h-[360px]"
               />
               <p className="type-micro border-t border-line-subtle px-3 py-2 text-dim">
-                {FILE_ROLE_LABELS[file.role]} · {file.language} · {new TextEncoder().encode(file.content).length.toLocaleString("vi-VN")} / 32 768 byte
-                {errorOf(`files.${selected}.content`) ? ` · ${errorOf(`files.${selected}.content`)}` : ""}
+                {showSolution ? "Lời giải mẫu" : FILE_ROLE_LABELS[file.role]} · {file.language} ·{" "}
+                {new TextEncoder().encode(showSolution ? (draft.solution[file.path] ?? "") : file.content).length.toLocaleString("vi-VN")} / 32 768 byte
+                {!showSolution && errorOf(`files.${selected}.content`) ? ` · ${errorOf(`files.${selected}.content`)}` : ""}
               </p>
             </section>
           )}
+
+          <Card title="Lời giải mẫu">
+            <p className="type-body-s text-soft">
+              Viết lời giải ở tab Lời giải của từng file sửa được. Lưu cùng bản nháp (solution_files), chỉ admin thấy: không vào cấu hình học viên, không vào bản xuất bản.
+            </p>
+            <p className="type-body-s text-fg">
+              {solution ? `${Object.keys(solution).length} file có lời giải: ${Object.keys(solution).join(", ")}` : "Chưa có lời giải."}
+            </p>
+            {solutionErrors.map((p) => (
+              <p key={p.message} className="type-body-s text-danger">
+                {p.message}
+              </p>
+            ))}
+            <Button variant="secondary" size="s" className="self-start" disabled={!solution} onClick={() => setPreviewOpen("solution")}>
+              Chạy test với lời giải mẫu
+            </Button>
+            <p className="type-body-s text-dim">Chạy trong sandbox Playground trên devnet bằng ví playground của bạn; không nộp bài, không ghi gì lên máy chủ.</p>
+          </Card>
 
           <TestsCard draft={draft} set={set} errorOf={errorOf} />
 
@@ -546,21 +608,31 @@ export function ExerciseEditor() {
             setSelected(draft.files.length);
           } else if (typeof editingFile === "number") {
             const old = draft.files[editingFile];
-            set({ files: draft.files.map((x, i) => (i === editingFile ? f : x)), entry: draft.entry === old.path ? f.path : draft.entry });
+            const { [old.path]: moved, ...rest } = draft.solution;
+            set({
+              files: draft.files.map((x, i) => (i === editingFile ? f : x)),
+              entry: draft.entry === old.path ? f.path : draft.entry,
+              solution: moved !== undefined && f.role === "editable" ? { ...rest, [f.path]: moved } : rest,
+            });
           }
           setEditingFile(null);
         }}
       />
 
-      <Sheet open={previewOpen} onClose={() => setPreviewOpen(false)} label="Xem như học viên" variant="wide">
+      <Sheet open={previewOpen !== false} onClose={() => setPreviewOpen(false)} label={previewOpen === "solution" ? "Chạy test với lời giải mẫu" : "Xem như học viên"} variant="wide">
         <div className="flex h-full flex-col">
           <div className="flex items-center justify-between gap-3 border-b border-line-subtle px-5 py-4">
-            <p className="type-micro text-(--warning)">Xem như học viên · bản nháp, không nộp bài được</p>
+            <p className="type-micro text-(--warning)">
+              {previewOpen === "solution" ? "Chạy test với lời giải mẫu · chỉ admin, không nộp bài được" : "Xem như học viên · bản nháp, không nộp bài được"}
+            </p>
             <button type="button" onClick={() => setPreviewOpen(false)} aria-label="Đóng xem trước" className="flex rounded-sm text-soft hover:text-fg" autoFocus>
               <CloseIcon size={20} />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto">{previewOpen && <Playground exercise={previewExercise(exerciseId ?? "new", draft)} preview />}</div>
+          <div className="flex-1 overflow-y-auto">
+            {previewOpen === "learner" && <Playground exercise={previewExercise(exerciseId ?? "new", draft)} preview />}
+            {previewOpen === "solution" && <Playground exercise={solutionRun(exerciseId ?? "new", draft)} preview autoTest />}
+          </div>
         </div>
       </Sheet>
 
@@ -704,7 +776,9 @@ function FilesCard({
                       icon: <TrashIcon size={16} />,
                       danger: true,
                       onSelect: () => {
-                        set({ files: draft.files.filter((_, j) => j !== i), entry: draft.entry === f.path ? "" : draft.entry });
+                        const solution = { ...draft.solution };
+                        delete solution[f.path];
+                        set({ files: draft.files.filter((_, j) => j !== i), entry: draft.entry === f.path ? "" : draft.entry, solution });
                         onSelect(0);
                       },
                     },

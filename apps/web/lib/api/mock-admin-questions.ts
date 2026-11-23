@@ -3,6 +3,7 @@
 // live only here (the admin side); the learner mock keeps its own public questions
 // (./mock-academy-content.ts) and never reads these rows.
 
+import { isSafePath } from "@/lib/admin/exercise-config";
 import { POLICY_RANGES, type PolicyNumberField } from "@/lib/admin/lesson-questions";
 import { ApiError } from "./errors";
 import { writeAudit } from "./mock-admin";
@@ -18,11 +19,33 @@ export type MockQuestionRow = {
   correct_answer: string | string[] | null;
   explanation: string | null;
   sort_order: number | null;
+  shuffle_options?: boolean;
 };
-export type MockTestPolicy = { time_limit_minutes: number; pass_percent: number; max_attempts: number; cooldown_minutes: number; is_final: boolean };
-export type MockExerciseRow = { id: string; lesson_id: string; title: string; cluster: "devnet"; program_id: string | null; public_config: Record<string, unknown>; official_tests: unknown };
+export type MockTestPolicy = {
+  time_limit_minutes: number;
+  pass_percent: number;
+  max_attempts: number;
+  cooldown_minutes: number;
+  is_final: boolean;
+  shuffle_questions?: boolean;
+  questions_per_attempt?: number | null;
+};
+export type MockExerciseRow = {
+  id: string;
+  lesson_id: string;
+  title: string;
+  cluster: "devnet";
+  program_id: string | null;
+  public_config: Record<string, unknown>;
+  official_tests: unknown;
+  /** Admin-only reference solution; never copied into public_config or the learner payload. */
+  solution_files?: Record<string, string> | null;
+};
 
-const DEFAULT_POLICY: MockTestPolicy = { time_limit_minutes: 15, pass_percent: 70, max_attempts: 3, cooldown_minutes: 30, is_final: false };
+const DEFAULT_POLICY: MockTestPolicy = { time_limit_minutes: 15, pass_percent: 70, max_attempts: 3, cooldown_minutes: 30, is_final: false, shuffle_questions: false, questions_per_attempt: null };
+
+/** Seeded learner attempts (read-only `attempt_count`), so the editor shows its warning. */
+const MOCK_ATTEMPTS: Record<string, number> = { "l-2-t": 31 };
 
 /** Seeded admin rows for Rust & Anchor (c-1), so the screens have something to show. */
 function seed(courseId: string): { questions: MockQuestionRow[]; exercises: MockExerciseRow[] } {
@@ -134,7 +157,9 @@ function draftLessonOwner(catalog: MockCatalog, lessonId: string): { index: numb
 }
 
 /** §4 checks for one question; throws 422 with the field. */
-export function checkQuestion(q: Pick<MockQuestionRow, "prompt" | "kind" | "options" | "correct_answer" | "explanation">): void {
+export function checkQuestion(q: Pick<MockQuestionRow, "prompt" | "kind" | "options" | "correct_answer" | "explanation" | "shuffle_options">): void {
+  if (q.shuffle_options != null && typeof q.shuffle_options !== "boolean") throw invalid("shuffle_options");
+  if (q.shuffle_options && q.kind !== "choice") throw invalid("shuffle_options");
   if (typeof q.prompt !== "string" || !q.prompt.trim() || q.prompt.length > 20000) throw invalid("prompt");
   if (!["choice", "text", "code"].includes(q.kind)) throw invalid("kind");
   if (q.explanation != null && (typeof q.explanation !== "string" || q.explanation.length > 20000)) throw invalid("explanation");
@@ -157,9 +182,10 @@ export function checkQuestion(q: Pick<MockQuestionRow, "prompt" | "kind" | "opti
   if (keys.some((k) => !ids.includes(k))) throw invalid("options");
 }
 
-const QUESTION_FIELDS = ["id", "lesson_id", "prompt", "kind", "options", "correct_answer", "explanation", "sort_order"];
-const TEST_FIELDS = ["id", "time_limit_minutes", "pass_percent", "max_attempts", "cooldown_minutes", "is_final"];
-const EXERCISE_FIELDS = ["id", "lesson_id", "title", "program_id", "public_config", "official_tests"];
+const QUESTION_FIELDS = ["id", "lesson_id", "prompt", "kind", "options", "correct_answer", "explanation", "sort_order", "shuffle_options"];
+// attempt_count is read-only: sending it is an unknown field, like the backend.
+const TEST_FIELDS = ["id", "time_limit_minutes", "pass_percent", "max_attempts", "cooldown_minutes", "is_final", "shuffle_questions", "questions_per_attempt"];
+const EXERCISE_FIELDS = ["id", "lesson_id", "title", "program_id", "public_config", "official_tests", "solution_files"];
 
 function unknownFields(input: Record<string, unknown>, allowed: string[]) {
   for (const k of Object.keys(input)) if (!allowed.includes(k)) throw new ApiError(422, "unknown_field", `Không có cột ${k}.`, k);
@@ -201,6 +227,7 @@ function questions(method: string, rowId: string | null, params: URLSearchParams
       correct_answer: (input.correct_answer ?? null) as MockQuestionRow["correct_answer"],
       explanation: (input.explanation ?? null) as string | null,
       sort_order: typeof input.sort_order === "number" ? input.sort_order : null,
+      shuffle_options: (input.shuffle_options ?? false) as boolean,
     };
     checkQuestion(row);
     touch(catalog, owner.index, { questions: [...list, row] });
@@ -238,7 +265,15 @@ function questions(method: string, rowId: string | null, params: URLSearchParams
 function testRow(course: StoredCourse, lessonId: string) {
   const ch = course.draft.chapters.find((c) => c.lessons.some((l) => l.id === lessonId))!;
   const l = ch.lessons.find((x) => x.id === lessonId)!;
-  return { id: lessonId, course_id: course.id, chapter_id: ch.id, title: l.title, ...(course.tests?.[lessonId] ?? DEFAULT_POLICY) };
+  return {
+    id: lessonId,
+    course_id: course.id,
+    chapter_id: ch.id,
+    title: l.title,
+    ...DEFAULT_POLICY,
+    ...course.tests?.[lessonId],
+    attempt_count: MOCK_ATTEMPTS[lessonId] ?? 0,
+  };
 }
 
 function tests(method: string, rowId: string | null, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
@@ -258,7 +293,7 @@ function tests(method: string, rowId: string | null, params: URLSearchParams, in
   const input = body(init);
   unknownFields(input, TEST_FIELDS);
   const course = catalog.courses[owner.index];
-  const before = course.tests?.[rowId] ?? DEFAULT_POLICY;
+  const before = { ...DEFAULT_POLICY, ...course.tests?.[rowId] };
   const after = { ...before };
   for (const k of Object.keys(POLICY_RANGES) as PolicyNumberField[]) {
     if (!(k in input)) continue;
@@ -270,6 +305,15 @@ function tests(method: string, rowId: string | null, params: URLSearchParams, in
   if ("is_final" in input) {
     if (typeof input.is_final !== "boolean") throw invalid("is_final");
     after.is_final = input.is_final;
+  }
+  if ("shuffle_questions" in input) {
+    if (typeof input.shuffle_questions !== "boolean") throw invalid("shuffle_questions");
+    after.shuffle_questions = input.shuffle_questions;
+  }
+  if ("questions_per_attempt" in input) {
+    const v = input.questions_per_attempt;
+    if (v !== null && (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 200)) throw invalid("questions_per_attempt");
+    after.questions_per_attempt = v;
   }
   touch(catalog, owner.index, { tests: { ...course.tests, [rowId]: after } });
   writeAudit({ actor_user_id: me.id, action: "update", table_name: "tests", record_id: rowId, before: { ...before }, after: { ...after } });
@@ -283,6 +327,28 @@ function checkExerciseInput(input: Record<string, unknown>) {
   }
   if ("public_config" in input && (typeof input.public_config !== "object" || input.public_config === null || Array.isArray(input.public_config))) throw invalid("public_config");
   if ("official_tests" in input && (!Array.isArray(input.official_tests) || input.official_tests.length > 200)) throw invalid("official_tests");
+  if ("solution_files" in input) checkSolution(input.solution_files);
+}
+
+/** Like the backend: the reference solution never reaches the audit log. */
+function redact(row: MockExerciseRow): Record<string, unknown> {
+  const { solution_files, ...rest } = row;
+  return solution_files == null ? { ...rest } : { ...rest, solution_files: "[redacted]" };
+}
+
+const utf8 = (s: string) => new TextEncoder().encode(s).length;
+/** Same shape and limits as a learner submission: 1–16 files, safe paths, ≤ 32 KiB each, ≤ 64 KiB total; null clears. */
+function checkSolution(v: unknown) {
+  if (v === null) return;
+  if (typeof v !== "object" || Array.isArray(v) || v === undefined) throw invalid("solution_files");
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (!entries.length || entries.length > 16) throw invalid("solution_files");
+  let total = 0;
+  for (const [path, source] of entries) {
+    if (!isSafePath(path) || typeof source !== "string" || utf8(source) > 32768) throw invalid("solution_files");
+    total += utf8(source);
+  }
+  if (total > 65536) throw invalid("solution_files");
 }
 
 function checkQuestionLink(catalog: MockCatalog, lessonId: string, config: Record<string, unknown>) {
@@ -316,10 +382,11 @@ function exercises(method: string, rowId: string | null, params: URLSearchParams
       program_id: (input.program_id ?? null) as string | null,
       public_config: config,
       official_tests: input.official_tests ?? [],
+      solution_files: (input.solution_files ?? null) as Record<string, string> | null,
     };
     const course = catalog.courses[owner.index];
     touch(catalog, owner.index, { exercises: [...exercisesOf(course), row] });
-    writeAudit({ actor_user_id: me.id, action: "create", table_name: "exercises", record_id: row.id, before: null, after: { ...row } });
+    writeAudit({ actor_user_id: me.id, action: "create", table_name: "exercises", record_id: row.id, before: null, after: redact(row) });
     return row;
   }
   if (!rowId) return undefined;
@@ -331,7 +398,7 @@ function exercises(method: string, rowId: string | null, params: URLSearchParams
   if (method === "DELETE") {
     if (course.published_exercise_ids?.includes(rowId)) throw new ApiError(409, "record_in_use", "Bài Playground đã xuất bản (mock).");
     touch(catalog, index, { exercises: list.filter((x) => x.id !== rowId) });
-    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "exercises", record_id: rowId, before: { ...before }, after: null });
+    writeAudit({ actor_user_id: me.id, action: "delete", table_name: "exercises", record_id: rowId, before: redact(before), after: null });
     return null;
   }
   if (method !== "PATCH") return undefined;
@@ -346,7 +413,7 @@ function exercises(method: string, rowId: string | null, params: URLSearchParams
   }
   if (after.public_config.question_id !== before.public_config.question_id) checkQuestionLink(catalog, before.lesson_id, after.public_config);
   touch(catalog, index, { exercises: list.map((x) => (x.id === rowId ? after : x)) });
-  writeAudit({ actor_user_id: me.id, action: "update", table_name: "exercises", record_id: rowId, before: { ...before }, after: { ...after } });
+  writeAudit({ actor_user_id: me.id, action: "update", table_name: "exercises", record_id: rowId, before: redact(before), after: redact(after) });
   return after;
 }
 
@@ -381,6 +448,8 @@ export function checkPublishQuestions(course: StoredCourse): string[] {
       const fail = (message: string) => new ApiError(422, "invalid_course", message, `lessons.${l.id}`);
       const isNew = !course.published?.chapters.some((c) => c.lessons.some((x) => x.id === l.id));
       if (l.kind === "test" && isNew && qs.length === 0) throw fail("Test lesson needs questions (mock).");
+      const per = course.tests?.[l.id]?.questions_per_attempt;
+      if (l.kind === "test" && per != null && per > qs.length) throw fail("questions_per_attempt exceeds the questions of the test (mock).");
       for (const q of qs) {
         try {
           checkQuestion(q);

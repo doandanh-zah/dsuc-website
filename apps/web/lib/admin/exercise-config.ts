@@ -2,7 +2,7 @@
 // exercise"; rules mirrored from apps/api/src/features/playground/model.ts `bundle`):
 //
 //   GET    /admin/tables/exercises?filter[id]=<id>         → { items: [AdminExerciseRow] }
-//   POST   /admin/tables/exercises  { lesson_id, title, program_id, public_config, official_tests } → 201
+//   POST   /admin/tables/exercises  { lesson_id, title, program_id, public_config, official_tests, solution_files } → 201
 //   PATCH  /admin/tables/exercises/<id>  (merged onto the stored row)
 //   DELETE /admin/tables/exercises/<id> → 204 (409 `record_in_use` once published or submitted)
 //
@@ -11,7 +11,9 @@
 // `public_config.question_id` cannot change once set (409 `id_conflict`).
 // A table write only needs a valid title, program id (or null) and JSON; the full bundle rules below are
 // what publishing needs, so the screen saves drafts freely and lists what still blocks publishing.
-// "Lời giải mẫu" waits for an admin-only `solution_files` field (issue #162): not in openapi, not sent.
+// "Lời giải mẫu" is `solution_files` (backend #170): an admin-only `{ path: source }` map for editable files,
+// same limits as a learner submission, `null` clears it. It never goes into `public_config`, the learner
+// payload or the "Xem như học viên" preview, except the explicit "Chạy test với lời giải mẫu" run.
 
 import { parseIdl } from "@/lib/playground/idl";
 import type { ApiFetch } from "@/lib/api/client";
@@ -65,6 +67,8 @@ export type ExerciseDraft = {
   hints: string[];
   /** Kept as stored; set once when the exercise is created for a code question. */
   question_id: string | null;
+  /** "Lời giải mẫu": reference source per editable file path (admin only, `solution_files`). */
+  solution: Record<string, string>;
 };
 
 export type AdminExercise = { id: string; lesson_id: string; draft: ExerciseDraft };
@@ -95,6 +99,7 @@ export function emptyExercise(questionId: string | null = null): ExerciseDraft {
     hidden: [],
     hints: [],
     question_id: questionId,
+    solution: {},
   };
 }
 
@@ -126,7 +131,35 @@ export function parseExerciseDraft(row: Record<string, unknown>): ExerciseDraft 
     }),
     hints: (Array.isArray(pc.hints) ? pc.hints : []).filter((h): h is string => typeof h === "string"),
     question_id: id(pc.question_id),
+    solution: parseSolution(row.solution_files),
   };
+}
+
+function parseSolution(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!isRecord(v)) return out;
+  for (const [path, source] of Object.entries(v)) if (typeof source === "string") out[path] = source;
+  return out;
+}
+
+/**
+ * `solution_files` as sent: the solution of each editable file that has one (by trimmed path), or `null`
+ * when there is none (clears a stored solution).
+ */
+export function solutionFiles(d: ExerciseDraft): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  for (const f of d.files) {
+    const p = f.path.trim();
+    const source = d.solution[f.path] ?? d.solution[p];
+    if (f.role === "editable" && p && source !== undefined && source.trim()) out[p] = source;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The files a "Chạy test với lời giải mẫu" run starts from: editable files replaced by their solution. */
+export function withSolution(d: ExerciseDraft): ExerciseDraft {
+  const sol = solutionFiles(d) ?? {};
+  return { ...d, files: d.files.map((f) => (f.role === "editable" && sol[f.path.trim()] !== undefined ? { ...f, content: sol[f.path.trim()] } : f)) };
 }
 
 function parseJsonObject(s: string): Record<string, unknown> | null {
@@ -166,6 +199,7 @@ export function exerciseBody(d: ExerciseDraft, lessonId?: string): Record<string
     program_id: d.program_id.trim() || null,
     public_config: publicConfig(d),
     official_tests: officialTests(d),
+    solution_files: solutionFiles(d),
   };
 }
 
@@ -257,6 +291,20 @@ export function exerciseProblems(d: ExerciseDraft): ExerciseProblem[] {
   d.hints.forEach((h, i) => {
     if (h.length > EXERCISE_LIMITS.hint) add(`hints.${i}`, `Gợi ý ${i + 1}: tối đa ${EXERCISE_LIMITS.hint} ký tự.`);
   });
+
+  // solution_files: the table write itself refuses these (422 field solution_files).
+  const sol = solutionFiles(d);
+  if (sol) {
+    let solTotal = 0;
+    for (const [p, source] of Object.entries(sol)) {
+      if (!isSafePath(p)) add("solution", `Lời giải ${p}: đường dẫn không hợp lệ.`, true);
+      const size = bytes(source);
+      solTotal += size;
+      if (size > EXERCISE_LIMITS.fileBytes) add("solution", `Lời giải ${p}: tối đa 32 KB.`, true);
+    }
+    if (Object.keys(sol).length > EXERCISE_LIMITS.files) add("solution", `Lời giải tối đa ${EXERCISE_LIMITS.files} file.`, true);
+    if (solTotal > EXERCISE_LIMITS.totalBytes) add("solution", "Tổng lời giải tối đa 64 KB.", true);
+  }
   return out;
 }
 
