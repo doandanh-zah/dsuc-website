@@ -184,5 +184,5 @@ Chi tiết luồng, hợp đồng chuyển giao cho trang consent và mô hình 
 | DELETE | `/admin/agent-connections/{id}` | Admin | — | 204 + audit; 409 `already_revoked` |
 
 - `AdminAudit.via_agent` (mới, luôn có mặt): `{client_id, client_name}` khi thao tác được agent thực hiện qua MCP thay mặt `actor_user_id`; `null` với thao tác của người và hệ thống.
-- Tool MCP: `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, set_test_policy, validate_course, publish_course, unpublish_course`. Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin.
+- Tool MCP: `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, set_test_policy, validate_course, publish_course, unpublish_course`. Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin.
 

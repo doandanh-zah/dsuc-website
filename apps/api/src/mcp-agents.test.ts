@@ -304,7 +304,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
     const list = await rpc(token, "tools/list");
     const names = list.body.result.tools.map((x: { name: string }) => x.name).sort();
-    assert.deepEqual(names, ["create_course", "create_question", "delete_question", "get_course", "get_lesson", "get_test", "list_courses", "list_questions", "list_tracks", "publish_course", "set_lesson_content", "set_test_policy", "unpublish_course", "update_course", "update_question", "validate_course"]);
+    assert.deepEqual(names, ["create_course", "create_question", "create_track", "delete_question", "get_course", "get_lesson", "get_test", "list_courses", "list_questions", "list_tracks", "publish_course", "set_lesson_content", "set_test_policy", "unpublish_course", "update_course", "update_question", "update_track", "validate_course"]);
     for (const tool of list.body.result.tools) {
       assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 20); assert.ok(Array.isArray(tool.inputSchema.required));
     }
@@ -323,6 +323,22 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const token = tokens.body.access_token as string;
     const tracks = await call(token, "list_tracks", {});
     assert.ok(tracks.data.some((x: { key: string }) => x.key === trackKey));
+    // tracks: an agent can create the track a new course needs, then fix its text
+    const track = await call(token, "create_track", { title: "Solana 101" });
+    assert.equal(track.isError, false, JSON.stringify(track.data));
+    assert.equal(track.data.title, "Solana 101"); assert.equal(track.data.description, null); assert.match(track.data.key, /^[0-9a-f-]{36}$/);
+    assert.equal((await call(token, "create_track", { title: "" })).data.error.code, "invalid_field");
+    assert.equal((await call(token, "create_track", { title: "x".repeat(121) })).data.error.code, "invalid_field");
+    assert.equal((await call(token, "create_track", { title: "x", sort_order: 1 })).data.error.field, "sort_order");
+    const renamed = await call(token, "update_track", { track_key: track.data.key, description: "Nhập môn Solana" });
+    assert.equal(renamed.isError, false, JSON.stringify(renamed.data));
+    assert.deepEqual([renamed.data.title, renamed.data.description], ["Solana 101", "Nhập môn Solana"]);
+    assert.equal((await call(token, "update_track", { track_key: "nope", title: "y" })).data.error.code, "not_found");
+    assert.ok((await call(token, "list_tracks", {})).data.some((x: { key: string }) => x.key === track.data.key));
+    const inNewTrack = await call(token, "create_course", { title: "Solana 101", slug: `solana-101-${randomUUID().slice(0, 8)}`, track_key: track.data.key });
+    assert.equal(inNewTrack.isError, false, JSON.stringify(inNewTrack.data));
+    const trackAudit = (await admin.query("SELECT action,via_client_id::text FROM audit_log WHERE table_name='tracks' AND record_id=$1 ORDER BY created_at", [track.data.key])).rows;
+    assert.deepEqual(trackAudit.map((r) => [r.action, r.via_client_id]), [["create", clientId], ["update", clientId]]);
     const created = await call(token, "create_course", { title: "Solana từ con số 0", slug: `solana-${randomUUID().slice(0, 8)}`, track_key: trackKey });
     assert.equal(created.isError, false); const courseId = created.data.id as string;
     assert.equal((await call(token, "create_course", { title: "x", slug: "Bad Slug", track_key: trackKey })).data.error.code, "invalid_field");
