@@ -108,11 +108,11 @@ async function authorize(ctx: RouteContext, config: AgentAccessConfig) {
   if (!redirectUri || !client.redirect_uris.includes(redirectUri))
     return oauthError(ctx.res, 400, "invalid_request", "redirect_uri is not registered for this client");
   const state = one("state");
-  const fail = (error: string, description: string) => {
+  const fail = (error: string, _description: string) => {
     const target = new URL(redirectUri);
     // Only the standard error code: registered URIs come from anonymous DCR, so
-    // no free text is reflected onto them.
-    void description;
+    // no free text (the description argument documents the cause in code only)
+    // is reflected onto them.
     target.searchParams.set("error", error);
     if (state && state.length <= 512) target.searchParams.set("state", state);
     target.searchParams.set("iss", config.issuer);
@@ -216,7 +216,7 @@ export function createAgentConnectionsHandler(config: AgentAccessConfig): RouteH
     try {
       if (ctx.path === "/admin/agent-connections") {
         if (ctx.url.searchParams.size) throw new AdminInputError(400, "invalid_query", "No query parameters are accepted");
-        ctx.send(200, { items: await withAdminTransaction(ctx.db, actor, (c) => listConnections(c)) });
+        ctx.send(200, { items: await withAdminTransaction(ctx.db, actor, (c) => listConnections(c, config)) });
       } else if (connection) {
         noBody(ctx);
         const id = decodeURIComponent(connection[1]!);

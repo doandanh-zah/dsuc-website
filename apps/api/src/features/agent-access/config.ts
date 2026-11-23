@@ -19,8 +19,10 @@ export interface AgentAccessConfig {
   maxPendingRequests: number;
   /** Absolute lifetime of a grant; refresh rotation never extends past it. */
   grantMaxAgeMs: number;
-  /** Registered clients that were never approved are pruned after this. */
+  /** Never-approved clients are kept this long, so agents may cache their client_id. */
   unapprovedClientTtlMs: number;
+  /** Above this share of maxClients, the oldest never-approved clients are pruned early. */
+  clientPressureRatio: number;
   /** Exact redirect origins the consent page may present as recognised agents. */
   knownRedirectOrigins: string[];
 }
@@ -61,7 +63,8 @@ export function agentAccessConfig(
     maxClients: 5000,
     maxPendingRequests: 2000,
     grantMaxAgeMs: 90 * 24 * 60 * 60_000,
-    unapprovedClientTtlMs: 60 * 60_000,
+    unapprovedClientTtlMs: 7 * 24 * 60 * 60_000,
+    clientPressureRatio: 0.8,
     knownRedirectOrigins: (env.AGENT_REDIRECT_ORIGINS?.trim() || "https://claude.ai,https://claude.com")
       .split(",").map((v) => v.trim()).filter(Boolean).map((v) => origin(v, "AGENT_REDIRECT_ORIGINS")),
     ...overrides,

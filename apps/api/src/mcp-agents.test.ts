@@ -462,6 +462,9 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
 
   await t.test("never-approved dynamic clients are pruned after the unapproved TTL", async () => {
     const abandoned = await register("Abandoned", ["https://abandoned.example.com/cb"]);
+    nowMs += 60 * 60_000;
+    await register("Still cached", ["https://cached.example.com/cb"]);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM oauth_clients WHERE id=$1", [abandoned])).rows[0].n, 1, "a cached client_id keeps working for a while");
     nowMs += config.unapprovedClientTtlMs + 60_000;
     await register("Trigger prune", ["https://later.example.com/cb"]);
     assert.equal((await admin.query("SELECT count(*)::int AS n FROM oauth_clients WHERE id=$1", [abandoned])).rows[0].n, 0);

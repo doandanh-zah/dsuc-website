@@ -45,7 +45,21 @@ export async function registerClient(db: RouteDatabase, config: AgentAccessConfi
        AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id=k.id)
        AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.via_client_id=k.id)`,
       [new Date(now.getTime() - config.unapprovedClientTtlMs)]);
-    const count = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM oauth_clients")).rows[0]!.n;
+    let count = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM oauth_clients")).rows[0]!.n;
+    // Under registration pressure, evict the oldest never-approved clients first
+    // (older than the 10-minute consent window) instead of refusing new agents.
+    const pressure = Math.floor(config.maxClients * config.clientPressureRatio);
+    if (count >= pressure) {
+      const evicted = await c.query(
+        `DELETE FROM oauth_clients WHERE id IN (
+           SELECT k.id FROM oauth_clients k WHERE k.created_at < $1::timestamptz
+             AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id=k.id)
+             AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.via_client_id=k.id)
+             AND NOT EXISTS (SELECT 1 FROM oauth_authorization_requests r WHERE r.client_id=k.id AND r.expires_at > $1::timestamptz)
+           ORDER BY k.created_at, k.id LIMIT $2)`,
+        [new Date(now.getTime() - config.requestTtlMs), count - pressure + 1]);
+      count -= evicted.rowCount ?? 0;
+    }
     if (count >= config.maxClients) return null;
     const row = (await c.query<{ id: string; created_at: Date }>(
       "INSERT INTO oauth_clients(client_name,redirect_uris,created_at) VALUES($1,$2::jsonb,$3) RETURNING id::text,created_at",
@@ -258,11 +272,12 @@ export async function authenticateAccessToken(db: RouteDatabase, config: AgentAc
   return { account, grantId: row.grant_id, clientId: row.client_id, clientName: row.client_name };
 }
 
-export async function listConnections(db: Pick<RouteDatabase, "query">) {
+export async function listConnections(db: Pick<RouteDatabase, "query">, config: Pick<AgentAccessConfig, "now" | "grantMaxAgeMs">) {
   const rows = (await db.query(
     `SELECT g.id::text,g.client_id::text,k.client_name,g.user_id::text,u.display_name,u.handle,g.scope,g.created_at,g.last_used_at
      FROM oauth_grants g JOIN oauth_clients k ON k.id=g.client_id JOIN users u ON u.id=g.user_id
-     WHERE g.revoked_at IS NULL ORDER BY g.created_at DESC,g.id DESC LIMIT 200`)).rows;
+     WHERE g.revoked_at IS NULL AND g.created_at>$1 ORDER BY g.created_at DESC,g.id DESC LIMIT 200`,
+    [new Date(config.now().getTime() - config.grantMaxAgeMs)])).rows;
   return rows.map((r) => ({
     id: r.id,
     client: { id: r.client_id, name: r.client_name },
