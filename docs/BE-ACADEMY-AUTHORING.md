@@ -90,9 +90,12 @@ Phản hồi (rút gọn):
   "options": [ { "id": "a", "text": "Python" }, { "id": "b", "text": "Rust" } ],
   "correct_answer": "b",
   "explanation": "Giải thích hiển thị sau khi nộp (hiện chưa trả cho học viên).",
-  "sort_order": 1
+  "sort_order": 1,
+  "shuffle_options": false
 }
 ```
+
+`shuffle_options` (bool, mặc định `false`, chỉ cho `kind = choice`; `true` với loại khác hoặc không phải bool → 422 `field: "shuffle_options"`): khi `true`, server trả các phương án cho học viên theo thứ tự ngẫu nhiên. Bài quiz: xáo mỗi lần gọi `GET /lessons/{id}`. Bài test: xáo một lần khi bắt đầu lượt và lưu cùng lượt đó, nên tiếp tục/tải lại lượt giữ nguyên thứ tự. Chấm theo `id` phương án nên không đổi, payload không lộ đáp án. Snapshot đã publish trước đây không có trường này được coi là `false`.
 
 Sửa: `PATCH /admin/tables/questions/{id}` (gộp lên dòng hiện có). Xoá: `DELETE /admin/tables/questions/{id}` → 204. `lesson_id` không đổi được sau khi tạo (409 `id_conflict`).
 
@@ -103,6 +106,16 @@ Sửa: `PATCH /admin/tables/questions/{id}` (gộp lên dòng hiện có). Xoá:
 ```json
 { "time_limit_minutes": 20, "pass_percent": 70, "max_attempts": 2, "cooldown_minutes": 0, "is_final": true }
 ```
+
+Thêm các tuỳ chọn sau (đều tuỳ chọn trong `PATCH`):
+
+| Trường | Kiểu / mặc định | Ý nghĩa |
+|---|---|---|
+| `shuffle_questions` | bool, `false` | Server xáo thứ tự câu cho **mỗi lượt mới**; thứ tự lưu cùng lượt. |
+| `questions_per_attempt` | int ≥ 1 hoặc `null` (= tất cả), `null` | Mỗi lượt mới rút ngẫu nhiên N câu từ các câu của test. Bộ câu đã rút (kèm thứ tự và thứ tự phương án) lưu trong lượt: tiếp tục, lưu, nộp, chấm điểm và xem lại dùng đúng bộ này; `score`, `total`, `percent` tính trên bộ đã rút. `TestInfo.question_count` = N. Giá trị ≤ 0, không nguyên hoặc > 200 → 422 `field: "questions_per_attempt"`. Lớn hơn số câu hiện có thì lưu nháp được nhưng **publish** trả 422 `invalid_course`, `field = lessons.{testId}`. |
+| `attempt_count` | int, **chỉ đọc** | Số lượt học viên đã làm (trong danh sách `GET /admin/tables/tests`, và trong kết quả `PATCH`). Gửi trường này → 422 `unknown_field`. Dùng để cảnh báo khi đổi chính sách. |
+
+Snapshot cũ không có hai trường đầu được coi là `false` / `null`.
 
 Giới hạn: `time_limit_minutes` 1–1440, `pass_percent` 0–100, `max_attempts` 1–100, `cooldown_minutes` 0–10080, vượt → 422 `invalid_field` + `field`. Câu hỏi của bài test tạo ở bước 4 với `lesson_id` = id bài test. Không xoá được dòng `tests` (409 `record_in_use`): muốn bỏ bài test thì bỏ bài khỏi cấu trúc (bước 2).
 
@@ -188,6 +201,8 @@ Mọi loại: `prompt` bắt buộc ≤ 20000; `explanation` tuỳ chọn ≤ 20
 ### Câu hỏi code và exercise (Playground vẫn PARTIAL)
 
 Một câu `kind = code` cần **đúng một** dòng `exercises` có `public_config.question_id` = id câu hỏi (tạo bằng `POST /admin/tables/exercises` với `lesson_id`, `title`, `program_id`, `public_config`, `official_tests`; `cluster` mặc định devnet). Khi publish, backend đòi **program và bộ test chính thức đã được operator duyệt** (allowlist `DSUC_PLAYGROUND_PROGRAM_ALLOWLIST` và `DSUC_PLAYGROUND_TEST_DIGEST_ALLOWLIST` do vận hành cấu hình, digest tính từ `official_tests`). Admin UI không tự duyệt được. Chưa duyệt → 422 `invalid_course`, `field = lessons.{lessonId}`, message nhắc `operator approval`. Program devnet thật và test chính thức vẫn chưa có (Playground còn PARTIAL), nên frontend nên ẩn/đánh dấu "cần operator" cho loại câu này và chưa hứa publish được. Học viên không tự chấm code qua `/answers` (403 `grader_required`). `official_tests` và `program_id` không bao giờ trả cho học viên.
+
+`solution_files` (tuỳ chọn, chỉ admin): lời giải mẫu để Admin chạy thử test, dạng `{ "<path>": "<source>" }` với cùng giới hạn như bài nộp của học viên (1–16 file, `path` an toàn như `client.ts` hay `src/a.ts`, mỗi file ≤ 32768 byte, tổng ≤ 65536; sai → 422 `field: "solution_files"`; `null` để xoá). Chỉ lưu ở dòng `exercises`: **không** vào snapshot publish (kể cả `_academy`), không vào payload học viên, `audit_log` ghi `"[redacted]"`, không log.
 
 Xoá: gỡ exercise trước (`DELETE /admin/tables/exercises/{id}`), rồi mới xoá câu hỏi (còn exercise tham chiếu → 409 `record_in_use`).
 

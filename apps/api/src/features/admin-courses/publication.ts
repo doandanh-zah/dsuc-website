@@ -69,7 +69,7 @@ export async function buildPublication(
         invalidCourse("Lesson ownership differs from draft");
       const rows = (
         await client.query(
-          "SELECT id,lesson_id,prompt,kind,options,correct_answer,explanation FROM questions WHERE lesson_id=$1 ORDER BY sort_order,id",
+          "SELECT id,lesson_id,prompt,kind,options,correct_answer,explanation,shuffle_options FROM questions WHERE lesson_id=$1 ORDER BY sort_order,id",
           [lesson.id],
         )
       ).rows;
@@ -84,7 +84,10 @@ export async function buildPublication(
           prompt: q.prompt,
           explanation: q.explanation,
         };
-        if (q.kind === "choice") privateQuestion.options = q.options;
+        if (q.kind === "choice") {
+          privateQuestion.options = q.options;
+          privateQuestion.shuffle_options = q.shuffle_options === true;
+        }
         if (q.kind !== "code")
           privateQuestion.correct_answer = q.correct_answer;
         else {
@@ -134,7 +137,7 @@ export async function buildPublication(
       if (lesson.kind === "test") {
         const test = (
           await client.query(
-            "SELECT id,course_id,chapter_id,time_limit_minutes,pass_percent,max_attempts,cooldown_minutes,is_final FROM tests WHERE id=$1",
+            "SELECT id,course_id,chapter_id,time_limit_minutes,pass_percent,max_attempts,cooldown_minutes,is_final,shuffle_questions,questions_per_attempt FROM tests WHERE id=$1",
             [lesson.id],
           )
         ).rows[0];
@@ -145,6 +148,14 @@ export async function buildPublication(
         )
           invalidCourse("Test ownership differs from draft");
         if (test.is_final) finals++;
+        if (
+          test.questions_per_attempt !== null &&
+          test.questions_per_attempt > qs.length
+        )
+          invalidCourse(
+            "questions_per_attempt exceeds the number of test questions",
+            `lessons.${lesson.id}`,
+          );
         snapshot._academy.tests[lesson.id] = {
           description: null,
           time_limit_minutes: test.time_limit_minutes,
@@ -153,6 +164,8 @@ export async function buildPublication(
           cooldown_minutes: test.cooldown_minutes,
           is_final: draft.certificate && test.is_final,
           questions: qs,
+          shuffle_questions: test.shuffle_questions === true,
+          questions_per_attempt: test.questions_per_attempt ?? null,
         };
       } else
         snapshot._academy.lessons[lesson.id] = {
