@@ -389,3 +389,24 @@ Branch `fe/agent-access` (PR #171), theo Figma đã duyệt (`160:6347`/`160:651
 - Ví: #163 đọc số dư/lịch sử qua `/api/wallet/rpc` (key RPC chỉ ở server `SOLANA_RPC_URL`), sửa mint USDC. Chủ dự án xác nhận số dư hiện đúng. Rút tiền vẫn gửi qua RPC công khai; cần `NEXT_PUBLIC_SOLANA_RPC_URL` là key giới hạn domain.
 - Agent soạn khoá học qua MCP: Backend #169 (MCP `https://api.dsuc.website/mcp`, OAuth 2.1 + PKCE, DCR) đã deploy; FE #174 (thay #171) có trang `admin.dsuc.website/oauth/consent`, màn Admin `/agents` (danh sách, thu hồi), chip agent trong Audit log (`via_agent`). Trang consent chỉ điều hướng tới URL Backend trả, cùng origin với yêu cầu; origin lạ phải tích xác nhận. Kiểm tra sau phát hành: `/agents`, `/oauth/consent`, `/audit` 200; public `/oauth/consent` 308 sang admin; consent có `no-store`, `noindex`, `no-referrer`; metadata OAuth 200; `/mcp` không token trả 401 kèm `WWW-Authenticate`.
 - Chưa kiểm chứng: kết nối một agent thật qua OAuth và soạn/xuất bản khoá học thật; nhập khoá học bằng tay trên production; Playground devnet thật từ trình duyệt.
+
+## Admin · Duyệt bài code · 23/11/2026
+
+Branch `fe/admin-exercise-approvals`, theo backend #179 (`GET/POST /admin/exercise-approvals`, `DELETE /admin/exercise-approvals/{id}`) và thiết kế PR #180 (Figma `163:6769`, `164:7232`, `163:6937`, `164:7313`, `163:7207`, `164:6948`, `164:7393`).
+
+- Màn `/admin/exercise-approvals` (admin host `/exercise-approvals`), mục sidebar "Duyệt bài code" sau Khoá học, số chờ = bài `pending` (mọi admin thấy). Tab Chờ duyệt (`pending` + `incomplete`) / Đã duyệt (+ lịch sử bản duyệt đã thu hồi).
+- Chi tiết (`?exercise=<id>`; desktop drawer, mobile trang riêng): đề bài và file mẫu đọc thêm qua `GET /admin/tables/exercises?filter[id]=`, test công khai, **bộ test chính thức** hiện nguyên dạng JSON text thuần (không render HTML), digest SHA-256 + sao chép, Program Id + link explorer devnet.
+- Duyệt: chỉ khi `can_approve` và `pending`; hộp xác nhận bắt tick "Tôi đã đọc program và bộ test chính thức", gửi `{exercise_id, test_digest}` đúng digest đang đọc. 409 `stale_exercise` → banner "Bài đã thay đổi trong lúc bạn đọc" + Tải lại; nút Duyệt tắt tới khi tải lại. 422 `invalid_exercise`, 403 báo tại chỗ. `can_approve = false` → Duyệt tắt + giải thích chỉ Chủ nhiệm / Phó chủ nhiệm. Chưa đủ → dẫn tới Cấu hình Playground.
+- Thu hồi (bản duyệt `source = admin`) có xác nhận; bản duyệt của vận hành (allowlist) không thu hồi ở đây. 409 `already_revoked` → tải lại.
+- Cấu hình Playground: banner "Cần duyệt · đang chờ / chưa đủ" hoặc "Đã duyệt" theo hàng chờ (tải lại sau mỗi lần lưu) + nút **Mở Duyệt bài code**. Lời nhắc "vận hành duyệt" ở màn sửa bài / câu hỏi đổi thành Chủ nhiệm / Phó chủ nhiệm duyệt ở Duyệt bài code.
+- Mock: hàng chờ dựng từ các bài Playground của catalog mock (thêm `ex-mint-cpi` đã duyệt, `ex-sol-transfer` chưa đủ), digest SHA-256 như backend (khoá sắp xếp), duyệt / 409 / 422 / 403 / thu hồi / audit; publish câu code trong mock giờ qua được khi bài đã duyệt.
+- Chưa kiểm chứng: gọi thật `api.dsuc.website` (duyệt, thu hồi, 409).
+
+**Cần Backend (hàng chờ duyệt bài code).** Frame có nhưng `ExerciseApprovalItem` chưa có, FE không hiện:
+
+| Ô trên frame | Đề nghị trường |
+|---|---|
+| Người tạo (tên + chip "Agent · tên client" nếu agent tạo) | `created_by { id, display_name }`, `created_via_agent { client_name } \| null` |
+| Cập nhật (thời điểm sửa gần nhất) | `updated_at` |
+| Đề bài, file mẫu (đang đọc thêm qua `/admin/tables/exercises`) | `description`, `files` trong item (tuỳ chọn, bớt một request) |
+

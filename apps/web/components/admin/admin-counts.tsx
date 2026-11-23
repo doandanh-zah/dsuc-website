@@ -2,21 +2,26 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { departmentsApi, type Department } from "@/lib/admin/departments";
+import { exerciseApprovalsApi, pendingCount } from "@/lib/admin/exercise-approvals";
 import { roleRequestsApi } from "@/lib/admin/role-requests";
 import { apiFetch } from "@/lib/api/client";
 
 const api = roleRequestsApi(apiFetch);
 const deptApi = departmentsApi(apiFetch);
+const approvalsApi = exerciseApprovalsApi(apiFetch);
 
 type AdminCounts = {
   /** Role requests waiting for a decision; null until loaded (or when loading failed). */
   pendingRoles: number | null;
   /** Screens call this after a change so the sidebar badge follows. */
   setPendingRoles: (n: number) => void;
+  /** Code exercises a President/VP can approve now ("Duyệt bài code"); null until loaded. */
+  pendingExercises: number | null;
+  setPendingExercises: (n: number) => void;
   refresh: () => void;
 };
 
-const Ctx = createContext<AdminCounts>({ pendingRoles: null, setPendingRoles: () => {}, refresh: () => {} });
+const Ctx = createContext<AdminCounts>({ pendingRoles: null, setPendingRoles: () => {}, pendingExercises: null, setPendingExercises: () => {}, refresh: () => {} });
 
 type Departments = {
   /** Only rows from the latest successful API response; empty while loading or on error. */
@@ -65,6 +70,7 @@ export function useDepartments(): Departments {
 /** Numbers shown in the admin navigation (the "Duyệt role" badge) and the shared department list. */
 export function AdminCountsProvider({ children }: { children: ReactNode }) {
   const [pendingRoles, setPendingRoles] = useState<number | null>(null);
+  const [pendingExercises, setPendingExercises] = useState<number | null>(null);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -73,6 +79,10 @@ export function AdminCountsProvider({ children }: { children: ReactNode }) {
       (page) => alive && setPendingRoles(page.counts?.pending ?? page.items.length),
       () => alive && setPendingRoles(null),
     );
+    approvalsApi.queue().then(
+      (q) => alive && setPendingExercises(pendingCount(q)),
+      () => alive && setPendingExercises(null),
+    );
     return () => {
       alive = false;
     };
@@ -80,7 +90,7 @@ export function AdminCountsProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
   return (
-    <Ctx.Provider value={{ pendingRoles, setPendingRoles, refresh }}>
+    <Ctx.Provider value={{ pendingRoles, setPendingRoles, pendingExercises, setPendingExercises, refresh }}>
       <DepartmentsProvider>{children}</DepartmentsProvider>
     </Ctx.Provider>
   );
@@ -92,6 +102,8 @@ export function useAdminCounts(): AdminCounts {
 
 /** The count shown next to a nav item, if it has one. */
 export function useNavCount(href: string): number | null {
-  const { pendingRoles } = useAdminCounts();
-  return href === "/admin/roles" && pendingRoles ? pendingRoles : null;
+  const { pendingRoles, pendingExercises } = useAdminCounts();
+  if (href === "/admin/roles") return pendingRoles || null;
+  if (href === "/admin/exercise-approvals") return pendingExercises || null;
+  return null;
 }

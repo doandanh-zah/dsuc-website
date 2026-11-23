@@ -50,7 +50,8 @@ beforeEach(async () => {
   calls.length = 0;
   nav.replace.mockClear();
   vi.mocked(apiFetch).mockImplementation(((path: string, init?: RequestInit) => {
-    calls.push(`${init?.method ?? "GET"} ${path.split("?")[0]}`);
+    // The approval status of the exercise loads on its own; not part of the save sequence.
+    if (!path.startsWith("/admin/exercise-approvals")) calls.push(`${init?.method ?? "GET"} ${path.split("?")[0]}`);
     return mockFetch(path, init, identity);
   }) as never);
   host = document.createElement("div");
@@ -73,7 +74,7 @@ describe("ExerciseEditor", () => {
     await act(async () => root.render(<ExerciseEditor />));
     await flush(20);
     expect(host.querySelector("h1")?.textContent).toContain("Viết counter có giới hạn");
-    expect(host.textContent).toContain("Cần vận hành duyệt");
+    expect(host.textContent).toContain("Cần duyệt");
     await act(async () => input(byLabel("Program Id (devnet)"), "11111111111111111111111111111111"));
     calls.length = 0;
     await act(async () => button("Lưu nháp").click());
@@ -85,7 +86,7 @@ describe("ExerciseEditor", () => {
     expect(nav.replace).toHaveBeenCalledWith(`/admin/courses/c-1/lessons/l-3-3/exercises/${stored.id}`);
     await act(async () => button("Xuất bản").click());
     await flush(20);
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("vận hành duyệt");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Duyệt bài code");
   });
 
   it("writes the reference solution in its own tab and saves it as solution_files only", async () => {

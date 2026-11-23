@@ -7,6 +7,7 @@ import { isSafePath } from "@/lib/admin/exercise-config";
 import { POLICY_RANGES, type PolicyNumberField } from "@/lib/admin/lesson-questions";
 import { ApiError } from "./errors";
 import { writeAudit } from "./mock-admin";
+import { isExerciseApproved } from "./mock-admin-exercise-approvals";
 import { readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
 import type { Me } from "./types";
 
@@ -123,6 +124,53 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
           { name: "báo lỗi CounterFull đúng thông điệp" },
         ],
       },
+      // Queue of "Duyệt bài code": one approved by a President (mock-exercise-approvals.ts), one incomplete.
+      {
+        id: "ex-mint-cpi",
+        lesson_id: "l-2-2",
+        title: "Mint token qua CPI",
+        cluster: "devnet",
+        program_id: "Mint7rWv1P5kHq3JbN8cXyZaS2dFgT4uE6oLpMnQrUvW",
+        public_config: {
+          title: "Mint token qua CPI",
+          description: "Gọi instruction mint_tokens để mint 100 token vào token account của ví playground.",
+          program: {
+            name: "mint_cpi",
+            idl: {
+              instructions: [{ name: "mintTokens", discriminator: [59, 132, 24, 246, 122, 39, 8, 243], accounts: [{ name: "mint", writable: true, signer: false, address: null }], args: [{ name: "amount", type: "u64" }] }],
+              accounts: [],
+              errors: [],
+            },
+          },
+          files: [
+            { path: "client/mint.ts", content: "export async function mint(program, mint) {\n  // Gọi program.methods.mintTokens(new BN(100))\n}\n", readonly: false, language: "typescript" },
+            { path: "tests/mint.test.ts", content: "// Test công khai chạy trên trình duyệt.\n", readonly: true, language: "typescript" },
+          ],
+          entry: "client/mint.ts",
+          test_files: ["tests/mint.test.ts"],
+          tests: [{ name: "mint đúng 100 token" }],
+          hints: [],
+        },
+        official_tests: [{ name: "số dư token account tăng 100", expect: { delta: 100 } }],
+      },
+      {
+        id: "ex-sol-transfer",
+        lesson_id: "l-2-3",
+        title: "Chuyển SOL bằng client",
+        cluster: "devnet",
+        program_id: null,
+        public_config: {
+          title: "Chuyển SOL bằng client",
+          description: "Chuyển 0,01 SOL devnet từ ví playground sang một địa chỉ cho trước.",
+          program: { name: "system", idl: { instructions: [], accounts: [], errors: [] } },
+          files: [{ path: "client/transfer.ts", content: "export async function transfer() {}\n", readonly: false, language: "typescript" }],
+          entry: "client/transfer.ts",
+          test_files: [],
+          tests: [],
+          hints: [],
+        },
+        official_tests: [],
+      },
     ],
   };
 }
@@ -130,7 +178,7 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
 function questionsOf(c: StoredCourse): MockQuestionRow[] {
   return c.questions ?? seed(c.id).questions;
 }
-function exercisesOf(c: StoredCourse): MockExerciseRow[] {
+export function exercisesOf(c: StoredCourse): MockExerciseRow[] {
   return c.exercises ?? seed(c.id).exercises;
 }
 
@@ -457,8 +505,9 @@ export function checkPublishQuestions(course: StoredCourse): string[] {
           throw fail("Invalid question (mock).");
         }
         if (q.kind === "code") {
-          if (exs.filter((x) => x.public_config.question_id === q.id).length !== 1) throw fail("Code question needs exactly one matching exercise (mock).");
-          throw fail("Exercise needs operator approval (mock).");
+          const linked = exs.filter((x) => x.public_config.question_id === q.id);
+          if (linked.length !== 1) throw fail("Code question needs exactly one matching exercise (mock).");
+          if (!isExerciseApproved(linked[0])) throw fail("A President or Vice President must approve this exact program_id and official_tests in Admin (Exercise approvals) before the course can be published (mock).");
         }
         ids.push(q.id);
       }

@@ -35,6 +35,8 @@ const PAGES = [
   { name: "admin badge history", url: `${MEMBER_URL}/admin/badges/history?range=all` },
   { name: "admin audit", url: `${MEMBER_URL}/admin/audit?range=all` },
   { name: "admin agents", url: `${MEMBER_URL}/admin/agents` },
+  { name: "admin exercise approvals", url: `${MEMBER_URL}/admin/exercise-approvals` },
+  { name: "admin exercise approval detail", url: `${MEMBER_URL}/admin/exercise-approvals?exercise=ex-counter-limit` },
   // Request ids: MOCK_REQUESTS in lib/api/mock-agent-access.ts.
   { name: "agent consent", url: `${MEMBER_URL}/oauth/consent?request=mock-request-known-000000000000000000000000` },
   { name: "agent consent (unknown origin)", url: `${MEMBER_URL}/oauth/consent?request=mock-request-unknown-0000000000000000000000` },
