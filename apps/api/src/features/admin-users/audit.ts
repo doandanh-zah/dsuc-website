@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { PoolClient } from "pg";
 import type { Account } from "../../accounts.ts";
 import { isAdmin } from "../../accounts.ts";
@@ -14,14 +15,21 @@ export interface AuditEvent {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
 }
+/**
+ * Writes performed on behalf of an agent client (remote MCP) run inside this
+ * scope so every audit row they produce names the client next to the human
+ * actor. Only the MCP tool dispatcher enters it; HTTP admin routes never do.
+ */
+export const auditVia = new AsyncLocalStorage<{ clientId: string }>();
 /** Caller supplies a live transaction; never write business data outside its audit transaction. */
 export async function writeAudit(
   client: PoolClient,
   event: AuditEvent,
+  viaClientId?: string,
 ): Promise<void> {
   await client.query(
-    `INSERT INTO audit_log(actor_user_id,action,table_name,record_id,before,after,created_at)
-    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,clock_timestamp())`,
+    `INSERT INTO audit_log(actor_user_id,action,table_name,record_id,before,after,created_at,via_client_id)
+    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,clock_timestamp(),$7::uuid)`,
     [
       event.actorId,
       event.action,
@@ -29,6 +37,7 @@ export async function writeAudit(
       event.recordId,
       event.before === null ? null : JSON.stringify(event.before),
       event.after === null ? null : JSON.stringify(event.after),
+      viaClientId ?? auditVia.getStore()?.clientId ?? null,
     ],
   );
 }

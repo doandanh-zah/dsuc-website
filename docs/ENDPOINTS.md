@@ -164,3 +164,25 @@ The following paths extend the B0 contract to match merged Frontend screens. **T
 - The existing generic CRUD endpoints remain. Their server-side validators must enforce the **same rules** as these dedicated routes, never bypass them. The existing `/admin/users` cursor pagination and `/admin/audit-log` schemas remain authoritative.
 - Backend issue #20 must plan migrations for new tables (role requests, departments, badge award events, course draft and publication), even if individual implementations arrive in B3–B5. The FE remains on mock until real endpoints pass integration tests.
 
+## Remote MCP server cho agent soạn khoá học (issue #166)
+
+Chi tiết luồng, hợp đồng chuyển giao cho trang consent và mô hình bảo mật: [BE-MCP-AGENTS.md](BE-MCP-AGENTS.md). Cấu hình: `API_PUBLIC_URL` (mặc định `https://api.dsuc.website`) và `ADMIN_APP_URL` (mặc định `https://admin.dsuc.website`).
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| POST | `/mcp` | Bearer `academy:write` do API cấp | JSON-RPC (Streamable HTTP, stateless, không SSE) | 200 JSON-RPC; 401 + `WWW-Authenticate: Bearer resource_metadata=…`; GET → 405 |
+| GET | `/.well-known/oauth-protected-resource` (và `/mcp`) | Public | — | 200 `OAuthProtectedResource` |
+| GET | `/.well-known/oauth-authorization-server` | Public | — | 200 `OAuthServerMetadata` |
+| POST | `/oauth/register` | Public (10/phút/peer) | `OAuthClientRegistration` | 201 `OAuthClient`; 400 `invalid_redirect_uri` / `invalid_client_metadata` |
+| GET | `/oauth/authorize` | Public (30/phút/peer) | query: `response_type=code, client_id, redirect_uri, code_challenge (S256), state, scope?, resource?` | 302 tới `ADMIN_APP_URL/oauth/consent?request=<id>`; client/redirect sai → 400 JSON, không redirect |
+| POST | `/oauth/token` | Public (60/phút/peer) | form `OAuthTokenRequest` | 200 `OAuthTokenResponse`; 400 `invalid_grant`… |
+| POST | `/oauth/revoke` | Public (30/phút/peer) | form `OAuthRevokeRequest` | 200 `{}` |
+| GET | `/oauth/requests/{request_id}` | Admin (Privy) | — | 200 `AgentConsentRequest`; 404 |
+| POST | `/oauth/requests/{request_id}/approve` | Admin (Privy) | — | 200 `AgentConsentRedirect` + audit tạo grant |
+| POST | `/oauth/requests/{request_id}/deny` | Admin (Privy) | — | 200 `AgentConsentRedirect` (`error=access_denied`) |
+| GET | `/admin/agent-connections` | Admin | — | 200 `AgentConnectionList` |
+| DELETE | `/admin/agent-connections/{id}` | Admin | — | 204 + audit; 409 `already_revoked` |
+
+- `AdminAudit.via_agent` (mới, luôn có mặt): `{client_id, client_name}` khi thao tác được agent thực hiện qua MCP thay mặt `actor_user_id`; `null` với thao tác của người và hệ thống.
+- Tool MCP: `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, set_test_policy, validate_course, publish_course, unpublish_course`. Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin.
+

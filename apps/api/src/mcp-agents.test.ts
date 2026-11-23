@@ -1,0 +1,490 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import pg from "pg";
+import { createApp } from "./app.ts";
+import { createAccountStore } from "./accounts.ts";
+import { makePool } from "./db.ts";
+import { InvalidSessionError } from "./identity.ts";
+import { createRouteRegistry } from "./routes/index.ts";
+import { agentAccessConfig } from "./features/agent-access/config.ts";
+import { createAgentAccess } from "./features/agent-access/index.ts";
+import { tools } from "./features/agent-access/tools.ts";
+import type { SharedRateGate } from "./shared-rate-limit.ts";
+
+const ADMIN_ORIGIN = "https://admin.dsuc.website";
+const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+const challengeOf = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
+test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools, audit labelling and limits", async (t) => {
+  if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname), "Only disposable loopback databases are allowed");
+  const administrative = makePool(), name = `mcp_test_${randomUUID().replaceAll("-", "")}`;
+  const inherited = (await administrative.query<{ lc_ctype: string }>("SELECT datctype AS lc_ctype FROM pg_database WHERE datname=current_database()")).rows[0]!.lc_ctype;
+  const locale = ["C", "POSIX"].includes(inherited) ? (process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8") : inherited;
+  await administrative.query(`CREATE DATABASE ${name} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE '${locale.replaceAll("'", "''")}'`);
+  url.pathname = `/${name}`; url.search = "";
+  const admin = makePool(url.toString());
+  const runtime = new pg.Pool({ connectionString: url.toString(), options: "-c role=dsuc_api -c search_path=dsuc,pg_catalog,pg_temp", max: 10, connectionTimeoutMillis: 5000 });
+  let server: ReturnType<typeof createServer> | undefined;
+  t.after(async () => {
+    try {
+      if (server?.listening) { server.closeAllConnections(); server.close(); await once(server, "close"); }
+      await runtime.end(); await admin.end(); await administrative.query(`DROP DATABASE ${name}`);
+    } finally { await administrative.end(); }
+  });
+  const migrate = spawnSync(process.env.SUPABASE_CLI_PATH ?? "supabase", ["db", "push", `--remote=${url.toString()}`, "--skip-vault", "--yes"], {
+    cwd: fileURLToPath(new URL("../../../", import.meta.url)), stdio: ["ignore", "pipe", "pipe"], timeout: 90000,
+    env: { ...process.env, SUPABASE_ACCESS_TOKEN: "", SUPABASE_DB_PASSWORD: "", SUPABASE_PROJECT_REF: "", PGSSLMODE: "disable" },
+  });
+  assert.equal(migrate.status, 0, "Canonical CLI must initialize isolated fixture database");
+
+  const users = { admin: randomUUID(), second: randomUUID(), member: randomUUID(), community: randomUUID(), locked: randomUUID() };
+  for (const [id, role, position] of [
+    [users.admin, "member", "president"], [users.second, "member", "vice_president"],
+    [users.member, "member", null], [users.community, "community", null], [users.locked, "member", "corelead"],
+  ])
+    await admin.query("INSERT INTO users(id,privy_did,display_name,handle,role,position) VALUES($1,$2,'MCP fixture',$3,$4,$5)",
+      [id, `did:privy:mcp-${id}`, `u_${String(id).slice(0, 8)}`, role, position]);
+  const trackKey = `track-${randomUUID()}`;
+  await admin.query("INSERT INTO tracks(key,title,sort_order) VALUES($1,'Solana',1)", [trackKey]);
+
+  let nowMs = Date.parse("2026-11-22T12:00:00.000Z");
+  const config = agentAccessConfig({}, { now: () => new Date(nowMs) });
+  const agents = createAgentAccess(config);
+  const gateCalls: Array<[string, string]> = [];
+  const gate: SharedRateGate = { async take(group, subject) { gateCalls.push([group, subject]); return null; } };
+  server = createServer(createApp(runtime, {
+    corsOrigins: new Set([ADMIN_ORIGIN]),
+    accounts: createAccountStore(runtime),
+    identity: {
+      async verify(token) {
+        if (!Object.values(users).includes(token)) throw new InvalidSessionError("Unknown fixture");
+        return { did: `did:privy:mcp-${token}`, email: null, embeddedSolanaAddress: null, frozen: false };
+      },
+    },
+  }, {
+    database: runtime, agents, routes: createRouteRegistry({ agentConnections: agents.connections }),
+    hardening: { sharedRateLimit: gate, rateLimit: { now: () => nowMs } },
+  }));
+  server.listen(0, "127.0.0.1"); await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+
+  const http = async (path: string, init: RequestInit = {}) => {
+    const r = await fetch(base + path, { redirect: "manual", ...init });
+    const text = await r.text();
+    let body: Json = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+    return { status: r.status, body, headers: r.headers };
+  };
+  const privy = (token: string, path: string, method = "GET", body?: unknown) =>
+    http(path, { method, headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const form = (path: string, params: Record<string, string>) =>
+    http(path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params).toString() });
+  const rpc = (token: string | null, method: string, params?: unknown, extra: Record<string, string> = {}) =>
+    http("/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params === undefined ? {} : { params }) }) });
+  const call = async (token: string, tool: string, args: unknown) => {
+    const r = await rpc(token, "tools/call", { name: tool, arguments: args });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const result = r.body.result;
+    assert.ok(result, JSON.stringify(r.body));
+    return { isError: result.isError === true, data: JSON.parse(result.content[0].text) as Json };
+  };
+
+  const register = async (clientName = "Claude", redirectUris: string[] = [REDIRECT]) => {
+    const r = await http("/oauth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: clientName, redirect_uris: redirectUris, token_endpoint_auth_method: "none" }) });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body.client_id as string;
+  };
+  const authorize = async (clientId: string, verifier: string, overrides: Record<string, string> = {}) => {
+    const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT, code_challenge: challengeOf(verifier), code_challenge_method: "S256", state: "st-1", scope: "academy:write", resource: config.resource, ...overrides });
+    for (const [k, v] of [...q]) if (v === "") q.delete(k);
+    return http(`/oauth/authorize?${q}`);
+  };
+  /** register-less flow: authorize → admin approves → returns the redirect_to query. */
+  const consent = async (clientId: string, verifier: string, approver = users.admin) => {
+    const a = await authorize(clientId, verifier);
+    assert.equal(a.status, 302);
+    const location = new URL(a.headers.get("location")!);
+    assert.equal(location.origin + location.pathname, `${ADMIN_ORIGIN}/oauth/consent`);
+    const request = location.searchParams.get("request")!;
+    const approved = await privy(approver, `/oauth/requests/${request}/approve`, "POST");
+    return { request, approved };
+  };
+  const connect = async (clientId: string, approver = users.admin) => {
+    const verifier = randomBytes(32).toString("base64url");
+    const { approved } = await consent(clientId, verifier, approver);
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    const redirect = new URL(approved.body.redirect_to);
+    assert.equal(redirect.searchParams.get("state"), "st-1");
+    assert.equal(redirect.searchParams.get("iss"), config.issuer);
+    const code = redirect.searchParams.get("code")!;
+    const tokens = await form("/oauth/token", { grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id: clientId, code_verifier: verifier });
+    return { verifier, code, tokens };
+  };
+  const grantRow = async (accessToken: string) =>
+    (await admin.query("SELECT g.* FROM oauth_grants g JOIN oauth_tokens t ON t.grant_id=g.id WHERE t.token_hash=sha256(convert_to($1,'UTF8'))", [accessToken])).rows[0];
+
+  await t.test("discovery metadata uses configured base URLs", async () => {
+    const pr = await http("/.well-known/oauth-protected-resource");
+    assert.equal(pr.status, 200);
+    assert.deepEqual(pr.body.authorization_servers, ["https://api.dsuc.website"]);
+    assert.equal(pr.body.resource, "https://api.dsuc.website/mcp");
+    assert.equal((await http("/.well-known/oauth-protected-resource/mcp")).body.resource, "https://api.dsuc.website/mcp");
+    const as = (await http("/.well-known/oauth-authorization-server")).body;
+    assert.equal(as.issuer, "https://api.dsuc.website");
+    assert.equal(as.token_endpoint, "https://api.dsuc.website/oauth/token");
+    assert.deepEqual(as.code_challenge_methods_supported, ["S256"]);
+    assert.deepEqual(as.token_endpoint_auth_methods_supported, ["none"]);
+    assert.equal(agentAccessConfig({ API_PUBLIC_URL: "http://localhost:4000", ADMIN_APP_URL: "http://localhost:3001" }).resource, "http://localhost:4000/mcp");
+    assert.throws(() => agentAccessConfig({ API_PUBLIC_URL: "http://api.example.com" }));
+  });
+
+  let clientId = "";
+  await t.test("dynamic client registration is public-client only with bounded metadata", async () => {
+    const bad = async (body: unknown, error: string) => {
+      const r = await http("/oauth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(r.body.error, error);
+    };
+    await bad({ redirect_uris: [REDIRECT] }, "invalid_client_metadata");
+    await bad({ client_name: "x".repeat(101), redirect_uris: [REDIRECT] }, "invalid_client_metadata");
+    await bad({ client_name: "x", redirect_uris: ["http://evil.example.com/cb"] }, "invalid_redirect_uri");
+    await bad({ client_name: "x", redirect_uris: ["https://a.example.com/cb#frag"] }, "invalid_redirect_uri");
+    await bad({ client_name: "x", redirect_uris: Array.from({ length: 6 }, (_, i) => `https://a.example.com/${i}`) }, "invalid_redirect_uri");
+    await bad({ client_name: "x", redirect_uris: [REDIRECT], token_endpoint_auth_method: "client_secret_basic" }, "invalid_client_metadata");
+    const local = await http("/oauth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: "Local tool", redirect_uris: ["http://127.0.0.1:33418/callback"] }) });
+    assert.equal(local.status, 201);
+    clientId = await register("Claude");
+  });
+
+  await t.test("authorize validates the client first and redirects only to registered URIs", async () => {
+    const v = randomBytes(32).toString("base64url");
+    const unknown = await authorize(randomUUID(), v);
+    assert.equal(unknown.status, 400); assert.equal(unknown.headers.get("location"), null);
+    const wrong = await authorize(clientId, v, { redirect_uri: "https://evil.example.com/cb" });
+    assert.equal(wrong.status, 400); assert.equal(wrong.headers.get("location"), null); assert.equal(wrong.body.error, "invalid_request");
+    const errorOf = async (overrides: Record<string, string>) => {
+      const r = await authorize(clientId, v, overrides);
+      assert.equal(r.status, 302);
+      const loc = new URL(r.headers.get("location")!);
+      assert.equal(loc.origin + loc.pathname, REDIRECT);
+      return loc.searchParams;
+    };
+    assert.equal((await errorOf({ code_challenge: "" })).get("error"), "invalid_request");
+    assert.equal((await errorOf({ code_challenge_method: "plain" })).get("error"), "invalid_request");
+    assert.equal((await errorOf({ state: "" })).get("error"), "invalid_request");
+    assert.equal((await errorOf({ scope: "academy:write admin" })).get("error"), "invalid_scope");
+    assert.equal((await errorOf({ resource: "https://evil.example.com/mcp" })).get("error"), "invalid_target");
+    assert.equal((await errorOf({ response_type: "token" })).get("error"), "unsupported_response_type");
+    assert.equal((await errorOf({ state: "keep-me", scope: "nope" })).get("state"), "keep-me");
+    // scope may be omitted; resource may be omitted
+    assert.equal((await authorize(clientId, v, { scope: "", resource: "" })).status, 302);
+    const stored = (await admin.query("SELECT request_hash FROM oauth_authorization_requests")).rows;
+    assert.ok(stored.every((r) => Buffer.isBuffer(r.request_hash) && r.request_hash.length === 32));
+  });
+
+  await t.test("only an admin can read or decide a consent request; approval returns code+state; deny returns access_denied", async () => {
+    const v = randomBytes(32).toString("base64url");
+    const a = await authorize(clientId, v);
+    const request = new URL(a.headers.get("location")!).searchParams.get("request")!;
+    assert.equal((await http(`/oauth/requests/${request}`)).status, 401);
+    for (const token of [users.member, users.community]) {
+      assert.equal((await privy(token, `/oauth/requests/${request}`)).status, 403);
+      const r = await privy(token, `/oauth/requests/${request}/approve`, "POST");
+      assert.equal(r.status, 403); assert.equal(r.body.error.code, "forbidden");
+    }
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM oauth_grants")).rows[0].n, 0);
+    const info = await privy(users.admin, `/oauth/requests/${request}`);
+    assert.equal(info.status, 200);
+    assert.deepEqual(info.body.client, { id: clientId, name: "Claude" });
+    assert.equal(info.body.scope, "academy:write"); assert.equal(info.body.redirect_origin, "https://claude.ai");
+    assert.equal((await privy(users.admin, `/oauth/requests/${"A".repeat(43)}`)).status, 404);
+    const denied = await privy(users.admin, `/oauth/requests/${request}/deny`, "POST");
+    assert.equal(denied.status, 200);
+    const target = new URL(denied.body.redirect_to);
+    assert.equal(target.searchParams.get("error"), "access_denied"); assert.equal(target.searchParams.get("state"), "st-1");
+    assert.equal((await privy(users.admin, `/oauth/requests/${request}/approve`, "POST")).status, 404, "decided requests are closed");
+    // expired requests are closed too
+    const a2 = await authorize(clientId, v);
+    const r2 = new URL(a2.headers.get("location")!).searchParams.get("request")!;
+    nowMs += config.requestTtlMs + 1000;
+    assert.equal((await privy(users.admin, `/oauth/requests/${r2}/approve`, "POST")).status, 404);
+  });
+
+  await t.test("token endpoint: PKCE, redirect binding, single-use and expiring codes", async () => {
+    // wrong verifier burns the code and revokes the grant
+    const v1 = randomBytes(32).toString("base64url");
+    const { approved } = await consent(clientId, v1);
+    const code = new URL(approved.body.redirect_to).searchParams.get("code")!;
+    const exchange = (params: Record<string, string>) => form("/oauth/token", { grant_type: "authorization_code", client_id: clientId, redirect_uri: REDIRECT, ...params });
+    const wrongRedirect = await exchange({ code, code_verifier: v1, redirect_uri: "https://claude.ai/other" });
+    assert.equal(wrongRedirect.status, 400); assert.equal(wrongRedirect.body.error, "invalid_grant");
+    const badPkce = await exchange({ code, code_verifier: randomBytes(32).toString("base64url") });
+    assert.equal(badPkce.status, 400); assert.equal(badPkce.body.error, "invalid_grant");
+    assert.equal((await exchange({ code, code_verifier: v1 })).status, 400, "burned code stays unusable even with the right verifier");
+    assert.equal((await admin.query("SELECT revoked_reason FROM oauth_grants ORDER BY created_at DESC LIMIT 1")).rows[0].revoked_reason, "invalid_code");
+    // unknown client / grant type / missing fields
+    assert.equal((await form("/oauth/token", { grant_type: "authorization_code", client_id: randomUUID() })).body.error, "invalid_client");
+    assert.equal((await exchange({ grant_type: "password" })).body.error, "unsupported_grant_type");
+    assert.equal((await exchange({ code })).body.error, "invalid_request");
+    // success, then reuse of the code revokes the grant and its tokens
+    const ok = await connect(clientId);
+    assert.equal(ok.tokens.status, 200);
+    assert.equal(ok.tokens.body.token_type, "Bearer"); assert.equal(ok.tokens.body.expires_in, 3600); assert.equal(ok.tokens.body.scope, "academy:write");
+    assert.ok(Buffer.from(ok.tokens.body.access_token, "base64url").length >= 32);
+    assert.equal((await rpc(ok.tokens.body.access_token, "tools/list")).status, 200);
+    const reuse = await exchange({ code: ok.code, code_verifier: ok.verifier });
+    assert.equal(reuse.status, 400); assert.equal(reuse.body.error, "invalid_grant");
+    assert.equal((await rpc(ok.tokens.body.access_token, "tools/list")).status, 401, "code reuse revokes the grant");
+    assert.equal((await rpc(ok.tokens.body.access_token, "tools/list")).headers.get("www-authenticate")?.includes("invalid_token"), true);
+    // expired code
+    const v3 = randomBytes(32).toString("base64url");
+    const c3 = new URL((await consent(clientId, v3)).approved.body.redirect_to).searchParams.get("code")!;
+    nowMs += config.codeTtlMs + 1000;
+    assert.equal((await exchange({ code: c3, code_verifier: v3 })).body.error, "invalid_grant");
+    // only hashes are stored
+    const stored = (await admin.query("SELECT code_hash FROM oauth_codes UNION ALL SELECT token_hash FROM oauth_tokens")).rows;
+    assert.ok(stored.every((r) => Buffer.isBuffer(r.code_hash) && r.code_hash.length === 32));
+    assert.equal(JSON.stringify((await admin.query("SELECT * FROM oauth_tokens")).rows).includes(ok.tokens.body.access_token), false);
+  });
+
+  await t.test("MCP endpoint authentication, origin checks and transport", async () => {
+    const challenge = `Bearer resource_metadata="https://api.dsuc.website/.well-known/oauth-protected-resource"`;
+    const none = await rpc(null, "tools/list");
+    assert.equal(none.status, 401); assert.equal(none.headers.get("www-authenticate"), challenge);
+    const bad = await rpc(randomBytes(32).toString("base64url"), "tools/list");
+    assert.equal(bad.status, 401); assert.ok(bad.headers.get("www-authenticate")!.includes(`resource_metadata="https://api.dsuc.website/.well-known/oauth-protected-resource"`));
+    const { tokens } = await connect(clientId);
+    const token = tokens.body.access_token as string;
+    assert.equal((await rpc(token, "tools/list", undefined, { Origin: "https://evil.example.com" })).status, 403);
+    assert.equal((await rpc(token, "tools/list", undefined, { Origin: ADMIN_ORIGIN })).status, 200);
+    const init = await rpc(token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, "dsuc-academy");
+    assert.equal(init.headers.get("mcp-session-id"), null, "stateless: no session");
+    const get = await http("/mcp", { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
+    const list = await rpc(token, "tools/list");
+    const names = list.body.result.tools.map((x: { name: string }) => x.name).sort();
+    assert.deepEqual(names, ["create_course", "create_question", "delete_question", "get_course", "get_lesson", "get_test", "list_courses", "list_questions", "list_tracks", "publish_course", "set_lesson_content", "set_test_policy", "unpublish_course", "update_course", "update_question", "validate_course"]);
+    for (const tool of list.body.result.tools) {
+      assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 20); assert.ok(Array.isArray(tool.inputSchema.required));
+    }
+    assert.ok(!names.some((n: string) => /user|role|badge|department|member/.test(n)), "no tool reaches non-Academy tables");
+    assert.equal(tools.length, names.length);
+    assert.equal((await rpc(token, "tools/call", { name: "list_users", arguments: {} })).body.error.code, -32602);
+    const batch = await http("/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` }, body: "[]" });
+    assert.equal(batch.status, 400);
+  });
+
+  await t.test("Academy tools: full authoring flow, validation mapping, dry-run and audit labelling", async () => {
+    gateCalls.length = 0;
+    const { tokens } = await connect(clientId);
+    const token = tokens.body.access_token as string;
+    const tracks = await call(token, "list_tracks", {});
+    assert.ok(tracks.data.some((x: { key: string }) => x.key === trackKey));
+    const created = await call(token, "create_course", { title: "Solana từ con số 0", slug: `solana-${randomUUID().slice(0, 8)}`, track_key: trackKey });
+    assert.equal(created.isError, false); const courseId = created.data.id as string;
+    assert.equal((await call(token, "create_course", { title: "x", slug: "Bad Slug", track_key: trackKey })).data.error.code, "invalid_field");
+    assert.equal((await call(token, "create_course", { title: "x", slug: created.data.draft.slug, track_key: trackKey })).data.error.code, "slug_taken");
+    const ids = { c1: randomUUID(), c2: randomUUID(), video: randomUUID(), reading: randomUUID(), slide: randomUUID(), quiz: randomUUID(), test: randomUUID() };
+    const lesson = (id: string, title: string, kind: string) => ({ id, title, kind, visible: true, duration_minutes: 5, question_count: null });
+    const structure = [
+      { id: ids.c1, title: "Nhập môn", lessons: [lesson(ids.video, "Video", "video"), lesson(ids.reading, "Bài đọc", "reading"), lesson(ids.slide, "Slide", "slide"), lesson(ids.quiz, "Quiz", "quiz")] },
+      { id: ids.c2, title: "Kiểm tra", lessons: [lesson(ids.test, "Bài kiểm tra cuối", "test")] },
+    ];
+    const stale = await call(token, "update_course", { course_id: courseId, base_updated_at: "2020-01-01T00:00:00.000Z", chapters: structure });
+    assert.equal(stale.isError, true); assert.equal(stale.data.error.code, "stale_draft");
+    assert.equal((await call(token, "update_course", { course_id: courseId, base_updated_at: created.data.updated_at, cover_url: "http://cdn.example.com/c.png" })).data.error.code, "invalid_field");
+    assert.equal((await call(token, "update_course", { course_id: courseId, base_updated_at: created.data.updated_at, nope: 1 })).data.error.field, "nope");
+    const updated = await call(token, "update_course", { course_id: courseId, base_updated_at: created.data.updated_at, chapters: structure, cover_url: "https://cdn.example.com/c.png" });
+    assert.equal(updated.isError, false, JSON.stringify(updated.data));
+    assert.equal(updated.data.draft.chapters.length, 2);
+
+    // content: https only, then per-kind happy paths
+    const noHttp = await call(token, "set_lesson_content", { lesson_id: ids.video, content: { type: "video", video_url: "http://cdn.example.com/a.mp4", resources: [] } });
+    assert.equal(noHttp.data.error.code, "invalid_field");
+    const contents: Record<string, unknown> = {
+      video: { type: "video", video_url: "https://cdn.example.com/i.mp4", poster_url: "https://cdn.example.com/i.jpg", resources: [] },
+      reading: { type: "reading", markdown: "# Xin chào", files: [] },
+      slide: { type: "slide", pages: [{ image_url: "https://cdn.example.com/s1.png", alt: "Trang 1" }] },
+      quiz: { type: "quiz", intro: "Ôn tập" },
+    };
+    for (const kind of Object.keys(contents)) {
+      const r = await call(token, "set_lesson_content", { lesson_id: (ids as Record<string, string>)[kind], content: contents[kind] });
+      assert.equal(r.isError, false, JSON.stringify(r.data));
+    }
+    const lessonRead = await call(token, "get_lesson", { lesson_id: ids.reading });
+    assert.deepEqual(lessonRead.data.content, contents.reading);
+    assert.equal((await call(token, "get_lesson", { lesson_id: randomUUID() })).data.error.code, "not_found");
+    assert.equal((await call(token, "get_lesson", { lesson_id: "nope" })).data.error.code, "invalid_field");
+
+    // questions and test policy
+    const q1 = await call(token, "create_question", { lesson_id: ids.quiz, prompt: "Solana viết bằng gì?", kind: "choice", options: [{ id: "a", text: "Python" }, { id: "b", text: "Rust" }], correct_answer: "b", explanation: "Rust" });
+    assert.equal(q1.isError, false, JSON.stringify(q1.data));
+    const badQ = await call(token, "create_question", { lesson_id: ids.quiz, prompt: "x", kind: "choice", options: [{ id: "a", text: "A" }, { id: "b", text: "B" }], correct_answer: "zzz" });
+    assert.equal(badQ.data.error.code, "invalid_field"); assert.equal(badQ.data.error.field, "options");
+    const q2 = await call(token, "create_question", { lesson_id: ids.test, prompt: "2+2?", kind: "text", correct_answer: ["4", "four"] });
+    assert.equal(q2.isError, false, JSON.stringify(q2.data));
+    const upd = await call(token, "update_question", { question_id: q1.data.id, prompt: "Chương trình Solana viết bằng gì?" });
+    assert.equal(upd.data.prompt, "Chương trình Solana viết bằng gì?");
+    assert.equal((await call(token, "list_questions", { lesson_id: ids.quiz })).data.length, 1);
+    assert.equal((await call(token, "update_question", { question_id: users.admin, prompt: "x" })).data.error.code, "not_found", "ids of other tables are unreachable");
+    const policy = await call(token, "set_test_policy", { test_id: ids.test, time_limit_minutes: 20, pass_percent: 70, max_attempts: 2, cooldown_minutes: 0, is_final: true });
+    assert.equal(policy.isError, false, JSON.stringify(policy.data)); assert.equal(policy.data.is_final, true);
+    assert.equal((await call(token, "set_test_policy", { test_id: ids.test, pass_percent: 101 })).data.error.field, "pass_percent");
+    const testRead = await call(token, "get_test", { test_id: ids.test });
+    assert.equal(testRead.data.pass_percent, 70); assert.equal(testRead.data.questions.length, 1);
+    assert.equal(Object.hasOwn(testRead.data, "questions_snapshot"), false);
+    const doomed = await call(token, "create_question", { lesson_id: ids.quiz, prompt: "Bỏ?", kind: "text", correct_answer: "x" });
+    assert.deepEqual((await call(token, "delete_question", { question_id: doomed.data.id })).data, { deleted: true });
+
+    // get_course reflects pending changes; validate_course is a pure dry run
+    const before = await call(token, "get_course", { course_id: courseId });
+    assert.equal(before.data.status, "draft"); assert.ok(before.data.pending_changes > 0); assert.equal(before.data.published, null);
+    const auditBefore = (await admin.query("SELECT count(*)::int AS n FROM audit_log WHERE record_id=$1", [courseId])).rows[0].n;
+    const valid = await call(token, "validate_course", { course_id: courseId });
+    assert.deepEqual(valid.data, { valid: true }); assert.equal(valid.isError, false);
+    const row = (await admin.query("SELECT status,published,updated_at FROM courses WHERE id=$1", [courseId])).rows[0];
+    assert.equal(row.status, "draft"); assert.equal(row.published, null);
+    assert.equal(row.updated_at.toISOString(), before.data.updated_at, "dry run leaves the draft untouched");
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM audit_log WHERE record_id=$1", [courseId])).rows[0].n, auditBefore, "dry run writes no audit row");
+
+    // an invalid course reports the same invalid_course message/field and never publishes
+    const bad = await call(token, "create_course", { title: "Hỏng", slug: `bad-${randomUUID().slice(0, 8)}`, track_key: trackKey });
+    const emptyLesson = randomUUID();
+    const badUpdate = await call(token, "update_course", { course_id: bad.data.id, base_updated_at: bad.data.updated_at, certificate: false, chapters: [{ id: randomUUID(), title: "C", lessons: [lesson(emptyLesson, "Chưa có nội dung", "reading")] }] });
+    assert.equal(badUpdate.isError, false, JSON.stringify(badUpdate.data));
+    const invalid = await call(token, "validate_course", { course_id: bad.data.id });
+    assert.equal(invalid.isError, false); assert.equal(invalid.data.valid, false);
+    assert.equal(invalid.data.error.code, "invalid_course"); assert.equal(invalid.data.error.field, `lessons.${emptyLesson}`);
+    const refused = await call(token, "publish_course", { course_id: bad.data.id });
+    assert.equal(refused.isError, true); assert.equal(refused.data.error.code, "invalid_course"); assert.equal(refused.data.error.field, `lessons.${emptyLesson}`);
+    assert.equal((await admin.query("SELECT status FROM courses WHERE id=$1", [bad.data.id])).rows[0].status, "draft");
+
+    // publish, learner-visible state, unpublish
+    gateCalls.length = 0;
+    const published = await call(token, "publish_course", { course_id: courseId });
+    assert.equal(published.isError, false, JSON.stringify(published.data));
+    assert.equal(published.data.status, "published"); assert.equal(published.data.pending_changes, 0);
+    assert.ok(gateCalls.some(([g, s]) => g === "expensive" && s === users.admin), "publish spends the granting admin's expensive budget");
+    assert.ok(gateCalls.some(([g, s]) => g === "account" && s === users.admin), "MCP uses the granting admin's account budget");
+    assert.ok(gateCalls.some(([g]) => g === "protected"));
+    const hidden = await call(token, "unpublish_course", { course_id: courseId });
+    assert.equal(hidden.data.status, "hidden");
+    assert.equal((await call(token, "unpublish_course", { course_id: bad.data.id })).data.error.code, "not_published");
+    assert.equal((await call(token, "list_courses", { track_key: trackKey })).data.length >= 2, true);
+    assert.equal((await call(token, "get_course", { course_id: courseId, extra: 1 })).data.error.field, "extra");
+
+    // audit: actor = granting admin, labelled with the client; HTTP admin writes are not labelled
+    const labelled = (await admin.query("SELECT actor_user_id::text,action,table_name,via_client_id::text FROM audit_log WHERE via_client_id IS NOT NULL")).rows;
+    assert.ok(labelled.length >= 10);
+    assert.ok(labelled.every((r) => r.actor_user_id === users.admin && r.via_client_id === clientId));
+    for (const action of ["create", "update", "publish", "unpublish", "delete"]) assert.ok(labelled.some((r) => r.action === action), action);
+    const http1 = await privy(users.admin, "/admin/tracks", "POST", { title: "Human track", description: "d" });
+    assert.equal(http1.status, 201);
+    assert.equal((await admin.query("SELECT via_client_id FROM audit_log WHERE record_id=$1", [http1.body.key])).rows[0].via_client_id, null);
+    const log = await privy(users.admin, "/admin/audit-log?limit=100");
+    assert.equal(log.status, 200);
+    const agentRow = log.body.items.find((i: Json) => i.via_agent);
+    assert.deepEqual(agentRow.via_agent, { client_id: clientId, client_name: "Claude" });
+    assert.equal(agentRow.actor_user_id, users.admin);
+    assert.ok(log.body.items.some((i: Json) => i.via_agent === null));
+    // generic tool failures never leak internals
+    const body = JSON.stringify(await rpc(token, "tools/call", { name: "get_course", arguments: { course_id: randomUUID() } }));
+    assert.equal(/stack|select |pg_|syntax/i.test(body), false);
+  });
+
+  await t.test("refresh tokens rotate; reuse of a rotated token revokes the grant", async () => {
+    const { tokens } = await connect(clientId);
+    const refresh = (token: string, id = clientId) => form("/oauth/token", { grant_type: "refresh_token", refresh_token: token, client_id: id });
+    const second = await refresh(tokens.body.refresh_token);
+    assert.equal(second.status, 200); assert.notEqual(second.body.refresh_token, tokens.body.refresh_token);
+    assert.equal((await rpc(second.body.access_token, "tools/list")).status, 200);
+    const other = await register("Other");
+    assert.equal((await refresh(second.body.refresh_token, other)).body.error, "invalid_grant", "refresh token is bound to its client");
+    const reused = await refresh(tokens.body.refresh_token);
+    assert.equal(reused.status, 400); assert.equal(reused.body.error, "invalid_grant");
+    assert.equal((await rpc(second.body.access_token, "tools/list")).status, 401, "reuse detection kills every token of the grant");
+    assert.equal((await refresh(second.body.refresh_token)).status, 400);
+    assert.equal((await grantRow(second.body.access_token)), undefined);
+    assert.equal((await admin.query("SELECT revoked_reason FROM oauth_grants WHERE client_id=$1", [clientId])).rows.some((r) => r.revoked_reason === "refresh_reuse"), true);
+    // access tokens and refresh tokens expire
+    const fresh = await connect(clientId);
+    nowMs += config.accessTtlMs + 1000;
+    assert.equal((await rpc(fresh.tokens.body.access_token, "tools/list")).status, 401);
+    assert.equal((await refresh(fresh.tokens.body.refresh_token)).status, 200, "refresh outlives the access token");
+    const stale = await connect(clientId);
+    nowMs += config.refreshTtlMs + 1000;
+    assert.equal((await refresh(stale.tokens.body.refresh_token)).status, 400);
+  });
+
+  await t.test("RFC 7009 revocation by the client kills the grant and is audited", async () => {
+    const { tokens } = await connect(clientId);
+    assert.equal((await form("/oauth/revoke", { token: randomBytes(32).toString("base64url"), client_id: clientId })).status, 200);
+    assert.equal((await rpc(tokens.body.access_token, "tools/list")).status, 200, "unknown tokens revoke nothing");
+    assert.equal((await form("/oauth/revoke", { token: tokens.body.refresh_token, client_id: randomUUID() })).status, 200);
+    assert.equal((await rpc(tokens.body.access_token, "tools/list")).status, 200, "another client cannot revoke it");
+    assert.equal((await form("/oauth/revoke", { token: tokens.body.refresh_token, client_id: clientId })).status, 200);
+    assert.equal((await rpc(tokens.body.access_token, "tools/list")).status, 401);
+    assert.equal((await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.body.refresh_token, client_id: clientId })).status, 400);
+    const row = (await admin.query("SELECT actor_user_id::text,via_client_id::text FROM audit_log WHERE action='revoke' AND table_name='oauth_grants' ORDER BY created_at DESC LIMIT 1")).rows[0];
+    assert.deepEqual(row, { actor_user_id: users.admin, via_client_id: clientId });
+  });
+
+  await t.test("admins list and revoke agent connections; the action is audited", async () => {
+    const { tokens } = await connect(clientId, users.second);
+    const token = tokens.body.access_token as string;
+    for (const who of [users.member, users.community]) assert.equal((await privy(who, "/admin/agent-connections")).status, 403);
+    assert.equal((await http("/admin/agent-connections")).status, 401);
+    const list = await privy(users.admin, "/admin/agent-connections");
+    assert.equal(list.status, 200);
+    const mine = list.body.items.find((i: Json) => i.granted_by.id === users.second);
+    assert.equal(mine.client.name, "Claude"); assert.equal(mine.scope, "academy:write"); assert.ok(mine.created_at);
+    assert.equal((await rpc(token, "tools/list")).status, 200);
+    assert.ok((await privy(users.admin, "/admin/agent-connections")).body.items.find((i: Json) => i.id === mine.id).last_used_at, "last use is tracked");
+    assert.equal((await privy(users.member, `/admin/agent-connections/${mine.id}`, "DELETE")).status, 403);
+    assert.equal((await privy(users.admin, `/admin/agent-connections/${mine.id}`, "DELETE")).status, 204);
+    assert.equal((await rpc(token, "tools/list")).status, 401);
+    assert.equal((await privy(users.admin, `/admin/agent-connections/${mine.id}`, "DELETE")).status, 409);
+    assert.equal((await privy(users.admin, `/admin/agent-connections/${randomUUID()}`, "DELETE")).status, 404);
+    assert.equal((await privy(users.admin, "/admin/agent-connections")).body.items.some((i: Json) => i.id === mine.id), false);
+    const audit = (await admin.query("SELECT actor_user_id::text,via_client_id FROM audit_log WHERE action='revoke' AND record_id=$1", [mine.id])).rows;
+    assert.deepEqual(audit, [{ actor_user_id: users.admin, via_client_id: null }]);
+  });
+
+  await t.test("a demoted or locked administrator's token stops working immediately and stays dead", async () => {
+    const demoted = await connect(clientId, users.second);
+    assert.equal((await rpc(demoted.tokens.body.access_token, "tools/list")).status, 200);
+    await admin.query("UPDATE users SET position=NULL WHERE id=$1", [users.second]);
+    assert.equal((await rpc(demoted.tokens.body.access_token, "tools/list")).status, 401);
+    assert.equal((await form("/oauth/token", { grant_type: "refresh_token", refresh_token: demoted.tokens.body.refresh_token, client_id: clientId })).status, 400);
+    await admin.query("UPDATE users SET position='vice_president' WHERE id=$1", [users.second]);
+    assert.equal((await rpc(demoted.tokens.body.access_token, "tools/list")).status, 401, "re-promotion does not revive a revoked grant");
+    const locked = await connect(clientId, users.locked);
+    await admin.query("UPDATE users SET status='locked',lock_reason='test' WHERE id=$1", [users.locked]);
+    assert.equal((await rpc(locked.tokens.body.access_token, "tools/list")).status, 401);
+    // a demoted admin cannot approve either
+    const v = randomBytes(32).toString("base64url");
+    const a = await authorize(clientId, v);
+    await admin.query("UPDATE users SET position=NULL WHERE id=$1", [users.second]);
+    const request = new URL(a.headers.get("location")!).searchParams.get("request")!;
+    assert.equal((await privy(users.second, `/oauth/requests/${request}/approve`, "POST")).status, 403);
+  });
+
+  await t.test("anonymous OAuth endpoints have conservative per-route budgets keyed by socket peer", async () => {
+    nowMs += 120_000;
+    const attempt = () => http("/oauth/register", { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": `203.0.113.${Math.floor(Math.random() * 200)}` }, body: "{}" });
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) statuses.push((await attempt()).status);
+    assert.equal(statuses.filter((s) => s === 400).length, 10);
+    assert.equal(statuses.filter((s) => s === 429).length, 2, "forwarded headers are never trusted");
+  });
+});
