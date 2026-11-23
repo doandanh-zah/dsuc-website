@@ -3752,6 +3752,11 @@ components:
         - "approval_id"
         - "official_tests"
         - "public_tests"
+        - "created_by"
+        - "created_via_agent"
+        - "updated_at"
+        - "description"
+        - "files"
       properties:
         exercise_id:
           type: "string"
@@ -3813,6 +3818,34 @@ components:
           type: "array"
           items:
             type: "object"
+        created_by:
+          description: "Administrator who most recently created or updated this exercise, or null for unaudited legacy rows."
+          oneOf:
+            -
+              "$ref": "#/components/schemas/ExerciseApprovalActor"
+            -
+              type: "null"
+        created_via_agent:
+          description: "Agent client metadata when the most recent create/update was performed through MCP, or null otherwise."
+          oneOf:
+            -
+              "$ref": "#/components/schemas/AdminAuditAgent"
+            -
+              type: "null"
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "Timestamp of the most recent create/update on this exercise (falls back to created_at for legacy rows)."
+        description:
+          type:
+            - "string"
+            - "null"
+          description: "Public problem description from public_config, or null when unset."
+        files:
+          type: "array"
+          description: "Public starter files from public_config; never includes solution_files."
+          items:
+            "$ref": "#/components/schemas/ExerciseFile"
     ExerciseApprovalQueue:
       type: "object"
       additionalProperties: false

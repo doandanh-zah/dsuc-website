@@ -68,14 +68,40 @@ const approvalDto = (r: ApprovalRow) => ({
   revoked_at: r.revoked_at ? r.revoked_at.toISOString() : null,
 });
 
+const fileLanguages = new Set(["typescript", "rust", "toml", "json", "markdown", "text"]);
+function projectPublicFiles(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  const out: Array<{ path: string; content: string; readonly: boolean; language: string }> = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const f = item as Record<string, unknown>;
+    if (typeof f.path === "string" && typeof f.content === "string" &&
+        typeof f.readonly === "boolean" && typeof f.language === "string" && fileLanguages.has(f.language))
+      out.push({ path: f.path, content: f.content, readonly: f.readonly, language: f.language });
+  }
+  return out;
+}
+
 /** Admin review queue: every authored exercise with its state, plus approval history. */
 export async function listExerciseApprovals(db: RouteDatabase, actor: string) {
   return withAdminTransaction(db, actor, async (client, account) => {
-    const exercises = (await client.query<ExerciseRow & { course_id: string; course_title: string | null; lesson_title: string | null; question_prompt: string | null }>(
-      `SELECT e.id::text,e.lesson_id::text,e.title,e.program_id,e.public_config,e.official_tests,
-        l.course_id::text,c.draft->>'title' AS course_title,l.title AS lesson_title,q.prompt AS question_prompt
+    const exercises = (await client.query<ExerciseRow & {
+      created_at: Date; course_id: string; course_title: string | null; lesson_title: string | null; question_prompt: string | null;
+      author_id: string | null; author_name: string | null; via_client_id: string | null; via_client_name: string | null; audited_at: Date | null;
+    }>(
+      `SELECT e.id::text,e.lesson_id::text,e.title,e.program_id,e.public_config,e.official_tests,e.created_at,
+        l.course_id::text,c.draft->>'title' AS course_title,l.title AS lesson_title,q.prompt AS question_prompt,
+        a.actor_user_id::text AS author_id,au.display_name AS author_name,
+        a.via_client_id::text AS via_client_id,ak.client_name AS via_client_name,a.created_at AS audited_at
        FROM exercises e JOIN lessons l ON l.id=e.lesson_id JOIN courses c ON c.id=l.course_id
        LEFT JOIN questions q ON q.id::text=e.public_config->>'question_id'
+       LEFT JOIN LATERAL (
+         SELECT actor_user_id,via_client_id,created_at FROM audit_log
+         WHERE table_name='exercises' AND record_id=e.id::text AND action IN ('create','update')
+         ORDER BY created_at DESC,id DESC LIMIT 1
+       ) a ON true
+       LEFT JOIN users au ON au.id=a.actor_user_id
+       LEFT JOIN oauth_clients ak ON ak.id=a.via_client_id
        ORDER BY c.draft->>'title',l.title,e.title,e.id LIMIT 500`)).rows;
     const items = [];
     for (const e of exercises) {
@@ -89,6 +115,12 @@ export async function listExerciseApprovals(db: RouteDatabase, actor: string) {
         status: approval.status, source: approval.source, approval_id: approval.approval_id,
         // Exactly what is being approved: reviewers read the private official tests here.
         official_tests: e.official_tests, public_tests: tests,
+        created_by: e.author_id ? { id: e.author_id, display_name: e.author_name } : null,
+        created_via_agent: e.via_client_id && e.via_client_name ? { client_id: e.via_client_id, client_name: e.via_client_name } : null,
+        updated_at: (e.audited_at ?? e.created_at).toISOString(),
+        description: typeof e.public_config?.description === "string" ? e.public_config.description : null,
+        // Starter files only; solution_files is never selected or returned here.
+        files: projectPublicFiles(e.public_config?.files),
       });
     }
     const approvals = (await client.query<ApprovalRow>(`SELECT ${rowColumns} FROM ${rowFrom} ORDER BY a.approved_at DESC,a.id LIMIT 200`)).rows.map(approvalDto);

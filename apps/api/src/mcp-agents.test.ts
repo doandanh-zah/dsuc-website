@@ -501,6 +501,13 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
       assert.equal(queue.status, 200, JSON.stringify(queue.body)); assert.equal(queue.body.can_approve, false);
       const item = queue.body.exercises.find((x: Json) => x.exercise_id === ex.id);
       assert.deepEqual([item.status, item.test_digest, item.official_tests[0].expect, item.question_id], ["pending", ex.approval.test_digest, "PRIVATE", question.data.id]);
+      assert.deepEqual(item.created_by, { id: users.admin, display_name: "MCP fixture" });
+      assert.equal(item.created_via_agent?.client_id, clientId);
+      assert.ok(typeof item.created_via_agent?.client_name === "string" && item.created_via_agent.client_name.length > 0);
+      assert.ok(!Number.isNaN(Date.parse(item.updated_at)), "updated_at is ISO 8601");
+      assert.equal(item.description, config.description);
+      assert.deepEqual(item.files, config.files);
+      assert.equal(Object.hasOwn(item, "solution_files"), false);
       assert.equal((await privy(users.member, "/admin/exercise-approvals")).status, 403);
       assert.equal((await privy(users.corelead, "/admin/exercise-approvals", "POST", { exercise_id: ex.id, test_digest: ex.approval.test_digest })).body.error.code, "forbidden");
       const stale = await privy(users.admin, "/admin/exercise-approvals", "POST", { exercise_id: ex.id, test_digest: "0".repeat(64) });
@@ -533,6 +540,29 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
       const kept = await call(token, "update_exercise", { exercise_id: ex.id, public_config: { ...config, hints: [] } });
       assert.equal(kept.data.public_config.question_id, question.data.id, "question ownership survives a public_config replace");
       assert.equal((await call(token, "validate_course", { course_id: course.data.id })).data.valid, false);
+
+      // Human admin update clears created_via_agent, updates created_by/updated_at, and never leaks solution_files.
+      const humanPatch = await privy(users.second, `/admin/tables/exercises/${ex.id}`, "PATCH", {
+        solution_files: { "client.ts": "// SECRET_SOLUTION_CODE" },
+      });
+      assert.equal(humanPatch.status, 200, JSON.stringify(humanPatch.body));
+      const queueAfterHuman = await privy(users.admin, "/admin/exercise-approvals");
+      assert.equal(queueAfterHuman.status, 200);
+      const humanItem = queueAfterHuman.body.exercises.find((x: Json) => x.exercise_id === ex.id);
+      assert.deepEqual(humanItem.created_by, { id: users.second, display_name: "MCP fixture" });
+      assert.equal(humanItem.created_via_agent, null);
+      assert.ok(Date.parse(humanItem.updated_at) >= Date.parse(item.updated_at));
+      assert.equal(JSON.stringify(humanItem).includes("SECRET_SOLUTION_CODE"), false);
+      assert.equal(Object.hasOwn(humanItem, "solution_files"), false);
+
+      // Unaudited legacy row falls back cleanly to null actor/agent, created_at, null description and empty files.
+      const legacyId = randomUUID();
+      await admin.query("INSERT INTO exercises(id,lesson_id,title,public_config,official_tests) VALUES($1,$2,'Legacy ex','{}'::jsonb,'[]'::jsonb)", [legacyId, quizId]);
+      const legacyRow = (await admin.query("SELECT created_at FROM exercises WHERE id=$1", [legacyId])).rows[0];
+      const legacyQueue = await privy(users.admin, "/admin/exercise-approvals");
+      const legacyItem = legacyQueue.body.exercises.find((x: Json) => x.exercise_id === legacyId);
+      assert.deepEqual([legacyItem.created_by, legacyItem.created_via_agent, legacyItem.description, legacyItem.files], [null, null, null, []]);
+      assert.equal(legacyItem.updated_at, legacyRow.created_at.toISOString());
 
       // Revocation: President/VP only, once; the published exercise stops being served.
       assert.equal((await privy(users.corelead, `/admin/exercise-approvals/${approved.body.id}`, "DELETE")).status, 403);
