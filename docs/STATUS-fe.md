@@ -382,3 +382,10 @@ Branch `fe/agent-access` (PR #171), theo Figma đã duyệt (`160:6347`/`160:651
 - Mock: `apps/web/lib/api/mock-agent-access.ts` (`MOCK_REQUESTS` known / unknown / locked / expired, id 43 ký tự; `dsuc.mockAgentApi` = `missing`/`error`). Tên client mẫu trung tính.
 - Lệch Figma: ba nút Google / X / GitHub đều mở hộp đăng nhập Privy; trạng thái "không phải admin" không ghi "Đã báo Từ chối về client"; thêm khối "trình duyệt quay về" + cảnh báo origin lạ (yêu cầu bảo mật của #169, Figma chưa có); tên client lấy từ API, dòng phụ "MCP client · tên chưa xác minh" thay host (hợp đồng không có `uri`).
 - Chưa kiểm chứng: luồng OAuth thật (#169 chưa merge/deploy), header no-store qua Vercel CDN.
+
+## Soạn bài và agent · 23/11/2026
+
+- Admin soạn nội dung bài đã đủ trên production: #164 (Đọc/Video/Slide, trạng thái lưu, Xem như học viên), #165 (câu hỏi Một đáp án/Điền/Bài code, sao chép câu, chính sách test), #168 (Cấu hình Playground; sửa lỗi 409 khi đổi/xoá câu code đã gắn bài), #173 (xáo phương án/câu, số câu mỗi lượt, cảnh báo số lượt đã làm, lời giải mẫu chỉ Admin; theo Backend #170). Còn để sau: câu chọn nhiều đáp án.
+- Ví: #163 đọc số dư/lịch sử qua `/api/wallet/rpc` (key RPC chỉ ở server `SOLANA_RPC_URL`), sửa mint USDC. Chủ dự án xác nhận số dư hiện đúng. Rút tiền vẫn gửi qua RPC công khai; cần `NEXT_PUBLIC_SOLANA_RPC_URL` là key giới hạn domain.
+- Agent soạn khoá học qua MCP: Backend #169 (MCP `https://api.dsuc.website/mcp`, OAuth 2.1 + PKCE, DCR) đã deploy; FE #174 (thay #171) có trang `admin.dsuc.website/oauth/consent`, màn Admin `/agents` (danh sách, thu hồi), chip agent trong Audit log (`via_agent`). Trang consent chỉ điều hướng tới URL Backend trả, cùng origin với yêu cầu; origin lạ phải tích xác nhận. Kiểm tra sau phát hành: `/agents`, `/oauth/consent`, `/audit` 200; public `/oauth/consent` 308 sang admin; consent có `no-store`, `noindex`, `no-referrer`; metadata OAuth 200; `/mcp` không token trả 401 kèm `WWW-Authenticate`.
+- Chưa kiểm chứng: kết nối một agent thật qua OAuth và soạn/xuất bản khoá học thật; nhập khoá học bằng tay trên production; Playground devnet thật từ trình duyệt.
