@@ -1,19 +1,19 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-22 (Asia/Ho_Chi_Minh). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-23 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
 ## Code exercise qua MCP + duyệt bởi President/VP · 23/11/2026
 
 - Agent tạo/sửa/xoá exercise của câu `code` qua MCP (`get_exercise`, `create_exercise`, `update_exercise`, `delete_exercise`; tổng 22 tool). Agent không duyệt được.
 - Duyệt: migration `20261123150000_exercise_approvals` (bảng thứ 32), `GET/POST /admin/exercise-approvals`, `DELETE /admin/exercise-approvals/{id}`; chỉ President/VP duyệt/thu hồi, mọi admin xem hàng chờ. Publish, đọc bài của học viên, chứng nhận hoàn thành bài code và grader dùng chung một cổng kiểm tra.
-- Còn chờ FE: màn "Duyệt bài code" trong Admin (đọc `official_tests`, bấm duyệt gửi `test_digest`, thu hồi). Còn chờ chủ dự án: grader Playground thật (#56), nên học viên chưa được chấm bài code.
+- FE đã merge màn `/admin/exercise-approvals` (`79def98`). Còn chờ chủ dự án: grader Playground thật (#56), nên học viên chưa được chấm bài code. Chưa chạy trọn luồng agent → duyệt → publish trên production.
 
 ## Agent MCP và tuỳ chọn câu hỏi/test · 23/11/2026
 
 - #170 (issue #162) đã merge `0d99cf2`: `shuffle_options`, `shuffle_questions`, `questions_per_attempt` (bộ câu rút được lưu theo lượt), `attempt_count` chỉ đọc, `solution_files` chỉ admin. Migration `20261122120000` đã apply hosted qua connector, kiểm cột/grant/RLS. Review độc lập APPROVE WITH NITS; CI exact head xanh.
 - #169 (issue #166) đã merge `c98f6a5`: MCP server `POST /mcp` (16 tool chỉ Academy; thêm `create_track`/`update_track` sau đó → 18) + OAuth 2.1 (DCR, PKCE S256, refresh xoay vòng + phát hiện dùng lại, grant tối đa 90 ngày, consent chỉ admin, `redirect_origin_known` chống lừa consent), quản lý kết nối agent, audit `via_client_id`. Review bảo mật độc lập 2 vòng, đã sửa toàn bộ điểm chính; CI exact head xanh (api, web, restore-drill, validate). Migration `20261122200100` đã apply hosted; dấu vân tay cấu trúc hosted khớp local CLI. Hướng dẫn: [BE-MCP-AGENTS.md](BE-MCP-AGENTS.md).
 - Deploy `dpl_Aa7KhaC2RwYP3MFRFEm97286M9RE` (source `c98f6a5`) giữ `api.dsuc.website`. Đã kiểm trên host thật: metadata OAuth đúng issuer/resource, `/mcp` không token và token sai trả 401 kèm `WWW-Authenticate`, đăng ký client + authorize chuyển tới `admin.dsuc.website/oauth/consent` (client thử đã xoá).
-- Còn chờ FE: trang consent `admin.dsuc.website/oauth/consent` (bắt buộc cảnh báo khi `redirect_origin_known = false`), màn "Kết nối agent", nhãn agent trong Audit log, các ô tuỳ chọn câu hỏi/test mới. Chưa thử kết nối từ claude.ai thật (cần trang consent).
+- FE đã merge trang consent `/oauth/consent`, `/admin/agents`, nhãn agent trong Audit log và các ô tuỳ chọn câu hỏi/test. Chủ dự án đã kết nối agent thật.
 
 ## Cutover API sang Vercel · 22/11/2026
 
