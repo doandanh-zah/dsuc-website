@@ -186,6 +186,24 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal((await errorOf({ resource: "https://evil.example.com/mcp" })).get("error"), "invalid_target");
     assert.equal((await errorOf({ response_type: "token" })).get("error"), "unsupported_response_type");
     assert.equal((await errorOf({ state: "keep-me", scope: "nope" })).get("state"), "keep-me");
+    // Long client state (ChatGPT connectors send > 512 characters) is accepted and always echoed (#176).
+    const longState = (n: number) => "s".repeat(n - 8) + randomBytes(6).toString("base64url");
+    const echoed = longState(1200);
+    assert.equal((await errorOf({ state: echoed, scope: "nope" })).get("state"), echoed);
+    for (const n of [513, 1200, 4096]) {
+      const st = longState(n);
+      const r = await authorize(clientId, v, { state: st });
+      assert.equal(r.status, 302, `state of ${n} characters`);
+      const loc = new URL(r.headers.get("location")!);
+      assert.equal(loc.origin + loc.pathname, `${ADMIN_ORIGIN}/oauth/consent`);
+      // Deny (no grant side effects) still proves the stored long state round-trips.
+      const decided = await privy(users.admin, `/oauth/requests/${loc.searchParams.get("request")}/deny`, "POST");
+      assert.equal(decided.status, 200, JSON.stringify(decided.body));
+      assert.equal(new URL(decided.body.redirect_to).searchParams.get("state"), st);
+    }
+    const tooLong = await authorize(clientId, v, { state: longState(4097) });
+    assert.equal(tooLong.status, 400); assert.equal(tooLong.headers.get("location"), null);
+    assert.equal(tooLong.body.error, "invalid_request");
     // scope may be omitted; resource may be omitted
     assert.equal((await authorize(clientId, v, { scope: "", resource: "" })).status, 302);
     const stored = (await admin.query("SELECT request_hash FROM oauth_authorization_requests")).rows;
