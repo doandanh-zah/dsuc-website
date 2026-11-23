@@ -98,6 +98,9 @@ async function register(ctx: RouteContext, config: AgentAccessConfig) {
   });
 }
 
+/** Matches the oauth_authorization_requests.state CHECK constraint. */
+export const MAX_STATE_LENGTH = 4096;
+
 async function authorize(ctx: RouteContext, config: AgentAccessConfig) {
   const q = ctx.url.searchParams;
   const one = (key: string) => (q.getAll(key).length === 1 ? q.get(key)! : null);
@@ -108,20 +111,25 @@ async function authorize(ctx: RouteContext, config: AgentAccessConfig) {
   if (!redirectUri || !client.redirect_uris.includes(redirectUri))
     return oauthError(ctx.res, 400, "invalid_request", "redirect_uri is not registered for this client");
   const state = one("state");
+  // Some MCP clients (e.g. ChatGPT connectors) send long, signed state values.
+  // Oversized or invalid state is refused without redirecting, because the
+  // client could not correlate a redirect that lacks its state anyway.
+  if (state !== null && (state.length > MAX_STATE_LENGTH || !validUnicode(state)))
+    return oauthError(ctx.res, 400, "invalid_request", `state must be valid text of at most ${MAX_STATE_LENGTH} characters`);
   const fail = (error: string, _description: string) => {
     const target = new URL(redirectUri);
     // Only the standard error code: registered URIs come from anonymous DCR, so
     // no free text (the description argument documents the cause in code only)
     // is reflected onto them.
     target.searchParams.set("error", error);
-    if (state && state.length <= 512) target.searchParams.set("state", state);
+    if (state) target.searchParams.set("state", state);
     target.searchParams.set("iss", config.issuer);
     ctx.res.writeHead(302, { Location: target.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
     ctx.res.end();
   };
   for (const key of new Set(q.keys())) if (q.getAll(key).length !== 1) return fail("invalid_request", `Repeated parameter ${key}`);
   if (one("response_type") !== "code") return fail("unsupported_response_type", "response_type must be code");
-  if (!state || state.length > 512 || !validUnicode(state)) return fail("invalid_request", "state is required (max 512 characters)");
+  if (!state) return fail("invalid_request", "state is required");
   const challenge = one("code_challenge");
   if (!challenge || !/^[A-Za-z0-9_-]{43}$/.test(challenge) || one("code_challenge_method") !== "S256")
     return fail("invalid_request", "PKCE with code_challenge_method S256 is required");

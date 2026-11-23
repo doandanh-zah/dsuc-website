@@ -3171,9 +3171,10 @@ paths:
           name: "state"
           in: "query"
           required: true
+          description: "Opaque client state, 1-4096 characters, echoed on every redirect. Longer or invalid values get 400 JSON without a redirect."
           schema:
             type: "string"
-            maxLength: 512
+            maxLength: 4096
         -
           name: "scope"
           in: "query"
