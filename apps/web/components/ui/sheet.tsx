@@ -13,6 +13,7 @@ export function Sheet({
   label,
   variant = "right",
   fit = false,
+  bottomOnMobile = false,
   children,
 }: {
   open: boolean;
@@ -22,6 +23,8 @@ export function Sheet({
   variant?: "right" | "left" | "confirm" | "responsive" | "wide";
   /** Bottom sheet only as tall as its content (variant "responsive", under 768px). */
   fit?: boolean;
+  /** Variant "confirm" only: a bottom sheet under 768px (Figma 161:7288), the centred box above. */
+  bottomOnMobile?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -43,7 +46,7 @@ export function Sheet({
 
   const look =
     variant === "confirm"
-      ? "confirm"
+      ? bottomOnMobile ? "confirm confirm-bottom" : "confirm"
       : variant === "left"
         ? "sheet sheet-left"
         : variant === "wide"

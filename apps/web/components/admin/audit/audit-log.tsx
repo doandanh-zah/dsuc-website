@@ -6,10 +6,10 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, DownloadIcon, SparkleIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, DownloadIcon, SparkleIcon, ZapIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Toast } from "@/components/ui/toast";
-import type { AdminAudit } from "@/lib/admin/audit";
+import type { AdminAudit, AuditAgent } from "@/lib/admin/audit";
 import {
   AUDIT_KINDS,
   AUDIT_RANGES,
@@ -68,7 +68,17 @@ function ActionTag({ row }: { row: AdminAudit }) {
   );
 }
 
-function Actor({ id, people }: { id: string | null; people: People }) {
+/** Figma 161:7411 / 161:7623: "⚡ Agent · <client>" next to the admin who granted the agent. */
+function AgentChip({ agent }: { agent: AuditAgent }) {
+  return (
+    <span className="type-micro inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm bg-(--blue-muted) px-[6px] py-[2px] text-(--role-member) uppercase" title={`Agent · ${agent.client_name}`}>
+      <ZapIcon size={12} className="text-(--role-member)" />
+      <span className="truncate">Agent · {agent.client_name}</span>
+    </span>
+  );
+}
+
+function Actor({ id, people, agent = null, stacked = false }: { id: string | null; people: People; agent?: AuditAgent | null; stacked?: boolean }) {
   const name = actorName(id, people);
   const person = id ? people.get(id) : undefined;
   return (
@@ -80,7 +90,10 @@ function Actor({ id, people }: { id: string | null; people: People }) {
       ) : (
         <Avatar name={person ? name : "?"} src={person?.avatar_url} size={32} />
       )}
-      <span className={`type-label-s truncate ${id === null ? "text-soft" : "text-fg"}`}>{name}</span>
+      <span className={`flex min-w-0 gap-1 ${stacked ? "flex-col items-start" : "flex-wrap items-center gap-x-2"}`}>
+        <span className={`type-label-s max-w-full truncate ${id === null ? "text-soft" : "text-fg"}`}>{name}</span>
+        {agent && <AgentChip agent={agent} />}
+      </span>
     </span>
   );
 }
@@ -341,14 +354,14 @@ export function AuditLog() {
                       aria-expanded={expanded}
                       aria-controls={panelId}
                       onClick={() => toggle(r.id)}
-                      className="flex w-full flex-col items-stretch gap-2 rounded-lg p-4 text-left outline-none hover:bg-surface-hover focus-visible:shadow-[inset_0_0_0_2px_var(--yellow)] lg:grid lg:min-h-[72px] lg:grid-cols-[100px_200px_120px_minmax(0,260px)_minmax(0,1fr)_16px] lg:items-center lg:gap-4 lg:rounded-none lg:px-4 lg:py-3"
+                      className="flex w-full flex-col items-stretch gap-2 rounded-lg p-4 text-left outline-none hover:bg-surface-hover focus-visible:shadow-[inset_0_0_0_2px_var(--yellow)] lg:grid lg:min-h-[72px] lg:grid-cols-[100px_240px_120px_minmax(0,240px)_minmax(0,1fr)_16px] lg:items-center lg:gap-4 lg:rounded-none lg:px-4 lg:py-3"
                     >
                       {/* Desktop cells */}
                       <time dateTime={r.created_at} className="type-code text-dim max-lg:hidden">
                         {auditTime(r.created_at)}
                       </time>
                       <span className="max-lg:hidden">
-                        <Actor id={r.actor_user_id} people={people} />
+                        <Actor id={r.actor_user_id} people={people} agent={r.agent} stacked />
                       </span>
                       <span className="max-lg:hidden">
                         <ActionTag row={r} />
@@ -372,7 +385,7 @@ export function AuditLog() {
                       <span className="type-code break-words text-fg lg:hidden">{record}</span>
                       <span className="type-body-s break-words text-soft lg:hidden">{summary}</span>
                       <span className="lg:hidden">
-                        <Actor id={r.actor_user_id} people={people} />
+                        <Actor id={r.actor_user_id} people={people} agent={r.agent} />
                       </span>
                     </button>
                     {expanded && (
