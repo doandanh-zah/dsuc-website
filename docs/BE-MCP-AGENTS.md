@@ -16,9 +16,9 @@ Cấu hình (biến môi trường, có mặc định an toàn): `API_PUBLIC_URL
 1. `POST /mcp` không token → **401** với `WWW-Authenticate: Bearer resource_metadata="https://api.dsuc.website/.well-known/oauth-protected-resource"`.
 2. `GET /.well-known/oauth-protected-resource` (cũng ở hậu tố `/mcp`) → `resource=https://api.dsuc.website/mcp`, `authorization_servers=["https://api.dsuc.website"]`. `GET /.well-known/oauth-authorization-server` mô tả các endpoint dưới đây.
 3. `POST /oauth/register` (RFC 7591): chỉ public client (`token_endpoint_auth_method=none`), `client_name` bắt buộc ≤ 100 ký tự, 1–5 `redirect_uris` (https, hoặc http tới `localhost`/`127.0.0.1`/`[::1]`, không fragment, ≤ 2000 ký tự). Trả `client_id`.
-4. `GET /oauth/authorize?response_type=code&client_id&redirect_uri&code_challenge&code_challenge_method=S256&state[&scope=academy:write][&resource=https://api.dsuc.website/mcp]`. PKCE S256 và `state` bắt buộc; `scope` nếu có phải đúng `academy:write` (không gửi thì mặc định); `resource` nếu có phải bằng MCP resource. Hợp lệ → lưu *pending request* sống 10 phút rồi **302** tới `https://admin.dsuc.website/oauth/consent?request=<id>`. `client_id` lạ hoặc `redirect_uri` chưa đăng ký → **400 JSON**, không bao giờ redirect. Các lỗi khác (thiếu PKCE, sai scope/resource…) redirect về `redirect_uri` đã đăng ký kèm `error`, `error_description`, `state`, `iss`.
+4. `GET /oauth/authorize?response_type=code&client_id&redirect_uri&code_challenge&code_challenge_method=S256&state[&scope=academy:write][&resource=https://api.dsuc.website/mcp]`. PKCE S256 và `state` bắt buộc; `scope` nếu có phải đúng `academy:write` (không gửi thì mặc định); `resource` nếu có phải bằng MCP resource. Hợp lệ → lưu *pending request* sống 10 phút rồi **302** tới `https://admin.dsuc.website/oauth/consent?request=<id>`. `client_id` lạ hoặc `redirect_uri` chưa đăng ký → **400 JSON**, không bao giờ redirect. Các lỗi khác (thiếu PKCE, sai scope/resource…) redirect về `redirect_uri` đã đăng ký kèm `error`, `state`, `iss` (không kèm `error_description`, để không phản chiếu chữ tuỳ ý lên URI do client ẩn danh khai).
 5. Trang consent (Frontend) gọi hợp đồng ở mục 3. Approve → trình duyệt đi tới `redirect_to` (có `code`, `state`, `iss`).
-6. `POST /oauth/token` (form-urlencoded): `grant_type=authorization_code` với `code, redirect_uri, client_id, code_verifier`; hoặc `grant_type=refresh_token` với `refresh_token, client_id`. Trả `access_token` (1 giờ), `refresh_token` (30 ngày, **xoay vòng** mỗi lần dùng), `scope`.
+6. `POST /oauth/token` (form-urlencoded): `grant_type=authorization_code` với `code, redirect_uri, client_id, code_verifier`; hoặc `grant_type=refresh_token` với `refresh_token, client_id`. Trả `access_token` (1 giờ), `refresh_token` (30 ngày, **xoay vòng** mỗi lần dùng), `scope`. Mỗi grant có hạn **tuyệt đối 90 ngày** kể từ lúc admin đồng ý; sau đó refresh và access đều bị từ chối, agent phải xin consent lại.
    - Code dùng một lần, sống 5 phút, gắn `redirect_uri` + PKCE. Dùng lại code, hoặc sai `code_verifier` → `invalid_grant` và **thu hồi grant**.
    - Dùng lại refresh token đã xoay (reuse) → `invalid_grant` và thu hồi toàn bộ grant (mọi token vô hiệu).
    - Refresh token gắn với client; client khác dùng → `invalid_grant`.
@@ -32,12 +32,16 @@ Trang nhận `?request=<id>` (id mờ, 43 ký tự `[A-Za-z0-9_-]`). Mọi lời
 
 1. **`GET /oauth/requests/{id}`** → 200
    ```json
-   { "client": { "id": "…", "name": "Claude" }, "redirect_origin": "https://claude.ai",
+   { "client": { "id": "…", "name": "Claude" }, "redirect_origin": "https://claude.ai", "redirect_origin_known": true,
      "scope": "academy:write", "resource": "https://api.dsuc.website/mcp", "expires_at": "2026-11-22T12:10:00.000Z" }
    ```
    - 403 `forbidden`: người dùng không phải admin → hiển thị "Chỉ Ban điều hành mới cấp được quyền này".
    - 404 `not_found`: id sai, hết hạn (10 phút) hoặc đã được quyết định → hiển thị "Yêu cầu đã hết hạn, hãy thử kết nối lại từ ứng dụng".
 2. **Màn hình cần hiển thị**: *"Cho phép **{client.name}** soạn và xuất bản khoá học Academy"*, nêu rõ: agent sẽ hành động **với danh nghĩa của bạn**, có thể tạo/sửa/xuất bản/ẩn khoá học, **không** truy cập thành viên, vai trò, huy hiệu hay dữ liệu khác; mọi thao tác ghi vào Audit log kèm tên agent; có thể thu hồi ở Admin → Kết nối agent; `redirect_origin` là nơi trình duyệt sẽ quay về. Tên client do client tự khai nên phải render dạng **văn bản thuần** (escape), không phải HTML.
+3. **Chống lừa consent (bắt buộc)**: đăng ký client là ẩn danh, nên ai cũng có thể tạo client tên "Claude" với `redirect_uri` của họ rồi gửi link consent cho admin. Payload có `redirect_origin_known`: `true` chỉ khi callback là loopback hoặc thuộc allow-list `AGENT_REDIRECT_ORIGINS` của server (mặc định `https://claude.ai`, `https://claude.com`). Trang consent phải:
+   - luôn ghi rõ tên client là **chưa xác minh** và hiển thị `redirect_origin` nổi bật (host là thông tin đáng tin duy nhất);
+   - khi `redirect_origin_known = false`: hiện cảnh báo đỏ "Trang này sẽ gửi quyền truy cập tới {redirect_origin}, không phải ứng dụng đã biết", và bắt admin gõ lại host hoặc tick xác nhận riêng trước khi nút Cho phép bật;
+   - không tự động approve, không nhớ lựa chọn.
 3. **Cho phép**: `POST /oauth/requests/{id}/approve` (không body) → 200 `{ "redirect_to": "https://claude.ai/…?code=…&state=…&iss=https://api.dsuc.website" }`. FE điều hướng trình duyệt tới `redirect_to` (`window.location.assign`). 403 nếu không phải admin; 404 nếu request đã đóng. Mỗi request chỉ quyết định được một lần.
 4. **Từ chối**: `POST /oauth/requests/{id}/deny` → 200 `{ "redirect_to": "…?error=access_denied&state=…&iss=…" }`; điều hướng tương tự.
 5. Không lưu `request` hay `redirect_to` ở nơi bền (log, analytics): `redirect_to` chứa code dùng-một-lần.
@@ -74,7 +78,7 @@ Mỗi tool có mô tả và JSON schema đầy đủ (`tools/list`); tham số �
 ## 7. Giới hạn tần suất
 
 - Mọi request `/mcp` đi qua cổng giới hạn chung (#150 `sharedRateLimit`) bằng ngân sách **tài khoản admin đã cấp quyền** (`account`, `protected`), cộng bộ giới hạn trong instance. `publish_course` và `validate_course` (cùng chi phí) còn tiêu ngân sách `expensive` của admin đó.
-- Endpoint OAuth ẩn danh có ngân sách riêng theo route, tính theo socket peer (không bao giờ tin header forward): register 10/phút, authorize 30/phút, token 60/phút, revoke 30/phút, metadata 120/phút; thêm tổng hợp `public` toàn fleet. Bảng `oauth_clients` tối đa 5000 dòng (client không dùng > 7 ngày bị dọn), pending request tối đa 2000.
+- Endpoint OAuth ẩn danh có ngân sách riêng theo route, tính theo socket peer (không bao giờ tin header forward): register 10/phút, authorize 30/phút, token 60/phút, revoke 30/phút, metadata 120/phút; thêm tổng hợp `public` toàn fleet. Bảng `oauth_clients` tối đa 5000 dòng (client chưa từng được duyệt bị dọn sau 1 giờ), pending request tối đa 2000.
 
 ## 8. Mô hình bảo mật
 
@@ -92,3 +96,11 @@ Mỗi tool có mô tả và JSON schema đầy đủ (`tools/list`); tham số �
 - Chưa kiểm tra hành vi thực của endpoint OAuth khi client là trình duyệt (CORS cho `/oauth/token` từ origin lạ bị từ chối theo allowlist hiện có), chưa kiểm tra tải/đồng thời lớn, và bộ giới hạn theo route là theo từng instance (không phân tán).
 - Hai request refresh đồng thời cùng một token được coi là reuse (chặt chẽ theo OAuth 2.1) và sẽ thu hồi grant; client phải tuần tự hoá refresh.
 - Biến `API_PUBLIC_URL` / `ADMIN_APP_URL` chưa đặt trên Vercel (dùng mặc định production).
+
+## 9. Ghi chú sau review bảo mật
+
+- Agent được xuất bản trực tiếp (chủ dự án đã chốt). Nội dung agent viết (markdown, code) có độ tin cậy thấp hơn admin gõ tay: Frontend học viên phải tiếp tục sanitize markdown/link như hiện tại (không `rehype-raw`, `safeUrl`). Nếu sau này muốn có bước duyệt người, có thể tách scope `academy:publish`.
+- Annotation MCP: `update_course`, `delete_question`, `publish_course`, `unpublish_course` có `destructiveHint: true` để client hỏi lại người dùng.
+- `validate_course` chạy thử trong transaction và luôn rollback; wrapper từ chối mọi lệnh kết thúc transaction khác ngoài `COMMIT` được đổi thành `ROLLBACK`.
+- Endpoint OAuth ẩn danh dùng ngân sách theo socket peer; sau proxy Vercel đây gần như một bucket chung mỗi instance, nên flood có thể làm chậm đăng ký/đổi token (chỉ ảnh hưởng khả dụng, grant hiện có không bị ảnh hưởng).
+- Client MCP chạy trong trình duyệt từ origin lạ sẽ bị 403 ở metadata/token (chỉ origin trong `CORS_ORIGINS`); client server-to-server như claude.ai không gửi `Origin` nên không bị ảnh hưởng.

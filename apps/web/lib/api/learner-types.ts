@@ -128,6 +128,6 @@ export type OAuthTokenResponse = { access_token: string; token_type: "Bearer"; e
 
 export type OAuthRevokeRequest = { token: string; token_type_hint?: string; client_id: string; };
 
-export type AgentConsentRequest = { client: { id: string; name: string; }; redirect_origin: string; scope: "academy:write"; resource: string; expires_at: string; };
+export type AgentConsentRequest = { client: { id: string; name: string; }; redirect_origin: string; redirect_origin_known: boolean; scope: "academy:write"; resource: string; expires_at: string; };
 
 export type AgentConsentRedirect = { redirect_to: string; };

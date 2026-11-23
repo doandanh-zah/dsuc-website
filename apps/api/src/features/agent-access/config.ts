@@ -17,6 +17,12 @@ export interface AgentAccessConfig {
   requestTtlMs: number;
   maxClients: number;
   maxPendingRequests: number;
+  /** Absolute lifetime of a grant; refresh rotation never extends past it. */
+  grantMaxAgeMs: number;
+  /** Registered clients that were never approved are pruned after this. */
+  unapprovedClientTtlMs: number;
+  /** Exact redirect origins the consent page may present as recognised agents. */
+  knownRedirectOrigins: string[];
 }
 
 function origin(value: string, name: string): string {
@@ -26,6 +32,13 @@ function origin(value: string, name: string): string {
       url.origin !== value || url.username || url.password)
     throw new Error(`${name} must be an exact https origin (http only for loopback)`);
   return url.origin;
+}
+
+/** Loopback callbacks deliver the code to the approving admin's own machine. */
+export function isKnownRedirectOrigin(config: Pick<AgentAccessConfig, "knownRedirectOrigins">, redirectUri: string): boolean {
+  const url = new URL(redirectUri);
+  if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return true;
+  return url.protocol === "https:" && config.knownRedirectOrigins.includes(url.origin);
 }
 
 /** Base URLs come from configuration; the defaults are the production hosts. */
@@ -47,6 +60,10 @@ export function agentAccessConfig(
     requestTtlMs: 10 * 60_000,
     maxClients: 5000,
     maxPendingRequests: 2000,
+    grantMaxAgeMs: 90 * 24 * 60 * 60_000,
+    unapprovedClientTtlMs: 60 * 60_000,
+    knownRedirectOrigins: (env.AGENT_REDIRECT_ORIGINS?.trim() || "https://claude.ai,https://claude.com")
+      .split(",").map((v) => v.trim()).filter(Boolean).map((v) => origin(v, "AGENT_REDIRECT_ORIGINS")),
     ...overrides,
   };
 }

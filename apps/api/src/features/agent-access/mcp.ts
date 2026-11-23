@@ -36,7 +36,12 @@ function buildServer(ctx: RouteContext, principal: AgentPrincipal) {
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema as { type: "object"; [k: string]: unknown },
-      annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: t.readOnly,
+        // Replacing structure, deleting questions and (un)publishing change what learners see.
+        destructiveHint: ["update_course", "delete_question", "publish_course", "unpublish_course"].includes(t.name),
+        openWorldHint: false,
+      },
     })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {

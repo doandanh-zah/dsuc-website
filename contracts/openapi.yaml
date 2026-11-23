@@ -7473,6 +7473,9 @@ components:
             - "name"
         redirect_origin:
           type: "string"
+        redirect_origin_known:
+          type: "boolean"
+          description: "True only for loopback callbacks or origins in the server allow-list AGENT_REDIRECT_ORIGINS (default https://claude.ai, https://claude.com). When false the consent page must warn that the client is unverified and require an extra confirmation."
         scope:
           type: "string"
           enum: ["academy:write"]
@@ -7484,6 +7487,7 @@ components:
       required:
         - "client"
         - "redirect_origin"
+        - "redirect_origin_known"
         - "scope"
         - "resource"
         - "expires_at"

@@ -41,9 +41,10 @@ export async function registerClient(db: RouteDatabase, config: AgentAccessConfi
     const now = config.now();
     // Dynamic registration is anonymous: prune abandoned clients and cap the table.
     await c.query(
-      `DELETE FROM oauth_clients k WHERE k.created_at < $1::timestamptz - interval '7 days'
+      `DELETE FROM oauth_clients k WHERE k.created_at < $1::timestamptz
        AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id=k.id)
-       AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.via_client_id=k.id)`, [now]);
+       AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.via_client_id=k.id)`,
+      [new Date(now.getTime() - config.unapprovedClientTtlMs)]);
     const count = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM oauth_clients")).rows[0]!.n;
     if (count >= config.maxClients) return null;
     const row = (await c.query<{ id: string; created_at: Date }>(
@@ -198,7 +199,8 @@ export async function refreshTokens(db: RouteDatabase, config: AgentAccessConfig
     }>(
       `SELECT t.grant_id::text,g.client_id::text,g.user_id::text,g.revoked_at,t.expires_at,t.used_at
        FROM oauth_tokens t JOIN oauth_grants g ON g.id=t.grant_id
-       WHERE t.token_hash=$1 AND t.kind='refresh' FOR UPDATE OF t`, [sha256(input.refreshToken)])).rows[0];
+       WHERE t.token_hash=$1 AND t.kind='refresh' AND g.created_at>$2 FOR UPDATE OF t`,
+      [sha256(input.refreshToken), new Date(now.getTime() - config.grantMaxAgeMs)])).rows[0];
     if (!row || row.revoked_at || row.client_id !== input.clientId) return denied;
     // A rotated token presented again means it leaked: kill the whole grant.
     if (row.used_at) { await revokeGrant(c, row.grant_id, "refresh_reuse", now); return denied; }
@@ -243,8 +245,8 @@ export async function authenticateAccessToken(db: RouteDatabase, config: AgentAc
   const row = (await db.query<{ grant_id: string; client_id: string; user_id: string; client_name: string; last_used_at: Date | null }>(
     `SELECT t.grant_id::text,g.client_id::text,g.user_id::text,k.client_name,g.last_used_at
      FROM oauth_tokens t JOIN oauth_grants g ON g.id=t.grant_id JOIN oauth_clients k ON k.id=g.client_id
-     WHERE t.token_hash=$1 AND t.kind='access' AND t.expires_at>$2 AND g.revoked_at IS NULL`,
-    [sha256(token), now])).rows[0];
+     WHERE t.token_hash=$1 AND t.kind='access' AND t.expires_at>$2 AND g.revoked_at IS NULL AND g.created_at>$3`,
+    [sha256(token), now, new Date(now.getTime() - config.grantMaxAgeMs)])).rows[0];
   if (!row) return null;
   const account = (await db.query<Account>(`SELECT ${accountColumns} FROM users WHERE id=$1`, [row.user_id])).rows[0];
   if (!account || account.status !== "active" || !isAdmin(account)) {

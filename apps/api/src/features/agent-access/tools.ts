@@ -45,8 +45,14 @@ function dryRun(db: RouteDatabase): RouteDatabase {
       const real = await db.connect();
       // Same transaction, same locks and validation as publish; the commit becomes a rollback.
       const wrapped = {
-        query: (sql: unknown, ...rest: unknown[]) =>
-          (real.query as (...a: unknown[]) => unknown)(sql === "COMMIT" ? "ROLLBACK" : sql, ...rest),
+        query: (sql: unknown, ...rest: unknown[]) => {
+          // Fail closed: any statement that could end the transaction other than
+          // the exact COMMIT we rewrite would risk persisting a dry run.
+          if (typeof sql !== "string") throw new Error("Dry run accepts only plain SQL text");
+          if (sql === "COMMIT") sql = "ROLLBACK";
+          else if (/^\s*(commit|end|release|prepare\s+transaction)\b/i.test(sql)) throw new Error("Unexpected transaction control in dry run");
+          return (real.query as (...a: unknown[]) => unknown)(sql, ...rest);
+        },
         release: (err?: Error | boolean) => real.release(err),
       };
       return wrapped as unknown as PoolClient;

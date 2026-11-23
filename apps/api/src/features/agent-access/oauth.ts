@@ -3,7 +3,7 @@ import { isAdmin } from "../../accounts.ts";
 import type { RouteContext, RouteHandler } from "../../routes/types.ts";
 import { withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
 import { AdminInputError, uuidPattern, validUnicode } from "../admin-users/common.ts";
-import { AGENT_SCOPE, type AgentAccessConfig } from "./config.ts";
+import { AGENT_SCOPE, type AgentAccessConfig, isKnownRedirectOrigin } from "./config.ts";
 import { BodyError, readFormBody, readJsonBody, sendJson } from "./http.ts";
 import {
   approveRequest, createRequest, denyRequest, exchangeCode, findOpenRequest, getClient, listConnections,
@@ -110,8 +110,10 @@ async function authorize(ctx: RouteContext, config: AgentAccessConfig) {
   const state = one("state");
   const fail = (error: string, description: string) => {
     const target = new URL(redirectUri);
+    // Only the standard error code: registered URIs come from anonymous DCR, so
+    // no free text is reflected onto them.
+    void description;
     target.searchParams.set("error", error);
-    target.searchParams.set("error_description", description);
     if (state && state.length <= 512) target.searchParams.set("state", state);
     target.searchParams.set("iss", config.issuer);
     ctx.res.writeHead(302, { Location: target.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
@@ -244,6 +246,7 @@ export function createAgentConnectionsHandler(config: AgentAccessConfig): RouteH
           ctx.send(200, {
             client: { id: r.client_id, name: r.client_name },
             redirect_origin: new URL(r.redirect_uri).origin,
+            redirect_origin_known: isKnownRedirectOrigin(config, r.redirect_uri),
             scope: r.scope,
             resource: r.resource,
             expires_at: r.expires_at.toISOString(),

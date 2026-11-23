@@ -176,6 +176,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
       assert.equal(r.status, 302);
       const loc = new URL(r.headers.get("location")!);
       assert.equal(loc.origin + loc.pathname, REDIRECT);
+      assert.equal(loc.searchParams.get("error_description"), null, "no free text is reflected onto registered URIs");
       return loc.searchParams;
     };
     assert.equal((await errorOf({ code_challenge: "" })).get("error"), "invalid_request");
@@ -206,6 +207,18 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(info.status, 200);
     assert.deepEqual(info.body.client, { id: clientId, name: "Claude" });
     assert.equal(info.body.scope, "academy:write"); assert.equal(info.body.redirect_origin, "https://claude.ai");
+    assert.equal(info.body.redirect_origin_known, true);
+    // A look-alike client registered by anyone is flagged for the consent page.
+    const phish = await register("Claude", ["https://claude.ai.evil.example.com/cb"]);
+    const pa = await authorize(phish, v, { redirect_uri: "https://claude.ai.evil.example.com/cb" });
+    const pr = new URL(pa.headers.get("location")!).searchParams.get("request")!;
+    const pinfo = await privy(users.admin, `/oauth/requests/${pr}`);
+    assert.equal(pinfo.body.redirect_origin, "https://claude.ai.evil.example.com");
+    assert.equal(pinfo.body.redirect_origin_known, false);
+    const loop = await register("Local", ["http://127.0.0.1:33418/callback"]);
+    const la = await authorize(loop, v, { redirect_uri: "http://127.0.0.1:33418/callback" });
+    const lr = new URL(la.headers.get("location")!).searchParams.get("request")!;
+    assert.equal((await privy(users.admin, `/oauth/requests/${lr}`)).body.redirect_origin_known, true, "loopback returns to the admin's own machine");
     assert.equal((await privy(users.admin, `/oauth/requests/${"A".repeat(43)}`)).status, 404);
     const denied = await privy(users.admin, `/oauth/requests/${request}/deny`, "POST");
     assert.equal(denied.status, 200);
@@ -279,6 +292,8 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     }
     assert.ok(!names.some((n: string) => /user|role|badge|department|member/.test(n)), "no tool reaches non-Academy tables");
     assert.equal(tools.length, names.length);
+    const destructive = list.body.result.tools.filter((x: { annotations?: { destructiveHint?: boolean } }) => x.annotations?.destructiveHint).map((x: { name: string }) => x.name).sort();
+    assert.deepEqual(destructive, ["delete_question", "publish_course", "unpublish_course", "update_course"]);
     assert.equal((await rpc(token, "tools/call", { name: "list_users", arguments: {} })).body.error.code, -32602);
     const batch = await http("/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` }, body: "[]" });
     assert.equal(batch.status, 400);
@@ -424,6 +439,33 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const stale = await connect(clientId);
     nowMs += config.refreshTtlMs + 1000;
     assert.equal((await refresh(stale.tokens.body.refresh_token)).status, 400);
+  });
+
+  await t.test("a grant has an absolute lifetime that refresh rotation cannot extend", async () => {
+    const start = nowMs;
+    const { tokens } = await connect(clientId);
+    let refreshToken = tokens.body.refresh_token as string;
+    const refresh = () => form("/oauth/token", { grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId });
+    for (let i = 0; i < 3; i++) {
+      nowMs += 29 * 24 * 60 * 60_000;
+      const r = await refresh(); assert.equal(r.status, 200, JSON.stringify(r.body)); refreshToken = r.body.refresh_token;
+    }
+    // Just inside the limit an access token still works...
+    nowMs = start + config.grantMaxAgeMs - 10 * 60_000;
+    const last = await refresh(); assert.equal(last.status, 200); refreshToken = last.body.refresh_token;
+    assert.equal((await rpc(last.body.access_token, "tools/list")).status, 200);
+    // ...and once the grant is older than the limit, both the unexpired access token and refresh fail.
+    nowMs = start + config.grantMaxAgeMs + 60_000;
+    assert.equal((await rpc(last.body.access_token, "tools/list")).status, 401);
+    assert.equal((await refresh()).body.error, "invalid_grant");
+  });
+
+  await t.test("never-approved dynamic clients are pruned after the unapproved TTL", async () => {
+    const abandoned = await register("Abandoned", ["https://abandoned.example.com/cb"]);
+    nowMs += config.unapprovedClientTtlMs + 60_000;
+    await register("Trigger prune", ["https://later.example.com/cb"]);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM oauth_clients WHERE id=$1", [abandoned])).rows[0].n, 0);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM oauth_clients WHERE id=$1", [clientId])).rows[0].n, 1, "approved clients are kept");
   });
 
   await t.test("RFC 7009 revocation by the client kills the grant and is audited", async () => {
