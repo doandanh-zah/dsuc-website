@@ -361,7 +361,7 @@ export function AuditLog() {
                         {auditTime(r.created_at)}
                       </time>
                       <span className="max-lg:hidden">
-                        <Actor id={r.actor_user_id} people={people} agent={r.agent} stacked />
+                        <Actor id={r.actor_user_id} people={people} agent={r.via_agent} stacked />
                       </span>
                       <span className="max-lg:hidden">
                         <ActionTag row={r} />
@@ -385,7 +385,7 @@ export function AuditLog() {
                       <span className="type-code break-words text-fg lg:hidden">{record}</span>
                       <span className="type-body-s break-words text-soft lg:hidden">{summary}</span>
                       <span className="lg:hidden">
-                        <Actor id={r.actor_user_id} people={people} agent={r.agent} />
+                        <Actor id={r.actor_user_id} people={people} agent={r.via_agent} />
                       </span>
                     </button>
                     {expanded && (

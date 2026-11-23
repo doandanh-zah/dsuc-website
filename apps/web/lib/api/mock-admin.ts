@@ -188,10 +188,10 @@ export function personLabel(p: AdminPerson): string {
 }
 
 /** Appends one audit row in the contract's `AdminAudit` shape (newest first). */
-export type AuditEntry = Omit<AdminAudit, "id" | "created_at" | "agent"> & { agent?: AuditAgent | null };
+export type AuditEntry = Omit<AdminAudit, "id" | "created_at" | "via_agent"> & { via_agent?: AuditAgent | null };
 
 export function writeAudit(entry: AuditEntry): AdminAudit {
-  const row: AdminAudit = { ...entry, agent: entry.agent ?? null, id: mockId("audit"), created_at: new Date().toISOString() };
+  const row: AdminAudit = { ...entry, via_agent: entry.via_agent ?? null, id: mockId("audit"), created_at: new Date().toISOString() };
   write(MOCK_AUDIT_STORAGE_KEY, [row, ...readMockAudit()]);
   return row;
 }
@@ -501,12 +501,12 @@ function departmentView(d: MockDepartment, users: MockAdminUser[]) {
  * `AdminAudit`; the last one is a system action (`actor_user_id: null`).
  */
 function seedAudit(): AdminAudit[] {
-  const row = (n: number, hours: number, entry: AuditEntry): AdminAudit => ({ ...entry, agent: entry.agent ?? null, id: `audit-seed-${n}`, created_at: ago(hours) });
+  const row = (n: number, hours: number, entry: AuditEntry): AdminAudit => ({ ...entry, via_agent: entry.via_agent ?? null, id: `audit-seed-${n}`, created_at: ago(hours) });
   // Rows 1 and 2 were made by an agent over MCP (Figma 161:7411): actor = the admin who granted it.
-  const agent = { connection_id: "ac-1", client_name: "Agent soạn bài" };
+  const via_agent = { client_id: "client-1", client_name: "Agent soạn bài" };
   return [
-    row(1, 3, { agent, actor_user_id: "u-khoa", action: "approve", table_name: "role_requests", record_id: "rr-0", before: { status: "pending", user_id: "u-phuc", role: "community", position: null, department: null }, after: { status: "approved", user_id: "u-phuc", role: "member", position: null, department: "Technical" } }),
-    row(2, 4, { agent, actor_user_id: "u-duong", action: "update", table_name: "courses", record_id: "c-rust-anchor", before: { slug: "rust-anchor", title: "Rust & Anchor cho người mới", published: false, updated_at: "2026-11-12T08:00:00Z" }, after: { slug: "rust-anchor", title: "Rust & Anchor cho người mới", published: true, updated_at: "2026-11-17T10:05:12Z" } }),
+    row(1, 3, { via_agent, actor_user_id: "u-khoa", action: "approve", table_name: "role_requests", record_id: "rr-0", before: { status: "pending", user_id: "u-phuc", role: "community", position: null, department: null }, after: { status: "approved", user_id: "u-phuc", role: "member", position: null, department: "Technical" } }),
+    row(2, 4, { via_agent, actor_user_id: "u-duong", action: "update", table_name: "courses", record_id: "c-rust-anchor", before: { slug: "rust-anchor", title: "Rust & Anchor cho người mới", published: false, updated_at: "2026-11-12T08:00:00Z" }, after: { slug: "rust-anchor", title: "Rust & Anchor cho người mới", published: true, updated_at: "2026-11-17T10:05:12Z" } }),
     row(3, 17, { actor_user_id: "u-duong", action: "create", table_name: "homepage_stats", record_id: "4", before: null, after: { id: 4, value: "8", label: "Giải hackathon", sort_order: 4, visible: true } }),
     row(4, 20, { actor_user_id: "u-khoa", action: "delete", table_name: "partners", record_id: "p-sample", before: { name: "Đối tác mẫu", logo_url: "https://i.ibb.co/sample/logo.png", visible: false }, after: null }),
     row(5, 44, { actor_user_id: "u-khoa", action: "update", table_name: "users", record_id: "u-son", before: { role: "mentor", position: null, department: null }, after: { role: "mentor", position: null, department: null, note: "<b>Không render HTML</b> — mentor không có position" } }),

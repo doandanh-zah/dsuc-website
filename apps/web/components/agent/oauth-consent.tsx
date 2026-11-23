@@ -22,13 +22,14 @@ import { adminEntryHref, publicSiteHref } from "@/lib/admin-url";
 import { ADMIN_NAV_LABEL_AGENTS, initials, POSITION_LABELS } from "@/lib/admin-nav";
 import {
   ACADEMY_WRITE_SCOPE,
-  clientHost,
+  isConsentUnavailable,
   oauthApi,
   oauthProblem,
+  originHost,
   readRequestId,
   scopeLabel,
+  type ConsentRequest,
   type OAuthProblem,
-  type OAuthRequest,
 } from "@/lib/admin/agent-access";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -40,7 +41,7 @@ const api = oauthApi(apiFetch);
 
 type View =
   | { kind: "loading" }
-  | { kind: "ready"; request: OAuthRequest }
+  | { kind: "ready"; request: ConsentRequest }
   | { kind: "problem"; problem: OAuthProblem }
   | { kind: "redirecting"; target: string; allowed: boolean; client: string };
 
@@ -67,7 +68,7 @@ export function OAuthConsent() {
     let alive = true;
     api.get(requestId).then(
       (request) => alive && setResult({ key, view: { kind: "ready", request } }),
-      (e: unknown) => alive && setResult({ key, view: { kind: "problem", problem: oauthProblem(e) } }),
+      (e: unknown) => alive && setResult({ key, view: { kind: "problem", problem: isConsentUnavailable(e) ? "unavailable" : oauthProblem(e) } }),
     );
     return () => {
       alive = false;
@@ -91,7 +92,7 @@ export function OAuthConsent() {
         <main className="w-full">
           {body}
         </main>
-        <p className="type-micro text-center text-dim uppercase">admin.dsuc.website/oauth/authorize</p>
+        <p className="type-micro text-center text-dim uppercase">admin.dsuc.website/oauth/consent</p>
       </div>
     </div>
   );
@@ -222,7 +223,6 @@ function ProblemCard({ problem, onRetry }: { problem: OAuthProblem; onRetry: () 
         </StateCard>
       );
     case "expired":
-    case "not_found":
       return <InvalidCard />;
     case "unavailable":
       return (
@@ -264,28 +264,32 @@ function RedirectingCard({ target, allowed, client }: { target: string; allowed:
 
 const CANNOT = ["Người dùng, role và ban", "Huy hiệu, nội dung trang chủ, dữ liệu", "Ví và tài sản của bạn"];
 
-function ConsentCard({ request, requestId, onDone }: { request: OAuthRequest; requestId: string; onDone: (v: View) => void }) {
+function ConsentCard({ request, requestId, onDone }: { request: ConsentRequest; requestId: string; onDone: (v: View) => void }) {
   const { me } = useMe();
   const session = useSession();
-  const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An origin outside the server allow-list needs an explicit confirmation (docs/BE-MCP-AGENTS.md §3).
+  const [confirmed, setConfirmed] = useState(false);
   const sent = useRef(false);
 
+  // The client name is self-declared by an anonymous registration: plain text, marked unverified.
   const client = request.client.name;
-  const host = clientHost(request.client.uri);
+  const host = originHost(request.redirect_origin);
+  const known = request.redirect_origin_known;
   const address = me?.solana_address ?? session.solanaAddress;
   const name = me?.display_name?.trim() || me?.handle?.trim() || (address ? shortAddress(address) : session.email ?? "Tài khoản của bạn");
   const position = me?.position ? POSITION_LABELS[me.position] : undefined;
-  const unknownScopes = request.scopes.filter((s) => s !== ACADEMY_WRITE_SCOPE);
+  const unknownScopes = request.scope.split(/\s+/).filter((s) => s && s !== ACADEMY_WRITE_SCOPE);
 
-  const decide = async (decision: "allow" | "deny") => {
+  const decide = async (decision: "approve" | "deny") => {
     if (sent.current) return;
     sent.current = true;
     setBusy(decision);
     setError(null);
     try {
-      const target = await api.decide(requestId, decision);
-      onDone({ kind: "redirecting", target, allowed: decision === "allow", client });
+      const target = await api.decide(requestId, decision, request.redirect_origin);
+      onDone({ kind: "redirecting", target, allowed: decision === "approve", client });
       window.location.assign(target);
     } catch (e) {
       const problem = oauthProblem(e);
@@ -309,8 +313,25 @@ function ConsentCard({ request, requestId, onDone }: { request: OAuthRequest; re
         </span>
         <div className="flex min-w-0 flex-col">
           <span className="type-label-s truncate text-fg">{client}</span>
-          <span className="type-micro truncate text-dim uppercase">MCP client{host ? ` · ${host}` : ""}</span>
+          <span className="type-micro truncate text-dim uppercase">MCP client · tên chưa xác minh</span>
         </div>
+      </div>
+
+      <div className={`flex flex-col gap-2 rounded-md border px-4 py-3 ${known ? "border-line-subtle bg-bg" : "border-danger/60 bg-danger/10"}`}>
+        <p className="type-body-s text-soft">Sau khi chọn, trình duyệt quay về</p>
+        <p className="type-code break-all text-fg">{host}</p>
+        {!known && (
+          <>
+            <p role="alert" className="type-body-s flex items-start gap-2 text-fg">
+              <AlertCircleIcon size={18} className="mt-[2px] text-danger" />
+              <span>Trang này sẽ gửi quyền truy cập tới {request.redirect_origin}, không phải ứng dụng đã biết. Chỉ cho phép nếu chính bạn vừa thêm DSUC vào agent chạy ở địa chỉ này.</span>
+            </p>
+            <label className="type-body-s flex cursor-pointer items-start gap-3 text-fg">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-[3px] size-4 shrink-0 accent-(--yellow)" />
+              <span>Tôi đã kiểm tra, <span className="type-code">{host}</span> là agent của tôi.</span>
+            </label>
+          </>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">
@@ -375,8 +396,8 @@ function ConsentCard({ request, requestId, onDone }: { request: OAuthRequest; re
       )}
 
       <div className="flex flex-col gap-3 md:flex-row-reverse md:justify-start">
-        <Button disabled={busy !== null} aria-busy={busy === "allow" || undefined} onClick={() => void decide("allow")} className="max-md:w-full max-md:justify-start">
-          {busy === "allow" ? "Đang gửi…" : "Cho phép"}
+        <Button disabled={busy !== null || (!known && !confirmed)} aria-busy={busy === "approve" || undefined} onClick={() => void decide("approve")} className="max-md:w-full max-md:justify-start">
+          {busy === "approve" ? "Đang gửi…" : "Cho phép"}
         </Button>
         <Button variant="secondary" disabled={busy !== null} aria-busy={busy === "deny" || undefined} onClick={() => void decide("deny")} className="max-md:w-full max-md:justify-start">
           {busy === "deny" ? "Đang gửi…" : "Từ chối"}

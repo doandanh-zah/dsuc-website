@@ -7,7 +7,7 @@
 // server could take instead are listed under "Cần Backend" in docs/STATUS-fe.md.
 
 import type { ApiFetch } from "@/lib/api/client";
-import { AUDIT_ACTIONS, parseAudit, type AdminAudit } from "./audit";
+import { AGENT_GRANT_TABLE, AUDIT_ACTIONS, parseAudit, type AdminAudit } from "./audit";
 import { csvCell } from "./badge-awards";
 import { formatDateTime } from "./format";
 import { isRecord, parseList, personName, type AdminPerson } from "./parse";
@@ -105,7 +105,7 @@ export function auditSince(range: AuditRange, now: number = Date.now()): number 
 
 function matchesKind(row: AdminAudit, kind: AuditKind): boolean {
   if (kind === "role") return row.table_name === "role_requests";
-  if (kind === "agent") return row.agent !== null;
+  if (kind === "agent") return row.via_agent !== null;
   return row.action === kind;
 }
 
@@ -141,6 +141,8 @@ export type People = ReadonlyMap<string, AdminPerson>;
 /** Tag text: Figma labels for create / update / delete / role approval, else lib/admin/audit.ts. */
 export function actionLabel(row: Pick<AdminAudit, "action" | "table_name">): string {
   if (row.table_name === "role_requests" && row.action === "approve") return "Duyệt role";
+  if (row.table_name === AGENT_GRANT_TABLE && row.action === "create") return "Cấp quyền agent";
+  if (row.table_name === AGENT_GRANT_TABLE && row.action === "revoke") return "Thu hồi agent";
   if (row.action === "create") return "Tạo";
   if (row.action === "update") return "Sửa";
   if (row.action === "delete") return "Xoá";
@@ -302,7 +304,7 @@ export function auditToCsv(rows: readonly AdminAudit[], people: People): string 
     ...rows.map((r) => [
       formatDateTime(r.created_at),
       actorName(r.actor_user_id, people),
-      r.agent ? r.agent.client_name : "",
+      r.via_agent ? r.via_agent.client_name : "",
       actionLabel(r),
       r.table_name,
       r.record_id,
