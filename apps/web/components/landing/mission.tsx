@@ -1,31 +1,32 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useLocale } from "@/lib/i18n";
+import { getLandingCopy } from "@/lib/i18n/landing";
 import { litWords, revealProgress } from "@/lib/landing/reveal";
-
-const MISSION =
-  "CLB sinh viên Solana của Đại học Bách khoa – Đại học Đà Nẵng, nơi sinh viên học, build và ship sản phẩm thật, rồi cùng nhau đi xa hơn.";
-const WORDS = MISSION.split(" ");
 
 /**
  * The mission statement lights up word by word, from ghost to white, as it scrolls
  * through the viewport. Without JavaScript, and with reduced motion, it is simply white.
  */
 export function Mission({ id }: { id: string }) {
+  const { locale } = useLocale();
+  const copy = getLandingCopy(locale).mission;
+  const words = useMemo(() => copy.statement.split(" "), [copy.statement]);
   const textRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     const text = textRef.current;
     if (!text || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const words = Array.from(text.querySelectorAll<HTMLElement>(".reveal-word"));
+    const spans = Array.from(text.querySelectorAll<HTMLElement>(".reveal-word"));
 
     let lit = -1;
     let raf = 0;
     const paint = () => {
       raf = 0;
-      const next = litWords(revealProgress(text.getBoundingClientRect(), window.innerHeight), words.length);
+      const next = litWords(revealProgress(text.getBoundingClientRect(), window.innerHeight), spans.length);
       if (next === lit) return;
-      words.forEach((word, i) => {
+      spans.forEach((word, i) => {
         word.style.color = i < next ? "" : "var(--ghost)";
       });
       lit = next;
@@ -41,22 +42,22 @@ export function Mission({ id }: { id: string }) {
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
-      words.forEach((word) => (word.style.color = ""));
+      spans.forEach((word) => (word.style.color = ""));
     };
-  }, []);
+  }, [words]);
 
   return (
-    <section id={id} aria-label="Sứ mệnh" className="relative overflow-clip bg-bg px-5 py-20 md:px-10 md:py-40 xl:px-40">
+    <section id={id} aria-label={copy.aria} className="relative overflow-clip bg-bg px-5 py-20 md:px-10 md:py-40 xl:px-40">
       <div
         aria-hidden="true"
         className="halo top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
         style={{ width: "calc(420px + 780 * var(--fluid))", height: "calc(320px + 300 * var(--fluid))" }}
       />
       <p ref={textRef} className="type-mission relative mx-auto max-w-[1120px] text-center text-fg">
-        {WORDS.map((word, i) => (
+        {words.map((word, i) => (
           <span key={i} className="reveal-word">
             {word}
-            {i < WORDS.length - 1 ? " " : ""}
+            {i < words.length - 1 ? " " : ""}
           </span>
         ))}
       </p>

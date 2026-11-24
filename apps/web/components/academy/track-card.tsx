@@ -1,5 +1,9 @@
+"use client";
+
 import { ProgressBar } from "@/components/ui/progress-bar";
 import type { TrackStats } from "@/lib/academy/catalog";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 
 /**
  * Figma "lộ trình/<tên>" (57:42): course count, track name, one-line description, the user's progress,
@@ -16,6 +20,8 @@ export function TrackCard({
   selected: boolean;
   onToggle: () => void;
 }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).catalog;
   return (
     <button
       type="button"
@@ -31,10 +37,10 @@ export function TrackCard({
       >
         {String(index + 1).padStart(2, "0")}
       </span>
-      <span className="type-micro text-[var(--accent-text)]">{track.course_count} khoá</span>
+      <span className="type-micro text-[var(--accent-text)]">{copy.trackCourseCount(track.course_count)}</span>
       <span className="type-display-s text-fg">{track.title}</span>
       {track.description && <span className="type-body-s text-soft">{track.description}</span>}
-      <ProgressBar value={track.progress} label="Tiến độ" className="mt-1 w-full" />
+      <ProgressBar value={track.progress} label={copy.progressLabel} className="mt-1 w-full" />
     </button>
   );
 }

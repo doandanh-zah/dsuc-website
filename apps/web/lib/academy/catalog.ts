@@ -1,4 +1,5 @@
 import type * as Contract from "@/lib/api/learner-types";
+import type { Locale } from "@/lib/i18n/types";
 // API contract for the Academy catalog (docs/DECISIONS.md, 2026-11-17).
 // These endpoints follow contracts/openapi.yaml. Shapes are checked at runtime, so a malformed
 // row is dropped instead of breaking the page.
@@ -196,13 +197,28 @@ export const LESSON_KIND_LABELS: Record<LessonKind, string> = {
   test: "Bài test",
 };
 
-/** "Video · 10 phút", "Bài test · 10 câu". */
-export function lessonMeta(l: Pick<LessonSummary, "kind" | "duration_minutes" | "question_count">): string {
+const LESSON_KIND_LABELS_EN: Record<LessonKind, string> = {
+  video: "Video",
+  reading: "Reading",
+  slide: "Slides",
+  quiz: "Quiz",
+  test: "Test",
+};
+
+export function lessonKindLabel(kind: LessonKind, locale: Locale = "vi"): string {
+  return locale === "en" ? LESSON_KIND_LABELS_EN[kind] : LESSON_KIND_LABELS[kind];
+}
+
+/** "Video · 10 phút", "Bài test · 10 câu" (EN: "Video · 10 min", "Test · 10 questions"). */
+export function lessonMeta(
+  l: Pick<LessonSummary, "kind" | "duration_minutes" | "question_count">,
+  locale: Locale = "vi",
+): string {
   const extra =
     l.kind === "quiz" || l.kind === "test"
-      ? l.question_count && `${l.question_count} câu`
-      : l.duration_minutes && `${l.duration_minutes} phút`;
-  return [LESSON_KIND_LABELS[l.kind], extra].filter(Boolean).join(" · ");
+      ? l.question_count && (locale === "en" ? `${l.question_count} questions` : `${l.question_count} câu`)
+      : l.duration_minutes && (locale === "en" ? `${l.duration_minutes} min` : `${l.duration_minutes} phút`);
+  return [lessonKindLabel(l.kind, locale), extra].filter(Boolean).join(" · ");
 }
 
 /** Lessons the user can open, in course order (locked chapters skipped). */

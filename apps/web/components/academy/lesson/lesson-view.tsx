@@ -12,10 +12,12 @@ import { VideoLesson } from "@/components/academy/lesson/video-lesson";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, CheckIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
-import { ACADEMY_PATHS, LESSON_KIND_LABELS, lessonHref, parseCourseDetail, type CourseDetail } from "@/lib/academy/catalog";
+import { ACADEMY_PATHS, lessonHref, lessonKindLabel, parseCourseDetail, type CourseDetail } from "@/lib/academy/catalog";
 import { LESSON_PATHS, parseLessonDetail, type LessonDetail, type LessonLink } from "@/lib/academy/lesson";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { useApiData } from "@/lib/api/use-api-data";
+import { useLocale, type Locale } from "@/lib/i18n";
+import { getAcademyCopy, type AcademyCopy } from "@/lib/i18n/academy";
 
 export type AcademyRoute =
   | { kind: "lesson"; course: string; lesson: string }
@@ -35,22 +37,22 @@ export function academyRouteFromPath(pathname: string): AcademyRoute | null {
   return null;
 }
 
-function Eyebrow({ lesson }: { lesson: LessonDetail }) {
-  const minutes = lesson.duration_minutes && `${lesson.duration_minutes} phút`;
-  const pages = lesson.content.type === "slide" && `${lesson.content.pages.length} trang`;
-  const questions = lesson.kind === "quiz" && `${lesson.questions.length} câu`;
+function Eyebrow({ lesson, copy, locale }: { lesson: LessonDetail; copy: AcademyCopy["lesson"]; locale: Locale }) {
+  const minutes = lesson.duration_minutes && copy.minutes(lesson.duration_minutes);
+  const pages = lesson.content.type === "slide" && copy.pages(lesson.content.pages.length);
+  const questions = lesson.kind === "quiz" && copy.questions(lesson.questions.length);
   return (
     <p className="type-micro flex flex-wrap gap-x-2 text-dim">
       <span className="text-[var(--accent-text)]">
-        Chương {lesson.chapter.number} · Bài {lesson.number}
+        {copy.chapterLesson(lesson.chapter.number, lesson.number)}
       </span>
-      <span>{[LESSON_KIND_LABELS[lesson.kind], pages || questions || minutes].filter(Boolean).join(" · ")}</span>
+      <span>{[lessonKindLabel(lesson.kind, locale), pages || questions || minutes].filter(Boolean).join(" · ")}</span>
     </p>
   );
 }
 
 /** Mobile (and narrow reading layout) course bar: "RUST & ANCHOR · BÀI 2.3 / 12" with the outline below. */
-function CourseBar({ course, lessonId, className = "" }: { course: CourseDetail; lessonId: string; className?: string }) {
+function CourseBar({ course, lessonId, copy, className = "" }: { course: CourseDetail; lessonId: string; copy: AcademyCopy["lesson"]; className?: string }) {
   const [open, setOpen] = useState(false);
   const all = course.chapters.flatMap((c) => c.lessons);
   const position = all.findIndex((l) => l.id === lessonId) + 1;
@@ -66,13 +68,13 @@ function CourseBar({ course, lessonId, className = "" }: { course: CourseDetail;
         <BookOpenIcon size={18} className="text-soft" />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="type-micro truncate text-soft">
-            Bài {position || "—"} / {all.length} · {course.title}
+            {copy.barPosition(position || "—", all.length, course.title)}
           </span>
           <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-surface-hover">
             <span className="block h-full rounded-full bg-accent" style={{ width: `${course.progress ?? 0}%` }} />
           </span>
         </span>
-        <span className="sr-only">Mục lục khoá</span>
+        <span className="sr-only">{copy.outlineSr}</span>
         <ChevronDownIcon size={16} className={`text-soft transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       <div id="course-bar-outline" hidden={!open} className="max-h-[60vh] overflow-y-auto px-2 pb-4 md:px-6">
@@ -88,18 +90,20 @@ function NavBar({
   marking,
   onMark,
   sticky,
+  copy,
 }: {
   lesson: LessonDetail;
   completed: boolean;
   marking: boolean;
   onMark: () => void;
   sticky: boolean;
+  copy: AcademyCopy["lesson"];
 }) {
   const linkTo = (l: LessonLink) => lessonHref(lesson.course_slug, l);
-  const nextLabel = lesson.next ? (lesson.next.kind === "test" ? lesson.next.title : `Bài ${lesson.next.number}`) : null;
+  const nextLabel = lesson.next ? (lesson.next.kind === "test" ? lesson.next.title : copy.lessonNum(lesson.next.number)) : null;
   const markButton = (
     <Button variant="secondary" onClick={onMark} disabled={completed || marking} aria-live="polite">
-      {completed ? "Đã học" : marking ? "Đang lưu…" : "Đánh dấu đã học"}
+      {completed ? copy.completedBtn : marking ? copy.savingBtn : copy.markCompleteBtn}
       <CheckIcon size={16} />
     </Button>
   );
@@ -108,16 +112,16 @@ function NavBar({
       {/* Mobile: mark as done inline, prev/next pinned to the bottom. */}
       <div className="flex md:hidden [&>button]:w-full">{markButton}</div>
       <nav
-        aria-label="Điều hướng bài học"
+        aria-label={copy.lessonNavAria}
         className={`flex items-center justify-between gap-3 border-t border-line-subtle bg-overlay backdrop-blur-[9px] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:px-4 max-md:py-3 ${
           sticky ? "md:sticky md:bottom-0 md:z-30 md:-mx-8 md:px-8 md:py-4" : "md:bg-transparent md:pt-6 md:backdrop-blur-none"
         }`}
       >
         {lesson.prev ? (
-          <Link href={linkTo(lesson.prev)} className={buttonClass("ghost", "m", "max-md:px-3")} aria-label={`Bài trước: ${lesson.prev.title}`}>
+          <Link href={linkTo(lesson.prev)} className={buttonClass("ghost", "m", "max-md:px-3")} aria-label={copy.prevAria(lesson.prev.title)}>
             <ArrowLeftIcon size={16} />
-            <span className="max-md:hidden">Bài trước</span>
-            <span className="md:hidden">Trước</span>
+            <span className="max-md:hidden">{copy.prevLesson}</span>
+            <span className="md:hidden">{copy.prevShort}</span>
           </Link>
         ) : (
           <span />
@@ -127,15 +131,15 @@ function NavBar({
           <Link
             href={linkTo(lesson.next)}
             className={buttonClass("primary", "m", "min-w-0 max-md:px-4")}
-            aria-label={`Bài tiếp: ${lesson.next.title}`}
+            aria-label={copy.nextAria(lesson.next.title)}
           >
-            <span className="truncate max-md:hidden">Bài tiếp: {nextLabel}</span>
-            <span className="md:hidden">Bài tiếp</span>
+            <span className="truncate max-md:hidden">{copy.nextLessonPrefix(nextLabel ?? "")}</span>
+            <span className="md:hidden">{copy.nextLessonShort}</span>
             <ArrowRightIcon size={16} />
           </Link>
         ) : (
           <Link href={`/academy/${encodeURIComponent(lesson.course_slug)}`} className={buttonClass("primary", "m", "max-md:px-4")}>
-            Về khoá học
+            {copy.backToCourse}
             <ArrowRightIcon size={16} />
           </Link>
         )}
@@ -144,7 +148,7 @@ function NavBar({
   );
 }
 
-function Message({ title, text, courseSlug, retry, locked }: { title: string; text: string; courseSlug: string | null; retry?: () => void; locked?: boolean }) {
+function Message({ title, text, courseSlug, retry, locked, copy }: { title: string; text: string; courseSlug: string | null; retry?: () => void; locked?: boolean; copy: AcademyCopy["lesson"] }) {
   return (
     <div className="mx-auto mt-12 flex max-w-[640px] flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
       {locked && <LockIcon size={22} className="text-dim" />}
@@ -153,20 +157,20 @@ function Message({ title, text, courseSlug, retry, locked }: { title: string; te
       <div className="flex flex-wrap gap-3">
         {retry && (
           <Button variant="secondary" size="s" onClick={retry}>
-            Thử lại
+            {copy.retry}
           </Button>
         )}
         <Link href={courseSlug ? `/academy/${encodeURIComponent(courseSlug)}` : "/academy"} className={buttonClass("ghost", "s")}>
-          {courseSlug ? "Về trang khoá" : "Về Academy"}
+          {courseSlug ? copy.backToCoursePage : copy.backToAcademy}
         </Link>
       </div>
     </div>
   );
 }
 
-function Skeleton() {
+function Skeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label="Đang tải bài học" className="flex flex-col gap-5 px-4 pt-8 md:px-12">
+    <div aria-busy="true" aria-label={label} className="flex flex-col gap-5 px-4 pt-8 md:px-12">
       <div className="h-4 w-60 animate-pulse rounded bg-skeleton" />
       <div className="h-12 w-3/4 animate-pulse rounded bg-skeleton" />
       <div className="aspect-video w-full max-w-[1024px] animate-pulse rounded-xl bg-skeleton" />
@@ -176,6 +180,8 @@ function Skeleton() {
 
 /** Lesson page: Figma 65:557 (video), 83:1328 (reading split view), 83:1076 (slide), with mobile frames. */
 export function LessonView() {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const route = academyRouteFromPath(usePathname());
   const lessonId = route?.kind === "lesson" ? route.lesson : null;
   const courseSlug = route?.course ?? null;
@@ -200,22 +206,22 @@ export function LessonView() {
       </div>
     );
   }
-  if (!lessonId) return <Message title="Không tìm thấy bài học" text="Đường dẫn không đúng." courseSlug={null} />;
+  if (!lessonId) return <Message title={copy.notFoundTitle} text={copy.invalidPathBody} courseSlug={null} copy={copy} />;
 
   const err = lessonData.error;
   if (err instanceof ApiError && err.status === 403) {
-    return <Message locked title="Bài này chưa mở" text={err.message || "Hoàn thành chương trước để mở bài này."} courseSlug={courseSlug} />;
+    return <Message locked title={copy.lockedTitle} text={err.message || copy.lockedFallback} courseSlug={courseSlug} copy={copy} />;
   }
   if (err instanceof ApiError && err.status === 404) {
-    return <Message title="Không tìm thấy bài học" text="Bài học này không tồn tại hoặc đã bị gỡ." courseSlug={courseSlug} />;
+    return <Message title={copy.notFoundTitle} text={copy.notFoundBody} courseSlug={courseSlug} copy={copy} />;
   }
-  if (lessonData.loading) return <Skeleton />;
+  if (lessonData.loading) return <Skeleton label={copy.loadingAria} />;
   const lesson = lessonData.data;
   if (err || !lesson) {
-    return <Message title="Không tải được bài học" text="Kiểm tra kết nối rồi thử lại." courseSlug={courseSlug} retry={() => setAttempt((n) => n + 1)} />;
+    return <Message title={copy.loadErrorTitle} text={copy.loadErrorBody} courseSlug={courseSlug} retry={() => setAttempt((n) => n + 1)} copy={copy} />;
   }
   if (lesson.course_slug !== courseSlug) {
-    return <Message title="Không tìm thấy bài học" text="Bài học này không thuộc khoá đang mở." courseSlug={courseSlug} />;
+    return <Message title={copy.notFoundTitle} text={copy.wrongCourseBody} courseSlug={courseSlug} copy={copy} />;
   }
 
   const course = courseData.data;
@@ -238,7 +244,7 @@ export function LessonView() {
 
   const header = (
     <header className="flex flex-col gap-3 md:gap-4">
-      <Eyebrow lesson={lesson} />
+      <Eyebrow lesson={lesson} copy={copy} locale={locale} />
       <h1 className="type-h1 text-fg">{lesson.title}</h1>
     </header>
   );
@@ -251,10 +257,10 @@ export function LessonView() {
     <>
       {markError && (
         <p role="alert" className="type-body-s text-danger">
-          Chưa lưu được. Thử lại sau.
+          {copy.markError}
         </p>
       )}
-      <NavBar lesson={lesson} completed={completed} marking={marking} onMark={mark} sticky={isReading} />
+      <NavBar lesson={lesson} completed={completed} marking={marking} onMark={mark} sticky={isReading} copy={copy} />
     </>
   );
 
@@ -273,7 +279,7 @@ export function LessonView() {
     const content = lesson.content;
     return (
       <div className="flex flex-1 flex-col max-md:pb-[72px]">
-        {course && <CourseBar course={course} lessonId={lesson.id} className="xl:hidden" />}
+        {course && <CourseBar course={course} lessonId={lesson.id} copy={copy} className="xl:hidden" />}
         <div className="flex flex-1 gap-10 px-4 pt-6 md:px-8 md:pt-10 xl:pl-5">
           <aside className="w-[200px] shrink-0 max-xl:hidden">
             <div className="sticky top-[100px] flex flex-col gap-5">
@@ -283,7 +289,7 @@ export function LessonView() {
                 className="type-micro inline-flex items-center gap-1.5 self-start text-[var(--link)] transition-colors hover:text-fg"
               >
                 <ArrowLeftIcon size={14} />
-                Mục lục khoá
+                {copy.courseOutline}
               </button>
               <ReadingToc markdown={content.markdown} hasQuestions={lesson.questions.length > 0} />
             </div>
@@ -295,7 +301,7 @@ export function LessonView() {
             {nav}
           </div>
         </div>
-        <Sheet open={outlineOpen} onClose={() => setOutlineOpen(false)} label="Mục lục khoá" variant="left">
+        <Sheet open={outlineOpen} onClose={() => setOutlineOpen(false)} label={copy.courseOutline} variant="left">
           <div className="h-full overflow-y-auto p-4">{course && <CourseOutline course={course} currentId={lesson.id} onNavigate={() => setOutlineOpen(false)} />}</div>
         </Sheet>
       </div>
@@ -308,7 +314,7 @@ export function LessonView() {
         <div className="sticky top-[75px] max-h-[calc(100vh-75px)] overflow-y-auto px-4 py-6">{outline}</div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        {course && <CourseBar course={course} lessonId={lesson.id} className="lg:hidden" />}
+        {course && <CourseBar course={course} lessonId={lesson.id} copy={copy} className="lg:hidden" />}
         <div className="mx-auto flex w-full max-w-[1072px] flex-col gap-6 px-4 pt-6 pb-10 md:gap-8 md:px-12 md:pt-10">
           {header}
           {lesson.content.type === "video" && <VideoLesson content={lesson.content} title={lesson.title} />}

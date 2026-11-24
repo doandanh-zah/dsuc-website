@@ -16,18 +16,22 @@ import {
   type LearningItem,
 } from "@/lib/api/home";
 import { useApiData } from "@/lib/api/use-api-data";
+import { useLocale } from "@/lib/i18n";
+import { getHomeCopy } from "@/lib/i18n/home";
 
 const COURSE_LIMIT = 3;
 const coursesPath = HOME_PATHS.courses(COURSE_LIMIT);
 
 function ContinueCard({ item }: { item: LearningItem }) {
+  const { locale } = useLocale();
+  const copy = getHomeCopy(locale).academy;
   const { course, next_lesson: lesson } = item;
-  const eyebrow = ["Tiếp tục học", lesson?.number && `Bài ${lesson.number} / ${course.lesson_count}`]
+  const eyebrow = [copy.continueLabel, lesson?.number && copy.lessonOf(lesson.number, course.lesson_count)]
     .filter(Boolean)
     .join(" · ");
   const lessonMeta = lesson
-    ? `${lesson.title} · ${lesson.kind === "video" ? "Video" : "Bài đọc"}${
-        lesson.duration_minutes ? ` ${formatDuration(lesson.duration_minutes)}` : ""
+    ? `${lesson.title} · ${lesson.kind === "video" ? copy.video : copy.reading}${
+        lesson.duration_minutes ? ` ${formatDuration(lesson.duration_minutes, locale)}` : ""
       }`
     : null;
 
@@ -42,9 +46,9 @@ function ContinueCard({ item }: { item: LearningItem }) {
         <Link
           href={courseHref(course)}
           className={buttonClass("secondary", "m", "mt-1")}
-          aria-label={`Học tiếp: ${course.title}`}
+          aria-label={copy.continueAria(course.title)}
         >
-          Học tiếp
+          {copy.continueBtn}
           <PlayIcon />
         </Link>
       </div>
@@ -52,9 +56,9 @@ function ContinueCard({ item }: { item: LearningItem }) {
   );
 }
 
-function CardsSkeleton() {
+function CardsSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label="Đang tải khoá học" className="flex flex-col gap-6">
+    <div aria-busy="true" aria-label={label} className="flex flex-col gap-6">
       <div className="h-[260px] animate-pulse rounded-xl bg-skeleton" />
       <div className="grid gap-6 md:grid-cols-3">
         {[0, 1, 2].map((i) => (
@@ -67,6 +71,8 @@ function CardsSkeleton() {
 
 /** Figma "2 · Lối vào Academy" (45:765): resume the latest course, then three courses. */
 export function AcademySection({ id }: { id: string }) {
+  const { locale } = useLocale();
+  const copy = getHomeCopy(locale).academy;
   const [attempt, setAttempt] = useState(0);
   const learning = useApiData(HOME_PATHS.myLearning, parseLearning, true, attempt);
   const courses = useApiData(coursesPath, parseCourses, true, attempt);
@@ -93,34 +99,34 @@ export function AcademySection({ id }: { id: string }) {
       <div className="mx-auto flex max-w-[1200px] flex-col gap-6 md:gap-10">
         <div className="flex flex-col items-start gap-4 md:flex-row md:items-end md:justify-between">
           <div className="flex flex-col gap-3">
-            <p className="type-micro text-[var(--accent-text)]">Academy</p>
+            <p className="type-micro text-[var(--accent-text)]">{copy.eyebrow}</p>
             <h2 id="home-academy-title" className="type-display-m text-fg">
-              Học tiếp, ship sớm
+              {copy.title}
             </h2>
           </div>
           <Link href="/academy" className={buttonClass("secondary", "m")}>
-            Tất cả khoá học
+            {copy.allCourses}
             <ArrowRightIcon />
           </Link>
         </div>
 
         {loading ? (
-          <CardsSkeleton />
+          <CardsSkeleton label={copy.loadingAria} />
         ) : empty && !error ? (
           <div className="rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
-            <h3 className="type-h4 text-fg">Chưa có khoá học nào</h3>
+            <h3 className="type-h4 text-fg">{copy.emptyTitle}</h3>
             <p className="type-body-s mt-2 text-soft">
-              Khoá học đã xuất bản sẽ xuất hiện ở đây.
+              {copy.emptyBody}
             </p>
           </div>
         ) : (
           <>
             {error && (
               <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
-                <h3 className="type-h4 text-fg">Không tải được dữ liệu Academy</h3>
+                <h3 className="type-h4 text-fg">{copy.errorTitle}</h3>
                 <p className="type-body-s text-soft">{error.message}</p>
                 <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
-                  Thử lại
+                  {copy.retry}
                 </Button>
               </div>
             )}

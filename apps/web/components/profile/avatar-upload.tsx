@@ -5,6 +5,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { UploadIcon } from "@/components/ui/icons";
 import { uploadImage } from "@/lib/api/upload";
+import { useLocale } from "@/lib/i18n";
+import { getProfileCopy } from "@/lib/i18n/profile";
 import { ACCEPTED_TYPES } from "@/lib/upload/rules";
 
 /** Figma 51:1153: avatar preview + "Đổi ảnh". The file is uploaded right away; the form keeps the URL. */
@@ -17,6 +19,8 @@ export function AvatarUpload({
   url: string;
   onChange: (url: string) => void;
 }) {
+  const { locale } = useLocale();
+  const copy = getProfileCopy(locale).avatar;
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +40,7 @@ export function AvatarUpload({
       onChange(uploaded.url);
     } catch (e) {
       setPreview(null);
-      setError(e instanceof Error ? e.message : "Tải ảnh lên không thành công.");
+      setError(e instanceof Error ? e.message : copy.uploadFailed);
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -67,16 +71,16 @@ export function AvatarUpload({
             onClick={() => inputRef.current?.click()}
             icon={<UploadIcon size={16} />}
           >
-            {busy ? "Đang tải lên…" : "Đổi ảnh"}
+            {busy ? copy.uploading : copy.changePhoto}
           </Button>
           {url && !busy && (
             <Button variant="ghost" size="s" onClick={() => onChange("")}>
-              Gỡ ảnh
+              {copy.removePhoto}
             </Button>
           )}
         </div>
         <p role={error ? "alert" : undefined} className={`type-body-s ${error ? "text-danger" : "text-dim"}`}>
-          {error ?? "JPG, PNG hoặc WebP, tối đa 2 MB, ảnh vuông."}
+          {error ?? copy.hint}
         </p>
       </div>
     </div>

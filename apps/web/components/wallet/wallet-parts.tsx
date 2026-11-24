@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertCircleIcon, ArrowLeftIcon, CheckIcon, CloseIcon, CopyIcon, InfoIcon } from "@/components/ui/icons";
+import { useLocale } from "@/lib/i18n";
+import { getWalletCopy } from "@/lib/i18n/wallet";
 import type { TokenSymbol } from "@/lib/wallet/constants";
 import { encodeQr } from "@/lib/wallet/qr";
 
@@ -27,10 +29,12 @@ export function DrawerHeader({
   onClose: () => void;
   titleId?: string;
 }) {
+  const { locale } = useLocale();
+  const copy = getWalletCopy(locale);
   return (
     <div className="flex w-full items-center gap-2.5">
       {onBack && (
-        <button type="button" onClick={onBack} className={iconButton} aria-label="Quay lại">
+        <button type="button" onClick={onBack} className={iconButton} aria-label={copy.backAria}>
           <ArrowLeftIcon size={16} />
         </button>
       )}
@@ -40,7 +44,7 @@ export function DrawerHeader({
         </h2>
         {subtitle && <p className="type-micro text-dim">{subtitle}</p>}
       </div>
-      <button type="button" onClick={onClose} className={iconButton} aria-label="Đóng ví">
+      <button type="button" onClick={onClose} className={iconButton} aria-label={copy.closeWalletAria}>
         <CloseIcon size={16} />
       </button>
     </div>
@@ -113,6 +117,8 @@ export function InfoRows({ rows, className = "" }: { rows: { label: string; valu
 
 /** Small bordered "Copy" button; says "Đã chép" for two seconds. */
 export function CopyButton({ text, label }: { text: string; label: string }) {
+  const { locale } = useLocale();
+  const copy = getWalletCopy(locale);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -132,11 +138,11 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         className="type-micro inline-flex shrink-0 items-center gap-1 rounded-sm border border-line px-2 py-1 text-soft transition-colors hover:border-accent hover:text-accent"
       >
         {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-        {copied ? "Đã chép" : "Copy"}
+        {copied ? copy.copied : copy.copy}
         <span className="sr-only"> {label}</span>
       </button>
       <span role="status" className="sr-only">
-        {copied ? `Đã chép ${label}` : ""}
+        {copied ? copy.copiedStatus(label) : ""}
       </span>
     </>
   );
@@ -144,12 +150,14 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 /** Address in a dark box with a copy button. `display` may shorten what is shown. */
 export function AddressBox({ address, display }: { address: string; display?: string }) {
+  const { locale } = useLocale();
+  const copy = getWalletCopy(locale);
   return (
     <div className="flex w-full items-center gap-2 rounded-md border border-line-subtle bg-bg px-3 py-2.5">
       <code className="type-code min-w-0 flex-1 break-all text-fg" title={address}>
         {display ?? address}
       </code>
-      <CopyButton text={address} label="địa chỉ ví" />
+      <CopyButton text={address} label={copy.walletAddressLabel} />
     </div>
   );
 }

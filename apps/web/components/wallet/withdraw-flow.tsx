@@ -13,6 +13,9 @@ import {
   WalletIcon,
 } from "@/components/ui/icons";
 import { shortAddress } from "@/lib/auth/wallet";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getWalletCopy } from "@/lib/i18n/wallet";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { SOLSCAN_TX_URL, TOKEN_NAMES, type TokenSymbol } from "@/lib/wallet/constants";
 import { describeWithdrawError, type WithdrawFailure } from "@/lib/wallet/errors";
@@ -47,6 +50,9 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wallet; balances: Balances; onExit: () => void; titleId: string }) {
+  const { locale } = useLocale();
+  const copy = getWalletCopy(locale).withdraw;
+  const common = getCommonCopy(locale);
   const { backend, close, data, refresh } = wallet;
   const prices = data.prices;
   const own = backend.address;
@@ -84,7 +90,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
       : null;
   const amount = parsed.ok ? parsed.value : 0n;
   const max = recipient ? maxWithdrawable(token, balances, recipient) : 0n;
-  const title = step.kind === "token" ? "Rút" : `Rút ${token}`;
+  const title = step.kind === "token" ? copy.title : copy.titleToken(token);
 
   const goAmount = async () => {
     setToTouched(true);
@@ -105,7 +111,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
       }
       setStep({ kind: "amount" });
     } catch {
-      setCheckError("Không kiểm tra được ví nhận. Kiểm tra kết nối rồi thử lại.");
+      setCheckError(copy.checkRecipientError);
     } finally {
       setChecking(false);
     }
@@ -143,10 +149,10 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
     return (
       <Frame>
         <SheetHandle />
-        <DrawerHeader title={title} subtitle="Bước 1/4 · Chọn token" onBack={onExit} onClose={close} titleId={titleId} />
+        <DrawerHeader title={title} subtitle={copy.step1Subtitle} onBack={onExit} onClose={close} titleId={titleId} />
         <StepBar step={1} />
         <fieldset className="flex flex-col gap-2">
-          <legend className="type-body-m mb-5 text-soft">Chọn token muốn rút</legend>
+          <legend className="type-body-m mb-5 text-soft">{copy.step1Legend}</legend>
           {(["USDC", "SOL"] as TokenSymbol[]).map((t) => {
             const bal = t === "SOL" ? balances.sol : balances.usdc;
             const selected = token === t;
@@ -188,7 +194,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
         </fieldset>
         <div className={footer}>
           <Button className="flex-1 justify-start" icon={<ArrowRightIcon size={18} />} onClick={() => setStep({ kind: "address" })}>
-            Tiếp tục
+            {copy.continueBtn}
           </Button>
         </div>
       </Frame>
@@ -203,7 +209,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
         <SheetHandle />
         <DrawerHeader
           title={title}
-          subtitle="Bước 2/4 · Địa chỉ nhận"
+          subtitle={copy.step2Subtitle}
           onBack={() => setStep({ kind: "token" })}
           onClose={close}
           titleId={titleId}
@@ -217,7 +223,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
           }}
         >
           <Field
-            label="Địa chỉ ví nhận (Solana)"
+            label={copy.recipientLabel}
             value={to}
             onChange={(e) => {
               setTo(e.target.value);
@@ -237,7 +243,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
           />
           {backend.linkedWallets.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className="type-micro text-dim">Chọn nhanh</p>
+              <p className="type-micro text-dim">{copy.quickSelect}</p>
               {backend.linkedWallets.map((w) => (
                 <button
                   key={w.address}
@@ -252,7 +258,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
                   className="flex items-center gap-2.5 rounded-md border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-accent"
                 >
                   <WalletIcon size={16} className="text-soft" />
-                  <span className="type-label-s min-w-0 flex-1 text-fg">{w.name} · ví ngoài đã liên kết</span>
+                  <span className="type-label-s min-w-0 flex-1 text-fg">{w.name}{copy.linkedExternalSuffix}</span>
                   <code className="type-code text-soft">{shortAddress(w.address)}</code>
                 </button>
               ))}
@@ -268,14 +274,14 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
                   onChange={(e) => setWarningAck(e.target.checked)}
                   className="mt-0.5 size-4 shrink-0 accent-[var(--yellow)]"
                 />
-                Tôi đã kiểm tra, người nhận dùng được địa chỉ này.
+                {copy.warningAck}
               </label>
             </div>
           )}
-          <Notice tone="info">Kiểm tra kỹ địa chỉ. Giao dịch trên blockchain không hoàn tác được.</Notice>
+          <Notice tone="info">{copy.irreversibleInfo}</Notice>
           <div className={footer}>
             <Button variant="ghost" onClick={() => setStep({ kind: "token" })}>
-              Quay lại
+              {copy.backBtn}
             </Button>
             <Button
               type="submit"
@@ -283,7 +289,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
               icon={<ArrowRightIcon size={18} />}
               disabled={!addressCheck.ok || checking || (warning !== null && !warningAck)}
             >
-              {checking ? "Đang kiểm tra…" : "Tiếp tục"}
+              {checking ? copy.checking : copy.continueBtn}
             </Button>
           </div>
         </form>
@@ -299,7 +305,7 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
         <SheetHandle />
         <DrawerHeader
           title={title}
-          subtitle="Bước 3/4 · Số lượng"
+          subtitle={copy.step3Subtitle}
           onBack={() => setStep({ kind: "address" })}
           onClose={close}
           titleId={titleId}
@@ -318,31 +324,31 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
             onChange={setAmountText}
             onMax={() => setAmountText(amountInputText(max, token))}
             error={amountProblem}
-            note={`${prices && parsed.ok ? `≈ ${formatUsd(usdValue(amount, token, prices[token]))} · ` : ""}Có thể rút ${formatToken(max, token)} ${token}`}
+            ariaLabel={copy.amountAria(token)}
+            note={`${prices && parsed.ok ? `≈ ${formatUsd(usdValue(amount, token, prices[token]))} · ` : ""}${copy.withdrawable(formatToken(max, token), token)}`}
           />
           <InfoRows
             className="gap-2"
             rows={[
-              { label: "Đến", value: recipientLabel(), mono: true },
-              { label: "Phí mạng ước tính", value: `~${formatToken(fees.networkFee, "SOL")} SOL`, mono: true },
+              { label: copy.toLabel, value: recipientLabel(), mono: true },
+              { label: copy.estFee, value: `~${formatToken(fees.networkFee, "SOL")} SOL`, mono: true },
               ...(fees.accountRent > 0n
-                ? [{ label: "Tạo tài khoản USDC cho ví nhận", value: `${formatToken(fees.accountRent, "SOL")} SOL`, mono: true }]
+                ? [{ label: copy.createUsdcAta, value: `${formatToken(fees.accountRent, "SOL")} SOL`, mono: true }]
                 : []),
-              { label: "Bạn đang có", value: `${formatToken(balances.sol, "SOL")} SOL để trả phí`, mono: true },
+              { label: copy.youHave, value: copy.solForFees(formatToken(balances.sol, "SOL")), mono: true },
             ]}
           />
           {fees.accountRent > 0n && (
             <Notice tone="info">
-              Ví nhận chưa có tài khoản USDC. Bạn trả thêm {formatToken(fees.accountRent, "SOL")} SOL tiền thuê để tạo tài
-              khoản này cho họ.
+              {copy.rentNotice(formatToken(fees.accountRent, "SOL"))}
             </Notice>
           )}
           <div className={footer}>
             <Button variant="ghost" onClick={() => setStep({ kind: "address" })}>
-              Quay lại
+              {copy.backBtn}
             </Button>
             <Button type="submit" className="flex-1 justify-start" disabled={!ok}>
-              Xem lại
+              {copy.reviewBtn}
             </Button>
           </div>
         </form>
@@ -357,8 +363,8 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
       <Frame>
         <SheetHandle />
         <DrawerHeader
-          title="Xác nhận rút"
-          subtitle="Bước 4/4 · Kiểm tra lại"
+          title={copy.step4Title}
+          subtitle={copy.step4Subtitle}
           onBack={() => setStep({ kind: "amount" })}
           onClose={close}
           titleId={titleId}
@@ -367,10 +373,10 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
         <p className="type-h1 text-[36px] break-words text-fg md:text-[48px]">{amountLabel}</p>
         <InfoRows
           rows={[
-            { label: "Token", value: token },
-            { label: "Số lượng", value: amountLabel },
+            { label: copy.tokenLabel, value: token },
+            { label: copy.amountLabel, value: amountLabel },
             {
-              label: "Đến",
+              label: copy.toLabel,
               value: (
                 <>
                   <span className="break-all">{to.trim()}</span>
@@ -379,23 +385,23 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
               ),
               mono: true,
             },
-            { label: "Mạng", value: "Solana · mainnet" },
-            { label: "Phí mạng", value: `~${formatToken(fees.networkFee, "SOL")} SOL`, mono: true },
+            { label: copy.networkLabel, value: "Solana · mainnet" },
+            { label: copy.networkFeeLabel, value: `~${formatToken(fees.networkFee, "SOL")} SOL`, mono: true },
             ...(fees.accountRent > 0n
-              ? [{ label: "Tạo tài khoản USDC cho ví nhận", value: `${formatToken(fees.accountRent, "SOL")} SOL`, mono: true }]
+              ? [{ label: copy.createUsdcAta, value: `${formatToken(fees.accountRent, "SOL")} SOL`, mono: true }]
               : []),
-            { label: "Người nhận được", value: amountLabel, tone: "success" as const },
+            { label: copy.recipientGetsLabel, value: amountLabel, tone: "success" as const },
           ]}
         />
         <Notice tone="warning">
-          Giao dịch trên blockchain không hoàn tác được. Bạn sẽ ký bằng ví nhúng (không cần mật khẩu riêng).
+          {copy.confirmWarning}
         </Notice>
         <div className={footer}>
           <Button variant="ghost" onClick={() => setStep({ kind: "amount" })}>
-            Quay lại
+            {copy.backBtn}
           </Button>
           <Button className="flex-1 justify-start" icon={<CheckIcon size={18} />} onClick={() => void send()} data-autofocus>
-            Xác nhận rút
+            {copy.confirmBtn}
           </Button>
         </div>
       </Frame>
@@ -407,23 +413,23 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
     return (
       <Frame>
         <SheetHandle />
-        <DrawerHeader title="Đang gửi" onClose={close} titleId={titleId} />
+        <DrawerHeader title={copy.sendingTitle} onClose={close} titleId={titleId} />
         <ResultHero
           tone="progress"
-          title={`Đang gửi ${formatToken(amount, token, 2).replace(/,00$/, "")} ${token}…`}
-          text="Thường mất vài giây. Đừng đóng cửa sổ này."
+          title={copy.sendingHeading(formatToken(amount, token, 2).replace(/,00$/, ""), token)}
+          text={copy.sendingText}
         />
-        <div className="h-1 w-full overflow-hidden rounded-full bg-surface-hover" role="progressbar" aria-label="Tiến trình gửi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={step.signature ? 75 : 40}>
+        <div className="h-1 w-full overflow-hidden rounded-full bg-surface-hover" role="progressbar" aria-label={copy.sendingProgressAria} aria-valuemin={0} aria-valuemax={100} aria-valuenow={step.signature ? 75 : 40}>
           <div className={`h-full rounded-full bg-accent transition-[width] duration-500 ${step.signature ? "w-3/4" : "w-2/5"}`} />
         </div>
         <InfoRows
           rows={[
-            { label: "Trạng thái", value: step.signature ? "Đã ký · chờ xác nhận" : "Chờ ký trong ví…" },
-            ...(step.signature ? [{ label: "Chữ ký", value: shortAddress(step.signature), mono: true }] : []),
+            { label: copy.statusLabel, value: step.signature ? copy.statusSigned : copy.statusWaitingSign },
+            ...(step.signature ? [{ label: copy.signatureLabel, value: shortAddress(step.signature), mono: true }] : []),
           ]}
         />
         <p role="status" className="sr-only">
-          {step.signature ? "Đã ký, đang chờ mạng Solana xác nhận." : "Đang chờ ký giao dịch."}
+          {step.signature ? copy.statusSignedSr : copy.statusWaitingSr}
         </p>
       </Frame>
     );
@@ -436,17 +442,17 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
     return (
       <Frame>
         <SheetHandle />
-        <DrawerHeader title="Đã gửi" onClose={close} titleId={titleId} />
+        <DrawerHeader title={copy.doneTitle} onClose={close} titleId={titleId} />
         <ResultHero
           tone="success"
-          title={`Đã gửi ${formatToken(amount, token, 2).replace(/,00$/, "")} ${token}`}
-          text={`Tới ${linked ? `${linked.name} ` : ""}${shortAddress(to.trim())}. Số dư mới: ${formatToken(after > 0n ? after : 0n, token)} ${token}.`}
+          title={copy.doneHeading(formatToken(amount, token, 2).replace(/,00$/, ""), token)}
+          text={copy.doneText(`${linked ? `${linked.name} ` : ""}${shortAddress(to.trim())}`, formatToken(after > 0n ? after : 0n, token), token)}
         />
         <InfoRows
           rows={[
-            { label: "Chữ ký giao dịch", value: middleShort(step.signature, 6, 6), mono: true },
-            { label: "Thời gian", value: formatDateTime(step.at) },
-            { label: "Phí", value: `${formatToken(fees.totalSolCost, "SOL")} SOL`, mono: true },
+            { label: copy.txSignatureLabel, value: middleShort(step.signature, 6, 6), mono: true },
+            { label: copy.timeLabel, value: formatDateTime(step.at) },
+            { label: copy.feeLabel, value: `${formatToken(fees.totalSolCost, "SOL")} SOL`, mono: true },
           ]}
         />
         <a
@@ -454,15 +460,15 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
           {...EXTERNAL_LINK_PROPS}
           className="type-body-s inline-flex items-center gap-1.5 self-start text-link hover:text-accent"
         >
-          Xem giao dịch trên Solscan
+          {copy.viewOnSolscan}
           <ExternalLinkIcon size={14} />
-          <span className="sr-only"> (mở tab mới)</span>
+          <span className="sr-only"> {common.newTabSr}</span>
         </a>
         <p role="status" className="sr-only">
-          Đã gửi thành công.
+          {copy.sentSuccessSr}
         </p>
         <Button variant="secondary" className="w-full justify-start" onClick={onExit} data-autofocus>
-          Xong
+          {copy.doneBtn}
         </Button>
       </Frame>
     );
@@ -475,13 +481,13 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
     return (
       <Frame>
         <SheetHandle />
-        <DrawerHeader title="Không gửi được" onClose={close} titleId={titleId} />
-        <ResultHero tone="danger" title={failure.uncertain ? "Chưa rõ kết quả" : "Giao dịch thất bại"} text={failure.message} />
+        <DrawerHeader title={copy.failedTitle} onClose={close} titleId={titleId} />
+        <ResultHero tone="danger" title={failure.uncertain ? copy.uncertainHeading : copy.failedHeading} text={failure.message} />
         <InfoRows
           rows={[
-            { label: "Mã lỗi", value: failure.code, tone: "danger" },
-            ...(failure.fundsUnchanged ? [{ label: "Số dư", value: `${formatToken(before, token)} ${token} (không đổi)` }] : []),
-            ...(failure.signature ? [{ label: "Chữ ký", value: shortAddress(failure.signature), mono: true }] : []),
+            { label: copy.errorCodeLabel, value: failure.code, tone: "danger" },
+            ...(failure.fundsUnchanged ? [{ label: copy.balanceLabel, value: `${formatToken(before, token)} ${token}${copy.unchangedSuffix}` }] : []),
+            ...(failure.signature ? [{ label: copy.signatureLabel, value: shortAddress(failure.signature), mono: true }] : []),
           ]}
         />
         {failure.signature && (
@@ -490,9 +496,9 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
             {...EXTERNAL_LINK_PROPS}
             className="type-body-s inline-flex items-center gap-1.5 self-start text-link hover:text-accent"
           >
-            Xem giao dịch trên Solscan
+            {copy.viewOnSolscan}
             <ExternalLinkIcon size={14} />
-            <span className="sr-only"> (mở tab mới)</span>
+            <span className="sr-only"> {common.newTabSr}</span>
           </a>
         )}
         <p role="alert" className="sr-only">
@@ -500,11 +506,11 @@ export function WithdrawFlow({ wallet, balances, onExit, titleId }: { wallet: Wa
         </p>
         <div className="flex w-full gap-3">
           <Button variant="ghost" onClick={onExit}>
-            Đóng
+            {copy.closeBtn}
           </Button>
           {!failure.uncertain && (
             <Button className="flex-1 justify-start" icon={<RefreshIcon size={18} />} onClick={() => setStep({ kind: "confirm" })}>
-              Thử lại
+              {copy.retryBtn}
             </Button>
           )}
         </div>
@@ -545,6 +551,7 @@ function AmountInput({
   onChange,
   onMax,
   error,
+  ariaLabel,
   note,
 }: {
   token: TokenSymbol;
@@ -552,6 +559,7 @@ function AmountInput({
   onChange: (v: string) => void;
   onMax: () => void;
   error: string | null;
+  ariaLabel: string;
   note: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -568,7 +576,7 @@ function AmountInput({
           inputMode="decimal"
           autoComplete="off"
           placeholder="0"
-          aria-label={`Số lượng ${token} muốn rút`}
+          aria-label={ariaLabel}
           aria-invalid={error ? true : undefined}
           aria-describedby="withdraw-amount-note"
           value={value}

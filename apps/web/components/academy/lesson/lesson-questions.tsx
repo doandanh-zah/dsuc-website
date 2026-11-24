@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckCircleIcon, CodeIcon, ExternalLinkIcon, FileTextIcon, AlertCircleIcon } from "@/components/ui/icons";
 import { apiFetch } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy, type AcademyCopy } from "@/lib/i18n/academy";
 import {
   LESSON_PATHS,
   parseAnswerResult,
@@ -16,12 +18,10 @@ import {
 
 type Submit = (questionId: string, answer: string) => Promise<void>;
 
-const TYPE_LABELS: Record<Question["type"], string> = { choice: "Trắc nghiệm", multi_choice: "Chọn nhiều đáp án", text: "Điền đáp án", code: "Bài tập code" };
-
-function Feedback({ result, expected }: { result: AnswerResult; expected?: string | null }) {
+function Feedback({ result, expected, copy }: { result: AnswerResult; expected?: string | null; copy: AcademyCopy["lesson"] }) {
   const text = result.correct
-    ? ["Đúng.", result.explanation].filter(Boolean).join(" ")
-    : ["Chưa đúng.", expected && `Đáp án: ${expected}.`, result.explanation].filter(Boolean).join(" ");
+    ? [copy.correctPrefix, result.explanation].filter(Boolean).join(" ")
+    : [copy.wrongPrefix, expected && copy.answerLabel(expected), result.explanation].filter(Boolean).join(" ");
   return (
     <p role="status" className={`type-body-s ${result.correct ? "text-[var(--success-text)]" : "text-danger"}`}>
       {text}
@@ -29,15 +29,15 @@ function Feedback({ result, expected }: { result: AnswerResult; expected?: strin
   );
 }
 
-function QuestionTitle({ index, q, id }: { index: number; q: Question; id: string }) {
+function QuestionTitle({ index, q, id, copy }: { index: number; q: Question; id: string; copy: AcademyCopy["lesson"] }) {
   return (
     <h3 id={id} className="type-label-s text-fg md:text-[15px]">
-      {index + 1} · {TYPE_LABELS[q.type]} · {q.prompt}
+      {index + 1} · {copy.questionTypes[q.type]} · {q.prompt}
     </h3>
   );
 }
 
-function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: ChoiceQuestion; result: AnswerResult | null; submit: Submit; onRetry: () => void }) {
+function ChoiceItem({ index, q, result, submit, onRetry, copy }: { index: number; q: ChoiceQuestion; result: AnswerResult | null; submit: Submit; onRetry: () => void; copy: AcademyCopy["lesson"] }) {
   const [busy, setBusy] = useState(false);
   const titleId = `q-${q.id}`;
   const pick = async (optionId: string) => {
@@ -51,7 +51,7 @@ function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: C
   };
   return (
     <fieldset className="flex flex-col gap-3" aria-labelledby={titleId} aria-busy={busy || undefined}>
-      <QuestionTitle index={index} q={q} id={titleId} />
+      <QuestionTitle index={index} q={q} id={titleId} copy={copy} />
       <ul className="flex flex-col gap-2.5">
         {q.options.map((o) => {
           const chosen = result?.answer === o.id;
@@ -82,8 +82,8 @@ function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: C
                   <FileTextIcon size={16} className="text-soft" />
                 )}
                 {o.text}
-                {state === "correct" && <span className="sr-only"> (đáp án đúng)</span>}
-                {state === "wrong" && <span className="sr-only"> (bạn chọn, chưa đúng)</span>}
+                {state === "correct" && <span className="sr-only">{copy.correctOptionSr}</span>}
+                {state === "wrong" && <span className="sr-only">{copy.wrongOptionSr}</span>}
               </button>
             </li>
           );
@@ -91,10 +91,10 @@ function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: C
       </ul>
       {result && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Feedback result={result} />
+          <Feedback result={result} copy={copy} />
           {!result.correct && (
             <Button variant="ghost" size="s" onClick={onRetry}>
-              Làm lại
+              {copy.retryQuestion}
             </Button>
           )}
         </div>
@@ -103,7 +103,7 @@ function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: C
   );
 }
 
-function TextItem({ index, q, result, submit, onRetry }: { index: number; q: TextQuestion; result: AnswerResult | null; submit: Submit; onRetry: () => void }) {
+function TextItem({ index, q, result, submit, onRetry, copy }: { index: number; q: TextQuestion; result: AnswerResult | null; submit: Submit; onRetry: () => void; copy: AcademyCopy["lesson"] }) {
   const [value, setValue] = useState(typeof result?.answer === "string" ? result.answer : "");
   const [busy, setBusy] = useState(false);
   const titleId = `q-${q.id}`;
@@ -125,9 +125,9 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
       : "border-danger/70";
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2" aria-labelledby={titleId}>
-      <QuestionTitle index={index} q={q} id={titleId} />
+      <QuestionTitle index={index} q={q} id={titleId} copy={copy} />
       <label htmlFor={inputId} className="type-body-s text-soft">
-        Đáp án của bạn
+        {copy.yourAnswer}
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
@@ -140,11 +140,11 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
           spellCheck={false}
           aria-invalid={result ? !result.correct : undefined}
           className={`type-body-m h-[46px] w-full min-w-0 rounded-md sm:flex-1 border bg-raised px-[14px] text-fg outline-none placeholder:text-dim ${border}`}
-          placeholder="Nhập đáp án"
+          placeholder={copy.enterAnswer}
         />
         {!result ? (
           <Button type="submit" variant="secondary" size="s" disabled={!value.trim() || busy}>
-            Kiểm tra
+            {copy.checkAnswer}
           </Button>
         ) : (
           !result.correct && (
@@ -156,7 +156,7 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
                 onRetry();
               }}
             >
-              Làm lại
+              {copy.retryQuestion}
             </Button>
           )
         )}
@@ -165,29 +165,30 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
         <Feedback
           result={result}
           expected={result.correct ? null : Array.isArray(result.correct_answer) ? result.correct_answer.join(", ") : result.correct_answer}
+          copy={copy}
         />
       )}
     </form>
   );
 }
 
-function CodeItem({ index, q, lessonId, result }: { index: number; q: CodeQuestion; lessonId: string; result: AnswerResult | null }) {
+function CodeItem({ index, q, lessonId, result, copy }: { index: number; q: CodeQuestion; lessonId: string; result: AnswerResult | null; copy: AcademyCopy["lesson"] }) {
   const href = q.playground_url ?? `/playground?lesson=${encodeURIComponent(lessonId)}&q=${encodeURIComponent(q.id)}`;
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line-subtle bg-bg p-3 sm:flex-row sm:items-center md:p-4">
       <CodeIcon size={18} className="text-[var(--link)] max-sm:hidden" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="type-label-s text-fg">
-          {index + 1} · {TYPE_LABELS.code} · {q.prompt}
+          {index + 1} · {copy.questionTypes.code} · {q.prompt}
         </p>
         {result?.correct ? (
           <p className="type-micro flex items-center gap-1.5 text-[var(--success-text)]">
             <CheckCircleIcon size={14} />
-            Đã nộp{result.answer ? ` · ${result.answer}` : ""}
+            {copy.submitted}{result.answer ? ` · ${result.answer}` : ""}
           </p>
         ) : (
           <p className="type-micro text-dim">
-            Mở trong Playground{q.test_count ? ` · ${q.test_count} test case` : ""}
+            {copy.openInPlayground}{q.test_count ? ` · ${copy.testCases(q.test_count)}` : ""}
           </p>
         )}
       </div>
@@ -196,9 +197,9 @@ function CodeItem({ index, q, lessonId, result }: { index: number; q: CodeQuesti
         target="_blank"
         rel="noopener noreferrer"
         className={buttonClass("secondary", "s", "shrink-0")}
-        aria-label={`Mở Playground: ${q.prompt} (tab mới)`}
+        aria-label={copy.openPlaygroundAria(q.prompt)}
       >
-        Mở Playground
+        {copy.openPlayground}
         <ExternalLinkIcon size={14} />
       </a>
     </div>
@@ -226,6 +227,8 @@ export function LessonQuestions({
    */
   grade?: (questionId: string, answer: string) => AnswerResult;
 }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const [answers, setAnswers] = useState<Record<string, AnswerResult>>(() =>
     Object.fromEntries(initialAnswers.map((a) => [a.question_id, a])),
   );
@@ -248,7 +251,7 @@ export function LessonQuestions({
       if (!result) throw new Error("bad");
       setAnswers((a) => ({ ...a, [questionId]: result }));
     } catch {
-      setError("Không gửi được đáp án. Kiểm tra kết nối rồi thử lại.");
+      setError(copy.submitAnswerError);
     }
   };
   const retry = (questionId: string) =>
@@ -269,21 +272,21 @@ export function LessonQuestions({
     >
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="cau-hoi-title" className="type-h4 text-fg">
-          Câu hỏi cuối bài
+          {copy.questionsHeading}
         </h2>
         {graded.length > 0 && (
           <p className="type-micro shrink-0 text-[var(--accent-text)]">
-            {right} / {graded.length} đúng
+            {copy.correctCount(right, graded.length)}
           </p>
         )}
       </div>
       {questions.map((q, i) =>
         q.type === "choice" ? (
-          <ChoiceItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} />
+          <ChoiceItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} copy={copy} />
         ) : q.type === "text" ? (
-          <TextItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} />
+          <TextItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} copy={copy} />
         ) : q.type === "code" ? (
-          <CodeItem key={q.id} index={i} q={q} lessonId={lessonId} result={answers[q.id] ?? null} />
+          <CodeItem key={q.id} index={i} q={q} lessonId={lessonId} result={answers[q.id] ?? null} copy={copy} />
         ) : null,
       )}
       {error && (

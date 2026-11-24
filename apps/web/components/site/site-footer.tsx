@@ -1,20 +1,27 @@
+"use client";
+
 import Image from "next/image";
 import { ApplyButton } from "@/components/site/apply-button";
+import { LocaleToggle } from "@/components/site/locale-toggle";
 import { Logo } from "@/components/site/logo";
 import { GlobeIcon, XLogoIcon } from "@/components/ui/icons";
 import { FooterNav } from "@/components/landing/section-nav";
 import type { NavLink } from "@/lib/home/nav";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/links";
-
-const SOCIALS = [
-  { href: SOCIAL_LINKS.x, label: "DSUC trên X", Icon: XLogoIcon },
-  { href: SOCIAL_LINKS.fanpage, label: "Fanpage DSUC", Icon: GlobeIcon },
-];
 
 const COPYRIGHT_YEAR = 2026;
 
 /** `navLinks` replaces the landing's section anchors in the "Điều hướng" column (signed-in pages). */
 export function SiteFooter({ navLinks }: { navLinks?: NavLink[] } = {}) {
+  const { locale } = useLocale();
+  const copy = getCommonCopy(locale);
+  const socials = [
+    { href: SOCIAL_LINKS.x, label: copy.footer.xLabel, Icon: XLogoIcon },
+    { href: SOCIAL_LINKS.fanpage, label: copy.footer.fanpageLabel, Icon: GlobeIcon },
+  ];
+
   return (
     <footer className="relative overflow-clip bg-bg px-4 pt-6 md:px-8 md:pt-10">
       <div
@@ -43,14 +50,14 @@ export function SiteFooter({ navLinks }: { navLinks?: NavLink[] } = {}) {
 
         <div className="flex max-w-[560px] flex-col items-start gap-6 md:gap-7">
           <Logo />
-          <p className="type-slogan text-fg">Mỗi người là một đốm sáng. Cùng nhau, thành con sóng.</p>
+          <p className="type-slogan text-fg">{copy.footer.slogan}</p>
           <ul className="flex gap-[10px] md:gap-3">
-            {SOCIALS.map(({ href, label, Icon }) => (
+            {socials.map(({ href, label, Icon }) => (
               <li key={href}>
                 <a
                   href={href}
                   {...EXTERNAL_LINK_PROPS}
-                  aria-label={`${label} (mở tab mới)`}
+                  aria-label={`${label} ${copy.newTabSr}`}
                   title={label}
                   className="flex rounded-md border border-line bg-overlay p-[10px] text-fg transition-colors hover:border-accent hover:text-accent"
                 >
@@ -59,15 +66,17 @@ export function SiteFooter({ navLinks }: { navLinks?: NavLink[] } = {}) {
               </li>
             ))}
           </ul>
-          <ApplyButton label="Ứng tuyển vào DSUC" className="max-md:w-full max-md:justify-start" />
+          <ApplyButton fullLabel className="max-md:w-full max-md:justify-start" />
         </div>
 
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <FooterNav navLinks={navLinks} />
-          <p className="type-micro text-soft md:pb-[30px] md:text-right">
-            © {COPYRIGHT_YEAR} DSUC ·<span className="max-md:hidden"> DUT Superteam University Club ·</span> Đại học Bách khoa, Đại
-            học Đà Nẵng
-          </p>
+          <div className="flex flex-col items-start gap-3 md:items-end md:pb-[30px]">
+            <LocaleToggle />
+            <p className="type-micro text-soft md:text-right">
+              © {COPYRIGHT_YEAR} DSUC ·<span className="max-md:hidden"> DUT Superteam University Club ·</span> {copy.footer.school}
+            </p>
+          </div>
         </div>
       </div>
 

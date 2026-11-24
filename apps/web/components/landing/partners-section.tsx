@@ -1,4 +1,9 @@
+"use client";
+
 import type { Partner } from "@/lib/api/types";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getLandingCopy } from "@/lib/i18n/landing";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 
 /**
@@ -6,7 +11,10 @@ import { EXTERNAL_LINK_PROPS } from "@/lib/links";
  * visible row. Each logo links out in a new tab; grey until hovered or focused.
  */
 export function PartnersSection({ id, partners }: { id: string; partners: Partner[] }) {
+  const { locale } = useLocale();
   if (partners.length === 0) return null;
+  const copy = getLandingCopy(locale).partners;
+  const common = getCommonCopy(locale);
 
   return (
     <section
@@ -15,10 +23,10 @@ export function PartnersSection({ id, partners }: { id: string; partners: Partne
       className="flex flex-col items-center gap-4 bg-bg px-4 py-16 md:gap-6 md:px-10 md:py-[120px] xl:px-36"
     >
       <h2 id="partners-title" className="type-display-l text-center text-fg">
-        Đối tác hệ sinh thái
+        {copy.title}
       </h2>
       <p className="type-body-l max-w-[720px] text-center text-soft">
-        Những tổ chức đồng hành cùng builder Đà Nẵng bằng công cụ, mentor và cơ hội.
+        {copy.description}
       </p>
       <ul className="grid w-full max-w-[1152px] grid-cols-2 gap-4 md:mt-6 md:grid-cols-3 md:gap-6 lg:grid-cols-5">
         {partners.map((partner) => (
@@ -37,7 +45,7 @@ export function PartnersSection({ id, partners }: { id: string; partners: Partne
                 decoding="async"
                 className="max-h-full max-w-full object-contain opacity-80 grayscale transition duration-200 group-hover:opacity-100 group-hover:grayscale-0 group-focus-visible:opacity-100 group-focus-visible:grayscale-0"
               />
-              <span className="sr-only"> (mở tab mới)</span>
+              <span className="sr-only"> {common.newTabSr}</span>
             </a>
           </li>
         ))}

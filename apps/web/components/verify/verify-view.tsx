@@ -26,6 +26,8 @@ import {
   type Certificate,
 } from "@/lib/academy/certificate";
 import { ApiError, apiFetch } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
+import { getVerifyCopy, type VerifyCopy } from "@/lib/i18n/verify";
 
 type State =
   | { kind: "loading" }
@@ -48,6 +50,8 @@ function decodeCode(raw: string): string {
  * The code is normalized and its format checked before anything is sent to the API.
  */
 export function VerifyView({ rawCode }: { rawCode: string }) {
+  const { locale } = useLocale();
+  const copy = getVerifyCopy(locale);
   const typed = decodeCode(rawCode);
   const code = normalizeCertificateCode(typed);
   const wellFormed = isCertificateCode(code);
@@ -84,18 +88,18 @@ export function VerifyView({ rawCode }: { rawCode: string }) {
     setAttempt((n) => n + 1);
   }, []);
 
-  if (!wellFormed) return <NotValid code={typed.trim()} reason="format" />;
+  if (!wellFormed) return <NotValid code={typed.trim()} reason="format" copy={copy} />;
   switch (state.kind) {
     case "loading":
-      return <Loading />;
+      return <Loading copy={copy} />;
     case "valid":
-      return <Valid cert={state.cert} />;
+      return <Valid cert={state.cert} copy={copy} />;
     case "revoked":
-      return <NotValid code={code} reason="revoked" revokedAt={state.cert.revoked_at} />;
+      return <NotValid code={code} reason="revoked" revokedAt={state.cert.revoked_at} copy={copy} />;
     case "not_found":
-      return <NotValid code={code} reason="not_found" />;
+      return <NotValid code={code} reason="not_found" copy={copy} />;
     case "error":
-      return <LoadError onRetry={retry} />;
+      return <LoadError onRetry={retry} copy={copy} />;
   }
 }
 
@@ -108,8 +112,8 @@ function Halo({ soft = false }: { soft?: boolean }) {
   );
 }
 
-function Eyebrow() {
-  return <p className="type-micro text-[var(--accent-text)]">Xác minh chứng chỉ</p>;
+function Eyebrow({ text }: { text: string }) {
+  return <p className="type-micro text-[var(--accent-text)]">{text}</p>;
 }
 
 function StatusPill({ tone, icon, children }: { tone: "success" | "danger"; icon: ReactNode; children: ReactNode }) {
@@ -125,7 +129,7 @@ function StatusPill({ tone, icon, children }: { tone: "success" | "danger"; icon
   );
 }
 
-function Valid({ cert }: { cert: Certificate }) {
+function Valid({ cert, copy }: { cert: Certificate; copy: VerifyCopy }) {
   const [toast, setToast] = useState<string | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
@@ -133,18 +137,18 @@ function Valid({ cert }: { cert: Certificate }) {
     const url = `${window.location.origin}${verifyHref(cert.code)}`;
     try {
       await navigator.clipboard.writeText(url);
-      setToast("Đã sao chép liên kết");
+      setToast(copy.copiedToast);
     } catch {
-      setToast("Không sao chép được. Hãy sao chép địa chỉ trên thanh trình duyệt.");
+      setToast(copy.copyErrorToast);
     }
   }
 
   return (
     <>
       <Halo />
-      <Eyebrow />
+      <Eyebrow text={copy.eyebrow} />
       <StatusPill tone="success" icon={<CheckCircleIcon size={16} />}>
-        Chứng chỉ hợp lệ
+        {copy.validPill}
       </StatusPill>
       <article
         aria-labelledby="cert-holder"
@@ -157,36 +161,36 @@ function Valid({ cert }: { cert: Certificate }) {
           </span>
           <AwardIcon className="size-6 text-accent md:size-8" />
         </div>
-        <p className="type-micro text-dim">Chứng nhận hoàn thành</p>
+        <p className="type-micro text-dim">{copy.certHeading}</p>
         <h1 id="cert-holder" className="font-display text-[28px] leading-[1.16] font-bold break-words text-fg uppercase md:text-[40px]">
           {cert.holder_name}
         </h1>
-        <p className="type-body-s text-soft md:text-[16px] md:leading-[1.55]">đã hoàn thành khoá học</p>
+        <p className="type-body-s text-soft md:text-[16px] md:leading-[1.55]">{copy.completedCourse}</p>
         <p className="type-h4 break-words text-[var(--accent-text)] md:font-display md:text-[32px] md:leading-[1.18] md:font-bold md:uppercase">
           {cert.course.title}
         </p>
         <dl className="flex flex-col gap-[10px] border-t border-line-subtle pt-4 md:flex-row md:gap-4">
-          <Meta label="Ngày cấp">{formatCertificateDate(cert.issued_at)}</Meta>
-          <Meta label="Mã chứng chỉ" mono>
+          <Meta label={copy.issuedDate}>{formatCertificateDate(cert.issued_at)}</Meta>
+          <Meta label={copy.certCode} mono>
             {cert.code}
           </Meta>
-          <Meta label="Cấp bởi">{cert.issuer}</Meta>
+          <Meta label={copy.issuedBy}>{cert.issuer}</Meta>
         </dl>
       </article>
       <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row md:justify-center">
         <Button variant="secondary" className="w-full justify-start md:w-auto md:justify-center" icon={<CopyIcon />} onClick={copyLink}>
-          Sao chép liên kết
+          {copy.copyLink}
         </Button>
         <Link
           href={`/academy/${encodeURIComponent(cert.course.slug)}`}
           className={buttonClass("ghost", "m", "w-full justify-start md:w-auto md:justify-center")}
         >
-          Xem khoá học
+          {copy.viewCourse}
           <ExternalLinkIcon />
         </Link>
       </div>
       <p className="type-micro text-center text-dim">
-        Trang này công khai. Ai có liên kết đều xem được tên, khoá học, ngày cấp và mã.
+        {copy.publicNote}
       </p>
       <Toast message={toast} onDone={clearToast} />
     </>
@@ -202,29 +206,29 @@ function Meta({ label, mono = false, children }: { label: string; mono?: boolean
   );
 }
 
-function NotValid({ code, reason, revokedAt = null }: { code: string; reason: "format" | "not_found" | "revoked"; revokedAt?: string | null }) {
+function NotValid({ code, reason, revokedAt = null, copy }: { code: string; reason: "format" | "not_found" | "revoked"; revokedAt?: string | null; copy: VerifyCopy }) {
   const shown = code.length > 40 ? `${code.slice(0, 40)}…` : code;
   const title =
     reason === "revoked"
-      ? `Chứng chỉ ${shown} đã bị thu hồi`
+      ? copy.revokedTitle(shown)
       : reason === "format"
         ? shown
-          ? `“${shown}” không phải mã chứng chỉ`
-          : "Chưa có mã chứng chỉ"
-        : `Mã ${shown} không khớp chứng chỉ nào`;
+          ? copy.badFormatTitle(shown)
+          : copy.missingCodeTitle
+        : copy.notFoundTitle(shown);
   const text =
     reason === "revoked"
-      ? `${revokedAt ? `Chứng chỉ này bị thu hồi ngày ${formatCertificateDate(revokedAt)} và không còn hiệu lực.` : "Chứng chỉ này không còn hiệu lực."} Kiểm tra lại mã, hoặc nhập mã khác bên dưới.`
+      ? copy.revokedBody(revokedAt ? formatCertificateDate(revokedAt) : null)
       : reason === "format"
-        ? "Mã chứng chỉ có dạng DSUC-XX-XXXXXX. Kiểm tra lại mã trên chứng chỉ, hoặc nhập lại bên dưới."
-        : "Mã có thể bị gõ sai, hoặc chứng chỉ đã bị thu hồi. Kiểm tra lại mã trên chứng chỉ, hoặc nhập lại bên dưới.";
+        ? copy.badFormatBody
+        : copy.notFoundBody;
 
   return (
     <>
       <Halo soft />
-      <Eyebrow />
+      <Eyebrow text={copy.eyebrow} />
       <StatusPill tone="danger" icon={<CloseIcon size={16} />}>
-        {reason === "revoked" ? "Chứng chỉ đã bị thu hồi" : "Không tìm thấy chứng chỉ"}
+        {reason === "revoked" ? copy.revokedPill : copy.notFoundPill}
       </StatusPill>
       <section
         aria-labelledby="verify-title"
@@ -237,18 +241,18 @@ function NotValid({ code, reason, revokedAt = null }: { code: string; reason: "f
           {title}
         </h1>
         <p className="type-body-s text-center text-soft">{text}</p>
-        <CodeForm initial={reason === "format" ? "" : code} />
+        <CodeForm initial={reason === "format" ? "" : code} copy={copy} />
       </section>
       <p className="type-body-s flex w-full items-center gap-[10px] rounded-lg border border-[var(--warning)] bg-[var(--warning-bg)] p-[14px] text-fg">
         <InfoIcon size={16} className="shrink-0 text-[var(--warning)]" />
-        Chứng chỉ bị thu hồi cũng hiện là không hợp lệ. Cần hỏi thêm, liên hệ ban chủ nhiệm DSUC.
+        {copy.revokedWarning}
       </p>
     </>
   );
 }
 
 /** Code input: normalized (trim + upper case) and format-checked here; only a well-formed code is looked up. */
-function CodeForm({ initial }: { initial: string }) {
+function CodeForm({ initial, copy }: { initial: string; copy: VerifyCopy }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | undefined>();
 
@@ -256,7 +260,7 @@ function CodeForm({ initial }: { initial: string }) {
     e.preventDefault();
     const code = normalizeCertificateCode(value);
     if (!isCertificateCode(code)) {
-      setError("Mã chưa đúng dạng DSUC-XX-XXXXXX (chữ và số).");
+      setError(copy.formatError);
       return;
     }
     setError(undefined);
@@ -268,7 +272,7 @@ function CodeForm({ initial }: { initial: string }) {
   return (
     <form onSubmit={submit} noValidate className="flex w-full flex-col gap-4">
       <Field
-        label="Mã chứng chỉ"
+        label={copy.codeLabel}
         name="code"
         value={value}
         onChange={(e) => {
@@ -280,23 +284,23 @@ function CodeForm({ initial }: { initial: string }) {
         autoCapitalize="characters"
         spellCheck={false}
         maxLength={32}
-        helper="Dạng DSUC-XX-XXXXXX, không phân biệt hoa thường."
+        helper={copy.codeHelper}
         error={error}
         className="[&_input]:uppercase"
       />
       <Button type="submit" className="w-full justify-start" icon={<SearchIcon />}>
-        Kiểm tra
+        {copy.checkBtn}
       </Button>
     </form>
   );
 }
 
-function Loading() {
+function Loading({ copy }: { copy: VerifyCopy }) {
   return (
     <>
       <Halo />
-      <Eyebrow />
-      <div aria-busy="true" aria-label="Đang kiểm tra chứng chỉ" className="flex w-full flex-col items-center gap-4 md:gap-5">
+      <Eyebrow text={copy.eyebrow} />
+      <div aria-busy="true" aria-label={copy.loadingAria} className="flex w-full flex-col items-center gap-4 md:gap-5">
         <div className="h-[38px] w-[190px] animate-pulse rounded-full bg-skeleton" />
         <div className="h-[420px] w-full animate-pulse rounded-xl bg-skeleton md:h-[300px]" />
       </div>
@@ -304,16 +308,16 @@ function Loading() {
   );
 }
 
-function LoadError({ onRetry }: { onRetry: () => void }) {
+function LoadError({ onRetry, copy }: { onRetry: () => void; copy: VerifyCopy }) {
   return (
     <>
       <Halo soft />
-      <Eyebrow />
+      <Eyebrow text={copy.eyebrow} />
       <section className="flex w-full flex-col items-center gap-4 rounded-xl border border-line bg-surface p-5 text-center md:p-10">
-        <h1 className="type-h4 text-fg md:type-h3">Chưa kiểm tra được chứng chỉ</h1>
-        <p className="type-body-s text-soft">Máy chủ chưa phản hồi. Kiểm tra kết nối mạng rồi thử lại.</p>
+        <h1 className="type-h4 text-fg md:type-h3">{copy.errorTitle}</h1>
+        <p className="type-body-s text-soft">{copy.errorBody}</p>
         <Button variant="secondary" icon={<RefreshIcon />} onClick={onRetry}>
-          Thử lại
+          {copy.retry}
         </Button>
       </section>
     </>

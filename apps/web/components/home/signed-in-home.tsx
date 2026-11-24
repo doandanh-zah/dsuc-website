@@ -11,12 +11,15 @@ import { LoginIntent } from "@/components/site/login-intent";
 import { SiteFooter } from "@/components/site/site-footer";
 import { StickyHeader } from "@/components/site/sticky-header";
 import { buttonClass } from "@/components/ui/button";
-import { MEMBER_NAV } from "@/lib/home/nav";
+import { useLocale } from "@/lib/i18n";
+import { getMemberNav } from "@/lib/i18n/common";
 
 const HERO_ID = "home";
 
 /** HOME for signed-in users (Figma "HOME · Desktop" 45:2 / "HOME · Mobile" 45:1395). Same URL as the landing. */
 export function SignedInHome() {
+  const { locale } = useLocale();
+  const memberNav = getMemberNav(locale);
   return (
     <>
       <Suspense fallback={null}>
@@ -24,7 +27,7 @@ export function SignedInHome() {
       </Suspense>
       <StickyHeader
         afterId={HERO_ID}
-        menuLinks={MEMBER_NAV}
+        menuLinks={memberNav}
         leading={
           <Link href="/academy" className={buttonClass("secondary", "s", "justify-self-start")}>
             Academy
@@ -38,7 +41,7 @@ export function SignedInHome() {
         <FeaturedMembers id="member-noi-bat" />
         <OutboundCards />
       </main>
-      <SiteFooter navLinks={MEMBER_NAV} />
+      <SiteFooter navLinks={memberNav} />
     </>
   );
 }

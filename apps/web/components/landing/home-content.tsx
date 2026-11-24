@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useLocale } from "@/lib/i18n";
 import { EMPTY_HOME_CONTENT, loadHomeContent, type HomeContent } from "@/lib/landing/home-content";
 import { sectionLinks, type SectionLink } from "@/lib/landing/nav";
 
@@ -34,5 +35,6 @@ export function useHomeContent(): HomeContent {
 /** In-page links, including "Tác động" / "Đối tác" only while those sections are shown. */
 export function useSectionLinks(): SectionLink[] {
   const { stats, partners } = useHomeContent();
-  return sectionLinks({ stats: stats.length > 0, partners: partners.length > 0 });
+  const { locale } = useLocale();
+  return sectionLinks({ stats: stats.length > 0, partners: partners.length > 0 }, locale);
 }

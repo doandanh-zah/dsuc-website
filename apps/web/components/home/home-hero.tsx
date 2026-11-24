@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { DaNangClock } from "@/components/landing/clock";
 import { ApplyButton } from "@/components/site/apply-button";
+import { LocaleToggle } from "@/components/site/locale-toggle";
 import { Logo } from "@/components/site/logo";
 import { UserChip } from "@/components/site/user-chip";
 import { buttonClass } from "@/components/ui/button";
 import { ExternalLinkIcon } from "@/components/ui/icons";
 import { useMe } from "@/lib/api/use-me";
-import { MEMBER_NAV } from "@/lib/home/nav";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy, getMemberNav } from "@/lib/i18n/common";
+import { getHomeCopy } from "@/lib/i18n/home";
+import { getLandingCopy } from "@/lib/i18n/landing";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { displayName } from "@/lib/members/labels";
 
@@ -16,38 +20,47 @@ const rule = "h-px min-w-0 flex-1 bg-line";
 
 /** Vertical mono nav on the left of the hero (desktop only). "Trang chủ" is the current page. */
 function MemberNav({ className = "" }: { className?: string }) {
+  const { locale } = useLocale();
+  const common = getCommonCopy(locale);
+  const memberNav = getMemberNav(locale);
   const item = "type-micro inline-flex items-center gap-1.5 transition-colors hover:text-accent";
   return (
-    <nav aria-label="Điều hướng" className={className}>
-      <ul className="flex flex-col items-start gap-[10px]">
-        {MEMBER_NAV.map((link) => (
-          <li key={link.href} className="flex">
-            {link.external ? (
-              <a href={link.href} {...EXTERNAL_LINK_PROPS} className={`${item} text-soft`}>
-                {link.label}
-                <ExternalLinkIcon size={12} className="text-dim" />
-                <span className="sr-only">(mở tab mới)</span>
-              </a>
-            ) : (
-              <Link
-                href={link.href}
-                aria-current={link.href === "/" ? "page" : undefined}
-                className={`${item} ${link.href === "/" ? "text-fg" : "text-soft"}`}
-              >
-                {link.label}
-              </Link>
-            )}
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <div className={`flex flex-col items-start gap-4 ${className}`}>
+      <nav aria-label={common.navAria}>
+        <ul className="flex flex-col items-start gap-[10px]">
+          {memberNav.map((link) => (
+            <li key={link.href} className="flex">
+              {link.external ? (
+                <a href={link.href} {...EXTERNAL_LINK_PROPS} className={`${item} text-soft`}>
+                  {link.label}
+                  <ExternalLinkIcon size={12} className="text-dim" />
+                  <span className="sr-only">{common.newTabSr}</span>
+                </a>
+              ) : (
+                <Link
+                  href={link.href}
+                  aria-current={link.href === "/" ? "page" : undefined}
+                  className={`${item} ${link.href === "/" ? "text-fg" : "text-soft"}`}
+                >
+                  {link.label}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <LocaleToggle />
+    </div>
   );
 }
 
 /** Figma "1 · Hero (đã đăng nhập)" (45:3): the guest hero with a greeting, the user chip and member nav. */
 export function HomeHero({ id }: { id: string }) {
   const { me, loading } = useMe();
-  const name = displayName(me, "bạn");
+  const { locale } = useLocale();
+  const copy = getHomeCopy(locale).hero;
+  const landingHero = getLandingCopy(locale).hero;
+  const name = displayName(me, copy.guestFallbackName);
 
   return (
     <section
@@ -90,20 +103,20 @@ export function HomeHero({ id }: { id: string }) {
             loading ? "opacity-0" : "opacity-100"
           }`}
         >
-          <span className="block">Chào {name}.</span>
-          <span className="block">Hôm nay build gì?</span>
+          <span className="block">{copy.greeting(name)}</span>
+          <span className="block">{copy.prompt}</span>
         </h1>
         <DaNangClock className="mt-5 lg:absolute lg:top-1/2 lg:right-0 lg:mt-0 lg:-translate-y-[calc(50%+38px)]" />
       </div>
 
       <div className="grid grid-cols-2 items-center gap-x-3 gap-y-4 md:flex md:gap-6">
         <Link href="/profile" className={buttonClass("secondary", "m", "max-md:order-2 max-md:justify-start")}>
-          Hồ sơ của tôi
+          {copy.myProfile}
         </Link>
         <span aria-hidden="true" className={`${rule} max-md:hidden`} />
         <p className="text-center text-[13px] leading-[1.3] font-medium text-soft uppercase max-md:order-1 max-md:col-span-2 md:w-[520px] md:max-w-[46vw]">
-          Sinh viên Đà Nẵng cùng nhau học, build và ship sản phẩm trên Solana.
-          <span className="max-md:hidden"> Không cần kinh nghiệm.</span>
+          {landingHero.subtitleLead}
+          <span className="max-md:hidden">{landingHero.subtitleTail}</span>
         </p>
         <span aria-hidden="true" className={`${rule} max-md:hidden`} />
         <ApplyButton className="max-md:order-3 max-md:justify-start" />

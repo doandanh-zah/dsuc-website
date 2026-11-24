@@ -3,6 +3,8 @@
 import { useState, type ComponentType } from "react";
 import { ExternalLinkIcon, FileTextIcon, GithubIcon, GlobeIcon, PlayIcon, type IconProps } from "@/components/ui/icons";
 import { videoEmbed, type Resource, type VideoContent } from "@/lib/academy/lesson";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 
 const RESOURCE_ICONS: Record<Resource["kind"], ComponentType<IconProps>> = {
@@ -13,6 +15,8 @@ const RESOURCE_ICONS: Record<Resource["kind"], ComponentType<IconProps>> = {
 
 /** Poster first; the player (YouTube / Vimeo iframe or <video>) loads only when the user presses play. */
 export function VideoPlayer({ content, title }: { content: VideoContent; title: string }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const embed = videoEmbed(content.video_url);
   const [playing, setPlaying] = useState(false);
   const poster = content.poster_url ?? (embed.kind === "iframe" ? embed.thumbnail : null);
@@ -22,7 +26,7 @@ export function VideoPlayer({ content, title }: { content: VideoContent; title: 
     return (
       <div className={frame}>
         <p role="status" className="type-body-s absolute inset-0 flex items-center justify-center p-6 text-center text-soft">
-          Chưa có video bài học được duyệt.
+          {copy.videoUnavailable}
         </p>
       </div>
     );
@@ -67,11 +71,11 @@ export function VideoPlayer({ content, title }: { content: VideoContent; title: 
           href={embed.src}
           {...EXTERNAL_LINK_PROPS}
           className="group absolute inset-0 flex flex-col items-center justify-center gap-3"
-          aria-label={`Mở video ${title} ở tab mới`}
+          aria-label={copy.openVideoAria(title)}
         >
           {button}
           <span className="type-micro inline-flex items-center gap-1.5 rounded-sm bg-overlay px-3 py-1.5 text-fg">
-            Mở video <ExternalLinkIcon size={12} />
+            {copy.openVideo} <ExternalLinkIcon size={12} />
           </span>
         </a>
       ) : (
@@ -79,7 +83,7 @@ export function VideoPlayer({ content, title }: { content: VideoContent; title: 
           type="button"
           onClick={() => setPlaying(true)}
           className="group absolute inset-0 flex items-center justify-center"
-          aria-label={`Phát video: ${title}`}
+          aria-label={copy.playVideoAria(title)}
         >
           {button}
         </button>
@@ -90,10 +94,12 @@ export function VideoPlayer({ content, title }: { content: VideoContent; title: 
 
 /** Figma "Học bài · Video" (65:557 / 65:728): player, then summary and resources tabs. */
 export function VideoLesson({ content, title }: { content: VideoContent; title: string }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const [tab, setTab] = useState<"summary" | "resources">("summary");
   const tabs = [
-    { key: "summary" as const, label: "Tóm tắt" },
-    ...(content.resources.length ? [{ key: "resources" as const, label: `Tài liệu · ${content.resources.length}` }] : []),
+    { key: "summary" as const, label: copy.videoSummaryTab },
+    ...(content.resources.length ? [{ key: "resources" as const, label: copy.videoResourcesTab(content.resources.length) }] : []),
   ];
   const showSummary = tab === "summary" && content.summary;
 
@@ -102,7 +108,7 @@ export function VideoLesson({ content, title }: { content: VideoContent; title: 
       <VideoPlayer key={content.video_url} content={content} title={title} />
       {(content.summary || content.resources.length > 0) && (
         <div className="flex flex-col gap-5">
-          <div role="tablist" aria-label="Nội dung kèm video" className="flex gap-7 border-b border-line-subtle">
+          <div role="tablist" aria-label={copy.videoTabsAria} className="flex gap-7 border-b border-line-subtle">
             {tabs.map((t) => (
               <button
                 key={t.key}

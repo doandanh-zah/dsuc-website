@@ -5,6 +5,8 @@ import { Button, buttonClass, type ButtonSize } from "@/components/ui/button";
 import { useMe } from "@/lib/api/use-me";
 import { useSession } from "@/lib/auth/session";
 import { shortAddress } from "@/lib/auth/wallet";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
 
 /**
  * "Đăng nhập" for guests; once signed in, the account (name or short wallet address,
@@ -26,19 +28,21 @@ export function LoginControl({
 }) {
   const session = useSession();
   const { me } = useMe();
+  const { locale } = useLocale();
+  const copy = getCommonCopy(locale);
 
   if (!session.configured) {
     return (
-      <Button variant="secondary" size={size} className={className} disabled title="Đăng nhập tạm thời không khả dụng">
-        Đăng nhập
+      <Button variant="secondary" size={size} className={className} disabled title={copy.loginUnavailable}>
+        {copy.login}
       </Button>
     );
   }
 
   if (!session.ready) {
     return (
-      <Button variant="secondary" size={size} className={className} disabled aria-busy="true" title="Đang tải…">
-        Đăng nhập
+      <Button variant="secondary" size={size} className={className} disabled aria-busy="true" title={copy.loadingEllipsis}>
+        {copy.login}
       </Button>
     );
   }
@@ -46,27 +50,27 @@ export function LoginControl({
   if (!session.authenticated) {
     return (
       <Button variant="secondary" size={size} className={className} onClick={session.login}>
-        Đăng nhập
+        {copy.login}
       </Button>
     );
   }
 
   const address = me?.solana_address ?? session.solanaAddress;
-  const name = me?.display_name?.trim() || me?.handle?.trim() || (address ? shortAddress(address) : "Tài khoản");
+  const name = me?.display_name?.trim() || me?.handle?.trim() || (address ? shortAddress(address) : copy.accountFallback);
 
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <Link
         href={profileHref}
         onClick={onNavigate}
-        title="Hồ sơ của bạn"
+        title={copy.yourProfileTitle}
         className={buttonClass("secondary", size, "max-w-[12rem] min-w-0 flex-1 !justify-start overflow-hidden")}
       >
         <span className="truncate">{name}</span>
       </Link>
       {!compact && (
         <Button variant="secondary" size={size} onClick={() => void session.logout()}>
-          Đăng xuất
+          {copy.logout}
         </Button>
       )}
     </span>

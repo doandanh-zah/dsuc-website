@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { LocaleToggle } from "@/components/site/locale-toggle";
 import { LoginControl } from "@/components/site/login-control";
 import { Logo } from "@/components/site/logo";
 import { SiteMenu } from "@/components/site/site-menu";
 import { buttonClass } from "@/components/ui/button";
 import { MenuIcon } from "@/components/ui/icons";
 import type { NavLink } from "@/lib/home/nav";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
 
 /**
- * Floating header: Đăng nhập · logo · Menu. It appears once the element with
+ * Floating header: Đăng nhập · logo · Locale + Menu. It appears once the element with
  * `afterId` (the hero) has scrolled out, so the hero keeps its own minimal header.
  */
 export function StickyHeader({
@@ -23,6 +26,8 @@ export function StickyHeader({
   /** Menu entries for signed-in pages; defaults to the landing's sections. */
   menuLinks?: NavLink[];
 }) {
+  const { locale } = useLocale();
+  const copy = getCommonCopy(locale);
   const [shown, setShown] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -59,18 +64,21 @@ export function StickyHeader({
         >
           {leading ?? <LoginControl size="s" compact className="justify-self-start" />}
           <Logo />
-          <button
-            type="button"
-            onClick={openMenu}
-            aria-haspopup="dialog"
-            aria-expanded={menuOpen}
-            aria-controls="site-menu"
-            aria-label="Menu"
-            className={buttonClass("secondary", "s", "justify-self-end max-md:px-[9px]")}
-          >
-            <span className="max-md:hidden">Menu</span>
-            <MenuIcon size={16} />
-          </button>
+          <div className="flex items-center gap-2 justify-self-end md:gap-3">
+            <LocaleToggle className="max-md:hidden" />
+            <button
+              type="button"
+              onClick={openMenu}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              aria-controls="site-menu"
+              aria-label={copy.menuLabel}
+              className={buttonClass("secondary", "s", "max-md:px-[9px]")}
+            >
+              <span className="max-md:hidden">{copy.menuLabel}</span>
+              <MenuIcon size={16} />
+            </button>
+          </div>
         </div>
       </header>
       <SiteMenu dialogRef={dialogRef} onOpenChange={onOpenChange} links={menuLinks} />

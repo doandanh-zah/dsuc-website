@@ -2,13 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef } from "react";
-
-const CHAPTERS = [
-  { word: "Học", image: "/images/act-03.jpg", alt: "Thành viên DSUC chụp ảnh sau một buổi workshop", caption: "Workshop, mentor và lộ trình Academy từ con số 0." },
-  { word: "Build", image: "/images/act-07.jpg", alt: "Ba thành viên cùng làm việc trên laptop", caption: "Làm dự án thật cùng team Technical, Business, Media." },
-  { word: "Ship", image: "/images/act-09.jpg", alt: "Các đội nhận giải trên sân khấu một cuộc thi hackathon", caption: "Demo ở hackathon, buildathon trong và ngoài nước." },
-  { word: "Kết nối", image: "/images/act-05.jpg", alt: "Ảnh tập thể tại Solana Summit", caption: "Mạng lưới Superteam Vietnam: bounty, grant, thực tập." },
-] as const;
+import { useLocale } from "@/lib/i18n";
+import { getLandingCopy } from "@/lib/i18n/landing";
 
 // Background lights, alternating left / right down the section (top as % of its height).
 const BLOBS = ["8%", "30.7%", "53.4%", "76.1%", "98.9%"];
@@ -18,6 +13,8 @@ const BLOBS = ["8%", "30.7%", "53.4%", "76.1%", "98.9%"];
  * its chapter sits in the middle of the screen (all lit without JavaScript or with reduced motion).
  */
 export function Chapters() {
+  const { locale } = useLocale();
+  const copy = getLandingCopy(locale).chapters;
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,7 +35,7 @@ export function Chapters() {
   }, []);
 
   return (
-    <section aria-label="DSUC làm gì" className="relative overflow-clip bg-bg px-4 pt-6 pb-20 md:pt-16 md:pb-40">
+    <section aria-label={copy.aria} className="relative overflow-clip bg-bg px-4 pt-6 pb-20 md:pt-16 md:pb-40">
       {BLOBS.map((top, i) => (
         <div
           key={top}
@@ -54,8 +51,8 @@ export function Chapters() {
       ))}
 
       <div ref={rootRef} className="relative flex flex-col gap-20 md:gap-40">
-        {CHAPTERS.map((chapter, i) => (
-          <article key={chapter.word} data-lit="true" className="chapter mx-auto flex w-full max-w-[640px] flex-col items-center gap-6 md:gap-12">
+        {copy.items.map((chapter, i) => (
+          <article key={chapter.image} data-lit="true" className="chapter mx-auto flex w-full max-w-[640px] flex-col items-center gap-6 md:gap-12">
             <h2 className="type-chapter chapter-title">
               <span aria-hidden="true" className="text-bright">
                 {chapter.word}

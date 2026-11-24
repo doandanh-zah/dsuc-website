@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useEffect, type MouseEvent, type RefObject } from "react";
 import { ApplyButton } from "@/components/site/apply-button";
+import { LocaleToggle } from "@/components/site/locale-toggle";
 import { LoginControl } from "@/components/site/login-control";
 import { Logo } from "@/components/site/logo";
 import { Button } from "@/components/ui/button";
 import { CloseIcon, ExternalLinkIcon } from "@/components/ui/icons";
 import { useSectionLinks } from "@/components/landing/home-content";
 import type { NavLink } from "@/lib/home/nav";
-import { OUTBOUND_NAV } from "@/lib/landing/nav";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getOutboundNav } from "@/lib/landing/nav";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/links";
 
 const rowClass =
@@ -33,7 +36,10 @@ export function SiteMenu({
   homeHref?: string;
   profileHref?: string;
 }) {
+  const { locale } = useLocale();
+  const copy = getCommonCopy(locale);
   const links = useSectionLinks();
+  const outbound = getOutboundNav(locale);
   const close = () => dialogRef.current?.close();
 
   // `close` fires for the button, Esc and link clicks alike.
@@ -51,16 +57,16 @@ export function SiteMenu({
   };
 
   return (
-    <dialog ref={dialogRef} id="site-menu" aria-label="Menu" className="site-menu" onClick={onBackdrop}>
+    <dialog ref={dialogRef} id="site-menu" aria-label={copy.menuLabel} className="site-menu" onClick={onBackdrop}>
       <div className="flex h-full flex-col overflow-y-auto px-4 py-3 md:px-8 md:py-6">
         <div className="flex items-center justify-between gap-4 py-2">
           <Logo href={homeHref} />
           <Button variant="secondary" size="s" onClick={close} autoFocus icon={<CloseIcon size={16} />}>
-            Đóng
+            {copy.close}
           </Button>
         </div>
 
-        <nav aria-label="Điều hướng" className="mt-6 flex flex-col">
+        <nav aria-label={copy.navAria} className="mt-6 flex flex-col">
           {appLinks?.map((link) =>
             link.external ? (
               <a key={link.href} href={link.href} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
@@ -78,7 +84,7 @@ export function SiteMenu({
               {link.label}
             </a>
           ))}
-          {!appLinks && OUTBOUND_NAV.map((link) => (
+          {!appLinks && outbound.map((link) => (
             <a key={link.href} href={link.href} {...EXTERNAL_LINK_PROPS} onClick={close} className={rowClass}>
               {link.label}
               <ExternalLinkIcon size={14} className="text-dim" />
@@ -95,8 +101,12 @@ export function SiteMenu({
         </nav>
 
         <div className="mt-auto flex flex-col gap-3 pt-8 pb-2">
+          <div className="flex items-center justify-between gap-3 border-t border-line-subtle pt-4">
+            <span className="type-micro text-dim">{copy.footer.languageLabel}</span>
+            <LocaleToggle />
+          </div>
           <LoginControl profileHref={profileHref} className="w-full [&>button]:flex-1" onNavigate={close} />
-          <ApplyButton label="Ứng tuyển vào DSUC" className="w-full" />
+          <ApplyButton fullLabel className="w-full" />
         </div>
       </div>
     </dialog>

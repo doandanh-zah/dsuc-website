@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/errors";
 import { useApiData } from "@/lib/api/use-api-data";
+import { getAcademyCopy, useLocale } from "@/lib/i18n";
 import { EXERCISE_PATHS, parseExercise } from "@/lib/playground/exercise";
 
 // Real execution stays closed until trusted grading and deployed programs/tests are approved.
@@ -17,36 +18,42 @@ const DevelopmentPlayground = process.env.NODE_ENV !== "production" && process.e
 const parse = (raw: unknown) => parseExercise(raw);
 
 export function PlaygroundView() {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale);
+  const p = copy.playground;
   const params = useSearchParams();
   const id = params.get("exercise")?.trim() ?? "";
   const { data, loading, error } = useApiData(EXERCISE_PATHS.exercise(id || "_"), parse, id !== "");
 
-  if (!id) return <Message title="Chưa chọn bài tập" body="Mở Playground từ câu hỏi “bài code” ở cuối bài học." />;
+  if (!id) return <Message title={p.noExerciseTitle} body={p.noExerciseBody} />;
   if (loading) return <LoadingShell />;
   if (error instanceof ApiError && error.status === 404) {
-    return <Message title="Không tìm thấy bài tập" body="Bài tập này không tồn tại hoặc đã bị gỡ." />;
+    return <Message title={p.notFoundTitle} body={p.notFoundBody} />;
   }
   if (error instanceof ApiError && error.status === 403) {
-    return <Message title="Bài tập chưa mở" body={error.message || "Hoàn thành các bài trước để mở bài tập này."} />;
+    return <Message title={p.lockedTitle} body={error.message || p.lockedFallback} />;
   }
   if (error || !data) {
     return (
       <Message
-        title="Không tải được bài tập"
-        body={error?.message ?? "Dữ liệu bài tập không hợp lệ."}
+        title={p.loadErrorTitle}
+        body={error?.message ?? p.invalidDataBody}
         action={
           <Button variant="secondary" size="s" onClick={() => window.location.reload()}>
-            Thử lại
+            {copy.lesson.retry}
           </Button>
         }
       />
     );
   }
   if (DevelopmentPlayground) return <DevelopmentPlayground key={data.id} exercise={data} />;
-  return <Message title="Playground chưa sẵn sàng" body="Bài tập chưa được mở để chạy và chấm. Bạn có thể tiếp tục học trong Academy." />;
+  return <Message title={p.notReadyTitle} body={p.notReadyBody} />;
 }
 
 function Message({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale);
+
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-20">
       <div className="flex max-w-[480px] flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
@@ -56,7 +63,7 @@ function Message({ title, body, action }: { title: string; body: string; action?
         <div className="flex gap-2">
           {action}
           <Link href="/academy" className={buttonClass("ghost", "s")}>
-            Về Academy
+            {copy.lesson.backToAcademy}
           </Link>
         </div>
       </div>
@@ -65,8 +72,11 @@ function Message({ title, body, action }: { title: string; body: string; action?
 }
 
 function LoadingShell() {
+  const { locale } = useLocale();
+  const p = getAcademyCopy(locale).playground;
+
   return (
-    <main aria-busy="true" aria-label="Đang tải Playground" className="flex h-dvh flex-col">
+    <main aria-busy="true" aria-label={p.loadingAria} className="flex h-dvh flex-col">
       <div className="h-16 border-b border-line-subtle" />
       <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[220px_1fr_320px]">
         {[0, 1, 2].map((i) => (

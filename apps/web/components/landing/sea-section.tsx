@@ -1,15 +1,20 @@
+"use client";
+
 import Image from "next/image";
 import { SeaStage } from "@/components/landing/sea-stage";
+import { useLocale } from "@/lib/i18n";
+import { getLandingCopy } from "@/lib/i18n/landing";
 
 /**
  * The sea of light points. A still image is always there (it is also the fallback
  * for reduced motion and for browsers without WebGL2); the live scene fades in over it.
  */
 export function SeaSection({ id }: { id: string }) {
+  const { locale } = useLocale();
   return (
     <section
       id={id}
-      aria-label="Biển điểm sáng: mỗi người là một đốm sáng"
+      aria-label={getLandingCopy(locale).seaAria}
       className="relative overflow-hidden bg-[#02040b]"
       style={{ height: "calc(560px + 260 * var(--fluid))" }}
     >

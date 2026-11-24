@@ -7,16 +7,20 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { MY_CERTIFICATES_PATH, certificateFor, parseMyCertificates, verifyHref } from "@/lib/academy/certificate";
 import { HOME_PATHS, courseHref, parseLearning, type LearningItem } from "@/lib/api/home";
 import { useApiData } from "@/lib/api/use-api-data";
+import { useLocale } from "@/lib/i18n";
+import { getProfileCopy, type ProfileCopy } from "@/lib/i18n/profile";
 
-function statusText(item: LearningItem): { text: string; done: boolean } {
-  if (item.progress >= 100) return { text: "Đã có chứng chỉ", done: true };
-  if (item.progress <= 0) return { text: "Chưa bắt đầu", done: false };
+function statusText(item: LearningItem, copy: ProfileCopy["learning"]): { text: string; done: boolean } {
+  if (item.progress >= 100) return { text: copy.certified, done: true };
+  if (item.progress <= 0) return { text: copy.notStarted, done: false };
   const lesson = item.next_lesson?.number;
-  return { text: lesson ? `Bài ${lesson} / ${item.course.lesson_count}` : "Đang học", done: false };
+  return { text: lesson ? copy.lessonOf(lesson, item.course.lesson_count) : copy.inProgress, done: false };
 }
 
 /** Figma "section/Tiến độ học" (49:1073): one row per started course. */
 export function LearningSection() {
+  const { locale } = useLocale();
+  const copy = getProfileCopy(locale).learning;
   const { data, loading, error } = useApiData(HOME_PATHS.myLearning, parseLearning);
   const items = data ?? [];
   // Certificate codes come from GET /me/certificates (contract `Certificate.id`), matched by course slug.
@@ -26,28 +30,28 @@ export function LearningSection() {
     <section aria-labelledby="learning-title" className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-4">
         <h2 id="learning-title" className="type-h2 text-fg">
-          Tiến độ học
+          {copy.title}
         </h2>
         <Link href="/academy" className={buttonClass("ghost", "s")}>
-          Vào Academy
+          {copy.openAcademy}
           <ArrowRightIcon size={16} />
         </Link>
       </div>
       {loading ? (
-        <div aria-busy="true" aria-label="Đang tải tiến độ học" className="h-[210px] animate-pulse rounded-lg bg-skeleton" />
+        <div aria-busy="true" aria-label={copy.loadingAria} className="h-[210px] animate-pulse rounded-lg bg-skeleton" />
       ) : error ? (
         <p className="type-body-s rounded-lg border border-line-subtle bg-surface p-4 text-soft">
-          Chưa tải được tiến độ học. Tải lại trang để thử lại.
+          {copy.error}
         </p>
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-line-subtle bg-surface p-5">
-          <p className="type-label-s text-fg">Bạn chưa bắt đầu khoá học nào</p>
-          <p className="type-body-s mt-1 text-soft">Chọn một lộ trình trong Academy để bắt đầu.</p>
+          <p className="type-label-s text-fg">{copy.emptyTitle}</p>
+          <p className="type-body-s mt-1 text-soft">{copy.emptyBody}</p>
         </div>
       ) : (
         <ul className="overflow-hidden rounded-lg border border-line-subtle">
           {items.map((item) => {
-            const status = statusText(item);
+            const status = statusText(item, copy);
             const cert = certificateFor(certs, item.course.slug);
             return (
               <li
@@ -63,14 +67,14 @@ export function LearningSection() {
                       href={verifyHref(cert.code)}
                       className="type-micro self-start text-[var(--success-text)] underline-offset-4 hover:underline"
                     >
-                      {status.text} · Xem chứng chỉ
+                      {status.text} · {copy.viewCertificate}
                     </Link>
                   ) : (
                     <p className={`type-micro ${status.done ? "text-[var(--success-text)]" : "text-dim"}`}>{status.text}</p>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-4">
-                  <ProgressBar value={item.progress} showMeta={false} label={`Tiến độ ${item.course.title}`} className="w-[72px]" />
+                  <ProgressBar value={item.progress} showMeta={false} label={copy.progressAria(item.course.title)} className="w-[72px]" />
                   <span className={`type-label-s w-10 text-right ${status.done ? "text-[var(--success-text)]" : "text-fg"}`}>
                     {item.progress}%
                   </span>

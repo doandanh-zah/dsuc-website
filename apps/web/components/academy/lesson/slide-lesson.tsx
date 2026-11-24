@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRightIcon, DownloadIcon, MaximizeIcon } from "@/components/ui/icons";
 import type { SlideContent } from "@/lib/academy/lesson";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 
 const navButton =
   "flex size-9 shrink-0 items-center justify-center rounded-sm border border-line text-fg transition-colors " +
@@ -17,6 +19,8 @@ function isTyping(target: EventTarget | null): boolean {
 
 /** Figma "Học bài · Slide" (83:1076 / 83:1227): one page at a time, ← → keys, F for full screen, thumbnails, PDF. */
 export function SlideLesson({ content, title }: { content: SlideContent; title: string }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const { pages } = content;
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
@@ -71,13 +75,13 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
       <div className="flex flex-col gap-4">
         <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-line bg-surface shadow-glow-blue-m">
           <p role="status" className="type-body-s absolute inset-0 flex items-center justify-center p-6 text-center text-soft">
-            Chưa có slide bài học được duyệt.
+            {copy.slidesUnavailable}
           </p>
         </div>
         {content.pdf_url && (
-          <a href={content.pdf_url} download className={`${toolButton} self-start`} aria-label={`Tải PDF: ${title}`}>
+          <a href={content.pdf_url} download className={`${toolButton} self-start`} aria-label={copy.downloadPdfAria(title)}>
             <DownloadIcon size={14} />
-            Tải PDF
+            {copy.downloadPdf}
           </a>
         )}
       </div>
@@ -96,7 +100,7 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
           <img
             key={page.image_url}
             src={page.image_url}
-            alt={page.alt || `Trang ${index + 1}`}
+            alt={page.alt || copy.slidePageAlt(index + 1)}
             className="absolute inset-0 size-full object-contain"
           />
           {/* Preload the next page so paging feels instant. */}
@@ -105,18 +109,18 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
 
         <div className="flex flex-col gap-4 border-t border-line-subtle p-3 md:p-4">
           <div className="flex items-center gap-3">
-            <button type="button" className={navButton} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Trang trước">
+            <button type="button" className={navButton} onClick={() => go(index - 1)} disabled={index === 0} aria-label={copy.prevPageAria}>
               <ChevronRightIcon size={16} className="rotate-180" />
             </button>
             <p className="type-code shrink-0 text-fg" aria-live="polite">
-              Trang {index + 1} / {total}
+              {copy.pageOf(index + 1, total)}
             </p>
             <button
               type="button"
               className={`${navButton} ${index < total - 1 ? "border-accent text-accent" : ""}`}
               onClick={() => go(index + 1)}
               disabled={index >= total - 1}
-              aria-label="Trang sau"
+              aria-label={copy.nextPageAria}
             >
               <ChevronRightIcon size={16} />
             </button>
@@ -124,7 +128,7 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
               <div className="h-full rounded-full bg-accent" style={{ width: `${((index + 1) / total) * 100}%` }} />
             </div>
             {content.pdf_url && (
-              <a href={content.pdf_url} download className={`${toolButton} max-md:hidden`} aria-label={`Tải PDF: ${title}`}>
+              <a href={content.pdf_url} download className={`${toolButton} max-md:hidden`} aria-label={copy.downloadPdfAria(title)}>
                 <DownloadIcon size={14} />
                 PDF
               </a>
@@ -133,20 +137,20 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
               type="button"
               onClick={toggleFullscreen}
               className={`${toolButton} max-md:w-9 max-md:justify-center max-md:px-0`}
-              aria-label={fullscreen ? "Thoát toàn màn hình (F)" : "Toàn màn hình (F)"}
+              aria-label={fullscreen ? copy.exitFullscreenAria : copy.fullscreenAria}
             >
               <MaximizeIcon size={14} />
-              <span className="max-md:hidden">{fullscreen ? "Thoát" : "Toàn màn hình"}</span>
+              <span className="max-md:hidden">{fullscreen ? copy.exitFullscreen : copy.fullscreen}</span>
             </button>
           </div>
 
-          <ol ref={thumbsRef} aria-label="Các trang" className="flex gap-2 overflow-x-auto pb-1 max-md:hidden">
+          <ol ref={thumbsRef} aria-label={copy.slidesListAria} className="flex gap-2 overflow-x-auto pb-1 max-md:hidden">
             {pages.map((p, i) => (
               <li key={p.image_url + i} className="shrink-0">
                 <button
                   type="button"
                   onClick={() => go(i)}
-                  aria-label={`Trang ${i + 1}${p.alt ? `: ${p.alt}` : ""}`}
+                  aria-label={copy.slideThumbAria(i + 1, p.alt)}
                   aria-current={i === index ? "true" : undefined}
                   className={`relative flex h-[52px] w-[96px] items-center justify-center overflow-hidden rounded-md border bg-bg transition-colors ${
                     i === index ? "border-accent" : "border-line-subtle hover:border-line"
@@ -164,12 +168,12 @@ export function SlideLesson({ content, title }: { content: SlideContent; title: 
         </div>
       </div>
       <p className="type-micro text-dim">
-        Phím ← → để chuyển trang, F để toàn màn hình.
+        {copy.slideShortcutHint}
         {content.pdf_url && (
           <>
             {" "}
             <a href={content.pdf_url} download className="text-[var(--link)] underline-offset-2 hover:underline md:hidden">
-              Tải PDF
+              {copy.downloadPdf}
             </a>
           </>
         )}

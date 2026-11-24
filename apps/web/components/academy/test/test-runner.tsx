@@ -7,10 +7,10 @@ import { AlertCircleIcon, ArrowLeftIcon, ArrowRightIcon, ClockIcon, CloseIcon, F
 import { Sheet } from "@/components/ui/sheet";
 import { apiFetch } from "@/lib/api/client";
 import { OPTION_LETTERS, TEST_PATHS, attemptSummary, formatClock, isAnswered, type Attempt, type TestInfo } from "@/lib/academy/test";
+import { getAcademyCopy, useLocale } from "@/lib/i18n";
 
 const SAVE_DELAY_MS = 800;
 const WARN_SECONDS = 5 * 60;
-const TIMEOUT_NOTICE = "Đã hết giờ. Chỉ đáp án đã lưu trên máy chủ được chấm; đáp án mới chưa lưu sẽ không được tính.";
 
 type SaveState = { status: "idle" | "pending" | "saving" | "saved" | "error" | "expired"; at: number | null };
 
@@ -18,14 +18,14 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-function savedLabel(save: SaveState, now: number): string {
-  if (save.status === "expired") return "Đã hết giờ · chỉ chấm đáp án đã lưu";
-  if (save.status === "pending") return "Đáp án mới chưa lưu";
-  if (save.status === "saving") return "Đang lưu…";
-  if (save.status === "error") return "Chưa lưu được, đang thử lại";
-  if (!save.at) return "Đáp án tự lưu";
+function savedLabel(save: SaveState, now: number, t: ReturnType<typeof getAcademyCopy>["test"]): string {
+  if (save.status === "expired") return t.saveExpired;
+  if (save.status === "pending") return t.savePending;
+  if (save.status === "saving") return t.saveSaving;
+  if (save.status === "error") return t.saveError;
+  if (!save.at) return t.saveAuto;
   const s = Math.max(0, Math.round((now - save.at) / 1000));
-  return `Đáp án tự lưu · ${s < 5 ? "vừa xong" : s < 60 ? `${s} giây trước` : `${Math.floor(s / 60)} phút trước`}`;
+  return s < 5 ? t.saveJustNow : s < 60 ? t.saveSecondsAgo(s) : t.saveMinutesAgo(Math.floor(s / 60));
 }
 
 /** Number grid: blue = answered, yellow = current, orange = flagged, dark = not yet. */
@@ -42,6 +42,9 @@ function QuestionGrid({
   current: number;
   onPick: (i: number) => void;
 }) {
+  const { locale } = useLocale();
+  const t = getAcademyCopy(locale).test;
+
   return (
     <div className="flex flex-col gap-3">
       <ol className="grid grid-cols-7 gap-2 md:grid-cols-5">
@@ -56,13 +59,13 @@ function QuestionGrid({
               : answered
                 ? "border-blue-hover text-fg bg-surface-hover"
                 : "border-line-subtle text-dim bg-bg";
-          const state = [answered ? "đã làm" : "chưa làm", isFlagged && "đánh dấu", isCurrent && "đang xem"].filter(Boolean).join(", ");
+          const state = [answered ? t.stateAnswered : t.stateUnanswered, isFlagged && t.stateFlagged, isCurrent && t.stateCurrent].filter(Boolean).join(", ");
           return (
             <li key={q.id}>
               <button
                 type="button"
                 onClick={() => onPick(i)}
-                aria-label={`Câu ${i + 1}: ${state}`}
+                aria-label={t.questionGridAria(i + 1, state)}
                 aria-current={isCurrent ? "step" : undefined}
                 className={`type-code flex h-11 w-full items-center justify-center rounded-md border transition-colors hover:border-soft md:h-10 ${look}`}
               >
@@ -73,10 +76,10 @@ function QuestionGrid({
         })}
       </ol>
       <ul aria-hidden="true" className="type-micro flex flex-wrap gap-x-3 gap-y-1 text-dim">
-        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-blue-hover" />Đã làm</li>
-        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-accent" />Đang xem</li>
-        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-[var(--warning)]" />Đánh dấu</li>
-        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-surface-hover" />Chưa làm</li>
+        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-blue-hover" />{t.legendAnswered}</li>
+        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-accent" />{t.legendCurrent}</li>
+        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-[var(--warning)]" />{t.legendFlagged}</li>
+        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-surface-hover" />{t.legendUnanswered}</li>
       </ul>
     </div>
   );
@@ -98,6 +101,9 @@ export function TestRunner({
   /** The parent submits persisted answers and shows the server result. */
   onSubmit: (reason: "user" | "timeout") => Promise<void>;
 }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale);
+  const t = copy.test;
   const [answers, setAnswers] = useState<Record<string, string | string[]>>(attempt.answers);
   const [flagged, setFlagged] = useState<string[]>(attempt.flagged);
   const [current, setCurrent] = useState(() => Math.max(0, attempt.questions.findIndex((q) => !isAnswered(attempt.answers[q.id]))));
@@ -130,8 +136,8 @@ export function TestRunner({
 
   // One clock for the countdown and the "saved x seconds ago" label.
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
   const flush = useCallback(async function flushPending(): Promise<boolean> {
@@ -173,8 +179,8 @@ export function TestRunner({
   // Autosave a moment after the last change; retry every few seconds after a failure.
   useEffect(() => {
     if (submitting || finalizing || expired || revision.current === savedRevision.current) return;
-    const t = setTimeout(() => void flush(), save.status === "error" ? 4000 : SAVE_DELAY_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void flush(), save.status === "error" ? 4000 : SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [answers, flagged, flush, save.status, submitting, finalizing, expired]);
 
   const submit = useCallback(
@@ -183,7 +189,7 @@ export function TestRunner({
       submittedRef.current = true;
       setSubmitting(true);
       const deadlineReached = reason === "timeout" || Date.now() >= Date.parse(attempt.expires_at);
-      setSubmitError(deadlineReached ? TIMEOUT_NOTICE : null);
+      setSubmitError(deadlineReached ? t.timeoutNotice : null);
       if (deadlineReached) setSave((s) => ({ ...s, status: "expired" }));
       const saved = await flush();
       if (!active.current) return;
@@ -191,14 +197,14 @@ export function TestRunner({
       if (!saved && !timedOut) {
         submittedRef.current = false;
         setSubmitting(false);
-        setSubmitError("Chưa lưu được đáp án mới. Bài chưa được nộp. Thử lại để lưu và nộp.");
+        setSubmitError(t.saveBeforeSubmitError);
         return;
       }
       if (timedOut) {
         timeoutRequested.current = true;
         setNow(Date.now());
         setSave((s) => ({ ...s, status: "expired" }));
-        setSubmitError(TIMEOUT_NOTICE);
+        setSubmitError(t.timeoutNotice);
       }
       try {
         // A lost response may still mean the server accepted submission. Freeze edits until its result is recovered.
@@ -209,32 +215,34 @@ export function TestRunner({
         submittedRef.current = false;
         setSubmitting(false);
         setSubmitError(Date.now() >= Date.parse(attempt.expires_at)
-          ? `${TIMEOUT_NOTICE} Chưa tải được kết quả. Bấm Thử lại.`
-          : "Chưa nhận được kết quả. Kiểm tra kết nối rồi thử lại.");
+          ? t.submitResultLostTimeout(t.timeoutNotice)
+          : t.submitResultLost);
       }
     },
-    [flush, onSubmit, attempt.expires_at],
+    [flush, onSubmit, attempt.expires_at, t],
   );
 
   // Time is up: submit what is saved. Checked on the clock tick, outside React's render.
   const submitRef = useRef(submit);
+  const timeoutNoticeRef = useRef(t.timeoutNotice);
   useEffect(() => {
     submitRef.current = submit;
-  }, [submit]);
+    timeoutNoticeRef.current = t.timeoutNotice;
+  }, [submit, t.timeoutNotice]);
   useEffect(() => {
     const expires = Date.parse(attempt.expires_at);
     const check = () => {
       if (Date.now() >= expires && !timeoutRequested.current) {
         timeoutRequested.current = true;
         setSave((s) => ({ ...s, status: "expired" }));
-        setSubmitError(TIMEOUT_NOTICE);
+        setSubmitError(timeoutNoticeRef.current);
         void submitRef.current("timeout");
       }
     };
-    const t = setInterval(check, 1000);
+    const timer = setInterval(check, 1000);
     const first = setTimeout(check, 0);
     return () => {
-      clearInterval(t);
+      clearInterval(timer);
       clearTimeout(first);
     };
   }, [attempt.expires_at]);
@@ -284,22 +292,22 @@ export function TestRunner({
   const warn = remaining <= WARN_SECONDS;
   const isFlagged = flagged.includes(q.id);
   const progressPct = (summary.answered / total) * 100;
-  const numbers = (list: number[]) => (list.length ? `${list.length} câu · ${list.join(", ")}` : "0");
+  const numbers = (list: number[]) => (list.length ? t.questionCountList(list.length, list.join(", ")) : "0");
 
   const submitButton = (extra = "") => (
     <Button onClick={() => setConfirmOpen(true)} disabled={submitting} className={extra}>
-      Nộp bài
+      {t.submitBtn}
     </Button>
   );
 
   // Rendered into <body> so the focus mode covers the app header (the page <main> is its own stacking context).
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-bg" role="region" aria-label={`Đang làm ${info.title}`}>
+    <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-bg" role="region" aria-label={t.runnerRegionAria(info.title)}>
       <header className="sticky top-0 z-10 border-b border-line-subtle bg-overlay backdrop-blur-[9px]">
         <div className="flex items-center gap-3 px-4 py-3 md:gap-4 md:px-12 md:py-4">
-          <Button variant="secondary" size="s" onClick={onExit} className="max-md:size-9 max-md:px-0" aria-label="Thoát (đáp án vẫn được giữ, đồng hồ vẫn chạy)">
+          <Button variant="secondary" size="s" onClick={onExit} className="max-md:size-9 max-md:px-0" aria-label={t.exitAria}>
             <CloseIcon size={14} />
-            <span className="max-md:hidden">Thoát</span>
+            <span className="max-md:hidden">{t.exitBtn}</span>
           </Button>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="type-label-s truncate text-fg">
@@ -309,12 +317,12 @@ export function TestRunner({
               </span>
             </p>
             <p className={`type-micro truncate max-md:hidden ${save.status === "error" ? "text-danger" : "text-dim"}`} aria-live="polite">
-              {savedLabel(save, now)}
+              {savedLabel(save, now, t)}
             </p>
           </div>
           <p
             role="timer"
-            aria-label={`Còn ${formatClock(remaining)}`}
+            aria-label={t.timerAria(formatClock(remaining))}
             className={`type-code inline-flex items-center gap-2 rounded-full border px-3 py-1.5 md:px-4 md:py-2 ${
               warn ? "border-danger/70 bg-danger/10 text-danger" : "border-accent text-accent"
             }`}
@@ -335,11 +343,11 @@ export function TestRunner({
           <section aria-labelledby="test-q" className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:gap-5 md:p-8">
             <div className="flex items-center justify-between gap-3">
               <p className="type-micro text-[var(--accent-text)]">
-                Câu {current + 1} / {total} · {q.type === "choice" ? "Trắc nghiệm" : q.type === "multi_choice" ? "Chọn nhiều đáp án" : "Điền đáp án"}
+                {t.questionOf(current + 1, total, q.type === "choice" ? copy.lesson.questionTypes.choice : q.type === "multi_choice" ? copy.lesson.questionTypes.multi_choice : copy.lesson.questionTypes.text)}
               </p>
               <Button variant="secondary" size="s" onClick={() => toggleFlag(q.id)} disabled={submitting || finalizing || expired} aria-pressed={isFlagged} className={isFlagged ? "border-[var(--warning)] text-[var(--warning)]" : ""}>
                 <FlagIcon size={14} />
-                {isFlagged ? "Đã đánh dấu" : "Đánh dấu"}
+                {isFlagged ? t.flaggedBtn : t.flagBtn}
               </Button>
             </div>
             <h2 id="test-q" className="text-[18px] leading-[1.4] font-semibold text-fg md:text-[22px]">
@@ -375,7 +383,7 @@ export function TestRunner({
             ) : (
               <div className="flex flex-col gap-2">
                 <label htmlFor={`ans-${q.id}`} className="type-body-s text-soft">
-                  Đáp án của bạn
+                  {copy.lesson.yourAnswer}
                 </label>
                 <input
                   id={`ans-${q.id}`}
@@ -386,40 +394,40 @@ export function TestRunner({
                   maxLength={200}
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="Nhập đáp án"
+                  placeholder={copy.lesson.enterAnswer}
                   className="type-body-m h-[50px] w-full rounded-md border border-line bg-raised px-[14px] text-fg outline-none placeholder:text-dim focus:border-accent focus:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
                 />
               </div>
             )}
           </section>
 
-          <nav aria-label="Chuyển câu" className="flex items-center justify-between gap-3">
+          <nav aria-label={t.questionNavAria} className="flex items-center justify-between gap-3">
             <Button variant="ghost" onClick={() => go(current - 1)} disabled={current === 0}>
               <ArrowLeftIcon size={16} />
-              <span className="max-md:hidden">Câu trước</span>
-              <span className="md:hidden">Câu {current}</span>
+              <span className="max-md:hidden">{t.prevQuestion}</span>
+              <span className="md:hidden">{t.questionShort(current)}</span>
             </Button>
-            <p className="type-micro text-dim max-md:hidden">Phím 1–{q.type === "choice" ? Math.min(q.options.length, 9) : 4} chọn đáp án · F đánh dấu</p>
+            <p className="type-micro text-dim max-md:hidden">{t.shortcutsHint(q.type === "choice" ? Math.min(q.options.length, 9) : 4)}</p>
             <Button variant="secondary" onClick={() => go(current + 1)} disabled={current >= total - 1}>
-              <span className="max-md:hidden">Câu tiếp</span>
-              <span className="md:hidden">Câu {current + 2 > total ? total : current + 2}</span>
+              <span className="max-md:hidden">{t.nextQuestion}</span>
+              <span className="md:hidden">{t.questionShort(current + 2 > total ? total : current + 2)}</span>
               <ArrowRightIcon size={16} />
             </Button>
           </nav>
         </div>
 
-        <aside aria-label="Tiến độ bài test" className="w-[320px] shrink-0 max-lg:hidden">
+        <aside aria-label={t.progressAsideAria} className="w-[320px] shrink-0 max-lg:hidden">
           <div className="sticky top-[120px] flex flex-col gap-5 rounded-xl border border-line bg-surface p-5">
             <div className="flex items-baseline justify-between">
-              <h2 className="type-label-s text-fg">Tiến độ</h2>
+              <h2 className="type-label-s text-fg">{t.progressHeading}</h2>
               <p className="type-micro text-dim">
-                {summary.answered} / {total} đã làm
+                {t.answeredCount(summary.answered, total)}
               </p>
             </div>
             <QuestionGrid attempt={attempt} answers={answers} flagged={flagged} current={current} onPick={go} />
             {submitButton("w-full justify-start")}
             <p className="type-micro text-dim">
-              Còn {summary.unanswered.length} câu chưa làm · {summary.flagged.length} câu đánh dấu
+              {t.remainingSummary(summary.unanswered.length, summary.flagged.length)}
             </p>
           </div>
         </aside>
@@ -427,19 +435,19 @@ export function TestRunner({
 
       {/* Mobile bottom bar (84:3798). */}
       <div className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t border-line-subtle bg-overlay px-4 py-3 backdrop-blur-[9px] lg:hidden">
-        <Button variant="secondary" onClick={() => setListOpen(true)} aria-label={`Danh sách câu: ${summary.answered} / ${total} đã làm`}>
+        <Button variant="secondary" onClick={() => setListOpen(true)} aria-label={t.questionListBtnAria(summary.answered, total)}>
           <ListIcon size={16} />
           {summary.answered}/{total}
         </Button>
         {submitButton()}
       </div>
 
-      <Sheet open={listOpen} onClose={() => setListOpen(false)} label="Danh sách câu" variant="responsive" fit>
+      <Sheet open={listOpen} onClose={() => setListOpen(false)} label={t.questionListTitle} variant="responsive" fit>
         <div className="flex flex-col gap-5 p-4 md:p-6">
           <div className="flex items-baseline justify-between">
-            <h2 className="type-h4 text-fg">Danh sách câu</h2>
+            <h2 className="type-h4 text-fg">{t.questionListTitle}</h2>
             <p className="type-micro text-dim">
-              {summary.answered} / {total} đã làm
+              {t.answeredCount(summary.answered, total)}
             </p>
           </div>
           <QuestionGrid
@@ -455,7 +463,7 @@ export function TestRunner({
           {warn && (
             <p className="type-body-s flex items-center gap-2 rounded-lg border border-danger/60 bg-danger/10 px-3 py-3 text-danger">
               <ClockIcon size={16} />
-              Còn dưới 5 phút. Hết giờ sẽ tự nộp.
+              {t.underFiveMinWarning}
             </p>
           )}
           <Button
@@ -465,34 +473,34 @@ export function TestRunner({
             }}
             className="w-full justify-start"
           >
-            Nộp bài
+            {t.submitBtn}
           </Button>
         </div>
       </Sheet>
 
-      <Sheet open={confirmOpen} onClose={() => setConfirmOpen(false)} label="Nộp bài test?" variant="confirm">
+      <Sheet open={confirmOpen} onClose={() => setConfirmOpen(false)} label={t.confirmSubmitTitle} variant="confirm">
         <div className="flex flex-col gap-4 p-5 md:p-7">
-          <h2 className="type-h4 text-fg">Nộp bài test?</h2>
+          <h2 className="type-h4 text-fg">{t.confirmSubmitTitle}</h2>
           <p className="type-body-s text-soft">
-            Sau khi nộp không sửa được đáp án. Lượt này tính là lượt {attempt.attempt_number} / {info.max_attempts}.
+            {t.confirmSubmitBody(attempt.attempt_number, info.max_attempts)}
           </p>
           <dl className="type-body-s flex flex-col gap-2 rounded-lg border border-line-subtle bg-bg p-4">
             <div className="flex justify-between gap-4">
-              <dt className="text-soft">Đã làm</dt>
+              <dt className="text-soft">{t.legendAnswered}</dt>
               <dd className="type-code text-fg">
                 {summary.answered} / {total}
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-soft">Chưa làm</dt>
+              <dt className="text-soft">{t.legendUnanswered}</dt>
               <dd className={`type-code text-right ${summary.unanswered.length ? "text-danger" : "text-fg"}`}>{numbers(summary.unanswered)}</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-soft">Đánh dấu</dt>
+              <dt className="text-soft">{t.legendFlagged}</dt>
               <dd className={`type-code text-right ${summary.flagged.length ? "text-[var(--warning)]" : "text-fg"}`}>{numbers(summary.flagged)}</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-soft">Thời gian còn</dt>
+              <dt className="text-soft">{t.timeRemaining}</dt>
               <dd className="type-code text-accent">{formatClock(remaining)}</dd>
             </div>
           </dl>
@@ -504,10 +512,10 @@ export function TestRunner({
           )}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setConfirmOpen(false)} disabled={submitting}>
-              Xem lại
+              {t.reviewAgain}
             </Button>
             <Button onClick={() => void submit("user")} disabled={submitting} data-autofocus>
-              {submitting ? "Đang nộp…" : "Nộp bài"}
+              {submitting ? t.submittingBtn : t.submitBtn}
             </Button>
           </div>
         </div>
@@ -516,7 +524,7 @@ export function TestRunner({
         <p role="alert" className="type-body-s fixed inset-x-4 bottom-20 z-20 rounded-lg border border-danger/60 bg-surface px-4 py-3 text-danger lg:inset-x-auto lg:right-12 lg:bottom-6">
           {submitError}{" "}
           <button type="button" className="underline" disabled={submitting} onClick={() => void submit("user")}>
-            Thử lại
+            {copy.lesson.retry}
           </button>
         </p>
       )}

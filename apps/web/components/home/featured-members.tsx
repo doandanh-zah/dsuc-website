@@ -6,6 +6,8 @@ import { buttonClass } from "@/components/ui/button";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { HOME_PATHS, parseFeaturedMembers, type FeaturedMember } from "@/lib/api/home";
 import { useApiData } from "@/lib/api/use-api-data";
+import { useLocale } from "@/lib/i18n";
+import { getHomeCopy } from "@/lib/i18n/home";
 
 /** Below this many cards in a row there is nothing to scroll: the row just sits centred. */
 const MIN_MARQUEE = 4;
@@ -51,6 +53,8 @@ function CardRow({ members, reverse }: { members: FeaturedMember[]; reverse?: bo
 
 /** Figma "3 · Member nổi bật" (45:929). Hidden when there are no featured members or the API fails. */
 export function FeaturedMembers({ id }: { id: string }) {
+  const { locale } = useLocale();
+  const copy = getHomeCopy(locale).featured;
   const { data, loading } = useApiData(HOME_PATHS.featuredMembers, parseFeaturedMembers);
   const members = data ?? [];
   if (!loading && members.length === 0) return null;
@@ -66,13 +70,13 @@ export function FeaturedMembers({ id }: { id: string }) {
       >
         <div className="flex w-full min-w-0 flex-col items-center gap-4 text-center md:w-auto md:gap-10 md:px-4">
           <h2 id="home-members-title" className="type-display-l max-w-full break-words text-fg">
-            Member nổi bật
+            {copy.title}
           </h2>
-          <p className="type-body-l max-w-[640px] px-4 text-soft md:px-0">Những builder đang làm DSUC sáng lên. Thẻ trôi ngang, dừng khi rê chuột.</p>
+          <p className="type-body-l max-w-[640px] px-4 text-soft md:px-0">{copy.description}</p>
         </div>
 
         {loading ? (
-          <div aria-busy="true" aria-label="Đang tải member" className="flex w-full justify-center gap-6 overflow-hidden px-4">
+          <div aria-busy="true" aria-label={copy.loadingAria} className="flex w-full justify-center gap-6 overflow-hidden px-4">
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="h-[433px] w-[260px] shrink-0 animate-pulse rounded-xl bg-skeleton" />
             ))}
@@ -86,7 +90,7 @@ export function FeaturedMembers({ id }: { id: string }) {
         )}
 
         <Link href="/members" className={buttonClass("secondary", "m")}>
-          Xem tất cả member
+          {copy.viewAll}
           <ArrowRightIcon />
         </Link>
       </div>
