@@ -22,12 +22,15 @@ import { adminEntryHref, publicSiteHref } from "@/lib/admin-url";
 import { ADMIN_NAV_LABEL_AGENTS, initials, POSITION_LABELS } from "@/lib/admin-nav";
 import {
   ACADEMY_WRITE_SCOPE,
+  ADMIN_WRITE_SCOPE,
+  isAdminWriteScope,
   isConsentUnavailable,
   oauthApi,
   oauthProblem,
   originHost,
   readRequestId,
   scopeLabel,
+  scopeTokens,
   type ConsentRequest,
   type OAuthProblem,
 } from "@/lib/admin/agent-access";
@@ -262,7 +265,14 @@ function RedirectingCard({ target, allowed, client }: { target: string; allowed:
   );
 }
 
-const CANNOT = ["Người dùng, role và ban", "Huy hiệu, nội dung trang chủ, dữ liệu", "Ví và tài sản của bạn"];
+const ACADEMY_CANNOT = ["Người dùng, role và ban", "Huy hiệu, nội dung trang chủ, dữ liệu", "Ví và tài sản của bạn"];
+const ADMIN_CANNOT = ["Ví và tài sản của bạn"];
+const ADMIN_CAPABILITIES = [
+  { title: "Quản lý & tạo sẵn thành viên theo email", detail: "Duyệt role request, đổi role/position, quản lý ban" },
+  { title: "Huy hiệu, nội dung trang chủ & dữ liệu CRUD", detail: "Tạo/trao/thu hồi huy hiệu, site_stats, partners, bảng dữ liệu" },
+  { title: "Khoá học Academy & duyệt bài code", detail: "Toàn quyền khoá học; duyệt/thu hồi code exercise (nếu bạn là Chủ nhiệm / Phó chủ nhiệm)" },
+  { title: "Audit log & quản lý kết nối agent", detail: "Xem nhật ký thao tác và thu hồi kết nối agent" },
+];
 
 function ConsentCard({ request, requestId, onDone }: { request: ConsentRequest; requestId: string; onDone: (v: View) => void }) {
   const { me } = useMe();
@@ -280,7 +290,9 @@ function ConsentCard({ request, requestId, onDone }: { request: ConsentRequest; 
   const address = me?.solana_address ?? session.solanaAddress;
   const name = me?.display_name?.trim() || me?.handle?.trim() || (address ? shortAddress(address) : session.email ?? "Tài khoản của bạn");
   const position = me?.position ? POSITION_LABELS[me.position] : undefined;
-  const unknownScopes = request.scope.split(/\s+/).filter((s) => s && s !== ACADEMY_WRITE_SCOPE);
+  const adminScope = isAdminWriteScope(request.scope);
+  const unknownScopes = scopeTokens(request.scope).filter((s) => s !== ACADEMY_WRITE_SCOPE && s !== ADMIN_WRITE_SCOPE);
+  const cannot = adminScope ? ADMIN_CANNOT : ACADEMY_CANNOT;
 
   const decide = async (decision: "approve" | "deny") => {
     if (sent.current) return;
@@ -353,18 +365,44 @@ function ConsentCard({ request, requestId, onDone }: { request: ConsentRequest; 
         </div>
       </div>
 
+      {adminScope && (
+        <div role="note" className="flex items-start gap-3 rounded-md border border-(--warning)/70 bg-(--warning-bg) px-4 py-3 text-fg">
+          <AlertCircleIcon size={18} className="mt-[2px] shrink-0 text-(--warning)" />
+          <div className="flex flex-col gap-1">
+            <p className="type-label-s text-(--warning)">Cảnh báo: Toàn quyền DSUC Admin</p>
+            <p className="type-body-s text-fg">
+              Agent sẽ nhận toàn quyền quản trị tương ứng với quyền hiện tại của bạn trên DSUC Admin (không chỉ riêng Academy). Chỉ cho phép nếu bạn hoàn toàn tin tưởng ứng dụng này.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3">
         <h2 className="type-micro text-dim uppercase">{client} sẽ được</h2>
         <ul className="flex flex-col gap-2">
-          <li className="flex items-start gap-3">
-            <span aria-hidden="true" className="mt-[2px] inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-(--success-bg) text-(--success-text)">
-              <CheckIcon size={12} />
-            </span>
-            <span className="flex flex-col gap-1">
-              <span className="type-label-s text-fg">Soạn, sửa và xuất bản khoá học Academy</span>
-              <span className="type-micro text-dim uppercase">Chương, bài, câu hỏi, bài test, playground</span>
-            </span>
-          </li>
+          {adminScope ? (
+            ADMIN_CAPABILITIES.map((cap) => (
+              <li key={cap.title} className="flex items-start gap-3">
+                <span aria-hidden="true" className="mt-[2px] inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-(--warning-bg) text-(--warning)">
+                  <CheckIcon size={12} />
+                </span>
+                <span className="flex flex-col gap-1">
+                  <span className="type-label-s text-fg">{cap.title}</span>
+                  <span className="type-micro text-dim uppercase">{cap.detail}</span>
+                </span>
+              </li>
+            ))
+          ) : (
+            <li className="flex items-start gap-3">
+              <span aria-hidden="true" className="mt-[2px] inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-(--success-bg) text-(--success-text)">
+                <CheckIcon size={12} />
+              </span>
+              <span className="flex flex-col gap-1">
+                <span className="type-label-s text-fg">Soạn, sửa và xuất bản khoá học Academy</span>
+                <span className="type-micro text-dim uppercase">Chương, bài, câu hỏi, bài test, playground</span>
+              </span>
+            </li>
+          )}
           {unknownScopes.map((s) => (
             <li key={s} className="type-body-s flex items-start gap-3 text-fg">
               <AlertCircleIcon size={18} className="text-(--warning)" />
@@ -374,7 +412,7 @@ function ConsentCard({ request, requestId, onDone }: { request: ConsentRequest; 
         </ul>
         <h2 className="type-micro mt-1 text-dim uppercase">Không được</h2>
         <ul className="flex flex-col gap-2">
-          {CANNOT.map((c) => (
+          {cannot.map((c) => (
             <li key={c} className="type-body-s flex items-center gap-3 text-soft">
               <XSmallIcon size={16} className="text-dim" />
               {c}

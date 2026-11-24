@@ -24,7 +24,8 @@
 // - every write adds one audit row (`user.update` with the changed fields, `user.lock`,
 //   `user.unlock`) with the note or reason.
 
-import type { ApiFetch } from "@/lib/api/client";
+import { apiFetch, type ApiFetch } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import type { Role } from "@/lib/api/types";
 import { isAdmin } from "@/lib/auth/roles";
 import { MEDIA_DEPARTMENT_KEY, type Department } from "./departments";
@@ -65,6 +66,8 @@ export const ADMIN_USER_PATHS = {
 export type UserStatus = "active" | "locked";
 
 export type AdminUser = AdminPerson & {
+  /** Null when pre-provisioned by an admin before the person's first Privy sign-in. */
+  privy_did: string | null;
   role: Role;
   status: UserStatus;
   /** Why the account was locked (status "locked" only). */
@@ -75,6 +78,19 @@ export type AdminUser = AdminPerson & {
 };
 
 export type AdminUserPage = { items: AdminUser[]; next_cursor: string | null; total: number | null };
+
+export type AdminUserCreate = {
+  email: string;
+  display_name?: string | null;
+  handle?: string | null;
+  role?: Role;
+  position?: Position | null;
+  department?: string | null;
+  member_number?: number | null;
+  title?: string | null;
+  bio?: string | null;
+  note?: string | null;
+};
 
 export type UserPatch = {
   role?: Role;
@@ -95,6 +111,7 @@ export function parseAdminUser(v: unknown): AdminUser | null {
   const locked = v.status === "locked";
   return {
     ...person,
+    privy_did: text(v.privy_did),
     role: r,
     status: locked ? "locked" : "active",
     lock_reason: locked ? text(v.lock_reason) : null,
@@ -116,6 +133,11 @@ export function parseAdminUserPage(v: unknown): AdminUserPage {
 export function adminUsersApi(fetcher: ApiFetch) {
   return {
     list: async (query: UserQuery) => parseAdminUserPage(await fetcher(ADMIN_USER_PATHS.list(query))),
+    create: async (input: AdminUserCreate) => {
+      const row = parseAdminUser(await fetcher("/admin/users", { method: "POST", body: JSON.stringify(input) }));
+      if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
+      return row;
+    },
     update: async (userId: string, patch: UserPatch) => {
       const row = parseAdminUser(await fetcher(ADMIN_USER_PATHS.user(userId), { method: "PATCH", body: JSON.stringify(patch) }));
       if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
@@ -132,6 +154,10 @@ export function adminUsersApi(fetcher: ApiFetch) {
       return row;
     },
   };
+}
+
+export function createAdminUser(input: AdminUserCreate, fetcher: ApiFetch = apiFetch): Promise<AdminUser> {
+  return adminUsersApi(fetcher).create(input);
 }
 
 export function validateLockReason(reason: string): string | undefined {
@@ -243,4 +269,118 @@ export function validateDepartmentForm(form: DepartmentForm, departments: readon
 export function departmentPatch(user: AdminUser, form: DepartmentForm): UserPatch {
   const department = form.department || null;
   return department === user.department ? {} : { department, note: form.note.trim() || null };
+}
+
+/* ---------- create pre-provisioned user form ---------- */
+
+export type CreateUserForm = {
+  email: string;
+  display_name: string;
+  handle: string;
+  role: Role;
+  position: string;
+  department: string;
+  member_number: string;
+  title: string;
+  bio: string;
+  note: string;
+};
+
+export type CreateUserFormErrors = Partial<Record<keyof CreateUserForm, string>>;
+
+export const INITIAL_CREATE_USER_FORM: CreateUserForm = {
+  email: "",
+  display_name: "",
+  handle: "",
+  role: "member",
+  position: "",
+  department: "",
+  member_number: "",
+  title: "",
+  bio: "",
+  note: "",
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HANDLE_RE = /^[a-z0-9_]{3,20}$/;
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+
+export function validateCreateUserForm(form: CreateUserForm, departments: readonly Department[] = []): CreateUserFormErrors {
+  const errors: CreateUserFormErrors = {};
+  const email = form.email.trim();
+  if (!email) errors.email = "Nhập email của thành viên.";
+  else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = "Email không hợp lệ.";
+
+  if ([...form.display_name.trim()].length > 60) errors.display_name = "Tên hiển thị tối đa 60 ký tự.";
+
+  const handle = form.handle.trim();
+  if (handle && !HANDLE_RE.test(handle)) errors.handle = "Handle gồm 3–20 ký tự chữ thường, số hoặc gạch dưới (_).";
+
+  if (form.department && departments.length > 0 && !departments.some((d) => d.key === form.department)) {
+    errors.department = "Chọn một ban trong danh sách.";
+  }
+
+  if (form.position && !isPosition(form.position)) errors.position = "Chọn một position trong danh sách.";
+  else if (form.position && form.role !== "member") errors.position = "Chỉ member mới có position.";
+  else if (form.position === "media_lead" && form.department !== MEDIA_DEPARTMENT_KEY) errors.position = MEDIA_LEAD_RULE;
+
+  const memberNum = form.member_number.trim();
+  if (memberNum && !POSITIVE_INT_RE.test(memberNum)) errors.member_number = "Số thành viên phải là số nguyên dương (≥ 1).";
+
+  if ([...form.title.trim()].length > 80) errors.title = "Chức danh tối đa 80 ký tự.";
+  if ([...form.bio.trim()].length > 160) errors.bio = "Giới thiệu tối đa 160 ký tự.";
+  if ([...form.note.trim()].length > MAX_NOTE_LENGTH) errors.note = `Ghi chú tối đa ${MAX_NOTE_LENGTH} ký tự.`;
+  return errors;
+}
+
+export function createUserPayload(form: CreateUserForm): AdminUserCreate {
+  const payload: AdminUserCreate = {
+    email: form.email.trim().toLowerCase(),
+    role: form.role,
+  };
+  const displayName = form.display_name.trim();
+  if (displayName) payload.display_name = displayName;
+  const handle = form.handle.trim();
+  if (handle) payload.handle = handle;
+  if (form.role === "member" && isPosition(form.position)) payload.position = form.position;
+  if (form.department) payload.department = form.department;
+  const memberNum = form.member_number.trim();
+  if (memberNum && POSITIVE_INT_RE.test(memberNum)) payload.member_number = Number(memberNum);
+  const title = form.title.trim();
+  if (title) payload.title = title;
+  const bio = form.bio.trim();
+  if (bio) payload.bio = bio;
+  const note = form.note.trim();
+  if (note) payload.note = note;
+  return payload;
+}
+
+/** Maps POST /admin/users API error codes to inline field errors where possible. */
+export function mapCreateUserError(error: unknown): { fieldErrors: CreateUserFormErrors; formError: string | null } {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "email_taken":
+        return { fieldErrors: { email: "Email này đã tồn tại trong hệ thống." }, formError: null };
+      case "handle_taken":
+        return { fieldErrors: { handle: "Handle này đã có người dùng." }, formError: null };
+      case "member_number_taken":
+        return { fieldErrors: { member_number: "Số thành viên này đã được gán cho người khác." }, formError: null };
+      case "position_requires_member":
+        return { fieldErrors: { position: "Chỉ member mới có position." }, formError: null };
+      case "media_lead_requires_media":
+        return { fieldErrors: { position: MEDIA_LEAD_RULE }, formError: null };
+      case "invalid_department":
+        return { fieldErrors: { department: "Ban không hợp lệ." }, formError: null };
+      case "invalid_email":
+        return { fieldErrors: { email: "Email không hợp lệ." }, formError: null };
+      case "invalid_handle":
+        return { fieldErrors: { handle: "Handle gồm 3–20 ký tự chữ thường, số hoặc gạch dưới (_)." }, formError: null };
+      case "invalid_member_number":
+        return { fieldErrors: { member_number: "Số thành viên phải là số nguyên dương (≥ 1)." }, formError: null };
+      default:
+        return { fieldErrors: {}, formError: error.message || "Không tạo được thành viên." };
+    }
+  }
+  const detail = error instanceof Error && error.message ? error.message : "lỗi không xác định";
+  return { fieldErrors: {}, formError: `Không tạo được: ${detail}` };
 }

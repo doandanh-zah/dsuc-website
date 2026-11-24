@@ -25,9 +25,13 @@ export const MOCK_DEPARTMENTS_STORAGE_KEY = "dsuc.mockDepartments";
 
 /** A user row as the admin mock stores it. */
 export type MockAdminUser = AdminPerson & {
+  privy_did?: string | null;
   role: Role;
   department: string | null;
   position: string | null;
+  member_number?: number | null;
+  title?: string | null;
+  bio?: string | null;
   created_at: string;
   status?: "active" | "locked";
   lock_reason?: string | null;
@@ -68,8 +72,10 @@ function seedUsers(): MockAdminUser[] {
     department: string | null,
     position: string | null,
     days: number,
-  ): MockAdminUser => ({ id: uid, display_name, handle, email, avatar_url: null, role, department, position, created_at: ago(days * 24) });
+    privy_did: string | null = `did:privy:mock-${uid}`,
+  ): MockAdminUser => ({ id: uid, privy_did, display_name, handle, email, avatar_url: null, role, department, position, created_at: ago(days * 24) });
   return [
+    { ...u("u-khanh", "Nguyễn Gia Khánh", "giakhanh", "khanh.nguyen@dut.udn.vn", "member", "Technical", null, 0.5, null), member_number: 42, title: "Solana Builder" },
     u("u-khoa", "Trần Minh Khoa", "minhkhoa", "khoa.tran@dut.udn.vn", "member", "Technical", "president", 400),
     u("u-ha", "Nguyễn Thu Hà", "thuha", "ha.nguyen@dut.udn.vn", "member", "Business", "vice_president", 380),
     u("u-duong", "Nguyễn Ánh Dương", "anhduong", "duong.nguyen@gmail.com", "member", "Technical", "corelead", 300),
@@ -292,6 +298,7 @@ function roleRequests(method: string, pathname: string, params: URLSearchParams,
 function selfRow(me: Me): MockAdminUser {
   return {
     ...actorOf(me),
+    privy_did: me.privy_did ?? "did:privy:mock-self",
     display_name: me.display_name ?? "Bạn (tài khoản mock)",
     role: me.role,
     department: me.department ?? null,
@@ -322,6 +329,102 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     const offset = Math.max(0, Number(params.get("cursor")) || 0);
     const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
     return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
+  }
+
+  if (pathname === "/admin/users" && method === "POST") {
+    const input = body(init);
+    const emailRaw = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+    if (!emailRaw || emailRaw.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
+      throw new ApiError(400, "invalid_email", "Email không hợp lệ.");
+    }
+    if (all.some((u) => u.email?.toLowerCase() === emailRaw)) {
+      throw new ApiError(409, "email_taken", "Email này đã tồn tại trong hệ thống.");
+    }
+
+    const displayName = typeof input.display_name === "string" && input.display_name.trim() ? input.display_name.trim() : null;
+    const handle = typeof input.handle === "string" && input.handle.trim() ? input.handle.trim() : null;
+    if (handle && !/^[a-z0-9_]{3,20}$/.test(handle)) {
+      throw new ApiError(400, "invalid_handle", "Handle không hợp lệ.");
+    }
+    if (handle && all.some((u) => u.handle?.toLowerCase() === handle.toLowerCase())) {
+      throw new ApiError(409, "handle_taken", "Handle này đã có người dùng.");
+    }
+
+    const roleRaw = input.role === undefined ? "member" : input.role;
+    if (roleRaw !== "community" && roleRaw !== "member" && roleRaw !== "mentor") {
+      throw new ApiError(400, "invalid_role", "Role không hợp lệ.");
+    }
+
+    const position = typeof input.position === "string" && input.position ? input.position : null;
+    if (position && !POSITIONS.some((p) => p.value === position)) {
+      throw new ApiError(400, "invalid_position", "Position không hợp lệ.");
+    }
+    if (position && roleRaw !== "member") {
+      throw new ApiError(400, "position_requires_member", "Chỉ member mới có position.");
+    }
+
+    const department = typeof input.department === "string" && input.department ? input.department : null;
+    if (department && !readMockDepartments().some((d) => d.key === department)) {
+      throw new ApiError(400, "invalid_department", "Ban không hợp lệ.");
+    }
+    if (position === "media_lead" && (roleRaw !== "member" || department !== MEDIA_DEPARTMENT_KEY)) {
+      throw new ApiError(400, "media_lead_requires_media", "Media lead là trưởng ban Media: người này cần thuộc ban Media.");
+    }
+
+    let memberNumber: number | null = null;
+    if (input.member_number !== undefined && input.member_number !== null) {
+      if (typeof input.member_number !== "number" || !Number.isInteger(input.member_number) || input.member_number < 1) {
+        throw new ApiError(400, "invalid_member_number", "Số thành viên phải là số nguyên dương.");
+      }
+      if (all.some((u) => u.member_number === input.member_number)) {
+        throw new ApiError(409, "member_number_taken", "Số thành viên này đã được gán.");
+      }
+      memberNumber = input.member_number;
+    }
+
+    const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : null;
+    const bio = typeof input.bio === "string" && input.bio.trim() ? input.bio.trim() : null;
+    const created: MockAdminUser = {
+      id: mockId("u"),
+      privy_did: null,
+      email: emailRaw,
+      display_name: displayName,
+      handle,
+      avatar_url: null,
+      role: roleRaw,
+      position,
+      department,
+      member_number: memberNumber,
+      title,
+      bio,
+      status: "active",
+      lock_reason: null,
+      created_at: new Date().toISOString(),
+    };
+    writeMockAdminUsers([created, ...stored]);
+    if (created.position === "media_lead") {
+      commitUser(created);
+    }
+    writeAudit({
+      actor_user_id: me.id,
+      action: "create",
+      table_name: "users",
+      record_id: created.id,
+      before: null,
+      after: withNote(
+        {
+          email: created.email,
+          display_name: created.display_name,
+          handle: created.handle,
+          role: created.role,
+          position: created.position,
+          department: created.department,
+          member_number: created.member_number,
+        },
+        noteOf(input.note),
+      ),
+    });
+    return created;
   }
 
   const lockMatch = /^\/admin\/users\/([^/]+)\/(lock|unlock)$/.exec(pathname);

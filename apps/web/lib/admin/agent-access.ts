@@ -22,8 +22,17 @@ import { isRecord, parseList, text, timestamp } from "./parse";
 /** Shown on the Admin screen (Backend: API_PUBLIC_URL + /mcp). */
 export const MCP_SERVER_URL = "https://api.dsuc.website/mcp";
 export const ACADEMY_WRITE_SCOPE = "academy:write";
+export const ADMIN_WRITE_SCOPE = "admin:write";
 /** Public OAuth metadata: exists only once the MCP server is deployed. */
 export const OAUTH_METADATA_PATH = "/.well-known/oauth-authorization-server";
+
+export function scopeTokens(scope: string): string[] {
+  return scope.split(/\s+/).filter(Boolean);
+}
+
+export function isAdminWriteScope(scope: string): boolean {
+  return scopeTokens(scope).includes(ADMIN_WRITE_SCOPE);
+}
 
 export type ConsentRequest = {
   client: { id: string; name: string };
@@ -231,9 +240,11 @@ export function grantorName(g: AgentGrantor): string {
   return g.display_name ?? (g.handle ? `@${g.handle}` : `Người dùng ${g.id.length > 10 ? `${g.id.slice(0, 8)}…` : g.id}`);
 }
 
-/** Scope chip: the one scope the design has a label for, else the raw scope. */
+/** Scope chip label for known MCP scopes, falling back to the raw scope. */
 export function scopeLabel(scope: string): string {
-  return scope === ACADEMY_WRITE_SCOPE ? "Khoá học" : scope;
+  if (scope === ACADEMY_WRITE_SCOPE) return "Khoá học";
+  if (scope === ADMIN_WRITE_SCOPE) return "Toàn quyền Admin";
+  return scope;
 }
 
 /** "5 phút trước", "2 ngày trước", "Chưa dùng". */

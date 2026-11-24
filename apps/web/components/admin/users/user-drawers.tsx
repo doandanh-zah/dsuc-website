@@ -5,21 +5,29 @@ import { useDepartments } from "@/components/admin/admin-counts";
 import { DrawerFrame, saveErrorMessage } from "@/components/admin/content/drawer-frame";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { AlertCircleIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { TextareaField } from "@/components/ui/textarea-field";
 import { personContact, personName } from "@/lib/admin/parse";
 import { POSITION_HELPER, POSITION_OPTIONS } from "@/lib/admin/positions";
 import {
+  createUserPayload,
   departmentPatch,
+  INITIAL_CREATE_USER_FORM,
   initialRoleForm,
+  mapCreateUserError,
   removesOwnAdmin,
   riskyChanges,
   roleFormPatch,
+  validateCreateUserForm,
   validateDepartmentForm,
   validateLockReason,
   validateRoleForm,
   type AdminUser,
+  type AdminUserCreate,
+  type CreateUserForm,
+  type CreateUserFormErrors,
   type RoleForm,
   type UserPatch,
 } from "@/lib/admin/users";
@@ -297,5 +305,171 @@ export function LockConfirm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** "Thêm thành viên" — pre-provisions a member by email before their first Privy sign-in. */
+export function CreateUserDrawer({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  /** Rejects with the server error; the drawer maps known codes to inline field errors. */
+  onCreate: (input: AdminUserCreate) => Promise<void>;
+}) {
+  const { departments } = useDepartments();
+  const [form, setForm] = useState<CreateUserForm>(() => ({ ...INITIAL_CREATE_USER_FORM }));
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [serverErrors, setServerErrors] = useState<CreateUserFormErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const clientErrors = validateCreateUserForm(form, departments);
+  const shown: CreateUserFormErrors = submitted ? { ...clientErrors, ...serverErrors } : serverErrors;
+
+  const update = <K extends keyof CreateUserForm>(key: K, value: CreateUserForm[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (serverErrors[key]) {
+      setServerErrors((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+    if (formError) setFormError(null);
+  };
+
+  const submit = async () => {
+    setSubmitted(true);
+    setServerErrors({});
+    setFormError(null);
+    if (Object.values(clientErrors).some(Boolean)) return;
+    setSaving(true);
+    try {
+      await onCreate(createUserPayload(form));
+    } catch (e) {
+      const mapped = mapCreateUserError(e);
+      setServerErrors(mapped.fieldErrors);
+      setFormError(mapped.formError);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <DrawerFrame title="Thêm thành viên" onClose={onClose} onSubmit={() => void submit()} saving={saving} error={formError}>
+      <p className="type-body-s rounded-lg border border-line-subtle bg-bg p-4 text-soft">
+        Tạo sẵn tài khoản theo email trước khi thành viên đăng nhập Privy lần đầu. Khi họ đăng nhập bằng đúng email đã xác minh, tài khoản sẽ tự động liên kết và giữ nguyên role, ban và hồ sơ.
+      </p>
+
+      <Field
+        label="Email *"
+        type="email"
+        required
+        placeholder="ten@dut.udn.vn"
+        value={form.email}
+        error={shown.email}
+        helper="Bắt buộc. Tự động khớp không phân biệt hoa thường."
+        maxLength={254}
+        data-autofocus
+        onChange={(e) => update("email", e.target.value)}
+      />
+
+      <Field
+        label="Tên hiển thị"
+        placeholder="vd: Nguyễn Gia Khánh"
+        value={form.display_name}
+        error={shown.display_name}
+        maxLength={60}
+        onChange={(e) => update("display_name", e.target.value)}
+      />
+
+      <Field
+        label="Handle"
+        placeholder="vd: giakhanh"
+        value={form.handle}
+        error={shown.handle}
+        helper="3–20 ký tự: chữ thường, số, gạch dưới (_)."
+        maxLength={20}
+        onChange={(e) => update("handle", e.target.value.toLowerCase())}
+      />
+
+      <SelectField
+        label="Role"
+        options={ROLE_OPTIONS}
+        value={form.role}
+        onChange={(e) => {
+          const next = e.target.value as Role;
+          setForm((prev) => ({ ...prev, role: next, position: next === "member" ? prev.position : "" }));
+          if (serverErrors.position) {
+            setServerErrors((prev) => {
+              const copy = { ...prev };
+              delete copy.position;
+              return copy;
+            });
+          }
+        }}
+      />
+
+      <SelectField
+        label="Ban"
+        options={departmentOptions(departments)}
+        placeholder="Chưa có ban"
+        value={form.department}
+        error={shown.department}
+        onChange={(e) => update("department", e.target.value)}
+      />
+
+      <div className="flex flex-col gap-2">
+        <SelectField
+          label="Position"
+          options={POSITION_OPTIONS}
+          value={form.position}
+          error={shown.position}
+          disabled={form.role !== "member"}
+          aria-describedby={shown.position ? undefined : "create-user-position-helper"}
+          onChange={(e) => update("position", e.target.value)}
+        />
+        <p id="create-user-position-helper" className="type-body-s text-link">
+          {form.role !== "member"
+            ? "Chỉ member mới có position."
+            : `${POSITION_HELPER} Media lead = trưởng ban Media${form.department === MEDIA_DEPARTMENT_KEY ? "" : " (chỉ cho người thuộc ban Media)"}.`}
+        </p>
+      </div>
+
+      <Field
+        label="Số thành viên"
+        inputMode="numeric"
+        placeholder="vd: 42"
+        value={form.member_number}
+        error={shown.member_number}
+        helper="Số nguyên dương (≥ 1), không trùng với thành viên khác."
+        onChange={(e) => update("member_number", e.target.value)}
+      />
+
+      <Field
+        label="Chức danh"
+        placeholder="vd: Solana Builder"
+        value={form.title}
+        error={shown.title}
+        maxLength={80}
+        onChange={(e) => update("title", e.target.value)}
+      />
+
+      <TextareaField
+        label="Giới thiệu ngắn"
+        value={form.bio}
+        error={shown.bio}
+        maxLength={160}
+        onChange={(e) => update("bio", e.target.value)}
+      />
+
+      <TextareaField
+        label="Ghi chú (lưu vào audit log)"
+        value={form.note}
+        error={shown.note}
+        maxLength={300}
+        onChange={(e) => update("note", e.target.value)}
+      />
+    </DrawerFrame>
   );
 }
