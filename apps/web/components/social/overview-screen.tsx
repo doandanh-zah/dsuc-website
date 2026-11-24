@@ -112,9 +112,11 @@ export function SocialOverviewScreen() {
               </p>
             </div>
             <div className="flex flex-col gap-1.5 rounded-lg border border-line-subtle bg-surface p-5">
-              <p className="type-micro text-dim">Đã đăng tháng 11</p>
+              <p className="type-micro text-dim">
+                Đã đăng tháng {Number(workspace.reference_date.slice(5, 7)) || 11}
+              </p>
               <p className="font-display text-[32px] leading-tight font-bold text-fg">{workspace.published_month_count}</p>
-              <p className="type-body-s text-soft">Trên {connectedCount + 1} kênh</p>
+              <p className="type-body-s text-soft">Trên {API_MOCK ? connectedCount + 1 : connectedCount} kênh</p>
             </div>
             <div className="flex flex-col gap-1.5 rounded-lg border border-line-subtle bg-surface p-5">
               <p className="type-micro text-dim">Lỗi đăng · 7 ngày</p>

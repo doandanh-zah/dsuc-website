@@ -21,6 +21,7 @@ import { useSocialWorkspace } from "@/components/social/social-workspace-context
 import { Button, buttonClass } from "@/components/ui/button";
 import { ChevronRightIcon, GripIcon, InfoIcon, SearchIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
+import { API_MOCK } from "@/lib/env";
 import { SOCIAL_CHANNEL_ORDER, SOCIAL_CHANNELS_META, SOCIAL_STATUS_META } from "@/lib/social/nav";
 import type { SocialChannelKey, SocialPost } from "@/lib/social/types";
 
@@ -131,8 +132,9 @@ export function SocialCalendarScreen() {
       const [y, m] = qMonth.split("-").map(Number);
       return { year: y, month0: m - 1 };
     }
-    return { year: 2026, month0: 10 };
-  }, [qMonth]);
+    const [ry, rm] = refDate.split("-").map(Number);
+    return { year: ry || 2026, month0: (rm || 11) - 1 };
+  }, [qMonth, refDate]);
 
   const [userMonthYear, setUserMonthYear] = useState<{ year: number; month0: number } | null>(null);
   const monthYear = userMonthYear ?? defaultMonthYear;
@@ -146,7 +148,14 @@ export function SocialCalendarScreen() {
       return typeof updater === "function" ? updater(base) : updater;
     });
   };
-  const [weekStart, setWeekStart] = useState<string>("2026-11-16");
+  const [userWeekStart, setUserWeekStart] = useState<string | null>(null);
+  const weekStart = userWeekStart ?? getMondayOfWeek(refDate);
+  const setWeekStart = (updater: string | ((prev: string) => string)) => {
+    setUserWeekStart((prev) => {
+      const base = prev ?? getMondayOfWeek(refDate);
+      return typeof updater === "function" ? updater(base) : updater;
+    });
+  };
   const [selectedChannels, setSelectedChannels] = useState<SocialChannelKey[]>([]);
   const [planFilter, setPlanFilter] = useState<string>("all");
 
@@ -224,8 +233,14 @@ export function SocialCalendarScreen() {
     setWeekStart(getMondayOfWeek(refDate));
   };
 
+  const [currentVnTime] = useState(() => {
+    if (API_MOCK) return "15:00";
+    const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    return `${String(vn.getUTCHours()).padStart(2, "0")}:${String(vn.getUTCMinutes()).padStart(2, "0")}`;
+  });
+
   const validateSlot = (date: string, time: string): string | null => {
-    if (date < refDate || (date === refDate && time < "15:00")) {
+    if (date < refDate || (date === refDate && time < currentVnTime)) {
       return "Không thể thả bài vào thời điểm trong quá khứ.";
     }
     const start = publisher?.window_start ?? "07:00";
@@ -476,7 +491,7 @@ export function SocialCalendarScreen() {
                     Xem kế hoạch
                   </SocialLink>
                   <Button variant="ghost" size="s" onClick={goToday}>
-                    Về tháng 11
+                    Về tháng {Number(refDate.slice(5, 7)) || 11}
                   </Button>
                 </div>
               </div>

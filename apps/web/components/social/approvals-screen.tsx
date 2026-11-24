@@ -13,6 +13,7 @@ import { useSocialWorkspace } from "@/components/social/social-workspace-context
 import { Button } from "@/components/ui/button";
 import { AlertCircleIcon, CheckCircleIcon, ChevronRightIcon, CloseIcon, FileTextIcon, PlayIcon } from "@/components/ui/icons";
 import { TextareaField } from "@/components/ui/textarea-field";
+import { API_MOCK } from "@/lib/env";
 import { SOCIAL_CHANNELS_META } from "@/lib/social/nav";
 import type { SocialAgentCheck, SocialChannelKey } from "@/lib/social/types";
 
@@ -62,17 +63,18 @@ export function SocialApprovalsScreen() {
       .filter((p) => p.status === "pending_review")
       .map((p) => {
         const count = workspace.posts.filter((post) => post.plan_id === p.id).length;
+        const displayCount = API_MOCK ? (count || 12) : count;
         return {
           uid: `plan:${p.id}`,
           kind: "plan",
           id: p.id,
           typeLabel: "KẾ HOẠCH",
           title: p.title,
-          subtitle: `${p.owner.name} · ${count || 12} bài · ${p.start_date.slice(8, 10)}/${p.start_date.slice(5, 7)} – ${p.end_date.slice(8, 10)}/${p.end_date.slice(5, 7)}`,
+          subtitle: `${p.owner.name} · ${displayCount} bài · ${p.start_date.slice(8, 10)}/${p.start_date.slice(5, 7)} – ${p.end_date.slice(8, 10)}/${p.end_date.slice(5, 7)}`,
           channels: p.channels,
-          submittedAt: p.submitted_at ?? "Gửi 17/11 · 20:15",
+          submittedAt: p.submitted_at ?? "",
           captionOrGoal: p.goal,
-          metaLine: `${p.start_date.slice(8, 10)}/${p.start_date.slice(5, 7)} – ${p.end_date.slice(8, 10)}/${p.end_date.slice(5, 7)} · ${count || 12} bài`,
+          metaLine: `${p.start_date.slice(8, 10)}/${p.start_date.slice(5, 7)} – ${p.end_date.slice(8, 10)}/${p.end_date.slice(5, 7)} · ${displayCount} bài`,
           creditsLine: `Phụ trách: ${p.owner.name}`,
           hasVideo: false,
           checks: [
@@ -210,7 +212,7 @@ export function SocialApprovalsScreen() {
 
   const pendingPlansCount = pendingItems.filter((i) => i.kind === "plan").length;
   const pendingPostsCount = pendingItems.filter((i) => i.kind === "post").length;
-  const approvedCount = (workspace?.approval_history.length ?? 0) + 9;
+  const approvedCount = (workspace?.approval_history.length ?? 0) + (API_MOCK ? 9 : 0);
 
   const tabs: Array<{ key: QueueTab; label: string; count: number }> = [
     { key: "all", label: "Tất cả", count: pendingItems.length },
@@ -352,7 +354,7 @@ export function SocialApprovalsScreen() {
             <SocialPageHeader
               breadcrumbs={[{ label: "Duyệt" }]}
               title="Duyệt"
-              subtitle={`Người duyệt: Chủ nhiệm, Phó CN, Trưởng ban Media · ${pendingItems.length} mục chờ${pendingItems.length ? ", cũ nhất 18 giờ trước" : ""}`}
+              subtitle={`Người duyệt: Chủ nhiệm, Phó CN, Trưởng ban Media · ${pendingItems.length} mục chờ${API_MOCK && pendingItems.length ? ", cũ nhất 18 giờ trước" : ""}`}
             />
 
             {!canApprove && (

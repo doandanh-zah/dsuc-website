@@ -31,8 +31,70 @@ import {
 import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { Toggle } from "@/components/ui/toggle";
+import { ApiError } from "@/lib/api/errors";
+import { API_MOCK } from "@/lib/env";
 import { SOCIAL_CHANNEL_ORDER, SOCIAL_CHANNELS_META } from "@/lib/social/nav";
-import type { SocialChannelKey, SocialMediaAsset, SocialPost, SocialWorkspace } from "@/lib/social/types";
+import type {
+  SocialChannelKey,
+  SocialDraftCaptionResult,
+  SocialMediaAsset,
+  SocialPost,
+  SocialSuggestScheduleResult,
+  SocialWorkspace,
+} from "@/lib/social/types";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function addDaysIso(isoDate: string, days: number): string {
+  const parts = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(parts[0] ?? 2026, (parts[1] ?? 1) - 1, (parts[2] ?? 1) + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function buildDateOptions(referenceDate: string, selectedDate: string): string[] {
+  const dates: string[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    dates.push(addDaysIso(referenceDate, i));
+  }
+  if (selectedDate && !dates.includes(selectedDate)) {
+    dates.unshift(selectedDate);
+  }
+  return dates;
+}
+
+function formatSocialAiError(err: unknown): { message: string; isAgentPaused: boolean } {
+  if (err instanceof ApiError) {
+    if (err.status === 503 || err.code === "llm_not_configured") {
+      return {
+        message: "Máy chủ chưa cấu hình khóa API cho Social LLM (SOCIAL_LLM_API_KEY). Liên hệ Ban kỹ thuật để kích hoạt.",
+        isAgentPaused: false,
+      };
+    }
+    if (err.status === 409 || err.code === "agent_paused") {
+      return {
+        message: "Agent Social đang tạm dừng. Vui lòng bật lại agent trước khi sử dụng tính năng AI.",
+        isAgentPaused: true,
+      };
+    }
+    if (err.status === 429) {
+      return {
+        message: "Bạn gửi quá nhiều yêu cầu AI liên tiếp. Vui lòng thử lại sau ít phút.",
+        isAgentPaused: false,
+      };
+    }
+    if (err.status === 502 || err.code === "llm_upstream_error") {
+      return {
+        message: "Dịch vụ LLM tạm thời không phản hồi hoặc trả về dữ liệu không hợp lệ. Vui lòng thử lại sau.",
+        isAgentPaused: false,
+      };
+    }
+    return { message: err.message, isAgentPaused: false };
+  }
+  return {
+    message: err instanceof Error ? err.message : "Không thể gọi trợ lý AI lúc này.",
+    isAgentPaused: false,
+  };
+}
 
 function extractPostId(pathname: string): string {
   const match = pathname.match(/\/posts\/([^/]+)/);
@@ -53,27 +115,15 @@ function formatShortDate(iso: string): string {
   return `${wd} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
 }
 
-const DATE_OPTIONS = [
-  "2026-11-17",
-  "2026-11-18",
-  "2026-11-19",
-  "2026-11-20",
-  "2026-11-21",
-  "2026-11-22",
-  "2026-11-23",
-  "2026-11-25",
-  "2026-11-27",
-  "2026-11-29",
-  "2026-11-30",
-];
-
 const TIME_OPTIONS = [
   "08:00",
   "09:00",
   "10:00",
   "12:00",
   "14:00",
+  "15:00",
   "17:00",
+  "17:30",
   "18:00",
   "19:00",
   "19:30",
@@ -135,7 +185,7 @@ function PostDetailEditor({
 }) {
   const router = useRouter();
   const toSocialHref = useSocialHref();
-  const { canApprove, savePost, unschedulePost, showToast } = useSocialWorkspace();
+  const { canApprove, savePost, unschedulePost, draftCaption, suggestSchedule, showToast } = useSocialWorkspace();
 
   const [mobileEditing, setMobileEditing] = useState(isNew);
   const [title, setTitle] = useState(existingPost?.title ?? "");
@@ -147,20 +197,34 @@ function PostDetailEditor({
     existingPost?.caption_overrides ?? {},
   );
   const [mediaItems, setMediaItems] = useState<SocialMediaAsset[]>(existingPost?.media ?? []);
-  const [scheduledDate, setScheduledDate] = useState(existingPost?.scheduled_date ?? "2026-11-24");
+  const defaultNewDate = addDaysIso(workspace.reference_date, 1);
+  const [scheduledDate, setScheduledDate] = useState(existingPost?.scheduled_date ?? defaultNewDate);
   const [scheduledTime, setScheduledTime] = useState(existingPost?.scheduled_time ?? "19:00");
   const [autoSchedule, setAutoSchedule] = useState(existingPost?.auto_schedule ?? false);
   const [previewChannel, setPreviewChannel] = useState<SocialChannelKey>(existingPost?.channels[0] ?? "facebook");
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Phase 2 AI: Draft caption state
+  const [aiPanelOpen, setAiPanelOpen] = useState(isNew);
+  const [aiBrief, setAiBrief] = useState("");
+  const [aiDrafting, setAiDrafting] = useState(false);
+  const [aiDraftResult, setAiDraftResult] = useState<SocialDraftCaptionResult | null>(null);
+  const [aiDraftError, setAiDraftError] = useState<{ message: string; isAgentPaused: boolean } | null>(null);
+
+  // Phase 2 AI: Suggest schedule state
+  const [aiSuggestingSchedule, setAiSuggestingSchedule] = useState(false);
+  const [aiScheduleResult, setAiScheduleResult] = useState<SocialSuggestScheduleResult | null>(null);
+  const [aiScheduleError, setAiScheduleError] = useState<{ message: string; isAgentPaused: boolean } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadSeqRef = useRef(1);
 
   const dateSelectOptions = useMemo(() => {
-    const list = DATE_OPTIONS.includes(scheduledDate) ? DATE_OPTIONS : [scheduledDate, ...DATE_OPTIONS];
+    const list = buildDateOptions(workspace.reference_date, scheduledDate);
     return list.map((d) => ({ value: d, label: formatDateHeading(d) }));
-  }, [scheduledDate]);
+  }, [workspace.reference_date, scheduledDate]);
 
   const timeSelectOptions = useMemo(() => {
     const list = TIME_OPTIONS.includes(scheduledTime) ? TIME_OPTIONS : [scheduledTime, ...TIME_OPTIONS];
@@ -192,16 +256,25 @@ function PostDetailEditor({
 
   const charLimit = captionTab === "shared" ? 2200 : SOCIAL_CHANNELS_META[captionTab].charLimit;
 
+  const selectedPlan = useMemo(
+    () => (planId ? workspace.plans.find((p) => p.id === planId) ?? null : null),
+    [workspace.plans, planId],
+  );
+  const planEventHost = selectedPlan?.event_url ? selectedPlan.event_url.replace(/^https?:\/\//, "") : "";
   const previewText =
     (captionOverrides[previewChannel]?.trim() || captionShared.trim() || "Nhập caption để xem trước nội dung bài đăng...") +
-    (existingPost?.plan_id === "plan-superteam-12" && !captionShared.includes("lu.ma/")
-      ? " Đăng ký: lu.ma/dsuc-superteam-12"
-      : "");
+    (planEventHost && !captionShared.includes(planEventHost) ? ` Đăng ký: ${planEventHost}` : "");
 
-  const scheduleLocked = !isNew && existingPost?.status === "scheduled" && !canApprove;
+  const postLocked = !isNew && (existingPost?.status === "published" || existingPost?.status === "publishing");
+  const scheduleLocked = postLocked || (!isNew && existingPost?.status === "scheduled" && !canApprove);
+  const canUnschedule = !isNew && existingPost?.status === "scheduled" && canApprove;
 
   const handleSave = async (submitForReview = false) => {
     setFormError(null);
+    if (postLocked) {
+      setFormError("Bài đã đăng hoặc đang đăng không thể chỉnh sửa.");
+      return;
+    }
     if (!title.trim()) {
       setFormError("Vui lòng nhập tiêu đề bài đăng.");
       return;
@@ -210,6 +283,9 @@ function PostDetailEditor({
       setFormError("Vui lòng chọn ít nhất một kênh đăng.");
       return;
     }
+    const mediaIds = API_MOCK
+      ? mediaItems.map((m) => m.id)
+      : mediaItems.map((m) => m.id).filter((id) => UUID_RE.test(id));
     setSaving(true);
     try {
       const saved = await savePost(
@@ -223,7 +299,7 @@ function PostDetailEditor({
           auto_schedule: autoSchedule,
           caption_shared: captionShared,
           caption_overrides: captionOverrides,
-          media_ids: mediaItems.map((m) => m.id),
+          media_ids: mediaIds,
         },
         submitForReview,
       );
@@ -240,18 +316,84 @@ function PostDetailEditor({
   };
 
   const handleUnschedule = async () => {
-    if (!existingPost) return;
+    if (!existingPost || !canUnschedule) return;
+    setFormError(null);
     setSaving(true);
     try {
       await unschedulePost(existingPost.id);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Không thể huỷ lên lịch bài đăng.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDraftCaption = async () => {
+    setAiDraftError(null);
+    if (channels.length === 0) {
+      setAiDraftError({ message: "Vui lòng chọn ít nhất một kênh đăng trước khi soạn caption AI.", isAgentPaused: false });
+      return;
+    }
+    const effectiveBrief = aiBrief.trim() || title.trim();
+    if (!effectiveBrief) {
+      setAiDraftError({ message: "Vui lòng nhập brief ngắn (hoặc tiêu đề bài đăng) để AI soạn caption.", isAgentPaused: false });
+      return;
+    }
+    setAiDrafting(true);
+    try {
+      const result = await draftCaption({
+        brief: effectiveBrief,
+        title: title.trim() || null,
+        plan_id: planId || null,
+        channels,
+        existing_caption: captionShared.trim() || null,
+      });
+      setCaptionShared(result.caption_shared);
+      if (Object.keys(result.caption_overrides).length > 0) {
+        setCaptionOverrides((prev) => ({ ...prev, ...result.caption_overrides }));
+      }
+      setAiDraftResult(result);
+      showToast(`Đã soạn caption bằng AI (${result.model}).`);
+    } catch (err) {
+      setAiDraftError(formatSocialAiError(err));
+    } finally {
+      setAiDrafting(false);
+    }
+  };
+
+  const handleSuggestSchedule = async () => {
+    setAiScheduleError(null);
+    if (channels.length === 0) {
+      setAiScheduleError({ message: "Vui lòng chọn ít nhất một kênh đăng trước khi gợi ý giờ.", isAgentPaused: false });
+      return;
+    }
+    setAiSuggestingSchedule(true);
+    try {
+      const result = await suggestSchedule({
+        channels,
+        plan_id: planId || null,
+        preferred_date: scheduledDate || null,
+        title: title.trim() || null,
+      });
+      setScheduledDate(result.scheduled_date);
+      setScheduledTime(result.scheduled_time);
+      setAiScheduleResult(result);
+      showToast(`Đã điền khung giờ gợi ý: ${formatShortDate(result.scheduled_date)} · ${result.scheduled_time}.`);
+    } catch (err) {
+      setAiScheduleError(formatSocialAiError(err));
+    } finally {
+      setAiSuggestingSchedule(false);
     }
   };
 
   const handleFileUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
+    if (!API_MOCK) {
+      showToast("Trong chế độ dữ liệu thật, hãy tải media qua mục Nộp nội dung rồi chọn từ Thư viện media.");
+      e.target.value = "";
+      return;
+    }
     const added: SocialMediaAsset[] = files.map((file) => {
       uploadSeqRef.current += 1;
       return {
@@ -368,13 +510,13 @@ function PostDetailEditor({
           </section>
 
           <div className="sticky bottom-0 z-20 -mx-4 mt-2 flex items-center gap-3 border-t border-line-subtle bg-bg/95 px-4 py-3 backdrop-blur-sm">
-            {existingPost.status === "scheduled" && (
+            {canUnschedule && (
               <Button variant="ghost" size="m" onClick={() => void handleUnschedule()} disabled={saving} className="flex-1">
                 Huỷ lên lịch
               </Button>
             )}
-            <Button variant="primary" size="m" onClick={() => setMobileEditing(true)} className="flex-1 justify-start">
-              Sửa bài
+            <Button variant="primary" size="m" onClick={() => setMobileEditing(true)} disabled={postLocked} className="flex-1 justify-start">
+              {postLocked ? "Đã khoá" : "Sửa bài"}
             </Button>
           </div>
         </div>
@@ -400,22 +542,26 @@ function PostDetailEditor({
           }
           actions={
             <>
-              {!isNew && existingPost?.status === "scheduled" && (
+              {canUnschedule && (
                 <Button variant="ghost" size="m" onClick={() => void handleUnschedule()} disabled={saving}>
                   Huỷ lên lịch
                 </Button>
               )}
-              {(isNew || existingPost?.status === "draft" || existingPost?.status === "changes_requested") && (
+              {!postLocked && (isNew || existingPost?.status === "draft" || existingPost?.status === "changes_requested") && (
                 <Button variant="secondary" size="m" onClick={() => void handleSave(true)} disabled={saving}>
                   Gửi duyệt
                 </Button>
               )}
-              <Button variant="primary" size="m" onClick={() => void handleSave(false)} disabled={saving}>
-                {saving ? "Đang lưu..." : isNew ? "Lưu bản nháp" : "Lưu thay đổi"}
+              <Button variant="primary" size="m" onClick={() => void handleSave(false)} disabled={saving || postLocked}>
+                {saving ? "Đang lưu..." : postLocked ? "Đã đăng" : isNew ? "Lưu bản nháp" : "Lưu thay đổi"}
               </Button>
             </>
           }
         />
+
+        {postLocked && (
+          <SocialPermissionHint text="Bài đã đăng hoặc đang đăng được khoá để giữ lịch sử chính xác." />
+        )}
 
         {formError && (
           <p role="alert" className="type-body-s rounded-md border border-danger/50 bg-[var(--danger-bg)] px-4 py-3 text-danger">
@@ -489,7 +635,115 @@ function PostDetailEditor({
             </section>
 
             <section className="flex flex-col gap-3 rounded-lg border border-line-subtle bg-surface p-5">
-              <h2 className="type-h4 text-fg">Caption</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="type-h4 text-fg">Caption</h2>
+                <Button
+                  variant="secondary"
+                  size="s"
+                  disabled={postLocked}
+                  onClick={() => setAiPanelOpen((v) => !v)}
+                  aria-expanded={aiPanelOpen}
+                  aria-controls="social-ai-draft-panel"
+                >
+                  <SparkleIcon size={14} className="text-accent" />
+                  <span>{aiPanelOpen ? "Ẩn trợ lý AI" : "Soạn caption bằng AI"}</span>
+                </Button>
+              </div>
+
+              {aiPanelOpen && (
+                <div
+                  id="social-ai-draft-panel"
+                  className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <SparkleIcon size={15} className="shrink-0 text-accent" />
+                      <span className="type-label-s font-medium text-fg">Soạn caption tự động theo giọng văn DSUC</span>
+                    </div>
+                    <span className="type-micro text-dim">
+                      {channels.length} kênh · {selectedPlan ? selectedPlan.title : "Bài độc lập"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="social-ai-brief" className="type-micro text-soft">
+                      Brief ngắn cho AI {captionShared.trim() ? "(sẽ cải thiện bản nháp hiện tại)" : ""}
+                    </label>
+                    <textarea
+                      id="social-ai-brief"
+                      rows={2}
+                      value={aiBrief}
+                      disabled={aiDrafting || postLocked}
+                      onChange={(e) => {
+                        setAiBrief(e.target.value);
+                        if (aiDraftError) setAiDraftError(null);
+                      }}
+                      placeholder="Ví dụ: Recap Workshop Solana Anchor tuần 2, nhắc sinh viên đăng ký Luma trước thứ Sáu, giọng trẻ trung..."
+                      className="type-body-s w-full resize-y rounded-md border border-line bg-bg/70 px-3 py-2 text-fg outline-none placeholder:text-dim focus-visible:border-accent disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="type-body-s text-dim">
+                      Tự điền caption chung và bản rút gọn riêng cho từng kênh đã chọn.
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="s"
+                      disabled={aiDrafting || postLocked || channels.length === 0}
+                      onClick={() => void handleDraftCaption()}
+                    >
+                      <SparkleIcon size={14} />
+                      <span>{aiDrafting ? "Đang soạn caption..." : "Tạo caption AI"}</span>
+                    </Button>
+                  </div>
+
+                  {aiDraftError && (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger/50 bg-[var(--danger-bg)] px-3.5 py-2.5"
+                    >
+                      <p className="type-body-s flex items-start gap-2 text-danger">
+                        <AlertCircleIcon size={15} className="mt-0.5 shrink-0" />
+                        <span>{aiDraftError.message}</span>
+                      </p>
+                      {aiDraftError.isAgentPaused && (
+                        <SocialLink href="/social/agents" className="type-label-s text-link hover:underline">
+                          Mở trang Agents
+                        </SocialLink>
+                      )}
+                    </div>
+                  )}
+
+                  {aiDraftResult && (
+                    <div className="flex flex-col gap-2 rounded-md border border-line-subtle bg-bg/60 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="type-micro text-accent">Mô hình: {aiDraftResult.model}</span>
+                        {Object.keys(aiDraftResult.caption_overrides).length > 0 && (
+                          <span className="type-micro text-soft">
+                            Đã tạo bản riêng:{" "}
+                            {(Object.keys(aiDraftResult.caption_overrides) as SocialChannelKey[])
+                              .map((ch) => SOCIAL_CHANNELS_META[ch].label)
+                              .join(", ")}
+                          </span>
+                        )}
+                      </div>
+                      <ul className="flex flex-col gap-1.5">
+                        {aiDraftResult.checks.map((chk) => (
+                          <li key={chk.id} className="type-body-s flex items-start gap-2 text-fg">
+                            {chk.status === "pass" ? (
+                              <CheckCircleIcon size={15} className="mt-0.5 shrink-0 text-success" />
+                            ) : (
+                              <AlertCircleIcon size={15} className="mt-0.5 shrink-0 text-[var(--warning)]" />
+                            )}
+                            <span>{chk.text}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div role="tablist" aria-label="Tuỳ chỉnh caption theo kênh" className="flex flex-wrap gap-5 border-b border-line-subtle">
                 <button
@@ -606,8 +860,19 @@ function PostDetailEditor({
             </section>
 
             <section className="flex flex-col gap-4 rounded-lg border border-line-subtle bg-surface p-5">
-              <h2 className="type-h4 text-fg">Giờ đăng</h2>
-              {scheduleLocked && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="type-h4 text-fg">Giờ đăng</h2>
+                <Button
+                  variant="secondary"
+                  size="s"
+                  disabled={scheduleLocked || aiSuggestingSchedule || channels.length === 0}
+                  onClick={() => void handleSuggestSchedule()}
+                >
+                  <SparkleIcon size={14} className="text-accent" />
+                  <span>{aiSuggestingSchedule ? "Đang tìm khung giờ..." : "Gợi ý giờ bằng AI"}</span>
+                </Button>
+              </div>
+              {scheduleLocked && !postLocked && (
                 <SocialPermissionHint text="Bài đã lên lịch: chỉ Chủ nhiệm, Phó CN hoặc Trưởng ban Media được đổi ngày giờ đăng." />
               )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -626,6 +891,41 @@ function PostDetailEditor({
                   disabled={scheduleLocked}
                 />
               </div>
+
+              {aiScheduleError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger/50 bg-[var(--danger-bg)] px-3.5 py-2.5"
+                >
+                  <p className="type-body-s flex items-start gap-2 text-danger">
+                    <AlertCircleIcon size={15} className="mt-0.5 shrink-0" />
+                    <span>{aiScheduleError.message}</span>
+                  </p>
+                  {aiScheduleError.isAgentPaused && (
+                    <SocialLink href="/social/agents" className="type-label-s text-link hover:underline">
+                      Mở trang Agents
+                    </SocialLink>
+                  )}
+                </div>
+              )}
+
+              {aiScheduleResult && (
+                <div className="flex flex-col gap-1.5 rounded-md border border-line bg-raised px-3.5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="type-label-s inline-flex items-center gap-1.5 font-medium text-fg">
+                      <SparkleIcon size={14} className="text-accent" />
+                      Gợi ý: {formatShortDate(aiScheduleResult.scheduled_date)} · {aiScheduleResult.scheduled_time}
+                    </span>
+                    <span className="type-micro rounded-full border border-line-subtle bg-bg px-2.5 py-0.5 text-soft">
+                      {aiScheduleResult.source === "llm" && aiScheduleResult.model
+                        ? `LLM · ${aiScheduleResult.model}`
+                        : "Quy tắc lịch (fallback)"}
+                    </span>
+                  </div>
+                  <p className="type-body-s text-soft">{aiScheduleResult.rationale}</p>
+                </div>
+              )}
+
               <Toggle
                 checked={autoSchedule}
                 onChange={setAutoSchedule}

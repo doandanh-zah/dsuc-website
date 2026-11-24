@@ -63,6 +63,7 @@ export function SocialPlanDetailScreen() {
   const [endDate, setEndDate] = useState("");
   const [channels, setChannels] = useState<SocialChannelKey[]>([]);
   const [eventUrl, setEventUrl] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -82,17 +83,32 @@ export function SocialPlanDetailScreen() {
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
     if (!plan) return;
+    setEditError(null);
+    if (!title.trim()) {
+      setEditError("Vui lòng nhập tên kế hoạch.");
+      return;
+    }
+    if (channels.length === 0) {
+      setEditError("Chọn ít nhất một kênh triển khai.");
+      return;
+    }
+    if (endDate < startDate) {
+      setEditError("Ngày kết thúc phải sau hoặc trùng ngày bắt đầu.");
+      return;
+    }
     setBusy(true);
     try {
       await updatePlan(plan.id, {
-        title,
-        goal,
+        title: title.trim(),
+        goal: goal.trim(),
         start_date: startDate,
         end_date: endDate,
         channels,
-        event_url: eventUrl || null,
+        event_url: eventUrl.trim() || null,
       });
       setEditOpen(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Không thể cập nhật kế hoạch.");
     } finally {
       setBusy(false);
     }
@@ -436,6 +452,7 @@ export function SocialPlanDetailScreen() {
               </div>
             </div>
             <Field label="Link sự kiện" value={eventUrl} onChange={(e) => setEventUrl(e.target.value)} />
+            {editError && <p role="alert" className="type-body-s text-danger">{editError}</p>}
           </div>
           <div className="flex justify-end gap-2.5 border-t border-line-subtle px-6 py-4">
             <Button variant="ghost" size="s" onClick={() => setEditOpen(false)}>Huỷ</Button>
