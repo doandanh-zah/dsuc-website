@@ -82,7 +82,7 @@ const contentFields: Record<ContentTable, readonly AdminField[]> = {
     identity,
     field("lesson_id", "uuid", true),
     field("prompt", "text", true),
-    field("kind", "enum", true, ["choice", "text", "code"]),
+    field("kind", "enum", true, ["choice", "multi_choice", "text", "code"]),
     field("options", "json"),
     field("correct_answer", "json"),
     field("explanation", "text"),
@@ -227,9 +227,13 @@ function validateQuestion(v: Record<string, unknown>) {
         ? false
         : bool(v.shuffle_options, "shuffle_options"),
   };
-  if (!["choice", "text", "code"].includes(q.kind)) invalid("kind");
-  if (q.shuffle_options && q.kind !== "choice") invalid("shuffle_options");
+  if (!["choice", "multi_choice", "text", "code"].includes(q.kind))
+    invalid("kind");
+  if (q.shuffle_options && q.kind !== "choice" && q.kind !== "multi_choice")
+    invalid("shuffle_options");
   if (q.kind !== "code") {
+    if (q.kind === "multi_choice" && !Array.isArray(q.correct_answer))
+      invalid("correct_answer");
     const answers = Array.isArray(q.correct_answer)
       ? q.correct_answer
       : [q.correct_answer];
@@ -245,7 +249,9 @@ function validateQuestion(v: Record<string, unknown>) {
       )
     )
       invalid("correct_answer");
-    if (q.kind === "choice") {
+    if (q.kind === "multi_choice" && new Set(answers).size !== answers.length)
+      invalid("correct_answer");
+    if (q.kind === "choice" || q.kind === "multi_choice") {
       if (
         !Array.isArray(q.options) ||
         q.options.length < 2 ||
@@ -259,11 +265,10 @@ function validateQuestion(v: Record<string, unknown>) {
           text: text(x.text, "options.text", 4000, false, true)!,
         };
       });
-      if (
-        new Set(opts.map((o) => o.id)).size !== opts.length ||
-        answers.some((a) => !opts.some((o) => o.id === a))
-      )
+      if (new Set(opts.map((o) => o.id)).size !== opts.length)
         invalid("options");
+      if (answers.some((a) => !opts.some((o) => o.id === a)))
+        invalid(q.kind === "multi_choice" ? "correct_answer" : "options");
       q.options = opts;
     } else if (q.options !== null) invalid("options");
   } else if (q.correct_answer !== null || q.options !== null)

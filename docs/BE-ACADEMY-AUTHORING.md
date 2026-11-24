@@ -95,7 +95,7 @@ Phản hồi (rút gọn):
 }
 ```
 
-`shuffle_options` (bool, mặc định `false`, chỉ cho `kind = choice`; `true` với loại khác hoặc không phải bool → 422 `field: "shuffle_options"`): khi `true`, server trả các phương án cho học viên theo thứ tự ngẫu nhiên. Bài quiz: xáo mỗi lần gọi `GET /lessons/{id}`. Bài test: xáo một lần khi bắt đầu lượt và lưu cùng lượt đó, nên tiếp tục/tải lại lượt giữ nguyên thứ tự. Chấm theo `id` phương án nên không đổi, payload không lộ đáp án. Snapshot đã publish trước đây không có trường này được coi là `false`.
+`shuffle_options` (bool, mặc định `false`, chỉ cho `kind = choice` hoặc `kind = multi_choice`; `true` với loại khác hoặc không phải bool → 422 `field: "shuffle_options"`): khi `true`, server trả các phương án cho học viên theo thứ tự ngẫu nhiên. Bài quiz: xáo mỗi lần gọi `GET /lessons/{id}`. Bài test: xáo một lần khi bắt đầu lượt và lưu cùng lượt đó, nên tiếp tục/tải lại lượt giữ nguyên thứ tự. Chấm theo `id` phương án nên không đổi, payload không lộ đáp án. Snapshot đã publish trước đây không có trường này được coi là `false`.
 
 Sửa: `PATCH /admin/tables/questions/{id}` (gộp lên dòng hiện có). Xoá: `DELETE /admin/tables/questions/{id}` → 204. `lesson_id` không đổi được sau khi tạo (409 `id_conflict`).
 
@@ -193,10 +193,11 @@ Mọi loại: `prompt` bắt buộc ≤ 20000; `explanation` tuỳ chọn ≤ 20
 | `kind` | `options` | `correct_answer` |
 |---|---|---|
 | `choice` | **Bắt buộc**, 2–20 phần tử `{id, text}`; `id` ≤ 100 và duy nhất, `text` ≤ 4000 | Chuỗi là `id` của một option, hoặc mảng các `id` (≤ 20). Mảng nghĩa là **nhiều đáp án đều được chấp nhận** (không phải chọn nhiều đáp án cùng lúc). `id` không thuộc options → 422 `field: "options"` |
+| `multi_choice` | **Bắt buộc**, 2–20 phần tử `{id, text}`; `id` ≤ 100 và duy nhất, `text` ≤ 4000 | **Bắt buộc là mảng** 1–20 `id` duy nhất thuộc `options` (không nhận chuỗi đơn, rỗng, trùng `id`, hoặc `id` ngoài `options` → 422 `field: "correct_answer"`). Hỗ trợ `shuffle_options`. Học viên gửi mảng các `id` duy nhất hợp lệ (ở `POST /lessons/{id}/answers` cần ≥ 1 phần tử; ở `PATCH /tests/attempts/{id}` cho phép `[]` để bỏ chọn); chỉ chấm đúng khi khớp **chính xác toàn bộ** tập `correct_answer` (không phụ thuộc thứ tự) |
 | `text` | Phải bỏ trống/`null` (có giá trị → 422 `field: "options"`) | Chuỗi hoặc mảng chuỗi (≤ 20, mỗi chuỗi không rỗng ≤ 4000). So khớp bỏ khoảng trắng đầu/cuối, gộp khoảng trắng, không phân biệt hoa/thường (case-fold Unicode); khớp bất kỳ khoá nào là đúng |
 | `code` | `null` | Phải `null` (gửi giá trị → 422 `field: "correct_answer"`) |
 
-`correct_answer` rỗng/`[]`/chuỗi toàn khoảng trắng → 422 `field: "correct_answer"`. Với `choice`, học viên gửi `answer` = `id` option; id không có → 422.
+`correct_answer` rỗng/`[]`/chuỗi toàn khoảng trắng → 422 `field: "correct_answer"`. Với `choice`, học viên gửi `answer` = `id` option (chuỗi); với `multi_choice`, học viên gửi `answer` = mảng các `id` option duy nhất; `id` không có, trùng lặp hoặc sai kiểu → 422.
 
 ### Câu hỏi code và exercise (Playground vẫn PARTIAL)
 
