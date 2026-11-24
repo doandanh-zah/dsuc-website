@@ -2,6 +2,13 @@
 
 Cập nhật 2026-11-25 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## DSUC Social Pha 1 & Pha 2 (`social.dsuc.website`, issue #191) + bộ lọc Audit log · 25/11/2026
+
+- **CORS `social.dsuc.website` + PR #196 (`e1cab12`)**: đã thêm `https://social.dsuc.website` vào `CORS_ORIGINS` của `dsuc-website-api-pilot` và bổ sung bộ lọc server-side cho `GET /admin/audit-log` (`via_agent`, `actor_user_id`, `table_name`, `action`, `since`, `until`) + MCP `list_audit_log`; deploy `dpl_63GGDqix1v2xT5ve85MsLPgjqGKg` xanh, preflight `OPTIONS` từ `social.dsuc.website` trả `204`.
+- **PR #197 (`9ef7f98`) — Social Pha 1**: đã áp migration `20261125030000_social_workspace.sql` lên Supabase hosted (`qhjlstvpybbkzfcojthg`) — **12 migration**, **43 bảng** `dsuc`, **44 RLS policies**, 0 bảng thiếu RLS, 0 grant Data API, security advisor sạch; seed 6 kênh và 3 agent (`gpt-4.1-mini`). Toàn bộ 19 endpoint `/social/*` + RBAC (`canAccessSocial`, `isSocialApprover`) + audit log đã deploy live (`dpl_GEKXPFz8XYH9TgzVVjARudsXYgDb`).
+- **Social Pha 2 (LLM phía server)**: bổ sung `POST /social/agents/draft-caption` và `POST /social/agents/suggest-schedule` (giới hạn tốc độ nhóm tác vụ nặng, tôn trọng trạng thái pause của agent, cấu hình bằng `SOCIAL_LLM_API_KEY` / `SOCIAL_LLM_BASE_URL` / `SOCIAL_LLM_MODEL` server-only).
+- **Đồng bộ FE**: FE đã merge PR #198 (`10d9ee4`, `/oauth/consent` + `/agents` + `/users`) và PR #199 (`30b69c4`, #187 + #188) → chuyển `AGENT_DEFAULT_SCOPE=admin:write` trên Vercel.
+
 ## MCP toàn quyền Admin (`admin:write`, 65 tool) + tạo sẵn thành viên theo email · 25/11/2026
 
 - **PR #192** (`c30d190`): đã áp migration `20261124120000_admin_mcp_and_preprovisioned_users` lên Supabase hosted (`qhjlstvpybbkzfcojthg`) qua connector trước khi squash merge (head `fb9f9ad`, CI PG17 `api` + `restore-drill` + `api-contract` + `commit-hygiene` xanh 100%).

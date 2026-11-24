@@ -337,3 +337,49 @@ export function parseChannelConnect(raw: unknown): string | undefined {
   const value = text(row.account_name, "account_name", 160, false, false) ?? "";
   return value || undefined;
 }
+
+export interface ParsedDraftCaptionInput {
+  brief: string;
+  title: string | null;
+  plan_id: string | null;
+  channels: SocialChannelKey[];
+  existing_caption: string | null;
+}
+
+export function parseDraftCaption(raw: unknown): ParsedDraftCaptionInput {
+  const row = object(raw, ["brief", "title", "plan_id", "channels", "existing_caption"], ["brief", "channels"]);
+  const brief = text(row.brief, "brief", 4000, false, true)!;
+  const title = row.title === undefined || row.title === null || String(row.title).trim() === ""
+    ? null
+    : text(row.title, "title", 240, false, false);
+  const plan_id = row.plan_id === undefined || row.plan_id === null || row.plan_id === ""
+    ? null
+    : uuid(row.plan_id, "plan_id");
+  const channels = parseChannels(row.channels, "channels", 1);
+  const existing_caption = row.existing_caption === undefined || row.existing_caption === null || String(row.existing_caption).trim() === ""
+    ? null
+    : text(row.existing_caption, "existing_caption", 10000, false, false);
+  return { brief, title, plan_id, channels, existing_caption };
+}
+
+export interface ParsedSuggestScheduleInput {
+  channels: SocialChannelKey[];
+  plan_id: string | null;
+  preferred_date: string | null;
+  title: string | null;
+}
+
+export function parseSuggestSchedule(raw: unknown): ParsedSuggestScheduleInput {
+  const row = object(raw, ["channels", "plan_id", "preferred_date", "title"], ["channels"]);
+  const channels = parseChannels(row.channels, "channels", 1);
+  const plan_id = row.plan_id === undefined || row.plan_id === null || row.plan_id === ""
+    ? null
+    : uuid(row.plan_id, "plan_id");
+  const preferred_date = row.preferred_date === undefined || row.preferred_date === null || row.preferred_date === ""
+    ? null
+    : parseDateString(row.preferred_date, "preferred_date");
+  const title = row.title === undefined || row.title === null || String(row.title).trim() === ""
+    ? null
+    : text(row.title, "title", 240, false, false);
+  return { channels, plan_id, preferred_date, title };
+}

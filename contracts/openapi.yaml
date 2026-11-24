@@ -4200,6 +4200,102 @@ paths:
           "$ref": "#/components/responses/Unauthorized"
         "403":
           "$ref": "#/components/responses/Forbidden"
+  "/social/agents/draft-caption":
+    post:
+      tags:
+        - "Social"
+      operationId: "draftSocialCaption"
+      summary: "Generate multi-channel caption draft using server-side Social LLM"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "brief"
+                - "channels"
+              properties:
+                brief:
+                  type: "string"
+                title:
+                  type: "string"
+                plan_id:
+                  type: "string"
+                  nullable: true
+                channels:
+                  type: "array"
+                  items:
+                    type: "string"
+                existing_caption:
+                  type: "string"
+      responses:
+        "200":
+          description: "Generated caption draft"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "502":
+          description: "Upstream LLM error"
+        "503":
+          description: "LLM API key not configured"
+  "/social/agents/suggest-schedule":
+    post:
+      tags:
+        - "Social"
+      operationId: "suggestSocialSchedule"
+      summary: "Suggest a conflict-free publish slot using scheduler rules and optional LLM"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "channels"
+              properties:
+                channels:
+                  type: "array"
+                  items:
+                    type: "string"
+                plan_id:
+                  type: "string"
+                  nullable: true
+                preferred_date:
+                  type: "string"
+                  nullable: true
+                title:
+                  type: "string"
+      responses:
+        "200":
+          description: "Suggested schedule slot"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
   "/social/channels/{key}/connect":
     post:
       tags:

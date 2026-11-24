@@ -12,6 +12,7 @@ import { createAccountStore } from "./accounts.ts";
 import { InvalidSessionError } from "./identity.ts";
 import { createRouteRegistry } from "./routes/index.ts";
 import { handleSocial } from "./routes/social.ts";
+import { setSocialLlmClient } from "./features/social/llm.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
 test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and record audit", async (t) => {
@@ -387,5 +388,87 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
       "SELECT count(*)::int AS n FROM audit_log WHERE table_name LIKE 'social_%'",
     )).rows[0]!.n;
     assert.ok(auditCount >= 10, `Expected >= 10 social audit rows, got ${auditCount}`);
+  });
+
+  await t.test("Server-side LLM endpoints: draft-caption and suggest-schedule respect pause state and key config", async () => {
+    t.after(() => setSocialLlmClient(null));
+
+    // Without API key configured: draft-caption returns 503, suggest-schedule uses deterministic fallback
+    setSocialLlmClient({
+      isConfigured: () => false,
+      async completeJson() { throw new Error("should not call"); },
+    });
+    const noKey = await req(users.mediaMember, "POST", "/social/agents/draft-caption", {
+      brief: "Thông báo mở lớp Solana 101",
+      channels: ["facebook", "x"],
+    });
+    assert.equal(noKey.status, 503);
+    assert.equal(noKey.body.error.code, "llm_not_configured");
+
+    const detSlot = await req(users.mediaMember, "POST", "/social/agents/suggest-schedule", {
+      channels: ["facebook"],
+      preferred_date: "2027-02-01",
+    });
+    assert.equal(detSlot.status, 200);
+    assert.equal(detSlot.body.source, "deterministic");
+    assert.match(detSlot.body.scheduled_date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(detSlot.body.scheduled_time, /^\d{2}:\d{2}$/);
+
+    // With mock LLM client configured: both draft-caption and suggest-schedule use LLM
+    setSocialLlmClient({
+      isConfigured: () => true,
+      async completeJson(r) {
+        if (r.system.includes("Agent Lên lịch")) {
+          const parsed = JSON.parse(r.user) as { candidates: Array<{ scheduled_date: string; scheduled_time: string }> };
+          const pick = parsed.candidates[0]!;
+          return JSON.stringify({
+            scheduled_date: pick.scheduled_date,
+            scheduled_time: pick.scheduled_time,
+            rationale: "Khung giờ tối ưu tương tác sinh viên.",
+          });
+        }
+        return JSON.stringify({
+          caption_shared: "DSUC mở lớp Solana 101 miễn phí tại DUT! #DSUC #Solana",
+          caption_overrides: { x: "DSUC Solana 101 is live! #DSUC #Solana" },
+          checks: [{ status: "pass", text: "Đúng giọng văn DSUC" }],
+        });
+      },
+    });
+
+    const drafted = await req(users.mediaMember, "POST", "/social/agents/draft-caption", {
+      brief: "Thông báo mở lớp Solana 101",
+      title: "Mở lớp Solana 101",
+      plan_id: planId,
+      channels: ["facebook", "x"],
+    });
+    assert.equal(drafted.status, 200);
+    assert.equal(drafted.body.model, "gpt-4.1-mini");
+    assert.ok(drafted.body.caption_shared.includes("Solana 101"));
+    assert.ok(drafted.body.caption_overrides.x.includes("Solana 101"));
+    assert.equal(drafted.body.checks.length, 1);
+
+    const llmSlot = await req(users.mediaMember, "POST", "/social/agents/suggest-schedule", {
+      channels: ["facebook", "x"],
+      preferred_date: "2027-02-02",
+      title: "Mở lớp Solana 101",
+    });
+    assert.equal(llmSlot.status, 200);
+    assert.equal(llmSlot.body.source, "llm");
+    assert.equal(llmSlot.body.model, "gpt-4.1-mini");
+
+    // When emergency paused, both endpoints return 409 agent_paused
+    await req(users.president, "POST", "/social/agents/emergency-pause", { reason: "Pause LLM test" });
+    const pausedDraft = await req(users.mediaMember, "POST", "/social/agents/draft-caption", {
+      brief: "Test paused",
+      channels: ["facebook"],
+    });
+    assert.equal(pausedDraft.status, 409);
+    assert.equal(pausedDraft.body.error.code, "agent_paused");
+
+    const pausedSlot = await req(users.mediaMember, "POST", "/social/agents/suggest-schedule", {
+      channels: ["facebook"],
+    });
+    assert.equal(pausedSlot.status, 409);
+    assert.equal(pausedSlot.body.error.code, "agent_paused");
   });
 });

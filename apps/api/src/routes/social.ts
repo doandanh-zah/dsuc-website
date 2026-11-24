@@ -8,6 +8,7 @@ import {
   parseAgentPatch,
   parseBatchApprove,
   parseChannelConnect,
+  parseDraftCaption,
   parseEmergencyPause,
   parsePlanCreate,
   parsePlanPatch,
@@ -16,8 +17,10 @@ import {
   parseResumeAll,
   parseReviewNote,
   parseSubmissionCreate,
+  parseSuggestSchedule,
   SocialInputError,
 } from "../features/social/validation.ts";
+import { draftSocialCaption, suggestSocialSchedule } from "../features/social/llm.ts";
 import { loadSocialWorkspace } from "../features/social/workspace.ts";
 import {
   batchApproveSocialItems,
@@ -170,6 +173,20 @@ export const handleSocial: RouteHandler = async (context) => {
     if (method === "POST" && path === "/social/agents/resume-all") {
       const catchUp = parseResumeAll(await readOptionalJson(req));
       context.send(200, await resumeAllSocialAgents(db, account, catchUp));
+      return true;
+    }
+
+    // POST /social/agents/draft-caption
+    if (method === "POST" && path === "/social/agents/draft-caption") {
+      const input = parseDraftCaption(await readAdminJson(req));
+      context.send(200, await draftSocialCaption(db, account, input));
+      return true;
+    }
+
+    // POST /social/agents/suggest-schedule
+    if (method === "POST" && path === "/social/agents/suggest-schedule") {
+      const input = parseSuggestSchedule(await readAdminJson(req));
+      context.send(200, await suggestSocialSchedule(db, account, input));
       return true;
     }
 
