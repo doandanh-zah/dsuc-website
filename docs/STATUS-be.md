@@ -1,6 +1,16 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-23 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-24 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## Multi-choice, metadata duyệt bài code và deploy production · 24/11/2026
+
+- **PR #184** (`ed1fda2`): đã merge — khai báo 12 thao tác OAuth/MCP vào `apps/api/scripts/audit-operations.py` (coverage 90/92).
+- **PR #187** (`032cb56`, đóng #185): đã merge — bổ sung `created_by`, `created_via_agent`, `updated_at`, `description`, `files` (không gồm `solution_files`) vào `GET /admin/exercise-approvals`. Không có migration.
+- **PR #188** (`653dca8`, đóng #186): đã áp migration `20261123190000_multi_choice_questions` lên Supabase hosted (`qhjlstvpybbkzfcojthg`) qua connector trước khi squash merge (head `0411dfc`, review độc lập APPROVE, CI exact head xanh toàn bộ). Đã kiểm tra sau migration: **10 migration**, **32 bảng** trong `dsuc`, 0 bảng thiếu RLS, 0 grant cho `anon`/`authenticated`/`service_role`, `questions_kind_check` cho phép `multi_choice`, `lesson_answers.answer_json` (`jsonb`, check array), `dsuc_api` giữ đủ quyền CRUD; security advisor chỉ còn 2 mục `INFO` thiết kế sẵn (`rate_budget_secret`, `rate_budgets`).
+- **Deploy production (`dsuc-website-api-pilot`)**: deployment `dpl_GG6FoeDYVVHetJ7jESw8oNQCwfrr` (`READY`, source `653dca8`, region `sin1`) đã tự gắn alias `https://api.dsuc.website` (bao gồm cả #185 và #186). Rollback gần nhất: `dpl_D4oHUcJWsnyJ42JS4KhMXog3BjsC` (`3aba1d9`).
+- **Smoke test live sau deploy** trên `https://api.dsuc.website`: `GET /health` 200, `GET /public/stats` 200, `GET /.well-known/oauth-protected-resource` 200, `GET /me` 401, `GET /admin/exercise-approvals` không token 401, `POST /lessons/{id}/answers` không token 401, `POST /mcp` không token 401 kèm `WWW-Authenticate`, `OPTIONS /admin/exercise-approvals` (`Origin: https://admin.dsuc.website`) 204 với CORS header khớp; Vercel runtime errors (1h): 0.
+- **Phối hợp FE (#185/#186)**: PR #188 chủ ý không sửa `apps/web/lib/api/learner-types.ts` để tránh vỡ web typecheck; sau khi API đã live, bên FE chạy `node apps/web/scripts/sync-learner-contract.mjs` cùng lúc bật UI #185/#186.
+- **Quyết định vận hành chủ dự án đã chốt**: ưu tiên Free ($0) toàn dự án — backup hosted chạy `pg_dump` thủ công theo [BE-BACKUP-RESTORE.md](BE-BACKUP-RESTORE.md); giữ Render `srv-dbvjvnf40ujc73dvkov0` làm standby ($0), không đổi DNS/Render; Playground #56 không mở Render Sandboxes trả phí, tạm giữ `grader_unavailable`.
 
 ## Code exercise qua MCP + duyệt bởi President/VP · 23/11/2026
 
