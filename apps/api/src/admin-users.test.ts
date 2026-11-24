@@ -1049,8 +1049,8 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
       "POST /admin/users pre-provisions members by email with invariants and audit",
       async () => {
         await db.query(
-          "UPDATE users SET role='member',position='president',status='active',lock_reason=NULL WHERE id=$1",
-          [actors[0]],
+          "UPDATE users SET role='member',position='vice_president',status='active',lock_reason=NULL WHERE id=$1",
+          [actors[1]],
         );
         const created = await request(
           "/admin/users",
@@ -1062,7 +1062,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
             role: "member",
             note: "Onboarded from roster",
           },
-          actors[0],
+          actors[1],
         );
         assert.equal(created.status, 201, JSON.stringify(created.body));
         assert.deepEqual(Object.keys(created.body).sort(), meKeys);
@@ -1076,7 +1076,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
               "/admin/users",
               "POST",
               { email: "newmember@dsuc.club" },
-              actors[0],
+              actors[1],
             )
           ).status,
           409,
@@ -1087,7 +1087,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
               "/admin/users",
               "POST",
               { email: "other@dsuc.club", handle: "new_member_1" },
-              actors[0],
+              actors[1],
             )
           ).status,
           409,
@@ -1098,7 +1098,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
               "/admin/users",
               "POST",
               { email: "badpos@dsuc.club", role: "mentor", position: "corelead" },
-              actors[0],
+              actors[1],
             )
           ).status,
           400,
@@ -1109,7 +1109,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
               "/admin/users",
               "POST",
               { email: "baddept@dsuc.club", department: "missing-dept" },
-              actors[0],
+              actors[1],
             )
           ).status,
           422,
