@@ -261,3 +261,33 @@ export type SocialWorkspace = {
   channels: SocialChannel[];
   approval_history: SocialApprovalHistoryItem[];
 };
+
+export type SocialDraftCaptionInput = {
+  brief: string;
+  title?: string | null;
+  plan_id?: string | null;
+  channels: SocialChannelKey[];
+  existing_caption?: string | null;
+};
+
+export type SocialDraftCaptionResult = {
+  caption_shared: string;
+  caption_overrides: Partial<Record<SocialChannelKey, string>>;
+  checks: SocialAgentCheck[];
+  model: string;
+};
+
+export type SocialSuggestScheduleInput = {
+  channels: SocialChannelKey[];
+  plan_id?: string | null;
+  preferred_date?: string | null;
+  title?: string | null;
+};
+
+export type SocialSuggestScheduleResult = {
+  scheduled_date: string;
+  scheduled_time: string;
+  rationale: string;
+  source: "llm" | "deterministic";
+  model: string | null;
+};

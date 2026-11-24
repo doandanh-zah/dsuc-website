@@ -104,8 +104,10 @@ export function SocialAgentsScreen() {
   };
 
   const upcoming24hCount = useMemo(() => {
-    if (!workspace) return 2;
-    return workspace.posts.filter((p) => p.status === "scheduled" && p.scheduled_date <= "2026-11-18").length || 2;
+    if (!workspace) return 0;
+    const [y, m, d] = workspace.reference_date.split("-").map(Number);
+    const tomorrow = new Date(Date.UTC(y || 2026, (m || 11) - 1, (d || 17) + 1)).toISOString().slice(0, 10);
+    return workspace.posts.filter((p) => p.status === "scheduled" && p.scheduled_date >= workspace.reference_date && p.scheduled_date <= tomorrow).length;
   }, [workspace]);
 
   const allPaused = workspace?.emergency_paused || (workspace?.agents.every((a) => a.status === "paused") ?? false);
@@ -343,6 +345,31 @@ function AgentConfigForm({
   const [notifyOnError, setNotifyOnError] = useState(agent.notify_on_error);
   const [autoShorten, setAutoShorten] = useState(agent.auto_shorten_caption);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const modelOptions = useMemo(() => {
+    const base = [...LLM_MODEL_OPTIONS] as Array<{ value: string; label: string }>;
+    if (llmModel && !base.some((o) => o.value === llmModel)) {
+      base.unshift({ value: llmModel, label: `LLM API · ${llmModel}` });
+    }
+    return base;
+  }, [llmModel]);
+
+  const toneOptions = useMemo(() => {
+    const base = [...TONE_OPTIONS] as Array<{ value: string; label: string }>;
+    if (tone && !base.some((o) => o.value === tone)) {
+      base.unshift({ value: tone, label: tone });
+    }
+    return base;
+  }, [tone]);
+
+  const languageOptions = useMemo(() => {
+    const base = [...LANGUAGE_OPTIONS] as Array<{ value: string; label: string }>;
+    if (language && !base.some((o) => o.value === language)) {
+      base.unshift({ value: language, label: language });
+    }
+    return base;
+  }, [language]);
 
   const resetForm = () => {
     setEnabled(agent.enabled);
@@ -373,6 +400,7 @@ function AgentConfigForm({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canApprove) return;
+    setSaveError(null);
     setSaving(true);
     try {
       await onSave({
@@ -390,6 +418,8 @@ function AgentConfigForm({
         notify_on_error: notifyOnError,
         auto_shorten_caption: autoShorten,
       });
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Không thể lưu cấu hình agent.");
     } finally {
       setSaving(false);
     }
@@ -397,9 +427,12 @@ function AgentConfigForm({
 
   const handleToggleSingle = async () => {
     if (!canApprove) return;
+    setSaveError(null);
     setSaving(true);
     try {
       await onSave({ enabled: !agent.enabled });
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Không thể cập nhật trạng thái agent.");
     } finally {
       setSaving(false);
     }
@@ -459,21 +492,21 @@ function AgentConfigForm({
             value={llmModel}
             disabled={!canApprove}
             onChange={(e) => setLlmModel(e.target.value)}
-            options={LLM_MODEL_OPTIONS}
+            options={modelOptions}
           />
           <SelectField
             label="Giọng văn"
             value={tone}
             disabled={!canApprove}
             onChange={(e) => setTone(e.target.value)}
-            options={TONE_OPTIONS}
+            options={toneOptions}
           />
           <SelectField
             label="Ngôn ngữ"
             value={language}
             disabled={!canApprove}
             onChange={(e) => setLanguage(e.target.value)}
-            options={LANGUAGE_OPTIONS}
+            options={languageOptions}
           />
         </div>
 
@@ -546,6 +579,12 @@ function AgentConfigForm({
           label="Cho phép tự rút gọn caption cho vừa giới hạn ký tự"
         />
       </div>
+
+      {saveError && (
+        <p role="alert" className="type-body-s rounded-md border border-danger/50 bg-[var(--danger-bg)] px-4 py-2.5 text-danger">
+          {saveError}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-line-subtle pt-4">
         <Button variant="secondary" size="s" disabled={!canApprove || saving} onClick={resetForm}>

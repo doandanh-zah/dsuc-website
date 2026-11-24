@@ -7,6 +7,7 @@ import {
   mockCreatePlan,
   mockCreateSubmission,
   mockDisconnectChannel,
+  mockDraftCaption,
   mockEmergencyPauseAll,
   mockReschedulePost,
   mockResumeAllAgents,
@@ -14,6 +15,7 @@ import {
   mockReviewPost,
   mockSavePost,
   mockSubmitPlan,
+  mockSuggestSchedule,
   mockUnschedulePost,
   mockUpdateAgent,
   mockUpdatePlan,
@@ -24,12 +26,16 @@ import type {
   SocialAgentConfigPatch,
   SocialAgentId,
   SocialChannelKey,
+  SocialDraftCaptionInput,
+  SocialDraftCaptionResult,
   SocialPlan,
   SocialPlanInput,
   SocialPost,
   SocialPostInput,
   SocialSubmission,
   SocialSubmissionInput,
+  SocialSuggestScheduleInput,
+  SocialSuggestScheduleResult,
   SocialWorkspace,
 } from "./types";
 
@@ -191,4 +197,43 @@ export async function connectOrRenewSocialChannel(
 export async function disconnectSocialChannel(key: SocialChannelKey, actor: SocialActor): Promise<SocialWorkspace> {
   if (API_MOCK) return mockDisconnectChannel(key, actor);
   return apiFetch<SocialWorkspace>(`/social/channels/${encodeURIComponent(key)}/disconnect`, { method: "POST" });
+}
+
+export async function draftSocialCaption(
+  input: SocialDraftCaptionInput,
+  actor: SocialActor,
+  fetcher: typeof apiFetch = apiFetch,
+  useMock = API_MOCK,
+): Promise<SocialDraftCaptionResult> {
+  if (useMock) return mockDraftCaption(input, actor);
+  const payload: SocialDraftCaptionInput = {
+    brief: input.brief,
+    channels: input.channels,
+    ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+    ...(input.plan_id ? { plan_id: input.plan_id } : {}),
+    ...(input.existing_caption?.trim() ? { existing_caption: input.existing_caption.trim() } : {}),
+  };
+  return fetcher<SocialDraftCaptionResult>("/social/agents/draft-caption", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function suggestSocialSchedule(
+  input: SocialSuggestScheduleInput,
+  actor: SocialActor,
+  fetcher: typeof apiFetch = apiFetch,
+  useMock = API_MOCK,
+): Promise<SocialSuggestScheduleResult> {
+  if (useMock) return mockSuggestSchedule(input, actor);
+  const payload: SocialSuggestScheduleInput = {
+    channels: input.channels,
+    ...(input.plan_id ? { plan_id: input.plan_id } : {}),
+    ...(input.preferred_date ? { preferred_date: input.preferred_date } : {}),
+    ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+  };
+  return fetcher<SocialSuggestScheduleResult>("/social/agents/suggest-schedule", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

@@ -6,6 +6,8 @@ import type {
   SocialAgentConfigPatch,
   SocialAgentId,
   SocialChannelKey,
+  SocialDraftCaptionInput,
+  SocialDraftCaptionResult,
   SocialMediaAsset,
   SocialPlan,
   SocialPlanInput,
@@ -13,6 +15,8 @@ import type {
   SocialPostInput,
   SocialSubmission,
   SocialSubmissionInput,
+  SocialSuggestScheduleInput,
+  SocialSuggestScheduleResult,
   SocialWorkspace,
 } from "./types";
 
@@ -1445,4 +1449,178 @@ export function mockDisconnectChannel(key: SocialChannelKey, actor: SocialActor)
       : p,
   );
   return saveMockSocialWorkspace({ ...ws, channels: nextChannels, posts: nextPosts });
+}
+
+const VN_DAY_LABELS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"] as const;
+
+function addDaysIso(isoDate: string, days: number): string {
+  const parts = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(parts[0] ?? 2026, (parts[1] ?? 1) - 1, (parts[2] ?? 1) + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function dayLabelForIso(isoDate: string): string {
+  const parts = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(parts[0] ?? 2026, (parts[1] ?? 1) - 1, parts[2] ?? 1));
+  return VN_DAY_LABELS[dt.getUTCDay()] ?? "T2";
+}
+
+function maybeMockLlmError() {
+  if (!hasLocalStorage()) return;
+  try {
+    const mode = window.localStorage.getItem("dsuc.mockSocialLlmError");
+    if (mode === "503" || mode === "llm_not_configured") {
+      throw new ApiError(503, "llm_not_configured", "Chưa cấu hình khóa API cho Social LLM trên máy chủ (SOCIAL_LLM_API_KEY).");
+    }
+    if (mode === "502" || mode === "llm_upstream_error") {
+      throw new ApiError(502, "llm_upstream_error", "Không kết nối được dịch vụ LLM. Thử lại sau ít phút.");
+    }
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+  }
+}
+
+export function mockDraftCaption(input: SocialDraftCaptionInput, actor: SocialActor): SocialDraftCaptionResult {
+  const ws = loadMockSocialWorkspace();
+  const publisher = ws.agents.find((a) => a.id === "publisher");
+  if (!publisher) throw new ApiError(404, "not_found", "Không tìm thấy cấu hình agent.");
+  if (ws.emergency_paused || !publisher.enabled) {
+    throw new ApiError(409, "agent_paused", `${publisher.name} đang tạm dừng. Bật lại agent trước khi tạo gợi ý.`);
+  }
+  const brief = input.brief.trim();
+  if (!brief) {
+    throw new ApiError(422, "invalid_field", "Vui lòng nhập brief ngắn để AI soạn caption.", "brief");
+  }
+  if (!input.channels.length) {
+    throw new ApiError(422, "invalid_channels", "Chọn ít nhất một kênh.", "channels");
+  }
+  maybeMockLlmError();
+
+  const plan = input.plan_id ? ws.plans.find((p) => p.id === input.plan_id) ?? null : null;
+  const heading = input.title?.trim() ? `${input.title.trim()} — ` : "";
+  const linkLine = plan?.event_url ? `\n\nĐăng ký / xem chi tiết: ${plan.event_url.replace(/^https?:\/\//, "")}` : "";
+  const improvedPrefix = input.existing_caption?.trim() ? "Bản hoàn thiện từ nháp: " : "";
+  const captionShared = `${improvedPrefix}${heading}${brief}${linkLine}\n\n#DSUC #Solana #SuperteamVN`;
+
+  const captionOverrides: Partial<Record<SocialChannelKey, string>> = {};
+  if (input.channels.includes("x")) {
+    const rawX = `${heading}${brief} #DSUC #Solana`;
+    captionOverrides.x = rawX.length > 260 ? `${rawX.slice(0, 257).trimEnd()}...` : rawX;
+  }
+  if (input.channels.includes("instagram")) {
+    captionOverrides.instagram = `${heading}${brief}${plan?.event_url ? " Link đăng ký ở bio nhé!" : ""} #DSUC #Solana #SuperteamVN`;
+  }
+  if (input.channels.includes("linkedin")) {
+    captionOverrides.linkedin = `[DSUC · DUT Superteam University Club]\n${heading}${brief}${linkLine}\n\n#DSUC #Solana #Web3Vietnam #SuperteamVN`;
+  }
+
+  const checks: SocialDraftCaptionResult["checks"] = [
+    { id: "llm-chk-1", status: "pass", text: `Đã soạn theo giọng văn ${publisher.tone}` },
+    ...(input.channels.includes("x")
+      ? [{ id: "llm-chk-2", status: "pass" as const, text: `Đã tách bản rút gọn cho X (${(captionOverrides.x ?? "").length}/280 ký tự)` }]
+      : []),
+    ...(plan?.event_url
+      ? [{ id: "llm-chk-3", status: "pass" as const, text: `Đã kèm link từ kế hoạch: ${plan.event_url.replace(/^https?:\/\//, "")}` }]
+      : []),
+  ];
+
+  const stamp = nowShortStamp();
+  const nextAgents = ws.agents.map((a) =>
+    a.id === "publisher"
+      ? {
+          ...a,
+          logs: [
+            {
+              id: `al-draft-${Date.now()}`,
+              at: stamp,
+              text: `${actor.name} dùng ${publisher.llm_model} soạn caption cho ${input.channels.map((c) => SOCIAL_CHANNELS_META[c].label).join(", ")}`,
+              status: "running" as const,
+            },
+            ...a.logs,
+          ],
+        }
+      : a,
+  );
+  saveMockSocialWorkspace({ ...ws, agents: nextAgents });
+
+  return {
+    caption_shared: captionShared,
+    caption_overrides: captionOverrides,
+    checks,
+    model: publisher.llm_model,
+  };
+}
+
+export function mockSuggestSchedule(input: SocialSuggestScheduleInput, actor: SocialActor): SocialSuggestScheduleResult {
+  const ws = loadMockSocialWorkspace();
+  const scheduler = ws.agents.find((a) => a.id === "scheduler");
+  if (!scheduler) throw new ApiError(404, "not_found", "Không tìm thấy cấu hình agent.");
+  if (ws.emergency_paused || !scheduler.enabled) {
+    throw new ApiError(409, "agent_paused", `${scheduler.name} đang tạm dừng. Bật lại agent trước khi tạo gợi ý.`);
+  }
+  if (!input.channels.length) {
+    throw new ApiError(422, "invalid_channels", "Chọn ít nhất một kênh.", "channels");
+  }
+
+  const startMin = parseMinutes(scheduler.window_start);
+  const endMin = parseMinutes(scheduler.window_end);
+  const preferredTimes = ["19:00", "12:00", "20:00", "09:00", "17:30", "15:00"].filter((t) => {
+    const m = parseMinutes(t);
+    return m >= startMin && m <= endMin;
+  });
+  const times = preferredTimes.length > 0 ? preferredTimes : [scheduler.window_start];
+  const baseDate = input.preferred_date && input.preferred_date >= ws.reference_date ? input.preferred_date : ws.reference_date;
+  const activeSet = new Set(scheduler.active_days.length > 0 ? scheduler.active_days : VN_DAY_LABELS);
+  const blockingPosts = ws.posts.filter((p) => p.status === "scheduled" || p.status === "pending_review" || p.status === "publishing");
+
+  let chosen: { scheduled_date: string; scheduled_time: string } | null = null;
+  for (let offset = 0; offset < 14 && !chosen; offset++) {
+    const date = addDaysIso(baseDate, offset);
+    if (!activeSet.has(dayLabelForIso(date))) continue;
+    for (const time of times) {
+      if (date === ws.reference_date && parseMinutes(time) <= parseMinutes("15:30")) continue;
+      const slotMin = parseMinutes(time);
+      const conflict = blockingPosts.some((p) => {
+        if (p.scheduled_date !== date) return false;
+        const overlaps = p.channels.some((ch) => input.channels.includes(ch));
+        if (!overlaps) return false;
+        return Math.abs(parseMinutes(p.scheduled_time) - slotMin) < 240;
+      });
+      if (!conflict) {
+        chosen = { scheduled_date: date, scheduled_time: time };
+        break;
+      }
+    }
+  }
+  if (!chosen) {
+    chosen = { scheduled_date: addDaysIso(baseDate, 1), scheduled_time: times[0] ?? "19:00" };
+  }
+
+  const rationale = `Khung ${chosen.scheduled_time} ngày ${chosen.scheduled_date.slice(8, 10)}/${chosen.scheduled_date.slice(5, 7)} nằm trong cửa sổ ${scheduler.window_start}–${scheduler.window_end}, tối ưu tương tác sinh viên và cách các bài cùng kênh tối thiểu 4 giờ.`;
+  const stamp = nowShortStamp();
+  const nextAgents = ws.agents.map((a) =>
+    a.id === "scheduler"
+      ? {
+          ...a,
+          logs: [
+            {
+              id: `al-sched-${Date.now()}`,
+              at: stamp,
+              text: `Gợi ý lịch ${chosen.scheduled_date} · ${chosen.scheduled_time} cho ${actor.name} (llm)`,
+              status: "approved" as const,
+            },
+            ...a.logs,
+          ],
+        }
+      : a,
+  );
+  saveMockSocialWorkspace({ ...ws, agents: nextAgents });
+
+  return {
+    scheduled_date: chosen.scheduled_date,
+    scheduled_time: chosen.scheduled_time,
+    rationale,
+    source: "llm",
+    model: scheduler.llm_model,
+  };
 }

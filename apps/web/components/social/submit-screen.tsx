@@ -15,6 +15,7 @@ import { Field } from "@/components/ui/field";
 import { CheckCircleIcon, CloseIcon, FileTextIcon, PlayIcon, SearchIcon, UploadIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { TextareaField } from "@/components/ui/textarea-field";
+import { API_MOCK } from "@/lib/env";
 import type { SocialMediaAsset, SocialSubmission } from "@/lib/social/types";
 
 type UploadQueueItem = {
@@ -35,13 +36,15 @@ const INITIAL_QUEUE: UploadQueueItem[] = [
 /** Figma 77:1257 (Desktop Nộp nội dung & Thư viện) + 82:2062 (Mobile Nộp nội dung). */
 export function SocialSubmitScreen() {
   const { workspace, loading, error, unavailable, actor, refresh, createSubmission, showToast } = useSocialWorkspace();
-  const [queue, setQueue] = useState<UploadQueueItem[]>(INITIAL_QUEUE);
-  const [planId, setPlanId] = useState("plan-hackathon");
-  const [postId, setPostId] = useState("post-recap-p2");
+  const [queue, setQueue] = useState<UploadQueueItem[]>(API_MOCK ? INITIAL_QUEUE : []);
+  const [planId, setPlanId] = useState(API_MOCK ? "plan-hackathon" : "");
+  const [postId, setPostId] = useState(API_MOCK ? "post-recap-p2" : "");
   const [brief, setBrief] = useState(
-    "Ảnh đội giải nhất và lúc trao giải. Giọng vui, ngắn, nhắc tên 3 đội top. Không gắn thẻ cá nhân khi chưa xin phép.",
+    API_MOCK
+      ? "Ảnh đội giải nhất và lúc trao giải. Giọng vui, ngắn, nhắc tên 3 đội top. Không gắn thẻ cá nhân khi chưa xin phép."
+      : "",
   );
-  const [neededBefore, setNeededBefore] = useState("17/11 · 17:00");
+  const [neededBefore, setNeededBefore] = useState(API_MOCK ? "17/11 · 17:00" : "");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,10 +54,21 @@ export function SocialSubmitScreen() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const seqRef = useRef(10);
 
+  const effectivePlanId = useMemo(() => {
+    const plans = workspace?.plans ?? [];
+    if (planId && plans.some((p) => p.id === planId)) return planId;
+    return plans[0]?.id ?? "";
+  }, [workspace, planId]);
+
   const planPosts = useMemo(
-    () => (workspace?.posts ?? []).filter((p) => p.plan_id === planId),
-    [workspace, planId],
+    () => (workspace?.posts ?? []).filter((p) => p.plan_id === effectivePlanId),
+    [workspace, effectivePlanId],
   );
+
+  const effectivePostId = useMemo(() => {
+    if (postId && planPosts.some((p) => p.id === postId)) return postId;
+    return "";
+  }, [planPosts, postId]);
 
   const filteredMedia = useMemo(() => {
     const q = libQuery.trim().toLowerCase();
@@ -62,7 +76,7 @@ export function SocialSubmitScreen() {
       if (libFilter === "image" && asset.kind !== "image") return false;
       if (libFilter === "video" && asset.kind !== "video") return false;
       if (libFilter === "unused" && asset.usage_status !== "unused") return false;
-      if (libFilter === "mine" && asset.uploaded_by !== actor.name && asset.uploaded_by !== "Lê Thu Hà") return false;
+      if (libFilter === "mine" && asset.uploaded_by !== actor.name && (!API_MOCK || asset.uploaded_by !== "Lê Thu Hà")) return false;
       if (q && !asset.name.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -98,6 +112,10 @@ export function SocialSubmitScreen() {
       setFormError("Vui lòng chọn ít nhất một tệp ảnh hoặc video.");
       return;
     }
+    if (!effectivePlanId) {
+      setFormError("Vui lòng tạo hoặc chọn một kế hoạch trước khi nộp nội dung.");
+      return;
+    }
     if (!brief.trim()) {
       setFormError("Vui lòng viết brief ngắn cho agent.");
       return;
@@ -106,8 +124,8 @@ export function SocialSubmitScreen() {
     try {
       await createSubmission({
         files: queue.map((q) => ({ name: q.name, kind: q.kind, size_label: q.size_label })),
-        plan_id: planId,
-        post_id: postId || null,
+        plan_id: effectivePlanId,
+        post_id: effectivePostId || null,
         brief: brief.trim(),
         needed_before: neededBefore.trim(),
       });
@@ -257,7 +275,7 @@ export function SocialSubmitScreen() {
 
             <SelectField
               label="Gắn vào kế hoạch"
-              value={planId}
+              value={effectivePlanId}
               onChange={(e) => {
                 setPlanId(e.target.value);
                 setPostId("");
@@ -267,7 +285,7 @@ export function SocialSubmitScreen() {
 
             <SelectField
               label="Gắn vào bài (không bắt buộc)"
-              value={postId}
+              value={effectivePostId}
               onChange={(e) => setPostId(e.target.value)}
               placeholder="Để agent tự gắn vào bài phù hợp"
               options={planPosts.map((p) => ({ value: p.id, label: p.title }))}
@@ -345,7 +363,9 @@ export function SocialSubmitScreen() {
             <section className="flex flex-col gap-4 rounded-lg border border-line-subtle bg-surface p-5">
               <div className="flex items-center gap-2">
                 <h2 className="type-h4 text-fg">Thư viện media</h2>
-                <span className="type-micro text-dim">{workspace.media.length + 119} tệp</span>
+                <span className="type-micro text-dim">
+                  {API_MOCK ? workspace.media.length + 119 : workspace.media.length} tệp
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2.5">

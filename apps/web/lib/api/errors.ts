@@ -26,6 +26,22 @@ const MESSAGES: Record<string, string> = {
   no_attempts_left: "Bạn đã hết lượt làm bài. Vui lòng liên hệ mentor.",
   cooldown: "Chưa đến giờ làm lại bài. Vui lòng thử lại sau.",
   attempt_closed: "Lượt làm bài này đã đóng. Vui lòng tải lại kết quả.",
+  llm_not_configured: "Máy chủ chưa cấu hình khóa API cho Social LLM (SOCIAL_LLM_API_KEY). Liên hệ Ban kỹ thuật để thiết lập.",
+  agent_paused: "Agent Social đang tạm dừng. Vui lòng bật lại agent trước khi sử dụng tính năng AI.",
+  llm_upstream_error: "Dịch vụ LLM đang gặp sự cố hoặc phản hồi không hợp lệ. Vui lòng thử lại sau ít phút.",
+  approver_only: "Chỉ Chủ nhiệm, Phó Chủ nhiệm hoặc Trưởng ban Media mới có quyền thực hiện thao tác này.",
+  post_locked: "Bài đã đăng, đang đăng hoặc đang lỗi không thể chỉnh sửa hoặc đổi lịch.",
+  past_time: "Không thể đặt lịch đăng vào thời điểm trong quá khứ.",
+  outside_window: "Thời điểm đã chọn nằm ngoài khung giờ đăng của agent.",
+  note_required: "Vui lòng nhập ghi chú khi yêu cầu sửa.",
+  reason_required: "Vui lòng nhập lý do tạm dừng khẩn cấp.",
+  invalid_date_range: "Ngày kết thúc phải sau hoặc trùng ngày bắt đầu.",
+  invalid_window: "Giờ kết thúc phải sau giờ bắt đầu.",
+  plan_not_found: "Kế hoạch đã chọn không tồn tại.",
+  media_not_found: "Một số tệp media đã chọn không tồn tại.",
+  files_required: "Vui lòng chọn ít nhất một tệp ảnh hoặc video.",
+  plan_required: "Vui lòng chọn kế hoạch hợp lệ.",
+  post_not_found: "Bài đăng đã chọn không tồn tại.",
 };
 
 /** Unrecognised server prose never leaks into the UI. */

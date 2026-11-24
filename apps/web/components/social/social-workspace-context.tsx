@@ -9,6 +9,7 @@ import {
   createSocialPlan,
   createSocialSubmission,
   disconnectSocialChannel,
+  draftSocialCaption,
   emergencyPauseSocialAgents,
   fetchSocialWorkspace,
   isSocialApiUnavailable,
@@ -18,6 +19,7 @@ import {
   reviewSocialPost,
   saveSocialPost,
   submitSocialPlan,
+  suggestSocialSchedule,
   unscheduleSocialPost,
   updateSocialAgent,
   updateSocialPlan,
@@ -28,11 +30,15 @@ import type {
   SocialAgentConfigPatch,
   SocialAgentId,
   SocialChannelKey,
+  SocialDraftCaptionInput,
+  SocialDraftCaptionResult,
   SocialPlan,
   SocialPlanInput,
   SocialPost,
   SocialPostInput,
   SocialSubmissionInput,
+  SocialSuggestScheduleInput,
+  SocialSuggestScheduleResult,
   SocialWorkspace,
 } from "@/lib/social/types";
 
@@ -66,6 +72,8 @@ type SocialContextValue = {
   resumeAllAgents: (catchUpMissed: boolean) => Promise<void>;
   connectChannel: (key: SocialChannelKey, accountName?: string) => Promise<void>;
   disconnectChannel: (key: SocialChannelKey) => Promise<void>;
+  draftCaption: (input: SocialDraftCaptionInput) => Promise<SocialDraftCaptionResult>;
+  suggestSchedule: (input: SocialSuggestScheduleInput) => Promise<SocialSuggestScheduleResult>;
 };
 
 const SocialWorkspaceContext = createContext<SocialContextValue | null>(null);
@@ -249,6 +257,14 @@ export function SocialWorkspaceProvider({ children }: { children: ReactNode }) {
     showToast("Đã ngắt kết nối kênh. Các bài đã lên lịch trên kênh này đã chuyển về Nháp.");
   }, [actor, showToast]);
 
+  const draftCaption = useCallback(async (input: SocialDraftCaptionInput) => {
+    return draftSocialCaption(input, actor);
+  }, [actor]);
+
+  const suggestSchedule = useCallback(async (input: SocialSuggestScheduleInput) => {
+    return suggestSocialSchedule(input, actor);
+  }, [actor]);
+
   const pendingApprovalCount = useMemo(() => {
     if (!workspace) return 0;
     const pendingPlans = workspace.plans.filter((p) => p.status === "pending_review").length;
@@ -292,6 +308,8 @@ export function SocialWorkspaceProvider({ children }: { children: ReactNode }) {
     resumeAllAgents,
     connectChannel,
     disconnectChannel,
+    draftCaption,
+    suggestSchedule,
   }), [
     workspace,
     loading,
@@ -321,6 +339,8 @@ export function SocialWorkspaceProvider({ children }: { children: ReactNode }) {
     resumeAllAgents,
     connectChannel,
     disconnectChannel,
+    draftCaption,
+    suggestSchedule,
   ]);
 
   return <SocialWorkspaceContext.Provider value={value}>{children}</SocialWorkspaceContext.Provider>;
