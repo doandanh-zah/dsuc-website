@@ -15,7 +15,7 @@ export type MockQuestionRow = {
   id: string;
   lesson_id: string;
   prompt: string;
-  kind: "choice" | "text" | "code";
+  kind: "choice" | "multi_choice" | "text" | "code";
   options: { id: string; text: string }[] | null;
   correct_answer: string | string[] | null;
   explanation: string | null;
@@ -41,6 +41,9 @@ export type MockExerciseRow = {
   official_tests: unknown;
   /** Admin-only reference solution; never copied into public_config or the learner payload. */
   solution_files?: Record<string, string> | null;
+  created_by?: { id: string; display_name: string | null } | null;
+  created_via_agent?: { client_id: string; client_name: string } | null;
+  updated_at?: string;
 };
 
 const DEFAULT_POLICY: MockTestPolicy = { time_limit_minutes: 15, pass_percent: 70, max_attempts: 3, cooldown_minutes: 30, is_final: false, shuffle_questions: false, questions_per_attempt: null };
@@ -64,6 +67,19 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
         ],
         correct_answer: "b",
         explanation: "Chỉ mint authority được phép tạo thêm token.",
+      }),
+      q("aq-2-2-2", "l-2-2", 2, {
+        prompt: "Những account nào cần có trong lệnh token::mint_to?",
+        kind: "multi_choice",
+        options: [
+          { id: "a", text: "mint" },
+          { id: "b", text: "to (token account nhận)" },
+          { id: "c", text: "authority (mint authority)" },
+          { id: "d", text: "validator" },
+        ],
+        correct_answer: ["a", "b", "c"],
+        explanation: "token::MintTo nhận mint, to và authority.",
+        shuffle_options: true,
       }),
       q("aq-3-3-1", "l-3-3", 1, {
         prompt: "PDA được suy ra từ seeds và gì?",
@@ -123,6 +139,9 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
           { name: "không gửi giao dịch tới mainnet" },
           { name: "báo lỗi CounterFull đúng thông điệp" },
         ],
+        created_by: { id: "u-minh", display_name: "Nguyễn Minh Anh" },
+        created_via_agent: { client_id: "ag-dsuc-author", client_name: "DSUC Author Bot" },
+        updated_at: "2026-11-23T08:15:00.000Z",
       },
       // Queue of "Duyệt bài code": one approved by a President (mock-exercise-approvals.ts), one incomplete.
       {
@@ -152,6 +171,9 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
           hints: [],
         },
         official_tests: [{ name: "số dư token account tăng 100", expect: { delta: 100 } }],
+        created_by: { id: "u-danh", display_name: "Đoàn Thành Danh" },
+        created_via_agent: null,
+        updated_at: "2026-11-22T14:20:00.000Z",
       },
       {
         id: "ex-sol-transfer",
@@ -170,6 +192,9 @@ function seed(courseId: string): { questions: MockQuestionRow[]; exercises: Mock
           hints: [],
         },
         official_tests: [],
+        created_by: { id: "u-khoa", display_name: "Trần Minh Khoa" },
+        created_via_agent: null,
+        updated_at: "2026-11-21T09:30:00.000Z",
       },
     ],
   };
@@ -207,14 +232,25 @@ function draftLessonOwner(catalog: MockCatalog, lessonId: string): { index: numb
 /** §4 checks for one question; throws 422 with the field. */
 export function checkQuestion(q: Pick<MockQuestionRow, "prompt" | "kind" | "options" | "correct_answer" | "explanation" | "shuffle_options">): void {
   if (q.shuffle_options != null && typeof q.shuffle_options !== "boolean") throw invalid("shuffle_options");
-  if (q.shuffle_options && q.kind !== "choice") throw invalid("shuffle_options");
+  if (q.shuffle_options && q.kind !== "choice" && q.kind !== "multi_choice") throw invalid("shuffle_options");
   if (typeof q.prompt !== "string" || !q.prompt.trim() || q.prompt.length > 20000) throw invalid("prompt");
-  if (!["choice", "text", "code"].includes(q.kind)) throw invalid("kind");
+  if (!["choice", "multi_choice", "text", "code"].includes(q.kind)) throw invalid("kind");
   if (q.explanation != null && (typeof q.explanation !== "string" || q.explanation.length > 20000)) throw invalid("explanation");
   const keys = q.correct_answer == null ? [] : Array.isArray(q.correct_answer) ? q.correct_answer : [q.correct_answer];
   if (q.kind === "code") {
     if (q.options != null) throw invalid("options");
     if (q.correct_answer != null) throw invalid("correct_answer");
+    return;
+  }
+  if (q.kind === "multi_choice") {
+    const options = q.options;
+    if (!Array.isArray(options) || options.length < 2 || options.length > 20) throw invalid("options");
+    const ids = options.map((o) => o?.id);
+    if (ids.some((x) => typeof x !== "string" || !x || x.length > 100) || new Set(ids).size !== ids.length) throw invalid("options");
+    if (options.some((o) => typeof o.text !== "string" || !o.text.trim() || o.text.length > 4000)) throw invalid("options");
+    if (!Array.isArray(q.correct_answer) || !keys.length || keys.length > 20) throw invalid("correct_answer");
+    if (keys.some((k) => typeof k !== "string" || !k.trim() || k.length > 4000) || new Set(keys).size !== keys.length) throw invalid("correct_answer");
+    if (keys.some((k) => !ids.includes(k))) throw invalid("correct_answer");
     return;
   }
   if (!keys.length || keys.length > 20 || keys.some((k) => typeof k !== "string" || !k.trim() || k.length > 4000)) throw invalid("correct_answer");
@@ -431,6 +467,9 @@ function exercises(method: string, rowId: string | null, params: URLSearchParams
       public_config: config,
       official_tests: input.official_tests ?? [],
       solution_files: (input.solution_files ?? null) as Record<string, string> | null,
+      created_by: { id: me.id, display_name: me.display_name ?? null },
+      created_via_agent: null,
+      updated_at: new Date().toISOString(),
     };
     const course = catalog.courses[owner.index];
     touch(catalog, owner.index, { exercises: [...exercisesOf(course), row] });
@@ -454,7 +493,15 @@ function exercises(method: string, rowId: string | null, params: URLSearchParams
   unknownFields(input, EXERCISE_FIELDS);
   if ("lesson_id" in input && input.lesson_id !== before.lesson_id) throw new ApiError(409, "id_conflict", "Không chuyển bài Playground sang bài khác (mock).");
   checkExerciseInput(input);
-  const after = { ...before, ...input, id: before.id, lesson_id: before.lesson_id } as MockExerciseRow;
+  const after = {
+    ...before,
+    ...input,
+    id: before.id,
+    lesson_id: before.lesson_id,
+    created_by: { id: me.id, display_name: me.display_name ?? null },
+    created_via_agent: null,
+    updated_at: new Date().toISOString(),
+  } as MockExerciseRow;
   // Like the backend: once linked, the question of an exercise never changes or goes away.
   if (before.public_config.question_id !== undefined && after.public_config.question_id !== before.public_config.question_id) {
     throw new ApiError(409, "id_conflict", "Exercise question ownership is immutable (mock).");

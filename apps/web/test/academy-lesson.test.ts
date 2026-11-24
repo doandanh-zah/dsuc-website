@@ -121,6 +121,19 @@ describe("lesson mock", () => {
     ]);
   });
 
+  it("grades multi_choice lesson answers by exact set match and rejects malformed inputs", async () => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    for (const bad of ["a", [], ["a", "a"], ["a", "unknown"]]) {
+      await expect(mockFetch("/lessons/l-2-2/answers", post({ question_id: "q4", answer: bad }), me)).rejects.toMatchObject({ status: 422 });
+    }
+    const partial = await mockFetch("/lessons/l-2-2/answers", post({ question_id: "q4", answer: ["a", "b"] }), me);
+    expect(partial).toMatchObject({ question_id: "q4", answer: ["a", "b"], correct: false, correct_answer: null });
+    const exact = await mockFetch("/lessons/l-2-2/answers", post({ question_id: "q4", answer: ["c", "a", "b"] }), me);
+    expect(exact).toMatchObject({ question_id: "q4", answer: ["c", "a", "b"], correct: true, correct_answer: null });
+    const d = parseLessonDetail(await mockFetch("/lessons/l-2-2", undefined, me));
+    expect(d?.answers.find((a) => a.question_id === "q4")).toMatchObject({ answer: ["c", "a", "b"], correct: true });
+  });
+
   it("marks a lesson done and raises course progress", async () => {
     vi.stubGlobal("localStorage", memoryStorage());
     const res = (await mockFetch("/lessons/l-2-3/complete", { method: "POST" }, me)) as { course_progress: number };

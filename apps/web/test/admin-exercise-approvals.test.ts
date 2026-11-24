@@ -39,8 +39,27 @@ describe("exercise approval contract", () => {
       approval_id: null,
       official_tests: [{ name: "<b>x</b>" }],
       public_tests: [{ name: "a" }, { nope: 1 }],
+      created_by: { id: "u1", display_name: "Nguyễn Minh Anh" },
+      created_via_agent: { client_id: "ag-1", client_name: "DSUC Author Bot" },
+      updated_at: "2026-11-23T08:15:00.000Z",
+      description: "Viết hàm tăng counter.",
+      files: [
+        { path: "client/main.ts", content: "export {}", readonly: false, language: "typescript" },
+        { path: "", content: "drop me" },
+      ],
+      solution_files: { "client/main.ts": "SECRET" },
     });
-    expect(item).toMatchObject({ status: "pending", public_tests: ["a"], source: null });
+    expect(item).toMatchObject({
+      status: "pending",
+      public_tests: ["a"],
+      source: null,
+      created_by: { id: "u1", display_name: "Nguyễn Minh Anh" },
+      created_via_agent: { client_id: "ag-1", client_name: "DSUC Author Bot" },
+      updated_at: "2026-11-23T08:15:00.000Z",
+      description: "Viết hàm tăng counter.",
+      files: [{ path: "client/main.ts", content: "export {}", readonly: false, language: "typescript" }],
+    });
+    expect(Object.hasOwn(item!, "solution_files")).toBe(false);
     expect(parseApprovalItem({ title: "no id" })).toBeNull();
     expect(parseApprovalItem({ exercise_id: "e", course_id: "c", lesson_id: "l", status: "weird" })?.status).toBe("incomplete");
     expect(parseQueue({ can_approve: "yes", exercises: [null], approvals: [{}] })).toEqual({ can_approve: false, exercises: [], approvals: [] });
@@ -87,7 +106,13 @@ describe("mock /admin/exercise-approvals", () => {
     expect(waiting(q).map((e) => e.exercise_id)).toEqual(expect.arrayContaining(["ex-counter-limit", "ex-sol-transfer"]));
     const mint = approved(q)[0];
     expect(approvalOf(q, mint)?.approved_by.display_name).toBe("Đoàn Thành Danh");
-    expect(JSON.stringify(q.exercises.find((e) => e.exercise_id === "ex-counter-limit")?.official_tests)).toContain("CounterFull");
+    const counter = q.exercises.find((e) => e.exercise_id === "ex-counter-limit")!;
+    expect(JSON.stringify(counter.official_tests)).toContain("CounterFull");
+    expect(counter.created_by).toEqual({ id: "u-minh", display_name: "Nguyễn Minh Anh" });
+    expect(counter.created_via_agent).toEqual({ client_id: "ag-dsuc-author", client_name: "DSUC Author Bot" });
+    expect(counter.updated_at).toBe("2026-11-23T08:15:00.000Z");
+    expect(counter.description).toContain("Gọi increment");
+    expect(counter.files.map((f) => f.path)).toContain("client/increment.ts");
   });
 
   it("approves the reviewed digest, refuses a stale one, revokes once", async () => {

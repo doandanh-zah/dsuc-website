@@ -18,6 +18,7 @@ import {
   ExternalLinkIcon,
   InfoIcon,
   LockIcon,
+  ZapIcon,
 } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
@@ -33,18 +34,18 @@ import {
   revokedApprovals,
   shortDigest,
   waiting,
+  type ApprovalAgent,
   type ApprovalItem,
   type ApprovalQueue,
   type ApprovalStatus,
   type ExerciseApproval,
 } from "@/lib/admin/exercise-approvals";
-import { adminExercisesApi, exerciseEditPath, shortAddress, type ExerciseDraft } from "@/lib/admin/exercise-config";
-import { formatDateTime } from "@/lib/admin/format";
+import { exerciseEditPath, shortAddress } from "@/lib/admin/exercise-config";
+import { formatDateTime, relativeTime } from "@/lib/admin/format";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 
 const api = exerciseApprovalsApi(apiFetch);
-const exercisesApi = adminExercisesApi(apiFetch);
 
 type Tab = "waiting" | "approved";
 const TABS: { key: Tab; label: string }[] = [
@@ -87,6 +88,35 @@ function StatusTag({ status }: { status: ApprovalStatus }) {
   return <span className={`type-micro shrink-0 rounded-sm px-2 py-1 ${STATUS_STYLES[status]}`}>{APPROVAL_STATUS_LABELS[status]}</span>;
 }
 
+/** Same "⚡ Agent · <client>" chip style as Admin · Audit log (Figma 161:7411 / 163:6769). */
+function AgentChip({ agent }: { agent: ApprovalAgent }) {
+  return (
+    <span className="type-micro inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm bg-(--blue-muted) px-[6px] py-[2px] text-(--role-member) uppercase" title={`Agent · ${agent.client_name}`}>
+      <ZapIcon size={12} className="shrink-0 text-(--role-member)" />
+      <span className="truncate">Agent · {agent.client_name}</span>
+    </span>
+  );
+}
+
+function CreatorInfo({ item, stacked = false }: { item: Pick<ApprovalItem, "created_by" | "created_via_agent">; stacked?: boolean }) {
+  const name = item.created_by?.display_name ?? (item.created_by ? "—" : "Hệ thống");
+  return (
+    <span className={`flex min-w-0 gap-1 ${stacked ? "flex-col items-start" : "flex-wrap items-center gap-x-2"}`}>
+      <span className={`type-body-s max-w-full truncate ${item.created_by ? "text-fg" : "text-soft"}`}>{name}</span>
+      {item.created_via_agent && <AgentChip agent={item.created_via_agent} />}
+    </span>
+  );
+}
+
+function UpdatedAt({ iso }: { iso: string | null }) {
+  if (!iso) return <span className="type-micro text-dim">—</span>;
+  return (
+    <time dateTime={iso} title={formatDateTime(iso)} className="type-micro whitespace-nowrap text-dim">
+      {relativeTime(iso)}
+    </time>
+  );
+}
+
 /** Program Id shortened, with copy and a devnet explorer link. */
 function ProgramId({ address, onCopied, long = false }: { address: string | null; onCopied: (text: string) => void; long?: boolean }) {
   if (!address) return <span className="type-body-s text-dim">Chưa có</span>;
@@ -116,8 +146,8 @@ function ProgramId({ address, onCopied, long = false }: { address: string | null
 /**
  * Admin · "Duyệt bài code" (Figma 163:6769 / 164:7232 list, 163:6937 / 164:7313 detail, 163:7207 confirm,
  * 164:6948 states). Every admin reads the queue; only a President / Vice President (`can_approve`) approves
- * or revokes. The queue has no author or updated_at yet (docs/STATUS-fe.md "Cần Backend"), so those columns
- * of the frame are not shown.
+ * or revokes. Each item includes `created_by`, `created_via_agent`, `updated_at`, `description`, and public
+ * `files` directly from `GET /admin/exercise-approvals` (never `solution_files`).
  */
 export function ExerciseApprovalsAdmin() {
   const { setPendingExercises } = useAdminCounts();
@@ -392,6 +422,12 @@ function ApprovalTable({ rows, queue, onOpen, onCopied }: { rows: ApprovalItem[]
               Program Id (devnet)
             </th>
             <th scope="col" className="px-5 py-3 font-normal">
+              Người tạo
+            </th>
+            <th scope="col" className="px-5 py-3 font-normal">
+              Cập nhật
+            </th>
+            <th scope="col" className="px-5 py-3 font-normal">
               Trạng thái
             </th>
             <th scope="col" className="w-12 px-3 py-3">
@@ -408,11 +444,17 @@ function ApprovalTable({ rows, queue, onOpen, onCopied }: { rows: ApprovalItem[]
                   <span className="type-micro text-dim">{place(x)}</span>
                 </button>
               </td>
-              <td className="max-w-[280px] px-5 py-4 align-middle">
+              <td className="max-w-[240px] px-5 py-4 align-middle">
                 <span className="type-body-s line-clamp-2 text-soft">{x.question_prompt ?? "Chưa gắn câu Bài code"}</span>
               </td>
               <td className="px-5 py-4 align-middle">
                 <ProgramId address={x.program_id} onCopied={onCopied} />
+              </td>
+              <td className="max-w-[200px] px-5 py-4 align-middle">
+                <CreatorInfo item={x} stacked />
+              </td>
+              <td className="px-5 py-4 align-middle">
+                <UpdatedAt iso={x.updated_at} />
               </td>
               <td className="px-5 py-4 align-middle">
                 <span className="flex flex-col items-start gap-1">
@@ -446,6 +488,10 @@ function ApprovalCards({ rows, queue, onOpen, onCopied }: { rows: ApprovalItem[]
           </div>
           <p className="type-micro text-dim">{place(x)}</p>
           {x.question_prompt && <p className="type-body-s line-clamp-2 text-soft">{x.question_prompt}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CreatorInfo item={x} />
+            <UpdatedAt iso={x.updated_at} />
+          </div>
           <div className="flex items-center justify-between gap-3">
             <ProgramId address={x.program_id} onCopied={onCopied} />
             {approvedLine(queue, x) && <span className="type-micro text-right text-dim">{approvedLine(queue, x)}</span>}
@@ -516,21 +562,10 @@ function ApprovalDetail({
   onApprove: () => void;
   onRevoke: (approvalId: string) => void;
 }) {
-  const [draft, setDraft] = useState<ExerciseDraft | null | "error">(null);
   const [file, setFile] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    exercisesApi.get(item.exercise_id).then(
-      (ex) => alive && setDraft(ex ? ex.draft : "error"),
-      () => alive && setDraft("error"),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [item.exercise_id]);
 
   const approval = approvalOf(queue, item);
-  const files = draft && draft !== "error" ? draft.files : [];
+  const files = item.files;
   const current = files[file] ?? files[0];
   const canAct = queue.can_approve && item.status === "pending" && !stale && item.test_digest !== null;
   const editHref = exerciseEditPath(item.course_id, item.lesson_id, item.exercise_id);
@@ -563,6 +598,14 @@ function ApprovalDetail({
           {place(item)}
           {item.question_prompt ? ` · “${item.question_prompt.length > 80 ? `${item.question_prompt.slice(0, 79)}…` : item.question_prompt}”` : ""}
         </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CreatorInfo item={item} />
+          {item.updated_at && (
+            <span className="type-micro text-dim">
+              Cập nhật <UpdatedAt iso={item.updated_at} />
+            </span>
+          )}
+        </div>
         <div className="flex flex-col gap-1">
           <span className="type-micro text-dim">Program Id · devnet</span>
           <ProgramId address={item.program_id} onCopied={onCopied} long />
@@ -599,13 +642,7 @@ function ApprovalDetail({
         )}
 
         <Section title="Đề bài">
-          {draft === null ? (
-            <p className="type-body-s text-dim">Đang tải đề bài…</p>
-          ) : draft === "error" ? (
-            <p className="type-body-s text-danger">Không đọc được đề bài và file mẫu.</p>
-          ) : (
-            <p className="type-body-s whitespace-pre-wrap text-fg">{draft.description || "Chưa có đề bài."}</p>
-          )}
+          <p className="type-body-s whitespace-pre-wrap text-fg">{item.description || "Chưa có đề bài."}</p>
         </Section>
 
         {files.length > 0 && current && (
@@ -635,7 +672,7 @@ function ApprovalDetail({
                       onClick={() => setFile(i)}
                       className={`type-micro flex items-center gap-1.5 rounded-sm px-2.5 py-2 ${i === file ? "bg-surface-selected text-fg" : "text-soft hover:text-fg"}`}
                     >
-                      {f.role !== "editable" && <LockIcon size={12} />}
+                      {f.readonly && <LockIcon size={12} />}
                       {f.path}
                     </button>
                   ))}

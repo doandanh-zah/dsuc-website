@@ -178,8 +178,8 @@ export function TestResultView({
                 {!r.correct && (
                   <p className="type-micro pl-[26px] text-dim">
                     {t.yourChoiceLabel(
-                      Array.isArray(r.your_answer) ? r.your_answer.join(", ") : (r.your_answer ?? t.blankAnswer),
-                      Array.isArray(r.correct_answer) ? r.correct_answer.join(", ") : (r.correct_answer ?? "—"),
+                      Array.isArray(r.your_answer) ? (r.your_answer.length ? r.your_answer.join(", ") : t.blankAnswer) : (r.your_answer ?? t.blankAnswer),
+                      Array.isArray(r.correct_answer) ? (r.correct_answer.length ? r.correct_answer.join(", ") : "—") : (r.correct_answer ?? "—"),
                     )}
                     {r.explanation ? `. ${r.explanation}` : ""}
                   </p>

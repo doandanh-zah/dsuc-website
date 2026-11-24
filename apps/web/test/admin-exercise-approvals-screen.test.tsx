@@ -59,10 +59,14 @@ afterEach(() => {
 });
 
 describe("Duyệt bài code", () => {
-  it("lists waiting and approved exercises and opens one by URL", async () => {
+  it("lists waiting and approved exercises with creator/agent metadata and opens one by URL", async () => {
     await mount();
     expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Chờ duyệt · 2");
+    expect(host.textContent).toContain("Người tạo");
+    expect(host.textContent).toContain("Cập nhật");
     expect(host.textContent).toContain("Counter có giới hạn");
+    expect(host.textContent).toContain("Nguyễn Minh Anh");
+    expect(host.textContent).toContain("Agent · DSUC Author Bot");
     expect(host.textContent).toContain("Chưa đủ");
     expect(host.textContent).not.toContain("Mint token qua CPI");
     await act(async () => button("Đã duyệt · 1")!.click());
@@ -72,10 +76,15 @@ describe("Duyệt bài code", () => {
     expect(nav.replace).toHaveBeenCalledWith("/admin/exercise-approvals?exercise=ex-mint-cpi");
   });
 
-  it("shows what is approved, as plain text, and approves after the reviewer confirms", async () => {
+  it("shows description and starter files directly without an extra exercises fetch, and approves after confirming", async () => {
     await mount("exercise=ex-counter-limit");
+    // Backend #187: detail uses description & files from /admin/exercise-approvals with no extra /admin/tables/exercises fetch.
+    expect(calls).toEqual(["GET /admin/exercise-approvals"]);
     const d = dialog("Duyệt bài code: Counter có giới hạn")!;
+    expect(d.textContent).toContain("Nguyễn Minh Anh");
+    expect(d.textContent).toContain("Agent · DSUC Author Bot");
     expect(d.textContent).toContain("Gọi increment cho tới khi counter đạt 1000");
+    expect(d.textContent).toContain("client/increment.ts");
     expect(d.textContent).toContain("trạng thái on-chain: count tăng đúng 1");
     expect(d.querySelector("pre script, pre b")).toBeNull();
     expect(d.textContent).toMatch(/[0-9a-f]{64}/);

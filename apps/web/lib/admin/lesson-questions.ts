@@ -10,10 +10,11 @@
 //   GET    /admin/tables/exercises?filter[lesson_id]=<id>              → exercises a code question can link to
 //   PATCH  /admin/tables/exercises/<id> { public_config }              (public_config.question_id = the question)
 //
-// Product decisions (owner, 2026-11-22): question kinds are "Một đáp án" (choice, one correct id), "Điền"
-// (text) and "Bài code"; no multi-select yet (issue #162). No shared bank: "Sao chép câu từ bài khác"
-// POSTs a new question with this lesson's id. Answer keys and explanations exist only in this admin API.
-// Since backend #170 (issue #162): `shuffle_options` on choice questions, `shuffle_questions`,
+// Product decisions: question kinds are "Một đáp án" (choice, one correct id), "Chọn nhiều đáp án"
+// (multi_choice, exact set of 1+ correct ids), "Điền" (text) and "Bài code". No shared bank:
+// "Sao chép câu từ bài khác" POSTs a new question with this lesson's id. Answer keys and explanations
+// exist only in this admin API.
+// Backend #170 & #188: `shuffle_options` on `choice` and `multi_choice` questions, `shuffle_questions`,
 // `questions_per_attempt` and the read-only `attempt_count` on tests. Nothing else is sent: the tables
 // reject unknown fields.
 
@@ -43,9 +44,14 @@ export const QUESTION_LIMITS = {
   perLesson: 200,
 } as const;
 
-export type QuestionKind = "choice" | "text" | "code";
-export const QUESTION_KINDS: readonly QuestionKind[] = ["choice", "text", "code"];
-export const QUESTION_KIND_LABELS: Record<QuestionKind, string> = { choice: "Một đáp án", text: "Điền", code: "Bài code" };
+export type QuestionKind = "choice" | "multi_choice" | "text" | "code";
+export const QUESTION_KINDS: readonly QuestionKind[] = ["choice", "multi_choice", "text", "code"];
+export const QUESTION_KIND_LABELS: Record<QuestionKind, string> = {
+  choice: "Một đáp án",
+  multi_choice: "Chọn nhiều đáp án",
+  text: "Điền",
+  code: "Bài code",
+};
 
 export type Option = { id: string; text: string };
 
@@ -59,7 +65,7 @@ export type AdminQuestionRow = {
   correct_answer: string | string[] | null;
   explanation: string | null;
   sort_order: number | null;
-  /** choice only: learners get the options in random order (server side). */
+  /** choice & multi_choice only: learners get the options in random order (server side). */
   shuffle_options: boolean;
 };
 
@@ -102,23 +108,28 @@ export function sortQuestions(rows: AdminQuestionRow[]): AdminQuestionRow[] {
 export type QuestionDraft = {
   kind: QuestionKind;
   prompt: string;
-  /** choice: options with stable ids ("a", "b" …). */
+  /** choice & multi_choice: options with stable ids ("a", "b" …). */
   options: Option[];
   /** choice: id of the one correct option. */
   correct: string | null;
+  /** multi_choice: ids of all correct options (1+, unique). */
+  correctMany: string[];
   /** text: every accepted answer (matching trims, collapses spaces, ignores case). */
   answers: string[];
   explanation: string;
-  /** choice: "Xáo thứ tự phương án". */
+  /** choice & multi_choice: "Xáo thứ tự phương án". */
   shuffle: boolean;
 };
+
+const isOptionKind = (kind: QuestionKind) => kind === "choice" || kind === "multi_choice";
 
 export function emptyQuestion(kind: QuestionKind = "choice"): QuestionDraft {
   return {
     kind,
     prompt: "",
-    options: kind === "choice" ? [{ id: "a", text: "" }, { id: "b", text: "" }] : [],
+    options: isOptionKind(kind) ? [{ id: "a", text: "" }, { id: "b", text: "" }] : [],
     correct: null,
+    correctMany: [],
     answers: kind === "text" ? [""] : [],
     explanation: "",
     shuffle: false,
@@ -128,20 +139,37 @@ export function emptyQuestion(kind: QuestionKind = "choice"): QuestionDraft {
 /** A stored row as an editor draft. A choice row with several accepted ids keeps the first (one answer only). */
 export function questionDraft(row: AdminQuestionRow): QuestionDraft {
   const list = Array.isArray(row.correct_answer) ? row.correct_answer : row.correct_answer ? [row.correct_answer] : [];
+  const optionIds = new Set((row.options ?? []).map((o) => o.id));
   return {
     kind: row.kind,
     prompt: row.prompt,
-    options: row.kind === "choice" ? (row.options ?? []).map((o) => ({ ...o })) : [],
-    correct: row.kind === "choice" ? (list.find((x) => row.options?.some((o) => o.id === x)) ?? null) : null,
+    options: isOptionKind(row.kind) ? (row.options ?? []).map((o) => ({ ...o })) : [],
+    correct: row.kind === "choice" ? (list.find((x) => optionIds.has(x)) ?? null) : null,
+    correctMany: row.kind === "multi_choice" ? [...new Set(list.filter((x) => optionIds.has(x)))] : [],
     answers: row.kind === "text" ? (list.length ? [...list] : [""]) : [],
     explanation: row.explanation ?? "",
-    shuffle: row.kind === "choice" && row.shuffle_options,
+    shuffle: isOptionKind(row.kind) && row.shuffle_options,
   };
 }
 
-/** Switching the kind keeps the prompt and explanation; options and answers start fresh for the new kind. */
+/**
+ * Switching the kind keeps the prompt and explanation; switching between choice and multi_choice also
+ * carries options and shuffle_options across so authors do not lose typed choices.
+ */
 export function withKind(d: QuestionDraft, kind: QuestionKind): QuestionDraft {
   if (d.kind === kind) return d;
+  if (isOptionKind(d.kind) && isOptionKind(kind)) {
+    const options = d.options.length ? d.options.map((o) => ({ ...o })) : [{ id: "a", text: "" }, { id: "b", text: "" }];
+    return {
+      ...emptyQuestion(kind),
+      prompt: d.prompt,
+      explanation: d.explanation,
+      options,
+      shuffle: d.shuffle,
+      correct: kind === "choice" ? (d.correctMany[0] ?? d.correct ?? null) : null,
+      correctMany: kind === "multi_choice" ? (d.correct ? [d.correct] : [...d.correctMany]) : [],
+    };
+  }
   return { ...emptyQuestion(kind), prompt: d.prompt, explanation: d.explanation };
 }
 
@@ -166,6 +194,11 @@ export function questionFields(d: QuestionDraft): Record<string, unknown> {
   if (d.kind === "choice") {
     return { ...base, options: d.options.map((o) => ({ id: o.id, text: o.text.trim() })), correct_answer: d.correct, shuffle_options: d.shuffle };
   }
+  if (d.kind === "multi_choice") {
+    const optionIds = new Set(d.options.map((o) => o.id));
+    const correct = [...new Set(d.correctMany.filter((oid) => optionIds.has(oid)))];
+    return { ...base, options: d.options.map((o) => ({ id: o.id, text: o.text.trim() })), correct_answer: correct, shuffle_options: d.shuffle };
+  }
   if (d.kind === "text") {
     const answers = d.answers.map((a) => a.trim()).filter(Boolean);
     return { ...base, options: null, correct_answer: answers.length === 1 ? answers[0] : answers, shuffle_options: false };
@@ -189,7 +222,7 @@ export function questionProblems(d: QuestionDraft): QuestionProblem[] {
   if (!d.prompt.trim()) add("prompt", "Nhập nội dung câu hỏi.");
   else if (d.prompt.length > QUESTION_LIMITS.prompt) add("prompt", `Tối đa ${QUESTION_LIMITS.prompt.toLocaleString("vi-VN")} ký tự.`);
   if (d.explanation.length > QUESTION_LIMITS.explanation) add("explanation", `Giải thích tối đa ${QUESTION_LIMITS.explanation.toLocaleString("vi-VN")} ký tự.`);
-  if (d.kind === "choice") {
+  if (d.kind === "choice" || d.kind === "multi_choice") {
     if (d.options.length < QUESTION_LIMITS.minOptions) add("options", `Cần ít nhất ${QUESTION_LIMITS.minOptions} phương án.`);
     if (d.options.length > QUESTION_LIMITS.maxOptions) add("options", `Tối đa ${QUESTION_LIMITS.maxOptions} phương án.`);
     d.options.forEach((o, i) => {
@@ -197,7 +230,12 @@ export function questionProblems(d: QuestionDraft): QuestionProblem[] {
       else if (o.text.length > QUESTION_LIMITS.option) add(`options.${i}`, `Phương án ${String.fromCharCode(65 + i)} tối đa ${QUESTION_LIMITS.option} ký tự.`);
     });
     if (new Set(d.options.map((o) => o.id)).size !== d.options.length) add("options", "Mã phương án bị trùng.");
-    if (!d.correct || !d.options.some((o) => o.id === d.correct)) add("correct_answer", "Đánh dấu một phương án đúng.");
+    if (d.kind === "choice") {
+      if (!d.correct || !d.options.some((o) => o.id === d.correct)) add("correct_answer", "Đánh dấu một phương án đúng.");
+    } else {
+      const valid = [...new Set(d.correctMany.filter((x) => d.options.some((o) => o.id === x)))];
+      if (valid.length === 0) add("correct_answer", "Đánh dấu ít nhất một phương án đúng.");
+    }
   }
   if (d.kind === "text") {
     const answers = d.answers.map((a) => a.trim()).filter(Boolean);
@@ -232,20 +270,37 @@ export function reorderPatches(ordered: AdminQuestionRow[]): { id: string; sort_
 /** Rows as the learner API would send them: no answer key, no explanation. */
 export function learnerQuestions(rows: AdminQuestionRow[]): Question[] {
   return rows.map((r): Question =>
-    r.kind === "choice"
-      ? { id: r.id, type: "choice", prompt: r.prompt, options: (r.options ?? []).map((o) => ({ ...o })) }
+    r.kind === "choice" || r.kind === "multi_choice"
+      ? { id: r.id, type: r.kind, prompt: r.prompt, options: (r.options ?? []).map((o) => ({ ...o })) }
       : r.kind === "text"
         ? { id: r.id, type: "text", prompt: r.prompt }
         : { id: r.id, type: "code", prompt: r.prompt, playground_url: null, test_count: null },
   );
 }
 
-/** Grades like the server (§4: choice by option id; text trimmed, spaces collapsed, case ignored). */
+function sameIdSet(given: unknown, expected: string[]): boolean {
+  if (!Array.isArray(given) || given.length === 0 || expected.length === 0) return false;
+  const givenSet = new Set(given);
+  if (givenSet.size !== given.length) return false;
+  const expectedSet = new Set(expected);
+  if (givenSet.size !== expectedSet.size) return false;
+  for (const x of expectedSet) if (!givenSet.has(x)) return false;
+  return true;
+}
+
+/** Grades like the server (§4: choice by option id; multi_choice exact set match; text trimmed, spaces collapsed, case ignored). */
 export function gradeLocally(rows: AdminQuestionRow[]) {
-  return (questionId: string, answer: string): AnswerResult => {
+  return (questionId: string, answer: string | string[]): AnswerResult => {
     const row = rows.find((r) => r.id === questionId);
     const keys = !row?.correct_answer ? [] : Array.isArray(row.correct_answer) ? row.correct_answer : [row.correct_answer];
-    const correct = row?.kind === "choice" ? keys.includes(answer) : row?.kind === "text" ? keys.some((k) => normalizeAnswer(k) === normalizeAnswer(answer)) : false;
+    const correct =
+      row?.kind === "choice"
+        ? typeof answer === "string" && keys.includes(answer)
+        : row?.kind === "multi_choice"
+          ? sameIdSet(answer, keys)
+          : row?.kind === "text"
+            ? typeof answer === "string" && keys.some((k) => normalizeAnswer(k) === normalizeAnswer(answer))
+            : false;
     return { question_id: questionId, answer, correct, correct_answer: null, explanation: null };
   };
 }

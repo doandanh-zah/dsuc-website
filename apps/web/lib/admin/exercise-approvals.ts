@@ -8,9 +8,11 @@
 // President approves or revokes (`can_approve`). An approval covers one exact (program_id, test_digest)
 // pair: editing program_id or official_tests needs a new one. 409 `stale_exercise` = the tests changed
 // since the reviewer read them; 409 `already_revoked`; 422 `invalid_exercise` = content incomplete.
-// The queue has no author or updated_at (docs/STATUS-fe.md "Cần Backend"): the screen does not show them.
+// Backend #187 adds `created_by`, `created_via_agent`, `updated_at`, `description`, and public `files`
+// directly to each `ExerciseApprovalItem` (never `solution_files`).
 
 import type { ApiFetch } from "@/lib/api/client";
+import type { ExerciseFile } from "@/lib/api/learner-types";
 import { id, isRecord, text, timestamp } from "./parse";
 
 export const EXERCISE_APPROVAL_PATHS = {
@@ -23,6 +25,8 @@ export type ApprovalStatus = "approved" | "pending" | "incomplete";
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = { approved: "Đã duyệt", pending: "Chờ duyệt", incomplete: "Chưa đủ" };
 
 export type ApprovalActor = { id: string; display_name: string | null };
+export type ApprovalAgent = { client_id: string; client_name: string };
+export type ApprovalFile = ExerciseFile;
 
 export type ExerciseApproval = {
   id: string;
@@ -55,16 +59,42 @@ export type ApprovalItem = {
   official_tests: unknown;
   /** Public test names learners see. */
   public_tests: string[];
+  /** Administrator who most recently created or updated this exercise, or null for legacy rows. */
+  created_by: ApprovalActor | null;
+  /** Agent client metadata when the most recent create/update went through MCP. */
+  created_via_agent: ApprovalAgent | null;
+  /** ISO timestamp of the most recent create/update on this exercise. */
+  updated_at: string | null;
+  /** Public problem description from public_config, or null when unset. */
+  description: string | null;
+  /** Public starter files from public_config (never includes solution_files). */
+  files: ApprovalFile[];
 };
 
 export type ApprovalQueue = { can_approve: boolean; exercises: ApprovalItem[]; approvals: ExerciseApproval[] };
 
 const STATUSES: readonly ApprovalStatus[] = ["approved", "pending", "incomplete"];
+const FILE_LANGUAGES: readonly ApprovalFile["language"][] = ["typescript", "rust", "toml", "json", "markdown", "text"];
 
 function actor(v: unknown): ApprovalActor | null {
   if (!isRecord(v)) return null;
   const actorId = id(v.id);
   return actorId ? { id: actorId, display_name: text(v.display_name) } : null;
+}
+
+function agent(v: unknown): ApprovalAgent | null {
+  if (!isRecord(v)) return null;
+  const clientId = id(v.client_id);
+  const clientName = text(v.client_name);
+  return clientId && clientName ? { client_id: clientId, client_name: clientName } : null;
+}
+
+function parseFile(v: unknown): ApprovalFile | null {
+  if (!isRecord(v)) return null;
+  const path = text(v.path);
+  if (!path || typeof v.content !== "string") return null;
+  const language = FILE_LANGUAGES.find((l) => l === v.language) ?? "text";
+  return { path, content: v.content, readonly: v.readonly === true, language };
 }
 
 export function parseApproval(v: unknown): ExerciseApproval | null {
@@ -112,6 +142,11 @@ export function parseApprovalItem(v: unknown): ApprovalItem | null {
     public_tests: (Array.isArray(v.public_tests) ? v.public_tests : [])
       .map((t) => (isRecord(t) ? text(t.name) : null))
       .filter((n): n is string => n !== null),
+    created_by: actor(v.created_by),
+    created_via_agent: agent(v.created_via_agent),
+    updated_at: timestamp(v.updated_at),
+    description: typeof v.description === "string" && v.description.trim() !== "" ? v.description : null,
+    files: (Array.isArray(v.files) ? v.files : []).map(parseFile).filter((f): f is ApprovalFile => f !== null),
   };
 }
 

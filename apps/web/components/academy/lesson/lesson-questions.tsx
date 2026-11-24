@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
-import { CheckCircleIcon, CodeIcon, ExternalLinkIcon, FileTextIcon, AlertCircleIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, CheckCircleIcon, CheckIcon, CodeIcon, ExternalLinkIcon, FileTextIcon } from "@/components/ui/icons";
 import { apiFetch } from "@/lib/api/client";
 import { useLocale } from "@/lib/i18n";
 import { getAcademyCopy, type AcademyCopy } from "@/lib/i18n/academy";
@@ -12,11 +12,12 @@ import {
   type AnswerResult,
   type ChoiceQuestion,
   type CodeQuestion,
+  type MultiChoiceQuestion,
   type Question,
   type TextQuestion,
 } from "@/lib/academy/lesson";
 
-type Submit = (questionId: string, answer: string) => Promise<void>;
+type Submit = (questionId: string, answer: string | string[]) => Promise<void>;
 
 function Feedback({ result, expected, copy }: { result: AnswerResult; expected?: string | null; copy: AcademyCopy["lesson"] }) {
   const text = result.correct
@@ -94,6 +95,122 @@ function ChoiceItem({ index, q, result, submit, onRetry, copy }: { index: number
           <Feedback result={result} copy={copy} />
           {!result.correct && (
             <Button variant="ghost" size="s" onClick={onRetry}>
+              {copy.retryQuestion}
+            </Button>
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+function MultiChoiceItem({
+  index,
+  q,
+  result,
+  submit,
+  onRetry,
+  copy,
+}: {
+  index: number;
+  q: MultiChoiceQuestion;
+  result: AnswerResult | null;
+  submit: Submit;
+  onRetry: () => void;
+  copy: AcademyCopy["lesson"];
+}) {
+  const [selected, setSelected] = useState<string[]>(() => (Array.isArray(result?.answer) ? result.answer : []));
+  const [busy, setBusy] = useState(false);
+  const titleId = `q-${q.id}`;
+  const active = result && Array.isArray(result.answer) ? result.answer : selected;
+  const expectedSet = new Set(Array.isArray(result?.correct_answer) ? result.correct_answer : []);
+
+  const toggle = (optionId: string) => {
+    if (result || busy) return;
+    setSelected((prev) => (prev.includes(optionId) ? prev.filter((x) => x !== optionId) : [...prev, optionId]));
+  };
+
+  const onCheck = async () => {
+    if (result || busy || selected.length === 0) return;
+    setBusy(true);
+    try {
+      await submit(q.id, selected);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <fieldset className="flex flex-col gap-3" aria-labelledby={titleId} aria-busy={busy || undefined}>
+      <div className="flex flex-col gap-1">
+        <QuestionTitle index={index} q={q} id={titleId} copy={copy} />
+        <p className="type-micro text-dim">{copy.selectMultipleHint}</p>
+      </div>
+      <ul className="flex flex-col gap-2.5">
+        {q.options.map((o) => {
+          const chosen = active.includes(o.id);
+          const isCorrect = Boolean(result && (expectedSet.has(o.id) || (chosen && result.correct)));
+          const isWrong = Boolean(result && chosen && !result.correct && !expectedSet.has(o.id));
+          const state = !result ? (chosen ? "selected" : "idle") : isCorrect ? "correct" : isWrong ? "wrong" : "muted";
+          return (
+            <li key={o.id}>
+              <button
+                type="button"
+                onClick={() => toggle(o.id)}
+                disabled={Boolean(result) || busy}
+                aria-pressed={chosen}
+                className={`type-body-s flex w-full items-center gap-3 rounded-lg border px-3 py-3 text-left transition-colors md:px-4 ${
+                  state === "correct"
+                    ? "border-success/70 bg-success/10 text-fg"
+                    : state === "wrong"
+                      ? "border-danger/70 bg-danger/10 text-fg"
+                      : state === "selected"
+                        ? "border-blue-hover bg-surface-hover text-fg"
+                        : state === "muted"
+                          ? "border-line-subtle bg-bg text-soft"
+                          : "border-line-subtle bg-bg text-fg hover:border-accent"
+                } disabled:cursor-default`}
+              >
+                {state === "correct" ? (
+                  <CheckCircleIcon size={16} className="shrink-0 text-success" />
+                ) : state === "wrong" ? (
+                  <AlertCircleIcon size={16} className="shrink-0 text-danger" />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                      chosen ? "border-blue-hover bg-blue text-fg" : "border-line bg-raised text-transparent"
+                    }`}
+                  >
+                    <CheckIcon size={11} />
+                  </span>
+                )}
+                <span>{o.text}</span>
+                {state === "correct" && <span className="sr-only">{copy.correctOptionSr}</span>}
+                {state === "wrong" && <span className="sr-only">{copy.wrongOptionSr}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!result ? (
+        <div>
+          <Button type="button" variant="secondary" size="s" disabled={selected.length === 0 || busy} onClick={() => void onCheck()}>
+            {copy.checkAnswer}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Feedback result={result} copy={copy} />
+          {!result.correct && (
+            <Button
+              variant="ghost"
+              size="s"
+              onClick={() => {
+                setSelected([]);
+                onRetry();
+              }}
+            >
               {copy.retryQuestion}
             </Button>
           )}
@@ -225,7 +342,7 @@ export function LessonQuestions({
    * Grades in the browser instead of POST /lessons/:id/answers. Only the Admin preview ("Xem như học
    * viên") passes it, with answer keys from the admin API; learner pages always ask the server.
    */
-  grade?: (questionId: string, answer: string) => AnswerResult;
+  grade?: (questionId: string, answer: string | string[]) => AnswerResult;
 }) {
   const { locale } = useLocale();
   const copy = getAcademyCopy(locale).lesson;
@@ -283,6 +400,8 @@ export function LessonQuestions({
       {questions.map((q, i) =>
         q.type === "choice" ? (
           <ChoiceItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} copy={copy} />
+        ) : q.type === "multi_choice" ? (
+          <MultiChoiceItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} copy={copy} />
         ) : q.type === "text" ? (
           <TextItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} copy={copy} />
         ) : q.type === "code" ? (
