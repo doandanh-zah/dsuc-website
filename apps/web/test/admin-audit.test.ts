@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseAudit } from "@/lib/admin/audit";
 
 const row = { id: "audit-1", actor_user_id: "user-1", action: "award", table_name: "user_badges", record_id: "badge-1", before: null, after: { source: "badge_automation" }, created_at: "2026-11-20T00:00:00Z" };
@@ -27,23 +27,32 @@ describe("audit actor contract", () => {
 });
 
 import {
+  DEFAULT_AUDIT_FILTERS,
   DIFF_VALUE_MAX,
   SYSTEM_ACTOR,
   actionLabel,
   actorName,
+  actorOptions,
   auditDiffLines,
   auditFilterQuery,
+  auditPath,
   auditSince,
   auditSummary,
   auditTime,
   auditToCsv,
   collectAuditPages,
   filterAudit,
+  hasClientOnlyAuditFilter,
   parseAuditPage,
   readAuditFilters,
   recordLabel,
+  tableOptions,
+  toAuditIsoBound,
+  toAuditServerQuery,
 } from "@/lib/admin/audit-view";
 import type { AdminAudit } from "@/lib/admin/audit";
+import { mockAdminFetch } from "@/lib/api/mock-admin";
+import type { Me } from "@/lib/api/types";
 
 const base: AdminAudit = { id: "a", actor_user_id: "u-1", action: "update", table_name: "courses", record_id: "c-1", before: null, after: null, created_at: "2026-11-17T03:05:00Z", via_agent: null };
 const at = (id: string, patch: Partial<AdminAudit>): AdminAudit => ({ ...base, id, ...patch });
@@ -64,7 +73,7 @@ describe("audit page parsing", () => {
   });
 });
 
-describe("audit filters (client side)", () => {
+describe("audit filters and server query serialization", () => {
   const rows = [
     at("1", { action: "create", table_name: "homepage_stats", created_at: "2026-11-21T00:00:00Z" }),
     at("2", { action: "approve", table_name: "role_requests", created_at: "2026-11-20T00:00:00Z" }),
@@ -72,18 +81,84 @@ describe("audit filters (client side)", () => {
   ];
   const now = Date.parse("2026-11-22T00:00:00Z");
 
-  it("reads and writes the URL, leaving defaults out", () => {
+  it("reads and writes the URL, leaving defaults out and supporting legacy kind params", () => {
     const f = readAuditFilters(new URLSearchParams("kind=role&range=all&actor=system&bogus=1"));
-    expect(f).toEqual({ actor: "system", table: null, kind: "role", range: "all" });
+    expect(f).toEqual({ actor: "system", table: "role_requests", action: null, viaAgent: null, range: "all", since: null, until: null });
     expect(readAuditFilters(new URLSearchParams("kind=nope&range=nope")).range).toBe("7");
-    expect(auditFilterQuery({ actor: null, table: null, kind: null, range: "7" })).toBe("");
-    expect(auditFilterQuery({ actor: null, table: "users", kind: "create", range: "30" })).toBe("table=users&kind=create&range=30");
+    expect(auditFilterQuery(DEFAULT_AUDIT_FILTERS)).toBe("");
+    expect(auditFilterQuery({ ...DEFAULT_AUDIT_FILTERS, table: "users", action: "create", viaAgent: "0", range: "30" })).toBe(
+      "table=users&action=create&via_agent=0&range=30",
+    );
+    expect(readAuditFilters(new URLSearchParams("via_agent=1&action=update&since=2026-11-01T09:00&until=2026-11-20T18:30"))).toEqual({
+      actor: null,
+      table: null,
+      action: "update",
+      viaAgent: "1",
+      range: "custom",
+      since: "2026-11-01T09:00",
+      until: "2026-11-20T18:30",
+    });
   });
 
-  it("filters by kind, table, actor (system = null actor) and time range", () => {
-    const all = { actor: null, table: null, kind: null, range: "all" } as const;
-    expect(filterAudit(rows, { ...all, kind: "role" }, null).map((r) => r.id)).toEqual(["2"]);
-    expect(filterAudit(rows, { ...all, kind: "create" }, null).map((r) => r.id)).toEqual(["1"]);
+  it("serializes all supported server query params and omits system actor", () => {
+    const uuid = "550e8400-e29b-41d4-a716-446655440000";
+    const query = toAuditServerQuery(
+      {
+        actor: uuid,
+        table: "courses",
+        action: "update",
+        viaAgent: "1",
+        range: "custom",
+        since: "2026-11-01T00:00:00Z",
+        until: "2026-11-20T23:59:59Z",
+      },
+      now,
+    );
+    expect(query).toEqual({
+      via_agent: "1",
+      actor_user_id: uuid,
+      table_name: "courses",
+      action: "update",
+      since: "2026-11-01T00:00:00.000Z",
+      until: "2026-11-20T23:59:59.000Z",
+    });
+
+    const path = auditPath("cur-2", query, 25);
+    const parsed = new URL(`https://api.dsuc.website${path}`).searchParams;
+    expect(parsed.get("cursor")).toBe("cur-2");
+    expect(parsed.get("limit")).toBe("25");
+    expect(parsed.get("via_agent")).toBe("1");
+    expect(parsed.get("actor_user_id")).toBe(uuid);
+    expect(parsed.get("table_name")).toBe("courses");
+    expect(parsed.get("action")).toBe("update");
+    expect(parsed.get("since")).toBe("2026-11-01T00:00:00.000Z");
+    expect(parsed.get("until")).toBe("2026-11-20T23:59:59.000Z");
+
+    const directQuery = toAuditServerQuery({ ...DEFAULT_AUDIT_FILTERS, actor: SYSTEM_ACTOR, viaAgent: "0", range: "all" }, now);
+    expect(directQuery).toEqual({ via_agent: "0" });
+    expect(hasClientOnlyAuditFilter({ ...DEFAULT_AUDIT_FILTERS, actor: SYSTEM_ACTOR })).toBe(true);
+    expect(hasClientOnlyAuditFilter({ ...DEFAULT_AUDIT_FILTERS, actor: uuid })).toBe(false);
+  });
+
+  it("converts local date/datetime inputs to inclusive ISO 8601 bounds and rejects invalid dates", () => {
+    const sinceDate = toAuditIsoBound("2026-11-01", "since");
+    const untilDate = toAuditIsoBound("2026-11-01", "until");
+    expect(sinceDate).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    expect(untilDate).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    expect(Date.parse(untilDate!) - Date.parse(sinceDate!)).toBe(86_399_999);
+
+    const sinceMin = toAuditIsoBound("2026-11-01T10:30", "since");
+    const untilMin = toAuditIsoBound("2026-11-01T10:30", "until");
+    expect(Date.parse(untilMin!) - Date.parse(sinceMin!)).toBe(59_999);
+
+    expect(toAuditIsoBound("2026-02-31", "since")).toBeNull();
+    expect(toAuditIsoBound("not-a-date", "until")).toBeNull();
+  });
+
+  it("filters by action, viaAgent, table, actor (system = null actor) and time range", () => {
+    const all = { ...DEFAULT_AUDIT_FILTERS, range: "all" } as const;
+    expect(filterAudit(rows, { ...all, table: "role_requests" }, null).map((r) => r.id)).toEqual(["2"]);
+    expect(filterAudit(rows, { ...all, action: "create" }, null).map((r) => r.id)).toEqual(["1"]);
     expect(filterAudit(rows, { ...all, table: "partners" }, null).map((r) => r.id)).toEqual(["3"]);
     expect(filterAudit(rows, { ...all, actor: SYSTEM_ACTOR }, null).map((r) => r.id)).toEqual(["3"]);
     expect(filterAudit(rows, { ...all, actor: "u-1" }, null).map((r) => r.id)).toEqual(["1", "2"]);
@@ -91,14 +166,96 @@ describe("audit filters (client side)", () => {
     expect(auditSince("all", now)).toBeNull();
   });
 
-  it("keeps only agent rows under the \"Do agent\" chip and reads it back from the URL", () => {
-    const all = { actor: null, table: null, kind: null, range: "all" } as const;
+  it("supports via_agent=1 and via_agent=0 and legacy kind=agent/direct", () => {
+    const all = { ...DEFAULT_AUDIT_FILTERS, range: "all" } as const;
     const withAgent = [at("x", {}), at("y", { via_agent: { client_id: "client-1", client_name: "Trợ lý A" } })];
-    expect(filterAudit(withAgent, { ...all, kind: "agent" }, null).map((r) => r.id)).toEqual(["y"]);
-    expect(readAuditFilters(new URLSearchParams("kind=agent")).kind).toBe("agent");
+    expect(filterAudit(withAgent, { ...all, viaAgent: "1" }, null).map((r) => r.id)).toEqual(["y"]);
+    expect(filterAudit(withAgent, { ...all, viaAgent: "0" }, null).map((r) => r.id)).toEqual(["x"]);
+    expect(readAuditFilters(new URLSearchParams("kind=agent")).viaAgent).toBe("1");
+    expect(readAuditFilters(new URLSearchParams("kind=direct")).viaAgent).toBe("0");
     expect(auditToCsv(withAgent, new Map())).toContain(",Trợ lý A,");
     expect(actionLabel({ action: "create", table_name: "oauth_grants" })).toBe("Cấp quyền agent");
     expect(actionLabel({ action: "revoke", table_name: "oauth_grants" })).toBe("Thu hồi agent");
+  });
+
+  it("keeps known tables and known users in dropdown options even when filtered", () => {
+    expect(tableOptions([], "custom_table")).toContain("courses");
+    expect(tableOptions([], "custom_table")).toContain("custom_table");
+    expect(actorOptions([], null, people)).toEqual(["u-1"]);
+  });
+});
+
+describe("mock GET /admin/audit-log server-side filter parity", () => {
+  const adminMe: Me = {
+    id: "u-khoa",
+    privy_did: "did:privy:mock-u-khoa",
+    email: "khoa.tran@dut.udn.vn",
+    display_name: "Trần Minh Khoa",
+    handle: "minhkhoa",
+    avatar_url: null,
+    socials: null,
+    solana_address: null,
+    role: "member",
+    position: "president",
+    department: "Technical",
+    title: null,
+    bio: null,
+    skills: [],
+    show_wallet: false,
+    member_number: 1,
+    created_at: "2025-01-01T00:00:00Z",
+  };
+
+  const callMock = (query: string) =>
+    mockAdminFetch("GET", "/admin/audit-log", new URLSearchParams(query), undefined, adminMe) as {
+      items: AdminAudit[];
+      next_cursor: string | null;
+    };
+
+  it("filters by via_agent=1 and via_agent=0", () => {
+    const agentOnly = callMock("via_agent=1&limit=50");
+    expect(agentOnly.items.length).toBeGreaterThan(0);
+    expect(agentOnly.items.every((r) => r.via_agent !== null)).toBe(true);
+
+    const directOnly = callMock("via_agent=0&limit=50");
+    expect(directOnly.items.length).toBeGreaterThan(0);
+    expect(directOnly.items.every((r) => r.via_agent === null)).toBe(true);
+  });
+
+  it("filters by actor_user_id, table_name, action, since, until, and paginates with cursor", () => {
+    const byActor = callMock("actor_user_id=u-duong&limit=50");
+    expect(byActor.items.length).toBeGreaterThan(0);
+    expect(byActor.items.every((r) => r.actor_user_id === "u-duong")).toBe(true);
+
+    const byTableAction = callMock("table_name=users&action=lock&limit=50");
+    expect(byTableAction.items.length).toBe(1);
+    expect(byTableAction.items[0].table_name).toBe("users");
+    expect(byTableAction.items[0].action).toBe("lock");
+
+    const fixedNow = Date.parse("2026-11-22T12:00:00.000Z");
+    const spy = vi.spyOn(Date, "now").mockReturnValue(fixedNow);
+    try {
+      const all = callMock("limit=50").items;
+      const target = all[2];
+      const bounded = callMock(`since=${encodeURIComponent(target.created_at)}&until=${encodeURIComponent(target.created_at)}&limit=50`);
+      expect(bounded.items.some((r) => r.id === target.id)).toBe(true);
+      expect(bounded.items.every((r) => r.created_at === target.created_at)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+
+    const page1 = callMock("via_agent=0&limit=2");
+    expect(page1.items).toHaveLength(2);
+    expect(page1.next_cursor).toBe("2");
+    const page2 = callMock("via_agent=0&limit=2&cursor=2");
+    expect(page2.items.length).toBeGreaterThan(0);
+    expect(page2.items.every((r) => !page1.items.some((p) => p.id === r.id))).toBe(true);
+  });
+
+  it("rejects invalid via_agent or timestamp query values with 400", () => {
+    expect(() => callMock("via_agent=maybe")).toThrow();
+    expect(() => callMock("since=2026-11-01")).toThrow();
+    expect(() => callMock("until=not-a-timestamp")).toThrow();
   });
 });
 

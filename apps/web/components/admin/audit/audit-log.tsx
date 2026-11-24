@@ -6,6 +6,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
+import { Field } from "@/components/ui/field";
 import { AlertCircleIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, DownloadIcon, SparkleIcon, ZapIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Toast } from "@/components/ui/toast";
@@ -13,26 +14,33 @@ import type { AdminAudit, AuditAgent } from "@/lib/admin/audit";
 import {
   AUDIT_KINDS,
   AUDIT_RANGES,
+  AUDIT_VIA_AGENT_OPTIONS,
+  DEFAULT_AUDIT_FILTERS,
   DIFF_PREVIEW_LINES,
   SYSTEM_ACTOR,
   actionLabel,
+  actionOptions,
   actionTone,
   actorName,
   actorOptions,
   auditApi,
   auditDiffLines,
   auditFilterQuery,
-  auditSince,
   auditSummary,
   auditTime,
   auditToCsv,
   collectAuditPages,
-  filterAudit,
+  hasClientOnlyAuditFilter,
+  isFiltered,
   readAuditFilters,
   recordLabel,
   tableOptions,
+  toAuditServerQuery,
   type ActionTone,
   type AuditFilters,
+  type AuditKind,
+  type AuditServerQuery,
+  type AuditViaAgent,
   type People,
 } from "@/lib/admin/audit-view";
 import type { AdminPerson } from "@/lib/admin/parse";
@@ -129,23 +137,41 @@ function Diff({ row }: { row: AdminAudit }) {
   );
 }
 
-type Loaded = { items: AdminAudit[]; next: string | null; loadingMore: boolean };
+type Loaded = { key: string; items: AdminAudit[]; next: string | null; loadingMore: boolean; query: AuditServerQuery };
 
-/** Figma "Admin · Audit log" (74:2001 / 74:2200): read only, filters in the URL, rows open a diff. */
+function isKindSelected(filters: AuditFilters, kind: AuditKind): boolean {
+  if (kind === "role") return filters.table === "role_requests";
+  if (kind === "agent") return filters.viaAgent === "1";
+  if (kind === "direct") return filters.viaAgent === "0";
+  return filters.action === kind;
+}
+
+function toggleKindPatch(filters: AuditFilters, kind: AuditKind): Partial<AuditFilters> {
+  if (kind === "role") return { table: filters.table === "role_requests" ? null : "role_requests" };
+  if (kind === "agent") return { viaAgent: filters.viaAgent === "1" ? null : "1" };
+  if (kind === "direct") return { viaAgent: filters.viaAgent === "0" ? null : "0" };
+  return { action: filters.action === kind ? null : kind };
+}
+
+/** Figma "Admin · Audit log" (74:2001 / 74:2200): read only, server-backed filters in the URL, rows open a diff. */
 export function AuditLog() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const filters = readAuditFilters(params);
+  const searchKey = params.toString();
+  const filters = useMemo(() => readAuditFilters(new URLSearchParams(searchKey)), [searchKey]);
+  const filterKey = useMemo(() => auditFilterQuery(filters), [filters]);
 
   const [page, setPage] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [nonce, setNonce] = useState(0);
   const [people, setPeople] = useState<People>(() => new Map());
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const requestKey = `${filterKey}#${nonce}`;
 
   // Names for actor ids: the admin user list, read once. A failure only leaves ids unnamed.
   useEffect(() => {
@@ -167,36 +193,75 @@ export function AuditLog() {
     };
   }, []);
 
+  // Re-fetch from page 1 (cursor = null) whenever server-side filters change.
   useEffect(() => {
     let alive = true;
-    api.list(null).then(
-      (p) => alive && setPage({ items: p.items, next: p.next_cursor, loadingMore: false }),
-      (e: unknown) => alive && setError(message(e)),
+    const query = toAuditServerQuery(filters);
+    api.list(null, query).then(
+      (p) => {
+        if (!alive) return;
+        setError(null);
+        setOpen(new Set());
+        setPage({ key: requestKey, items: p.items, next: p.next_cursor, loadingMore: false, query });
+      },
+      (e: unknown) => {
+        if (!alive) return;
+        setError({ key: requestKey, message: message(e) });
+      },
     );
     return () => {
       alive = false;
     };
-  }, [nonce]);
+    // `requestKey` captures `filterKey` (all fields of `filters`) and `nonce`.
+  }, [requestKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rangeKey = filters.range;
-  // Recomputed when the range changes or new rows arrive, so "7 ngày qua" stays relative to now.
-  const since = useMemo(() => auditSince(rangeKey), [rangeKey, page]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => (page ? filterAudit(page.items, filters, since) : []), [page, filters, since]);
+  const activePage = page && page.key === requestKey ? page : null;
+  const activeError = error && error.key === requestKey ? error.message : null;
+
+  const clientOnlyFilter = hasClientOnlyAuditFilter(filters);
+  const rows = useMemo(() => {
+    if (!activePage) return [];
+    return clientOnlyFilter ? activePage.items.filter((r) => r.actor_user_id === null) : activePage.items;
+  }, [activePage, clientOnlyFilter]);
 
   const setFilter = (patch: Partial<AuditFilters>) => {
-    const q = auditFilterQuery({ ...filters, ...patch });
+    const next: AuditFilters = { ...filters, ...patch };
+    if (patch.range !== undefined && patch.range !== "custom") {
+      next.since = null;
+      next.until = null;
+    }
+    setNotice(null);
+    const q = auditFilterQuery(next);
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  };
+
+  const resetFilters = () => {
+    setNotice(null);
+    const q = auditFilterQuery(DEFAULT_AUDIT_FILTERS);
     router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
   };
 
   const loadMore = async () => {
-    if (!page || page.next === null) return;
-    const cursor = page.next;
-    setPage({ ...page, loadingMore: true });
+    if (!activePage || activePage.next === null) return;
+    const cursor = activePage.next;
+    const query = activePage.query;
+    const key = activePage.key;
+    setPage({ ...activePage, loadingMore: true });
     try {
-      const p = await api.list(cursor);
-      setPage((cur) => (cur && cur.next === cursor ? { items: [...cur.items, ...p.items.filter((r) => !cur.items.some((c) => c.id === r.id))], next: p.next_cursor === cursor ? null : p.next_cursor, loadingMore: false } : cur));
+      const p = await api.list(cursor, query);
+      setPage((cur) =>
+        cur && cur.key === key && cur.next === cursor && cur.query === query
+          ? {
+              key,
+              items: [...cur.items, ...p.items.filter((r) => !cur.items.some((c) => c.id === r.id))],
+              next: p.next_cursor === cursor ? null : p.next_cursor,
+              loadingMore: false,
+              query,
+            }
+          : cur,
+      );
     } catch (e) {
-      setPage((cur) => (cur ? { ...cur, loadingMore: false } : cur));
+      setPage((cur) => (cur && cur.key === key && cur.query === query ? { ...cur, loadingMore: false } : cur));
       setNotice(`Không tải thêm được: ${message(e)}`);
     }
   };
@@ -205,8 +270,9 @@ export function AuditLog() {
     setExporting(true);
     setNotice(null);
     try {
-      const all = await collectAuditPages((c) => api.list(c), CSV_MAX_ROWS);
-      const picked = filterAudit(all, filters, auditSince(filters.range));
+      const query = toAuditServerQuery(filters);
+      const all = await collectAuditPages((c) => api.list(c, query), CSV_MAX_ROWS);
+      const picked = hasClientOnlyAuditFilter(filters) ? all.filter((r) => r.actor_user_id === null) : all;
       const blob = new Blob([auditToCsv(picked, people)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -232,14 +298,16 @@ export function AuditLog() {
       return next;
     });
 
-  const loadedItems = page?.items ?? [];
-  const actorIds = actorOptions(loadedItems, filters.actor);
+  const loadedItems = activePage?.items ?? [];
+  const actorIds = actorOptions(loadedItems, filters.actor, people);
   const actorSelect = [
     { value: SYSTEM_ACTOR, label: "Hệ thống" },
     ...actorIds.map((id) => ({ value: id, label: actorName(id, people) })),
   ];
   const tableSelect = tableOptions(loadedItems, filters.table).map((t) => ({ value: t, label: t }));
-  const narrowed = filters.actor !== null || filters.table !== null || filters.kind !== null;
+  const actionSelect = actionOptions(loadedItems, filters.action);
+  const filtered = isFiltered(filters);
+  const allChipSelected = filters.action === null && filters.viaAgent === null && filters.table !== "role_requests";
 
   return (
     <>
@@ -253,25 +321,15 @@ export function AuditLog() {
         }
       />
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:gap-[10px]">
-        <div role="group" aria-label="Loại thao tác" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 lg:order-last lg:mx-0 lg:mb-[6px] lg:px-0 lg:pb-0">
-          <FilterChip selected={filters.kind === null} onClick={() => setFilter({ kind: null })}>
-            Tất cả
-          </FilterChip>
-          {AUDIT_KINDS.map((k) => (
-            <FilterChip key={k.value} selected={filters.kind === k.value} onClick={() => setFilter({ kind: k.value })}>
-              {k.label}
-            </FilterChip>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-[10px] md:grid-cols-3 lg:flex">
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-[10px] md:grid-cols-3 lg:flex lg:flex-wrap lg:items-end">
           <SelectField
             label="Người làm"
             placeholder="Tất cả"
             options={actorSelect}
             value={filters.actor ?? ""}
             onChange={(e) => setFilter({ actor: e.target.value || null })}
-            className="lg:w-[220px]"
+            className="lg:w-[200px]"
           />
           <SelectField
             label="Bảng"
@@ -279,15 +337,71 @@ export function AuditLog() {
             options={tableSelect}
             value={filters.table ?? ""}
             onChange={(e) => setFilter({ table: e.target.value || null })}
-            className="lg:w-[220px]"
+            className="lg:w-[180px]"
+          />
+          <SelectField
+            label="Hành động"
+            placeholder="Tất cả"
+            options={actionSelect}
+            value={filters.action ?? ""}
+            onChange={(e) => setFilter({ action: e.target.value || null })}
+            className="lg:w-[170px]"
+          />
+          <SelectField
+            label="Nguồn"
+            placeholder="Tất cả"
+            options={AUDIT_VIA_AGENT_OPTIONS}
+            value={filters.viaAgent ?? ""}
+            onChange={(e) => setFilter({ viaAgent: (e.target.value || null) as AuditViaAgent | null })}
+            className="lg:w-[150px]"
           />
           <SelectField
             label="Thời gian"
             options={AUDIT_RANGES}
             value={filters.range}
             onChange={(e) => setFilter({ range: e.target.value as AuditFilters["range"] })}
-            className="col-span-2 md:col-span-1 lg:w-[220px]"
+            className="col-span-2 md:col-span-1 lg:w-[160px]"
           />
+        </div>
+
+        {filters.range === "custom" && (
+          <div className="grid grid-cols-1 gap-[10px] sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+            <Field
+              type="datetime-local"
+              label="Từ thời điểm"
+              value={filters.since ?? ""}
+              onChange={(e) => setFilter({ range: "custom", since: e.target.value || null })}
+              className="lg:w-[240px]"
+            />
+            <Field
+              type="datetime-local"
+              label="Đến thời điểm"
+              value={filters.until ?? ""}
+              onChange={(e) => setFilter({ range: "custom", until: e.target.value || null })}
+              className="lg:w-[240px]"
+            />
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="group" aria-label="Loại thao tác" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
+            <FilterChip
+              selected={allChipSelected}
+              onClick={() => setFilter({ action: null, viaAgent: null, ...(filters.table === "role_requests" ? { table: null } : {}) })}
+            >
+              Tất cả
+            </FilterChip>
+            {AUDIT_KINDS.map((k) => (
+              <FilterChip key={k.value} selected={isKindSelected(filters, k.value)} onClick={() => setFilter(toggleKindPatch(filters, k.value))}>
+                {k.label}
+              </FilterChip>
+            ))}
+          </div>
+          {filtered && (
+            <Button variant="ghost" size="s" onClick={resetFilters}>
+              Xoá bộ lọc
+            </Button>
+          )}
         </div>
       </div>
 
@@ -302,12 +416,12 @@ export function AuditLog() {
       )}
 
       <div aria-live="polite" className="sr-only">
-        {page ? `${rows.length} dòng khớp trên ${page.items.length} dòng đã tải${page.next ? ", còn nữa" : ""}` : ""}
+        {activePage ? `${rows.length} dòng${activePage.next ? ", còn nữa" : ""}` : ""}
       </div>
 
-      {error ? (
+      {activeError ? (
         <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/50 bg-danger/10 p-5">
-          <p className="type-body-s text-fg">Không tải được audit log: {error}</p>
+          <p className="type-body-s text-fg">Không tải được audit log: {activeError}</p>
           <Button
             variant="secondary"
             size="s"
@@ -320,7 +434,7 @@ export function AuditLog() {
             Thử lại
           </Button>
         </div>
-      ) : page === null ? (
+      ) : activePage === null ? (
         <div aria-busy="true" aria-label="Đang tải audit log" className="flex flex-col gap-3">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-[72px] animate-pulse rounded-lg bg-skeleton" />
@@ -331,13 +445,13 @@ export function AuditLog() {
           {rows.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-lg border border-line-subtle bg-raised px-6 py-16 text-center">
               <ClockIcon size={28} className="text-dim" />
-              <p className="type-h4 text-fg">{page.items.length === 0 ? "Chưa có thay đổi nào" : "Không có dòng nào khớp"}</p>
+              <p className="type-h4 text-fg">{filtered ? "Không có dòng nào khớp" : "Chưa có thay đổi nào"}</p>
               <p className="type-body-s max-w-[420px] text-soft">
-                {page.items.length === 0
-                  ? "Mỗi thao tác của admin sẽ ghi một dòng ở đây."
-                  : page.next
+                {filtered
+                  ? clientOnlyFilter && activePage.next
                     ? "Thử bộ lọc khác, khoảng thời gian dài hơn, hoặc tải thêm dòng cũ hơn."
-                    : "Thử bộ lọc khác hoặc khoảng thời gian dài hơn."}
+                    : "Thử bộ lọc khác hoặc khoảng thời gian dài hơn."
+                  : "Mỗi thao tác của admin sẽ ghi một dòng ở đây."}
               </p>
             </div>
           ) : (
@@ -399,12 +513,12 @@ export function AuditLog() {
             </ul>
           )}
 
-          {(narrowed || filters.range !== "all") && page.next !== null && (
-            <p className="type-micro text-dim">Bộ lọc áp dụng trên {page.items.length} dòng đã tải. Tải thêm để tìm trong các dòng cũ hơn.</p>
+          {clientOnlyFilter && activePage.next !== null && (
+            <p className="type-micro text-dim">Bộ lọc “Hệ thống” áp dụng trên {activePage.items.length} dòng đã tải. Tải thêm để tìm trong các dòng cũ hơn.</p>
           )}
-          {page.next !== null && (
-            <Button variant="secondary" className="self-center" disabled={page.loadingMore} aria-busy={page.loadingMore || undefined} onClick={() => void loadMore()}>
-              {page.loadingMore ? "Đang tải" : "Tải thêm"}
+          {activePage.next !== null && (
+            <Button variant="secondary" className="self-center" disabled={activePage.loadingMore} aria-busy={activePage.loadingMore || undefined} onClick={() => void loadMore()}>
+              {activePage.loadingMore ? "Đang tải" : "Tải thêm"}
             </Button>
           )}
         </>
