@@ -7,12 +7,12 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { useDepartments } from "@/components/admin/admin-counts";
 import { DepartmentsPanel } from "@/components/admin/users/departments-panel";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
-import { DepartmentDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
+import { CreateUserDrawer, DepartmentDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
 import { Avatar } from "@/components/ui/avatar";
 import { LeadBadge, LockedBadge, PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, LockIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, LockIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { personName } from "@/lib/admin/parse";
@@ -24,6 +24,7 @@ import {
   USER_FILTERS,
   USERS_PAGE_SIZE,
   type AdminUser,
+  type AdminUserCreate,
   type AdminUserPage,
   type UserFilter,
   type UserPatch,
@@ -54,6 +55,14 @@ function PositionCell({ user, departments }: { user: AdminUser; departments: Dep
   return null;
 }
 
+function PreProvisionedBadge() {
+  return (
+    <span className="type-micro inline-flex shrink-0 items-center rounded-sm border border-line bg-surface-hover px-2 py-0.5 whitespace-nowrap text-soft">
+      Chưa đăng nhập
+    </span>
+  );
+}
+
 /** Admin · Người dùng & ban (Figma 73:1016 desktop, 73:1323 mobile). */
 export function UsersAdmin() {
   const hostname = useDomainHost();
@@ -72,6 +81,7 @@ export function UsersAdmin() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Search waits for a pause in typing and starts again from the first page.
@@ -127,6 +137,13 @@ export function UsersAdmin() {
     changed(`Đã cập nhật ${personName(updated)}.`);
   };
 
+  const create = async (input: AdminUserCreate) => {
+    const created = await api.create(input);
+    setCreating(false);
+    setCursors([null]);
+    changed(`Đã thêm thành viên ${personName(created)}.`);
+  };
+
   const lockOrUnlock = async (user: AdminUser, text: string) => {
     if (user.status === "locked") {
       await api.unlock(user.id, text || null);
@@ -164,7 +181,15 @@ export function UsersAdmin() {
 
   return (
     <>
-      <AdminPageHeader title="Người dùng & ban" description="Đổi role, position và ban. Mọi thay đổi ghi vào audit log." />
+      <AdminPageHeader
+        title="Người dùng & ban"
+        description="Đổi role, position và ban. Mọi thay đổi ghi vào audit log."
+        action={
+          <Button icon={<PlusIcon size={16} />} onClick={() => setCreating(true)}>
+            Thêm thành viên
+          </Button>
+        }
+      />
 
       <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -242,6 +267,7 @@ export function UsersAdmin() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <RoleBadge role={u.role} />
                         <PositionCell user={u} departments={departments} />
+                        {u.privy_did === null && <PreProvisionedBadge />}
                         {u.status === "locked" && <LockedBadge />}
                       </div>
                       <p className="type-micro truncate text-dim">
@@ -278,6 +304,7 @@ export function UsersAdmin() {
                             <div className="flex min-w-0 flex-col gap-[2px]">
                               <span className="flex min-w-0 items-center gap-2">
                                 <span className="type-label-s truncate text-fg">{personName(u)}</span>
+                                {u.privy_did === null && <PreProvisionedBadge />}
                                 {u.status === "locked" && <LockedBadge />}
                               </span>
                               <span className="type-code truncate text-dim">{u.handle ? `@${u.handle}` : u.email}</span>
@@ -345,6 +372,10 @@ export function UsersAdmin() {
         {editing?.kind === "department" && (
           <DepartmentDrawer user={editing.user} meId={me?.id ?? null} onClose={() => setEditing(null)} onSave={(patch) => save(editing.user, patch)} />
         )}
+      </Sheet>
+
+      <Sheet open={creating} onClose={() => setCreating(false)} label="Thêm thành viên" variant="responsive">
+        {creating && <CreateUserDrawer onClose={() => setCreating(false)} onCreate={create} />}
       </Sheet>
 
       <Toast message={toast} onDone={() => setToast(null)} />

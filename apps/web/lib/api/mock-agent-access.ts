@@ -26,6 +26,8 @@ const pad = (prefix: string) => prefix.padEnd(43, "0");
 export const MOCK_REQUESTS = {
   known: pad("mock-request-known-"),
   unknown: pad("mock-request-unknown-"),
+  adminKnown: pad("mock-request-admin-known-"),
+  adminUnknown: pad("mock-request-admin-unkn-"),
   locked: pad("mock-request-locked-"),
   expired: pad("mock-request-expired-"),
 } as const;
@@ -33,12 +35,14 @@ export const MOCK_REQUESTS = {
 const KNOWN_ORIGIN = "https://agent.example";
 const UNKNOWN_ORIGIN = "https://agent-la.example";
 const CLIENT = { id: "client-1", name: "Agent soạn bài" };
+const ADMIN_CLIENT = { id: "client-admin", name: "Agent quản trị" };
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 function seedConnections(): unknown[] {
   return [
     { id: "ac-1", client: { id: "client-1", name: "Agent soạn bài" }, granted_by: { id: "u-khoa", display_name: "Trần Minh Khoa", handle: "minhkhoa" }, scope: "academy:write", created_at: ago(60 * 24), last_used_at: ago(5) },
+    { id: "ac-4", client: { id: "client-admin", name: "Agent quản trị" }, granted_by: { id: "u-ha", display_name: "Nguyễn Thu Hà", handle: "thuha" }, scope: "admin:write", created_at: ago(60 * 24 * 2), last_used_at: ago(45) },
     { id: "ac-2", client: { id: "client-2", name: "Trợ lý A" }, granted_by: { id: "u-duong", display_name: "Nguyễn Ánh Dương", handle: "anhduong" }, scope: "academy:write", created_at: ago(60 * 24 * 3), last_used_at: ago(60 * 24 * 2) },
     { id: "ac-3", client: { id: "client-3", name: "Trợ lý B" }, granted_by: { id: "u-thu", display_name: "Lê Thu", handle: "lethu" }, scope: "academy:write", created_at: ago(60 * 24 * 5), last_used_at: null },
   ];
@@ -97,15 +101,19 @@ export function mockOAuthFetch(method: string, pathname: string, me: Me): unknow
   const id = decodeURIComponent(m[1]);
   if (id === MOCK_REQUESTS.locked) throw new ApiError(403, "account_locked", "Account locked");
   if (!isAdmin(me)) throw new ApiError(403, "forbidden", "Admin access required");
-  if (id !== MOCK_REQUESTS.known && id !== MOCK_REQUESTS.unknown) throw missing();
-  const origin = id === MOCK_REQUESTS.known ? KNOWN_ORIGIN : UNKNOWN_ORIGIN;
+  const isAdminScope = id === MOCK_REQUESTS.adminKnown || id === MOCK_REQUESTS.adminUnknown;
+  const isKnownOrigin = id === MOCK_REQUESTS.known || id === MOCK_REQUESTS.adminKnown;
+  if (!isKnownOrigin && id !== MOCK_REQUESTS.unknown && id !== MOCK_REQUESTS.adminUnknown) throw missing();
+  const origin = isKnownOrigin ? KNOWN_ORIGIN : UNKNOWN_ORIGIN;
+  const client = isAdminScope ? ADMIN_CLIENT : CLIENT;
+  const scope = isAdminScope ? "admin:write" : "academy:write";
 
   if (!m[2] && method === "GET") {
     return {
-      client: CLIENT,
+      client,
       redirect_origin: origin,
-      redirect_origin_known: id === MOCK_REQUESTS.known,
-      scope: "academy:write",
+      redirect_origin_known: isKnownOrigin,
+      scope,
       resource: "https://api.dsuc.website/mcp",
       expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     };
@@ -115,10 +123,10 @@ export function mockOAuthFetch(method: string, pathname: string, me: Me): unknow
     if (m[2] === "deny") return { redirect_to: `${origin}/oauth/callback?error=access_denied&${params}` };
     const grantId = `ac-${Date.now().toString(36)}`;
     writeConnections([
-      { id: grantId, client: CLIENT, granted_by: { id: me.id, display_name: me.display_name ?? null, handle: me.handle ?? null }, scope: "academy:write", created_at: new Date().toISOString(), last_used_at: null },
+      { id: grantId, client, granted_by: { id: me.id, display_name: me.display_name ?? null, handle: me.handle ?? null }, scope, created_at: new Date().toISOString(), last_used_at: null },
       ...readConnections(),
     ]);
-    writeAudit({ actor_user_id: me.id, action: "create", table_name: "oauth_grants", record_id: grantId, before: null, after: { client_name: CLIENT.name, scope: "academy:write" } });
+    writeAudit({ actor_user_id: me.id, action: "create", table_name: "oauth_grants", record_id: grantId, before: null, after: { client_name: client.name, scope } });
     return { redirect_to: `${origin}/oauth/callback?code=mock-code&${params}` };
   }
   throw new ApiError(405, "method_not_allowed", `Mock không hỗ trợ ${method} ở đây.`);

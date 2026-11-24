@@ -1,9 +1,12 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ACADEMY_WRITE_SCOPE,
+  ADMIN_WRITE_SCOPE,
   OAUTH_METADATA_PATH,
   agentConnectionsApi,
   agentConnectionsPath,
+  isAdminWriteScope,
   isAlreadyRevoked,
   isConsentUnavailable,
   isEndpointMissing,
@@ -16,6 +19,7 @@ import {
   readRequestId,
   returnOrigin,
   safeRedirect,
+  scopeLabel,
 } from "@/lib/admin/agent-access";
 import { createApiFetch, type ApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -41,6 +45,16 @@ describe("consent request (#169 AgentConsentRequest)", () => {
       expires_at: "2026-11-23T00:10:00Z",
     });
     expect(parseConsentRequest({ ...raw, redirect_origin: "http://localhost:6274" })?.redirect_origin).toBe("http://localhost:6274");
+    expect(parseConsentRequest({ ...raw, scope: ADMIN_WRITE_SCOPE })?.scope).toBe("admin:write");
+  });
+
+  it("labels academy:write and admin:write scopes and detects admin:write", () => {
+    expect(scopeLabel(ACADEMY_WRITE_SCOPE)).toBe("Khoá học");
+    expect(scopeLabel(ADMIN_WRITE_SCOPE)).toBe("Toàn quyền Admin");
+    expect(scopeLabel("custom:scope")).toBe("custom:scope");
+    expect(isAdminWriteScope("admin:write")).toBe(true);
+    expect(isAdminWriteScope("academy:write admin:write")).toBe(true);
+    expect(isAdminWriteScope("academy:write")).toBe(false);
   });
 
   it.each([
@@ -226,7 +240,9 @@ describe("mock (NEXT_PUBLIC_API_MOCK=1)", () => {
   it("serves every consent state in the contract's shape", async () => {
     storage({ [MOCK_ME_STORAGE_KEY]: admin });
     expect(parseConsentRequest(await mockFetch(`/oauth/requests/${MOCK_REQUESTS.known}`, undefined, id))).toMatchObject({ redirect_origin_known: true, scope: "academy:write" });
-    expect(parseConsentRequest(await mockFetch(`/oauth/requests/${MOCK_REQUESTS.unknown}`, undefined, id))).toMatchObject({ redirect_origin_known: false });
+    expect(parseConsentRequest(await mockFetch(`/oauth/requests/${MOCK_REQUESTS.unknown}`, undefined, id))).toMatchObject({ redirect_origin_known: false, scope: "academy:write" });
+    expect(parseConsentRequest(await mockFetch(`/oauth/requests/${MOCK_REQUESTS.adminKnown}`, undefined, id))).toMatchObject({ redirect_origin_known: true, scope: "admin:write" });
+    expect(parseConsentRequest(await mockFetch(`/oauth/requests/${MOCK_REQUESTS.adminUnknown}`, undefined, id))).toMatchObject({ redirect_origin_known: false, scope: "admin:write" });
     await expect(mockFetch(`/oauth/requests/${MOCK_REQUESTS.expired}`, undefined, id)).rejects.toMatchObject({ status: 404, code: "not_found" });
     await expect(mockFetch(`/oauth/requests/${MOCK_REQUESTS.locked}`, undefined, id)).rejects.toMatchObject({ status: 403, code: "account_locked" });
     await expect(mockFetch(OAUTH_METADATA_PATH, undefined, null)).resolves.toMatchObject({ issuer: "https://api.dsuc.website" });
@@ -239,10 +255,14 @@ describe("mock (NEXT_PUBLIC_API_MOCK=1)", () => {
 
   it("approve and deny return a redirect on the request's origin; approve records a grant and an audit row", async () => {
     const store = storage({ [MOCK_ME_STORAGE_KEY]: admin });
-    const post = (decision: string) => mockFetch(`/oauth/requests/${MOCK_REQUESTS.known}/${decision}`, { method: "POST" }, id) as Promise<{ redirect_to: string }>;
+    const post = (decision: string, reqId: string = MOCK_REQUESTS.known) =>
+      mockFetch(`/oauth/requests/${reqId}/${decision}`, { method: "POST" }, id) as Promise<{ redirect_to: string }>;
     expect(safeRedirect((await post("deny")).redirect_to, "https://agent.example")).toContain("error=access_denied");
     expect(safeRedirect((await post("approve")).redirect_to, "https://agent.example")).toContain("code=");
-    expect(JSON.parse(store.get(MOCK_AGENT_CONNECTIONS_KEY) ?? "[]")).toHaveLength(4);
+    expect(safeRedirect((await post("approve", MOCK_REQUESTS.adminKnown)).redirect_to, "https://agent.example")).toContain("code=");
+    const saved = JSON.parse(store.get(MOCK_AGENT_CONNECTIONS_KEY) ?? "[]") as { scope: string }[];
+    expect(saved).toHaveLength(6);
+    expect(saved[0].scope).toBe("admin:write");
     const audit = (await mockFetch("/admin/audit-log?limit=100", undefined, id)) as { items: { action: string; table_name: string }[] };
     expect(audit.items.some((r) => r.table_name === "oauth_grants" && r.action === "create")).toBe(true);
   });
@@ -251,7 +271,12 @@ describe("mock (NEXT_PUBLIC_API_MOCK=1)", () => {
     storage({ [MOCK_ME_STORAGE_KEY]: admin });
     const page = parseAgentConnectionPage(await mockFetch("/admin/agent-connections", undefined, id));
     // Neutral sample names only (AGENTS.md bans tool names in code and docs).
-    expect(page.items.map((c) => c.client.name)).toEqual(["Agent soạn bài", "Trợ lý A", "Trợ lý B"]);
+    expect(page.items.map((c) => [c.client.name, c.scope])).toEqual([
+      ["Agent soạn bài", "academy:write"],
+      ["Agent quản trị", "admin:write"],
+      ["Trợ lý A", "academy:write"],
+      ["Trợ lý B", "academy:write"],
+    ]);
     expect(page.next_cursor).toBeNull();
     await expect(mockFetch("/admin/agent-connections/ac-1", { method: "DELETE" }, id)).resolves.toBeUndefined();
     const again = await mockFetch("/admin/agent-connections/ac-1", { method: "DELETE" }, id).catch((e: unknown) => e);

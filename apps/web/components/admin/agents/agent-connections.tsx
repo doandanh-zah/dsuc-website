@@ -11,6 +11,7 @@ import {
   agentConnectionsApi,
   formatDay,
   grantorName,
+  isAdminWriteScope,
   isAlreadyRevoked,
   isEndpointMissing,
   lastUsedLabel,
@@ -118,14 +119,14 @@ export function AgentConnections() {
     <>
       <AdminPageHeader
         title="Kết nối agent"
-        description="Agent được admin cho phép soạn và xuất bản khoá học qua MCP. Thu hồi để chặn ngay."
+        description="Agent được admin cho phép truy cập DSUC qua MCP theo phạm vi quyền đã duyệt. Thu hồi để chặn ngay."
         action={
           <Button variant="secondary" onClick={() => setGuide(true)} className="max-lg:hidden">
             Hướng dẫn kết nối
           </Button>
         }
       />
-      <p className="type-body-s text-soft lg:hidden">Agent được admin cho phép soạn khoá học qua MCP.</p>
+      <p className="type-body-s text-soft lg:hidden">Agent được admin cho phép truy cập DSUC qua MCP.</p>
 
       <McpUrlBox onCopy={() => void copy()} />
 
@@ -269,7 +270,7 @@ export function AgentConnections() {
         <div className="flex flex-col gap-4 p-6">
           <h2 className="type-h4 text-fg">Hướng dẫn kết nối</h2>
           <Steps />
-          <p className="type-body-s text-soft">Chỉ admin (Chủ nhiệm, Phó chủ nhiệm, Core lead) cho phép được. Agent chỉ soạn, sửa và xuất bản khoá học Academy.</p>
+          <p className="type-body-s text-soft">Chỉ admin (Chủ nhiệm, Phó chủ nhiệm, Core lead) cho phép được. Agent chỉ hoạt động trong phạm vi quyền (scope) bạn đã duyệt.</p>
           <div className="flex justify-end">
             <Button variant="secondary" onClick={() => setGuide(false)} autoFocus>
               Đóng
@@ -293,7 +294,7 @@ function McpUrlBox({ onCopy }: { onCopy: () => void }) {
           <code aria-labelledby="mcp-url-label" className="type-code break-all text-fg select-all">{MCP_SERVER_URL}</code>
         </div>
       </div>
-      <p className="type-micro text-dim uppercase max-lg:hidden">Chỉ quyền khoá học · đăng nhập OAuth</p>
+      <p className="type-micro text-dim uppercase max-lg:hidden">Quyền theo phạm vi đã duyệt · đăng nhập OAuth</p>
       <Button variant="secondary" size="s" onClick={onCopy} className="self-start md:self-center">
         Sao chép
       </Button>
@@ -333,11 +334,21 @@ function Scopes({ scopes }: { scopes: string[] }) {
   if (scopes.length === 0) return <span className="type-micro text-dim">—</span>;
   return (
     <span className="inline-flex flex-wrap justify-end gap-1">
-      {scopes.map((s) => (
-        <span key={s} className="type-micro rounded-sm bg-(--blue-muted) px-2 py-[2px] whitespace-nowrap text-(--role-member) uppercase">
-          {scopeLabel(s)}
-        </span>
-      ))}
+      {scopes.map((s) => {
+        const isAdminScope = isAdminWriteScope(s);
+        return (
+          <span
+            key={s}
+            className={`type-micro rounded-sm px-2 py-[2px] whitespace-nowrap uppercase ${
+              isAdminScope
+                ? "border border-(--warning)/60 bg-(--warning-bg) text-(--warning)"
+                : "bg-(--blue-muted) text-(--role-member)"
+            }`}
+          >
+            {scopeLabel(s)}
+          </span>
+        );
+      })}
     </span>
   );
 }

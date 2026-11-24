@@ -1,18 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADMIN_USER_PATHS,
+  INITIAL_CREATE_USER_FORM,
   adminUsersApi,
+  createAdminUser,
+  createUserPayload,
   departmentPatch,
+  mapCreateUserError,
   parseAdminUser,
   parseAdminUserPage,
   rangeText,
   removesOwnAdmin,
   riskyChanges,
   roleFormPatch,
+  validateCreateUserForm,
   validateRoleForm,
   type AdminUser,
 } from "@/lib/admin/users";
 import type { ApiFetch } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/mock";
 import { departmentsApi, validateDepartmentName, type Department } from "@/lib/admin/departments";
 import { readMockAdminUsers, readMockAudit, readMockDepartments } from "@/lib/api/mock-admin";
@@ -20,6 +26,7 @@ import { auditDiff } from "@/lib/admin/audit";
 
 const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   id: "u-1",
+  privy_did: "did:privy:u-1",
   display_name: "Võ Gia Bảo",
   handle: "giabao",
   email: null,
@@ -44,8 +51,10 @@ describe("admin users contract", () => {
     expect(ADMIN_USER_PATHS.user("a/b")).toBe("/admin/users/a%2Fb");
   });
 
-  it("parses users: drops bad rows, a position on a non-member is ignored", () => {
+  it("parses users: drops bad rows, a position on a non-member is ignored, preserves privy_did null", () => {
     expect(parseAdminUser({ id: "x", role: "mentor", position: "president", created_at: "2026-01-01T00:00:00Z" })?.position).toBeNull();
+    expect(parseAdminUser({ id: "x", privy_did: null, role: "member", created_at: "2026-01-01T00:00:00Z" })?.privy_did).toBeNull();
+    expect(parseAdminUser({ id: "x", privy_did: "did:privy:123", role: "member", created_at: "2026-01-01T00:00:00Z" })?.privy_did).toBe("did:privy:123");
     expect(parseAdminUser({ id: "x", role: "king", created_at: "2026-01-01T00:00:00Z" })).toBeNull();
     expect(parseAdminUser({ id: "x", role: "member" })).toBeNull();
     // contracts/openapi.yaml: { items, next_cursor }; a total is optional.
@@ -146,6 +155,87 @@ describe("mock /admin/users", () => {
     await expect(api().update("mock-user", { position: null })).rejects.toMatchObject({ status: 403, code: "self_change" });
     await expect(api().update("u-son", { position: "president" })).rejects.toMatchObject({ code: "position_requires_member" });
     await expect(api().update("u-son", { department: "Marketing" })).rejects.toMatchObject({ code: "invalid_department" });
+  });
+
+  it("creates a pre-provisioned user (privy_did = null), writes audit, and enforces uniqueness/rules", async () => {
+    const seeded = await api().list({ q: "", filter: "all" });
+    expect(seeded.items.some((u) => u.privy_did === null)).toBe(true);
+
+    const created = await createAdminUser(
+      {
+        email: "New.Member@dut.udn.vn",
+        display_name: "Trần Hải Đăng",
+        handle: "haidang",
+        role: "member",
+        department: "Technical",
+        member_number: 88,
+        title: "Rust Developer",
+        note: "Tuyển đợt 2026",
+      },
+      ((path, init) => mockFetch(path, init, admin)) as ApiFetch,
+    );
+    expect(created).toMatchObject({
+      privy_did: null,
+      email: "new.member@dut.udn.vn",
+      display_name: "Trần Hải Đăng",
+      handle: "haidang",
+      role: "member",
+      department: "Technical",
+    });
+    expect(readMockAudit()[0]).toMatchObject({
+      actor_user_id: "mock-user",
+      action: "create",
+      table_name: "users",
+      record_id: created.id,
+      before: null,
+      after: { email: "new.member@dut.udn.vn", member_number: 88, note: "Tuyển đợt 2026" },
+    });
+
+    await expect(api().create({ email: "new.member@dut.udn.vn" })).rejects.toMatchObject({ status: 409, code: "email_taken" });
+    await expect(api().create({ email: "other1@dut.udn.vn", handle: "haidang" })).rejects.toMatchObject({ status: 409, code: "handle_taken" });
+    await expect(api().create({ email: "other2@dut.udn.vn", member_number: 88 })).rejects.toMatchObject({ status: 409, code: "member_number_taken" });
+    await expect(api().create({ email: "other3@dut.udn.vn", role: "mentor", position: "corelead" })).rejects.toMatchObject({ status: 400, code: "position_requires_member" });
+    await expect(api().create({ email: "other4@dut.udn.vn", role: "member", department: "Technical", position: "media_lead" })).rejects.toMatchObject({ status: 400, code: "media_lead_requires_media" });
+    await expect(api().create({ email: "other5@dut.udn.vn", department: "UnknownDept" })).rejects.toMatchObject({ status: 400, code: "invalid_department" });
+  });
+});
+
+describe("create user form validation & error mapping", () => {
+  it("validates fields and builds payload", () => {
+    expect(validateCreateUserForm(INITIAL_CREATE_USER_FORM).email).toBeTruthy();
+    expect(validateCreateUserForm({ ...INITIAL_CREATE_USER_FORM, email: "bad" }).email).toBeTruthy();
+    expect(validateCreateUserForm({ ...INITIAL_CREATE_USER_FORM, email: "ok@dut.udn.vn", handle: "A!" }).handle).toBeTruthy();
+    expect(validateCreateUserForm({ ...INITIAL_CREATE_USER_FORM, email: "ok@dut.udn.vn", member_number: "0" }).member_number).toBeTruthy();
+    expect(validateCreateUserForm({ ...INITIAL_CREATE_USER_FORM, email: "ok@dut.udn.vn", role: "community", position: "corelead" }).position).toBeTruthy();
+    expect(validateCreateUserForm({ ...INITIAL_CREATE_USER_FORM, email: "ok@dut.udn.vn", role: "member", department: "Technical", position: "media_lead" }).position).toBeTruthy();
+
+    expect(
+      createUserPayload({
+        ...INITIAL_CREATE_USER_FORM,
+        email: "  Test@DUT.udn.vn ",
+        display_name: "  Test User ",
+        handle: "test_01",
+        department: "Technical",
+        member_number: "42",
+      }),
+    ).toEqual({
+      email: "test@dut.udn.vn",
+      display_name: "Test User",
+      handle: "test_01",
+      role: "member",
+      department: "Technical",
+      member_number: 42,
+    });
+  });
+
+  it("maps POST /admin/users error codes to inline field errors", () => {
+    expect(mapCreateUserError(new ApiError(409, "email_taken", "dup")).fieldErrors.email).toBeTruthy();
+    expect(mapCreateUserError(new ApiError(409, "handle_taken", "dup")).fieldErrors.handle).toBeTruthy();
+    expect(mapCreateUserError(new ApiError(409, "member_number_taken", "dup")).fieldErrors.member_number).toBeTruthy();
+    expect(mapCreateUserError(new ApiError(400, "position_requires_member", "bad")).fieldErrors.position).toBeTruthy();
+    expect(mapCreateUserError(new ApiError(400, "media_lead_requires_media", "bad")).fieldErrors.position).toBeTruthy();
+    expect(mapCreateUserError(new ApiError(400, "invalid_department", "bad")).fieldErrors.department).toBeTruthy();
+    expect(mapCreateUserError(new ApiError(500, "server_error", "boom")).formError).toBe("boom");
   });
 });
 
