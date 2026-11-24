@@ -8,6 +8,7 @@ import { handleAdminUsers } from "./admin-users.ts";
 import { handleBadges } from "./badges.ts";
 import { handleAdminCourses } from "./admin-courses.ts";
 import { handlePlayground } from "./playground.ts";
+import { handleSocial } from "./social.ts";
 import { defaultAgentAccess } from "../features/agent-access/index.ts";
 import type { RouteContext, RouteHandler, RouteRegistry } from "./types.ts";
 
@@ -20,13 +21,14 @@ export interface RouteModules {
   badges: RouteHandler;
   adminCourses: RouteHandler;
   playground: RouteHandler;
+  social: RouteHandler;
   agentConnections: RouteHandler;
 }
 
 const defaultModules: RouteModules = {
   publicContent: handlePublicContent, profile: handleProfile, members: handleMembers,
   academy: handleAcademy, adminUsers: handleAdminUsers, badges: handleBadges,
-  adminCourses: handleAdminCourses, playground: handlePlayground,
+  adminCourses: handleAdminCourses, playground: handlePlayground, social: handleSocial,
   agentConnections: (context) => defaultAgentAccess().connections(context)
 };
 
@@ -53,7 +55,8 @@ export function createRouteRegistry(overrides: Partial<RouteModules> = {}): Rout
       }
       return dispatch([
         modules.profile, modules.members, modules.academy, modules.adminUsers,
-        modules.badges, modules.adminCourses, modules.playground, modules.agentConnections
+        modules.badges, modules.adminCourses, modules.playground, modules.social,
+        modules.agentConnections
       ], context);
     }
   };
