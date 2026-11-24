@@ -1123,6 +1123,68 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         assert.equal(audit.rows[0]?.note, "Onboarded from roster");
       },
     );
+    await t.test(
+      "GET /admin/audit-log supports server-side filters (via_agent, actor_user_id, table_name, action, since, until)",
+      async () => {
+        const agentClientId = randomUUID();
+        await db.query(
+          "INSERT INTO oauth_clients(id,client_name,redirect_uris) VALUES($1,'AuditFilterAgent','[\"https://claude.ai/cb\"]'::jsonb)",
+          [agentClientId],
+        );
+        const t1 = "2026-11-24T10:00:00.000Z";
+        const t2 = "2026-11-24T12:00:00.000Z";
+        await db.query(
+          "INSERT INTO audit_log(actor_user_id,action,table_name,record_id,created_at,via_client_id) VALUES($1,'create','courses','rec-agent',$2,$3),($1,'delete','badges','rec-human',$4,NULL)",
+          [actors[1], t1, agentClientId, t2],
+        );
+        const onlyAgent = await request(
+          "/admin/audit-log?via_agent=1&table_name=courses&action=create",
+          "GET",
+          undefined,
+          actors[1],
+        );
+        assert.equal(onlyAgent.status, 200, JSON.stringify(onlyAgent.body));
+        assert.equal(onlyAgent.body.items.length, 1);
+        assert.equal(onlyAgent.body.items[0].record_id, "rec-agent");
+        assert.equal(onlyAgent.body.items[0].via_agent?.client_id, agentClientId);
+
+        const onlyHuman = await request(
+          `/admin/audit-log?via_agent=0&actor_user_id=${actors[1]}&table_name=badges&action=delete&since=2026-11-24T11:00:00Z&until=2026-11-24T13:00:00Z`,
+          "GET",
+          undefined,
+          actors[1],
+        );
+        assert.equal(onlyHuman.status, 200, JSON.stringify(onlyHuman.body));
+        assert.equal(onlyHuman.body.items.length, 1);
+        assert.equal(onlyHuman.body.items[0].record_id, "rec-human");
+        assert.equal(onlyHuman.body.items[0].via_agent, null);
+
+        const outOfWindow = await request(
+          "/admin/audit-log?table_name=badges&action=delete&until=2026-11-24T11:00:00Z",
+          "GET",
+          undefined,
+          actors[1],
+        );
+        assert.equal(outOfWindow.status, 200);
+        assert.equal(outOfWindow.body.items.length, 0);
+
+        for (const bad of [
+          "via_agent=yes",
+          "actor_user_id=not-a-uuid",
+          "since=2026-13-99T00:00:00Z",
+          "until=bad-date",
+          "table_name=",
+          "action=",
+        ]) {
+          assert.equal(
+            (await request(`/admin/audit-log?${bad}`, "GET", undefined, actors[1]))
+              .status,
+            400,
+            bad,
+          );
+        }
+      },
+    );
   } finally {
     server.closeAllConnections();
     server.close();
