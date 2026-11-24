@@ -423,7 +423,7 @@ function QuestionForm({
         )}
       </div>
 
-      <div role="radiogroup" aria-label="Loại câu hỏi" className="flex gap-6 border-b border-line-subtle">
+      <div role="radiogroup" aria-label="Loại câu hỏi" className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line-subtle">
         {QUESTION_KINDS.map((k) => (
           <button
             key={k}
@@ -459,15 +459,20 @@ function QuestionForm({
         )}
       </div>
 
-      {draft.kind === "choice" && (
+      {(draft.kind === "choice" || draft.kind === "multi_choice") && (
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="type-label-s mb-2 flex w-full items-baseline justify-between gap-2 text-soft">
-            <span>Phương án · chọn một đáp án đúng ({QUESTION_LIMITS.minOptions}–{QUESTION_LIMITS.maxOptions} phương án)</span>
+            <span>
+              {draft.kind === "multi_choice"
+                ? `Phương án · chọn một hoặc nhiều đáp án đúng (${QUESTION_LIMITS.minOptions}–${QUESTION_LIMITS.maxOptions} phương án)`
+                : `Phương án · chọn một đáp án đúng (${QUESTION_LIMITS.minOptions}–${QUESTION_LIMITS.maxOptions} phương án)`}
+            </span>
           </legend>
           <ol className="flex flex-col gap-2">
             {draft.options.map((o, i) => {
               const letter = String.fromCharCode(65 + i);
-              const isRight = draft.correct === o.id;
+              const isMulti = draft.kind === "multi_choice";
+              const isRight = isMulti ? draft.correctMany.includes(o.id) : draft.correct === o.id;
               const over = optionReorder.over?.index === i ? optionReorder.over : null;
               const err = fieldError(`options.${i}`);
               return (
@@ -482,14 +487,28 @@ function QuestionForm({
                     >
                       <GripIcon size={14} />
                     </button>
-                    <input
-                      type="radio"
-                      name={`correct-${number}`}
-                      checked={isRight}
-                      onChange={() => set({ correct: o.id })}
-                      aria-label={`Phương án ${letter} là đáp án đúng`}
-                      className="size-4 accent-[var(--success)]"
-                    />
+                    {isMulti ? (
+                      <input
+                        type="checkbox"
+                        checked={isRight}
+                        onChange={() =>
+                          set({
+                            correctMany: isRight ? draft.correctMany.filter((x) => x !== o.id) : [...draft.correctMany, o.id],
+                          })
+                        }
+                        aria-label={`Phương án ${letter} là đáp án đúng`}
+                        className="size-4 accent-[var(--success)]"
+                      />
+                    ) : (
+                      <input
+                        type="radio"
+                        name={`correct-${number}`}
+                        checked={isRight}
+                        onChange={() => set({ correct: o.id })}
+                        aria-label={`Phương án ${letter} là đáp án đúng`}
+                        className="size-4 accent-[var(--success)]"
+                      />
+                    )}
                     <span aria-hidden="true" className="type-micro w-4 text-dim">
                       {letter}
                     </span>
@@ -504,7 +523,13 @@ function QuestionForm({
                     {isRight && <span className="type-micro rounded-sm bg-success/15 px-2 py-0.5 text-(--success-text)">Đúng</span>}
                     <button
                       type="button"
-                      onClick={() => set({ options: draft.options.filter((x) => x.id !== o.id), correct: isRight ? null : draft.correct })}
+                      onClick={() =>
+                        set({
+                          options: draft.options.filter((x) => x.id !== o.id),
+                          correct: !isMulti && isRight ? null : draft.correct,
+                          correctMany: isMulti ? draft.correctMany.filter((x) => x !== o.id) : draft.correctMany,
+                        })
+                      }
                       disabled={draft.options.length <= QUESTION_LIMITS.minOptions}
                       aria-label={`Xoá phương án ${letter}`}
                       className="flex rounded-sm text-dim hover:text-danger disabled:opacity-40"
@@ -629,7 +654,7 @@ function QuestionForm({
         <p className={`type-body-s ${explanationError ? "text-danger" : "text-dim"}`}>{explanationError ?? "Lưu cùng câu hỏi; trang học viên hiện chưa nhận giải thích."}</p>
       </div>
 
-      {draft.kind === "choice" && (
+      {(draft.kind === "choice" || draft.kind === "multi_choice") && (
         <div className="flex flex-col gap-1">
           <Toggle checked={draft.shuffle} onChange={(shuffle) => set({ shuffle })} label="Xáo thứ tự phương án" />
           <p className="type-body-s text-dim">Máy chủ xáo cho từng học viên; đáp án đúng vẫn theo id phương án.</p>

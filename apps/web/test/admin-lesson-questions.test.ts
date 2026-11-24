@@ -142,6 +142,47 @@ describe("question drafts and wire shape (§4)", () => {
     expect(grade("t", "x")).toEqual({ question_id: "t", answer: "x", correct: false, correct_answer: null, explanation: null });
   });
 
+  it("round-trips multi_choice questions, validates them, and grades exact sets", () => {
+    const mcRow = row({
+      id: "mc1",
+      kind: "multi_choice",
+      options: [
+        { id: "a", text: "Ed25519" },
+        { id: "b", text: "SHA-1" },
+        { id: "c", text: "PDA" },
+      ],
+      correct_answer: ["a", "c"],
+      shuffle_options: true,
+    });
+    const draft = questionDraft(mcRow);
+    expect(draft.correctMany).toEqual(["a", "c"]);
+    expect(draft.shuffle).toBe(true);
+    expect(questionFields(draft)).toEqual({
+      prompt: "Câu?",
+      kind: "multi_choice",
+      explanation: null,
+      options: [
+        { id: "a", text: "Ed25519" },
+        { id: "b", text: "SHA-1" },
+        { id: "c", text: "PDA" },
+      ],
+      correct_answer: ["a", "c"],
+      shuffle_options: true,
+    });
+    expect(questionProblems({ ...draft, correctMany: [] }).map((p) => p.field)).toEqual(["correct_answer"]);
+    expect(copyBody(mcRow, "mine", 5)).toMatchObject({ lesson_id: "mine", kind: "multi_choice", correct_answer: ["a", "c"], shuffle_options: true, sort_order: 5 });
+    const learner = learnerQuestions([mcRow]);
+    expect(learner).toEqual([{ id: "mc1", type: "multi_choice", prompt: "Câu?", options: mcRow.options }]);
+    const grade = gradeLocally([mcRow]);
+    expect(grade("mc1", ["a", "c"]).correct).toBe(true);
+    expect(grade("mc1", ["c", "a"]).correct).toBe(true);
+    expect(grade("mc1", ["a"]).correct).toBe(false);
+    expect(grade("mc1", ["a", "b", "c"]).correct).toBe(false);
+    expect(grade("mc1", ["a", "a"]).correct).toBe(false);
+    expect(grade("mc1", []).correct).toBe(false);
+    expect(grade("mc1", "a").correct).toBe(false);
+  });
+
   it("explains failed writes", () => {
     expect(questionWriteError(new ApiError(409, "record_in_use", "x")).message).toMatch(/không xoá được/);
     expect(questionWriteError(new ApiError(422, "invalid_field", "x", "options"))).toMatchObject({ field: "options" });
@@ -243,6 +284,15 @@ describe("mock /admin/tables/{questions,tests,exercises}", () => {
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, shuffle_options: "true" })).rejects.toMatchObject({ field: "shuffle_options" });
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, unknown: 1 })).rejects.toMatchObject({ code: "unknown_field" });
     await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, lesson_id: "nope" })).rejects.toMatchObject({ field: "lesson_id" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "multi_choice", correct_answer: ["a", "b"], shuffle_options: true })).resolves.toMatchObject({
+      kind: "multi_choice",
+      correct_answer: ["a", "b"],
+      shuffle_options: true,
+    });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "multi_choice", correct_answer: "a" })).rejects.toMatchObject({ status: 422, field: "correct_answer" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "multi_choice", correct_answer: [] })).rejects.toMatchObject({ status: 422, field: "correct_answer" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "multi_choice", correct_answer: ["a", "a"] })).rejects.toMatchObject({ status: 422, field: "correct_answer" });
+    await expect(raw(ADMIN_QUESTION_PATHS.create, "POST", { ...base, kind: "multi_choice", correct_answer: ["a", "z"] })).rejects.toMatchObject({ status: 422, field: "correct_answer" });
     await expect(raw(ADMIN_QUESTION_PATHS.question("aq-3-3-1"), "PATCH", { lesson_id: "l-2-2" })).rejects.toMatchObject({ status: 409, code: "id_conflict" });
   });
 

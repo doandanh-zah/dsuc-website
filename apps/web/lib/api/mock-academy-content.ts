@@ -10,6 +10,14 @@ export type MockQuestion = {
     }[];
 } | {
     id: string;
+    type: "multi_choice";
+    prompt: string;
+    options: {
+        id: string;
+        text: string;
+    }[];
+} | {
+    id: string;
     type: "text";
     prompt: string;
 } | {
@@ -116,6 +124,17 @@ const MINT_QUESTIONS: MockQuestion[] = [
         prompt: "Gọi increment trên counter đã deploy, xử lý lỗi CounterFull",
         playground_url: "/playground?exercise=counter-full",
         test_count: 3,
+    },
+    {
+        id: "q4",
+        type: "multi_choice",
+        prompt: "Những account nào cần có trong lệnh token::mint_to?",
+        options: [
+            { id: "a", text: "mint" },
+            { id: "b", text: "to (token account nhận)" },
+            { id: "c", text: "authority (mint authority)" },
+            { id: "d", text: "validator" },
+        ],
     },
 ];
 const BODIES: Record<string, MockLessonBody> = {
@@ -263,6 +282,12 @@ export type MockTestQuestion = {
     lesson: string;
 } | {
     id: string;
+    type: "multi_choice";
+    prompt: string;
+    options: string[];
+    lesson: string;
+} | {
+    id: string;
     type: "text";
     prompt: string;
     lesson: string;
@@ -306,7 +331,13 @@ const TESTS: Record<string, MockTest> = {
             C("t5", "l-2-3", "decimals = 6 nghĩa là 1 token bằng bao nhiêu đơn vị nhỏ nhất?", ["1.000", "1.000.000", "6"]),
             T("t6", "l-2-4", "Viết tắt của Associated Token Account là ___"),
             C("t7", "l-2-2", "Lỗi nào xảy ra khi authority không ký?", ["OwnerMismatch hoặc thiếu chữ ký", "InsufficientFunds", "Không có lỗi"]),
-            C("t8", "l-2-3", "Lệnh CLI tạo mint mới là?", ["spl-token create-token", "solana mint", "anchor mint"]),
+            {
+                id: "t8",
+                type: "multi_choice",
+                prompt: "Những lệnh nào thuộc hệ sinh thái CLI Solana / SPL Token?",
+                options: ["spl-token create-token", "solana airdrop 1", "anchor mint", "npm deploy-sol"],
+                lesson: "l-2-3",
+            },
         ],
     },
     "l-3-t": {

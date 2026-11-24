@@ -6,6 +6,7 @@ import type { CodeFile, LessonContent } from "@/lib/academy/lesson";
 
 export type MockQuestion =
   | { id: string; type: "choice"; prompt: string; options: { id: string; text: string }[]; answer: string; explanation: string }
+  | { id: string; type: "multi_choice"; prompt: string; options: { id: string; text: string }[]; answer: string[]; explanation: string }
   | { id: string; type: "text"; prompt: string; answer: string; explanation: string }
   | { id: string; type: "code"; prompt: string; playground_url: string | null; test_count: number };
 
@@ -111,6 +112,19 @@ const MINT_QUESTIONS: MockQuestion[] = [
     prompt: "Gọi increment trên counter đã deploy, xử lý lỗi CounterFull",
     playground_url: "/playground?exercise=counter-full",
     test_count: 3,
+  },
+  {
+    id: "q4",
+    type: "multi_choice",
+    prompt: "Những account nào cần có trong lệnh token::mint_to?",
+    options: [
+      { id: "a", text: "mint" },
+      { id: "b", text: "to (token account nhận)" },
+      { id: "c", text: "authority (mint authority)" },
+      { id: "d", text: "validator" },
+    ],
+    answer: ["a", "b", "c"],
+    explanation: "token::MintTo nhận mint, to và authority.",
   },
 ];
 
@@ -269,6 +283,7 @@ export function mockLessonBody(lessonId: string, title: string, kind: "video" | 
 
 export type MockTestQuestion =
   | { id: string; type: "choice"; prompt: string; options: string[]; answer: number; explanation: string; lesson: string }
+  | { id: string; type: "multi_choice"; prompt: string; options: string[]; answer: number[]; explanation: string; lesson: string }
   | { id: string; type: "text"; prompt: string; answer: string; explanation: string; lesson: string };
 
 export type MockTest = { description: string; minutes: number; questions: MockTestQuestion[] };
@@ -308,7 +323,15 @@ const TESTS: Record<string, MockTest> = {
       C("t5", "l-2-3", "decimals = 6 nghĩa là 1 token bằng bao nhiêu đơn vị nhỏ nhất?", ["1.000", "1.000.000", "6"], 1, "10^6 đơn vị nhỏ nhất."),
       T("t6", "l-2-4", "Viết tắt của Associated Token Account là ___", "ATA", "ATA tính được từ ví và mint."),
       C("t7", "l-2-2", "Lỗi nào xảy ra khi authority không ký?", ["OwnerMismatch hoặc thiếu chữ ký", "InsufficientFunds", "Không có lỗi"], 0, "Token Program từ chối khi authority không khớp hoặc không ký."),
-      C("t8", "l-2-3", "Lệnh CLI tạo mint mới là?", ["spl-token create-token", "solana mint", "anchor mint"], 0, "spl-token create-token tạo mint mới."),
+      {
+        id: "t8",
+        type: "multi_choice",
+        prompt: "Những lệnh nào thuộc hệ sinh thái CLI Solana / SPL Token?",
+        options: ["spl-token create-token", "solana airdrop 1", "anchor mint", "npm deploy-sol"],
+        answer: [0, 1],
+        explanation: "spl-token create-token và solana airdrop 1 là lệnh CLI hợp lệ.",
+        lesson: "l-2-3",
+      },
     ],
   },
   "l-3-t": {

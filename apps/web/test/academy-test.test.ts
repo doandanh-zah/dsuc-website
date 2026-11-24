@@ -104,14 +104,25 @@ describe("test mock", () => {
     // Starting again resumes the same attempt.
     expect(parseAttempt(await mockFetch("/tests/l-2-t/attempts", json("POST"), me))?.id).toBe(attempt.id);
 
-    const right = { t1: "b", t2: "a", t3: "  MINT_TO ", t4: "b", t5: "b", t6: "ata", t7: "a", t8: "a" };
+    // Clearing a multi_choice selection to [] is allowed during an attempt; bad values are rejected.
+    await expect(mockFetch(`/tests/attempts/${attempt.id}`, json("PATCH", { answers: { t8: "a" } }), me)).rejects.toMatchObject({ status: 422 });
+    await expect(mockFetch(`/tests/attempts/${attempt.id}`, json("PATCH", { answers: { t8: ["a", "a"] } }), me)).rejects.toMatchObject({ status: 422 });
+    await mockFetch(`/tests/attempts/${attempt.id}`, json("PATCH", { answers: { t8: [] } }), me);
+
+    const right = { t1: "b", t2: "a", t3: "  MINT_TO ", t4: "b", t5: "b", t6: "ata", t7: "a", t8: ["b", "a"] };
     await mockFetch(`/tests/attempts/${attempt.id}`, json("PATCH", { answers: right, flagged: ["t2"] }), me);
     const resumed = parseAttempt(await mockFetch(`/tests/attempts/${attempt.id}`, undefined, me));
     expect(resumed?.answers.t3).toBe("  MINT_TO ");
+    expect(resumed?.answers.t8).toEqual(["b", "a"]);
     expect(resumed?.flagged).toEqual(["t2"]);
 
     const result = parseTestResult(await mockFetch(`/tests/attempts/${attempt.id}/submit`, json("POST"), me));
     expect(result).toMatchObject({ score: 8, total: 8, percent: 100, passed: true, attempts_left: 2 });
+    expect(result?.review.find((r) => r.question_id === "t8")).toMatchObject({
+      correct: true,
+      your_answer: ["solana airdrop 1", "spl-token create-token"],
+      correct_answer: null,
+    });
     expect(result?.unlocked).toMatchObject({ chapter_number: 3, title: "PDA và CPI" });
 
     await expect(mockFetch(`/tests/attempts/${attempt.id}`, json("PATCH", { answers: {} }), me)).rejects.toMatchObject({ status: 409 });

@@ -386,7 +386,7 @@ export function mockLessonDetail(lessonId: string, state = readAcademyState()): 
     return x ? { id: x.l.id, number: `${x.ci + 1}.${x.li + 1}`, title: x.l.title, kind: x.l.kind, duration_minutes: x.l.minutes ?? null } : null;
   };
   const questions: Question[] = body.questions.map((q) => {
-    if (q.type === "choice") return { id: q.id, type: q.type, prompt: q.prompt, options: q.options };
+    if (q.type === "choice" || q.type === "multi_choice") return { id: q.id, type: q.type, prompt: q.prompt, options: q.options };
     if (q.type === "text") return { id: q.id, type: q.type, prompt: q.prompt };
     return q;
   });
@@ -425,8 +425,21 @@ function answerQuestion(lessonId: string, init: RequestInit | undefined): Answer
   const question = mockLessonBody(l.id, l.title, l.kind).questions.find((q) => q.id === body.question_id);
   if (!question) throw new ApiError(404, "not_found", "Không có câu hỏi này (mock).");
   if (question.type === "code") throw new ApiError(400, "bad_request", "Bài code chấm trong Playground (mock).");
-  const answer = typeof body.answer === "string" ? body.answer.slice(0, 200) : "";
-  if (!answer.trim()) throw new ApiError(400, "bad_request", "Chưa có đáp án.");
+  let answer: string | string[];
+  if (question.type === "multi_choice") {
+    if (!Array.isArray(body.answer) || body.answer.length === 0 || !body.answer.every((x): x is string => typeof x === "string")) {
+      throw new ApiError(422, "invalid_field", "Đáp án không hợp lệ.", "answer");
+    }
+    const validIds = new Set(question.options.map((o) => o.id));
+    if (new Set(body.answer).size !== body.answer.length || body.answer.some((x) => !validIds.has(x))) {
+      throw new ApiError(422, "invalid_field", "Đáp án không hợp lệ.", "answer");
+    }
+    answer = body.answer;
+  } else {
+    if (typeof body.answer !== "string") throw new ApiError(422, "invalid_field", "Đáp án không hợp lệ.", "answer");
+    answer = body.answer.slice(0, 200);
+    if (!answer.trim()) throw new ApiError(400, "bad_request", "Chưa có đáp án.");
+  }
   const correct =
     gradeResults.get("answer")?.[question.id] === true;
   const result: AnswerResult = {
@@ -458,7 +471,7 @@ function lessonRefOf(lessonId: string) {
 
 function publicQuestions(test: MockTest) {
   return test.questions.map((q) =>
-    q.type === "choice"
+    q.type === "choice" || q.type === "multi_choice"
       ? { id: q.id, type: q.type, prompt: q.prompt, options: q.options.map((text, i) => ({ id: String.fromCharCode(97 + i), text })) }
       : { id: q.id, type: q.type, prompt: q.prompt },
   );
@@ -472,12 +485,21 @@ function grade(attempt: MockAttempt, state: MockAcademyState, now: number): Test
     const optionIndex = typeof rawGiven === "string" && rawGiven ? rawGiven.charCodeAt(0) - 97 : -1;
     const correct =
       gradeResults.get(attempt.id)?.[q.id] === true;
+    const multiLabels =
+      q.type === "multi_choice" && Array.isArray(rawGiven)
+        ? rawGiven.map((oid) => q.options[oid.charCodeAt(0) - 97]).filter((label): label is string => typeof label === "string")
+        : null;
     return {
       question_id: q.id,
       number: i + 1,
       prompt: q.prompt,
       correct,
-      your_answer: q.type === "choice" ? (q.options[optionIndex] ?? null) : (given.trim() || null),
+      your_answer:
+        q.type === "choice"
+          ? (q.options[optionIndex] ?? null)
+          : q.type === "multi_choice"
+            ? (multiLabels && multiLabels.length > 0 ? multiLabels : null)
+            : (given.trim() || null),
       correct_answer: null,
       explanation: null,
       lesson: lessonRefOf(q.lesson),
@@ -638,10 +660,25 @@ function saveAttempt(attemptId: string, init: RequestInit | undefined, now = Dat
     throw new ApiError(409, "attempt_closed", "Lượt này đã đóng.");
   }
   const body = bodyBody(init);
-  const ids = new Set(testOf(a.test_id, state).test.questions.map((q) => q.id));
+  const questions = testOf(a.test_id, state).test.questions;
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const ids = new Set(byId.keys());
   if (isRecord(body.answers)) {
     for (const [k, v] of Object.entries(body.answers)) {
-      if (ids.has(k) && typeof v === "string") a.answers[k] = v.slice(0, 200);
+      const q = byId.get(k);
+      if (!q) continue;
+      if (q.type === "multi_choice") {
+        if (!Array.isArray(v) || !v.every((x): x is string => typeof x === "string")) {
+          throw new ApiError(422, "invalid_field", "Đáp án không hợp lệ.", "answers");
+        }
+        const validIds = new Set(q.options.map((_, i) => String.fromCharCode(97 + i)));
+        if (new Set(v).size !== v.length || v.some((x) => !validIds.has(x))) {
+          throw new ApiError(422, "invalid_field", "Đáp án không hợp lệ.", "answers");
+        }
+        a.answers[k] = v;
+      } else if (typeof v === "string") {
+        a.answers[k] = v.slice(0, 200);
+      }
     }
   }
   if (Array.isArray(body.flagged)) a.flagged = body.flagged.filter((f): f is string => typeof f === "string" && ids.has(f));
@@ -686,8 +723,14 @@ function pendingGrades(method: string, pathname: string, init?: RequestInit): Mo
     const { l } = openLesson(decodeURIComponent(answer[1]), state);
     if (l.kind === "test") return [];
     const body = bodyBody(init);
+    const ans =
+      typeof body.answer === "string"
+        ? body.answer.slice(0, 200)
+        : Array.isArray(body.answer) && body.answer.every((x): x is string => typeof x === "string")
+          ? body.answer
+          : "";
     return [{ key: "answer", kind: "lesson", id: l.id, title: l.title, lessonKind: l.kind,
-      question_id: String(body.question_id ?? ""), answer: typeof body.answer === "string" ? body.answer.slice(0, 200) : "" }];
+      question_id: String(body.question_id ?? ""), answer: ans }];
   }
   if (!pathname.startsWith("/tests/")) return [];
   const submit = method === "POST" ? /^\/tests\/attempts\/([^/]+)\/submit$/.exec(pathname)?.[1] : null;

@@ -149,6 +149,17 @@ function queue(me: Me) {
       const question = qid ? (course.questions ?? []).find((q) => q.id === qid) : undefined;
       const approval = activeApproval(x);
       const tests = Array.isArray(x.public_config.tests) ? x.public_config.tests : [];
+      const description = typeof x.public_config.description === "string" && x.public_config.description.trim() !== "" ? x.public_config.description : null;
+      const files = Array.isArray(x.public_config.files)
+        ? x.public_config.files
+            .filter((f): f is Record<string, unknown> => typeof f === "object" && f !== null && !Array.isArray(f) && typeof (f as Record<string, unknown>).path === "string" && typeof (f as Record<string, unknown>).content === "string")
+            .map((f) => ({
+              path: f.path as string,
+              content: f.content as string,
+              readonly: f.readonly === true,
+              language: typeof f.language === "string" ? f.language : "text",
+            }))
+        : [];
       return {
         exercise_id: x.id,
         title: x.title,
@@ -165,6 +176,11 @@ function queue(me: Me) {
         approval_id: approval?.id ?? null,
         official_tests: x.official_tests,
         public_tests: tests,
+        created_by: x.created_by ?? null,
+        created_via_agent: x.created_via_agent ?? null,
+        updated_at: x.updated_at ?? course.updated_at,
+        description,
+        files,
       };
     }),
   );

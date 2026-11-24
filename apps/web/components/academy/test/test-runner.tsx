@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { AlertCircleIcon, ArrowLeftIcon, ArrowRightIcon, ClockIcon, CloseIcon, FlagIcon, ListIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ClockIcon, CloseIcon, FlagIcon, ListIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { apiFetch } from "@/lib/api/client";
 import { OPTION_LETTERS, TEST_PATHS, attemptSummary, formatClock, isAnswered, type Attempt, type TestInfo } from "@/lib/academy/test";
@@ -247,7 +247,7 @@ export function TestRunner({
     };
   }, [attempt.expires_at]);
 
-  const answer = useCallback((questionId: string, value: string) => {
+  const answer = useCallback((questionId: string, value: string | string[]) => {
     if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at)) return;
     const answers = { ...latest.current.answers, [questionId]: value };
     latest.current = { ...latest.current, answers };
@@ -255,6 +255,13 @@ export function TestRunner({
     setAnswers(answers);
     setSave((s) => ({ ...s, status: "pending" }));
   }, [attempt.expires_at, finalizing]);
+  const toggleMultiOption = useCallback((questionId: string, optionId: string) => {
+    if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at)) return;
+    const prev = latest.current.answers[questionId];
+    const currentList = Array.isArray(prev) ? prev : [];
+    const next = currentList.includes(optionId) ? currentList.filter((x) => x !== optionId) : [...currentList, optionId];
+    answer(questionId, next);
+  }, [answer, attempt.expires_at, finalizing]);
   const toggleFlag = useCallback((questionId: string) => {
     if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at)) return;
     const previous = latest.current.flagged;
@@ -270,11 +277,12 @@ export function TestRunner({
     const onKey = (e: KeyboardEvent) => {
       if (submittedRef.current || finalizing || Date.now() >= Date.parse(attempt.expires_at) || confirmOpen || listOpen || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
       const qq = questions[current];
-      if (qq.type === "choice" && /^[1-9]$/.test(e.key)) {
+      if ((qq.type === "choice" || qq.type === "multi_choice") && /^[1-9]$/.test(e.key)) {
         const opt = qq.options[Number(e.key) - 1];
         if (opt) {
           e.preventDefault();
-          answer(qq.id, opt.id);
+          if (qq.type === "multi_choice") toggleMultiOption(qq.id, opt.id);
+          else answer(qq.id, opt.id);
         }
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
@@ -287,7 +295,7 @@ export function TestRunner({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirmOpen, listOpen, current, questions, toggleFlag, go, answer, attempt.expires_at, finalizing]);
+  }, [confirmOpen, listOpen, current, questions, toggleFlag, toggleMultiOption, go, answer, attempt.expires_at, finalizing]);
 
   const warn = remaining <= WARN_SECONDS;
   const isFlagged = flagged.includes(q.id);
@@ -380,6 +388,44 @@ export function TestRunner({
                   );
                 })}
               </div>
+            ) : q.type === "multi_choice" ? (
+              <div className="flex flex-col gap-3 md:gap-4">
+                <p className="type-micro text-dim">{t.selectMultipleHint}</p>
+                <div role="group" aria-labelledby="test-q" className="flex flex-col gap-3 md:gap-4">
+                  {q.options.map((o, i) => {
+                    const selected = Array.isArray(answers[q.id]) && (answers[q.id] as string[]).includes(o.id);
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={selected}
+                        disabled={submitting || finalizing || expired}
+                        onClick={() => toggleMultiOption(q.id, o.id)}
+                        className={`type-body-m flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition-colors md:px-4 md:py-[14px] ${
+                          selected ? "border-blue-hover bg-surface-hover text-fg" : "border-line-subtle bg-bg text-fg hover:border-line"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`flex size-5 shrink-0 items-center justify-center rounded-[4px] border ${
+                            selected ? "border-blue-hover bg-blue text-fg" : "border-line bg-raised text-transparent"
+                          }`}
+                        >
+                          <CheckIcon size={12} />
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`type-code flex size-7 shrink-0 items-center justify-center rounded-sm ${selected ? "bg-blue text-fg" : "bg-surface-hover text-soft"}`}
+                        >
+                          {OPTION_LETTERS[i] ?? String(i + 1)}
+                        </span>
+                        {o.text}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
               <div className="flex flex-col gap-2">
                 <label htmlFor={`ans-${q.id}`} className="type-body-s text-soft">
@@ -407,7 +453,11 @@ export function TestRunner({
               <span className="max-md:hidden">{t.prevQuestion}</span>
               <span className="md:hidden">{t.questionShort(current)}</span>
             </Button>
-            <p className="type-micro text-dim max-md:hidden">{t.shortcutsHint(q.type === "choice" ? Math.min(q.options.length, 9) : 4)}</p>
+            <p className="type-micro text-dim max-md:hidden">
+              {q.type === "multi_choice"
+                ? t.shortcutsMultiHint(Math.min(q.options.length, 9))
+                : t.shortcutsHint(q.type === "choice" ? Math.min(q.options.length, 9) : 4)}
+            </p>
             <Button variant="secondary" onClick={() => go(current + 1)} disabled={current >= total - 1}>
               <span className="max-md:hidden">{t.nextQuestion}</span>
               <span className="md:hidden">{t.questionShort(current + 2 > total ? total : current + 2)}</span>

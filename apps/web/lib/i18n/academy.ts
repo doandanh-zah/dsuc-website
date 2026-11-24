@@ -141,6 +141,7 @@ export type AcademyCopy = {
     slideThumbAria: (n: number, alt: string) => string;
     slideShortcutHint: string;
     questionTypes: { choice: string; multi_choice: string; text: string; code: string };
+    selectMultipleHint: string;
     correctPrefix: string;
     wrongPrefix: string;
     answerLabel: (ans: string) => string;
@@ -222,6 +223,8 @@ export type AcademyCopy = {
     nextQuestion: string;
     questionShort: (n: number) => string;
     shortcutsHint: (maxKey: number) => string;
+    shortcutsMultiHint: (maxKey: number) => string;
+    selectMultipleHint: string;
     progressAsideAria: string;
     progressHeading: string;
     answeredCount: (answered: number, total: number) => string;
@@ -491,6 +494,7 @@ const VI: AcademyCopy = {
     slideThumbAria: (n, alt) => `Trang ${n}${alt ? `: ${alt}` : ""}`,
     slideShortcutHint: "Phím ← → để chuyển trang, F để toàn màn hình.",
     questionTypes: { choice: "Trắc nghiệm", multi_choice: "Chọn nhiều đáp án", text: "Điền đáp án", code: "Bài tập code" },
+    selectMultipleHint: "Chọn tất cả đáp án đúng rồi bấm Kiểm tra.",
     correctPrefix: "Đúng.",
     wrongPrefix: "Chưa đúng.",
     answerLabel: (ans) => `Đáp án: ${ans}.`,
@@ -577,6 +581,8 @@ const VI: AcademyCopy = {
     nextQuestion: "Câu tiếp",
     questionShort: (n) => `Câu ${n}`,
     shortcutsHint: (maxKey) => `Phím 1–${maxKey} chọn đáp án · F đánh dấu`,
+    shortcutsMultiHint: (maxKey) => `Phím 1–${maxKey} bật/tắt đáp án · F đánh dấu`,
+    selectMultipleHint: "Chọn tất cả đáp án đúng.",
     progressAsideAria: "Tiến độ bài test",
     progressHeading: "Tiến độ",
     answeredCount: (answered, total) => `${answered} / ${total} đã làm`,
@@ -848,6 +854,7 @@ const EN: AcademyCopy = {
     slideThumbAria: (n, alt) => `Slide ${n}${alt ? `: ${alt}` : ""}`,
     slideShortcutHint: "Use ← → keys to navigate slides, F for fullscreen.",
     questionTypes: { choice: "Multiple choice", multi_choice: "Multiple select", text: "Fill in the blank", code: "Code exercise" },
+    selectMultipleHint: "Select all correct answers, then click Check.",
     correctPrefix: "Correct.",
     wrongPrefix: "Incorrect.",
     answerLabel: (ans) => `Answer: ${ans}.`,
@@ -934,6 +941,8 @@ const EN: AcademyCopy = {
     nextQuestion: "Next",
     questionShort: (n) => `Q${n}`,
     shortcutsHint: (maxKey) => `Keys 1–${maxKey} to pick an option · F to flag`,
+    shortcutsMultiHint: (maxKey) => `Keys 1–${maxKey} to toggle options · F to flag`,
+    selectMultipleHint: "Select all correct answers.",
     progressAsideAria: "Test progress",
     progressHeading: "Progress",
     answeredCount: (answered, total) => `${answered} / ${total} answered`,
