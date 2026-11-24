@@ -1,8 +1,8 @@
 import { ApiError } from "./errors";
 
 export type MockGradeRequest =
-  | { key: string; kind: "lesson"; id: string; title: string; lessonKind: "video" | "reading" | "slide" | "quiz"; question_id: string; answer: string }
-  | { key: string; kind: "test"; id: string; title: string; lessons: string[]; answers: Record<string, string> };
+  | { key: string; kind: "lesson"; id: string; title: string; lessonKind: "video" | "reading" | "slide" | "quiz"; question_id: string; answer: string | string[] }
+  | { key: string; kind: "test"; id: string; title: string; lessons: string[]; answers: Record<string, string | string[]> };
 export type MockGradeResult = { key: string; correct: Record<string, boolean> };
 
 export async function requestMockGrades(requests: MockGradeRequest[]): Promise<MockGradeResult[]> {

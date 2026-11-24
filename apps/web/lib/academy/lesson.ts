@@ -35,6 +35,7 @@ export type QuizContent = Contract.QuizContent;
 export type LessonContent = Contract.LessonContent;
 
 export type ChoiceQuestion = Contract.ChoiceQuestion;
+export type MultiChoiceQuestion = Contract.MultiChoiceQuestion;
 export type TextQuestion = Contract.TextQuestion;
 export type CodeQuestion = Contract.CodeQuestion;
 export type Question = Contract.Question;
@@ -149,13 +150,13 @@ function parseQuestion(v: unknown): Question | null {
   const qid = id(v.id);
   const prompt = text(v.prompt);
   if (!qid || !prompt) return null;
-  if (v.type === "choice") {
+  if (v.type === "choice" || v.type === "multi_choice") {
     const options = list(v.options, (o) => {
       const oid = isRecord(o) ? id(o.id) : null;
       const t = isRecord(o) ? text(o.text) : null;
       return oid && t ? { id: oid, text: t } : null;
     });
-    return options.length >= 2 ? { id: qid, type: "choice", prompt, options } : null;
+    return options.length >= 2 ? { id: qid, type: v.type, prompt, options } : null;
   }
   if (v.type === "text") return { id: qid, type: "text", prompt };
   if (v.type === "code") {
@@ -167,7 +168,12 @@ function parseQuestion(v: unknown): Question | null {
 export function parseAnswerResult(v: unknown): AnswerResult | null {
   if (!isRecord(v)) return null;
   const qid = id(v.question_id);
-  const answer = typeof v.answer === "string" ? v.answer : null;
+  const answer =
+    typeof v.answer === "string"
+      ? v.answer
+      : Array.isArray(v.answer) && v.answer.every((x): x is string => typeof x === "string")
+        ? v.answer
+        : null;
   if (!qid || answer == null) return null;
   return {
     question_id: qid,

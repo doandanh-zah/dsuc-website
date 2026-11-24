@@ -467,8 +467,9 @@ function publicQuestions(test: MockTest) {
 function grade(attempt: MockAttempt, state: MockAcademyState, now: number): TestResult {
   const { seed, ci, test } = testOf(attempt.test_id, state);
   const review = test.questions.map((q, i) => {
-    const given = attempt.answers[q.id];
-    const optionIndex = given ? given.charCodeAt(0) - 97 : -1;
+    const rawGiven = attempt.answers[q.id];
+    const given = typeof rawGiven === "string" ? rawGiven : Array.isArray(rawGiven) ? rawGiven.join(", ") : "";
+    const optionIndex = typeof rawGiven === "string" && rawGiven ? rawGiven.charCodeAt(0) - 97 : -1;
     const correct =
       gradeResults.get(attempt.id)?.[q.id] === true;
     return {
@@ -476,7 +477,7 @@ function grade(attempt: MockAttempt, state: MockAcademyState, now: number): Test
       number: i + 1,
       prompt: q.prompt,
       correct,
-      your_answer: q.type === "choice" ? (q.options[optionIndex] ?? null) : (given?.trim() || null),
+      your_answer: q.type === "choice" ? (q.options[optionIndex] ?? null) : (given.trim() || null),
       correct_answer: null,
       explanation: null,
       lesson: lessonRefOf(q.lesson),

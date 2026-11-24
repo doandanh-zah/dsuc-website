@@ -62,19 +62,21 @@ export type SlideContent = { type: "slide"; pages: Array<{ image_url: string; al
 
 export type QuizContent = { type: "quiz"; intro: string | null; };
 
-export type Question = ChoiceQuestion | TextQuestion | CodeQuestion;
+export type Question = ChoiceQuestion | MultiChoiceQuestion | TextQuestion | CodeQuestion;
 
 export type ChoiceQuestion = { id: string; type: "choice"; prompt: string; options: Array<Option>; };
 
 export type Option = { id: string; text: string; };
 
+export type MultiChoiceQuestion = { id: string; type: "multi_choice"; prompt: string; options: Array<Option>; };
+
 export type TextQuestion = { id: string; type: "text"; prompt: string; };
 
 export type CodeQuestion = { id: string; type: "code"; prompt: string; playground_url: string | null; test_count: number | null; };
 
-export type AnswerResult = { question_id: string; answer: string; correct: boolean; correct_answer: string | null; explanation: string | null; };
+export type AnswerResult = { question_id: string; answer: string | Array<string>; correct: boolean; correct_answer: string | Array<string> | null; explanation: string | null; };
 
-export type LessonAnswerInput = { question_id: string; answer: string; };
+export type LessonAnswerInput = { question_id: string; answer: string | Array<string>; };
 
 export type LessonCompletion = { completed: boolean; course_progress: number; };
 
@@ -82,17 +84,17 @@ export type TestInfo = { id: string; course_slug: string; course_title: string; 
 
 export type TestResult = { attempt_id: string; score: number; total: number; percent: number; passed: boolean; pass_percent: number; duration_seconds: number; attempt_number: number; max_attempts: number; attempts_left: number; next_attempt_at: string | null; submitted_at: string; auto_submitted: boolean; review: Array<ReviewItem>; unlocked: UnlockedChapter | null; };
 
-export type ReviewItem = { question_id: string; number: number; prompt: string; correct: boolean; your_answer: string | null; correct_answer: string | null; explanation: string | null; lesson: { id: string; number: string; title: string; } | null; };
+export type ReviewItem = { question_id: string; number: number; prompt: string; correct: boolean; your_answer: string | Array<string> | null; correct_answer: string | Array<string> | null; explanation: string | null; lesson: { id: string; number: string; title: string; } | null; };
 
 export type UnlockedChapter = { chapter_number: number; title: string; lesson_count: number; first_lesson: LessonRef | null; };
 
-export type Attempt = { id: string; test_id: string; attempt_number: number; started_at: string; expires_at: string; questions: Array<TestQuestion>; answers: Record<string, string>; flagged: Array<string>; saved_at: string | null; };
+export type Attempt = { id: string; test_id: string; attempt_number: number; started_at: string; expires_at: string; questions: Array<TestQuestion>; answers: Record<string, string | Array<string>>; flagged: Array<string>; saved_at: string | null; };
 
-export type TestQuestion = ChoiceQuestion | TextQuestion;
+export type TestQuestion = ChoiceQuestion | MultiChoiceQuestion | TextQuestion;
 
 export type SavedAttempt = { saved_at: string; };
 
-export type AttemptPatch = { answers?: Record<string, string>; flagged?: Array<string>; };
+export type AttemptPatch = { answers?: Record<string, string | Array<string>>; flagged?: Array<string>; };
 
 export type Exercise = { id: string; title: string; description: string; course_slug: string | null; course_title: string | null; chapter: { number: number; title: string; } | null; lesson: { id: string; title: string; } | null; question_id: string | null; cluster: "devnet"; program: { id: string; name: string; idl: Record<string, unknown>; }; files: Array<ExerciseFile>; entry: string; test_files: Array<string>; tests: Array<{ name: string; }>; hints: Array<string>; submission: { passed: number; total: number; submitted_at: string; } | null; };
 
@@ -116,7 +118,7 @@ export type OAuthProtectedResource = { resource: string; authorization_servers: 
 
 export type OAuthServerMetadata = { issuer: string; authorization_endpoint: string; token_endpoint: string; registration_endpoint: string; revocation_endpoint?: string; response_types_supported?: Array<string>; grant_types_supported?: Array<string>; code_challenge_methods_supported?: Array<string>; token_endpoint_auth_methods_supported?: Array<string>; scopes_supported?: Array<string>; };
 
-export type OAuthClientRegistration = { client_name: string; redirect_uris: Array<string>; token_endpoint_auth_method?: "none"; grant_types?: Array<"authorization_code" | "refresh_token">; response_types?: Array<"code">; scope?: "academy:write"; };
+export type OAuthClientRegistration = { client_name: string; redirect_uris: Array<string>; token_endpoint_auth_method?: "none"; grant_types?: Array<"authorization_code" | "refresh_token">; response_types?: Array<"code">; scope?: string; };
 
 export type OAuthClient = { client_id: string; client_id_issued_at?: number; client_name: string; redirect_uris: Array<string>; token_endpoint_auth_method: "none"; grant_types?: Array<string>; response_types?: Array<string>; scope?: string; };
 
@@ -128,6 +130,6 @@ export type OAuthTokenResponse = { access_token: string; token_type: "Bearer"; e
 
 export type OAuthRevokeRequest = { token: string; token_type_hint?: string; client_id: string; };
 
-export type AgentConsentRequest = { client: { id: string; name: string; }; redirect_origin: string; redirect_origin_known: boolean; scope: "academy:write"; resource: string; expires_at: string; };
+export type AgentConsentRequest = { client: { id: string; name: string; }; redirect_origin: string; redirect_origin_known: boolean; scope: "academy:write" | "admin:write"; resource: string; expires_at: string; };
 
 export type AgentConsentRedirect = { redirect_to: string; };

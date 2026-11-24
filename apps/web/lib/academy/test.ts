@@ -60,13 +60,22 @@ export function parseTestQuestion(v: unknown): TestQuestion | null {
   const prompt = text(v.prompt);
   if (!qid || !prompt) return null;
   if (v.type === "text") return { id: qid, type: "text", prompt };
-  if (v.type !== "choice") return null;
+  if (v.type !== "choice" && v.type !== "multi_choice") return null;
   const options = list(v.options, (o) => {
     const oid = isRecord(o) ? id(o.id) : null;
     const t = isRecord(o) ? text(o.text) : null;
     return oid && t ? { id: oid, text: t } : null;
   });
-  return options.length >= 2 ? { id: qid, type: "choice", prompt, options } : null;
+  return options.length >= 2 ? { id: qid, type: v.type, prompt, options } : null;
+}
+
+function parseAnswerValue(v: unknown): string | string[] | null {
+  if (typeof v === "string") return text(v);
+  if (Array.isArray(v)) {
+    const items = v.map(text).filter((s): s is string => s !== null);
+    return items.length ? items : null;
+  }
+  return null;
 }
 
 function parseReview(v: unknown): ReviewItem | null {
@@ -79,7 +88,7 @@ function parseReview(v: unknown): ReviewItem | null {
     number: int(v.number, 1),
     prompt,
     correct: v.correct === true,
-    your_answer: text(v.your_answer),
+    your_answer: parseAnswerValue(v.your_answer),
     correct_answer: null,
     explanation: null,
     lesson: parseLessonRef(v.lesson),
@@ -159,9 +168,13 @@ export function parseAttempt(v: unknown): Attempt | null {
   const questions = list(v.questions, parseTestQuestion);
   if (!attemptId || !testId || !expires || !questions.length) return null;
   const ids = new Set(questions.map((q) => q.id));
-  const answers: Record<string, string> = {};
+  const answers: Record<string, string | string[]> = {};
   if (isRecord(v.answers)) {
-    for (const [k, a] of Object.entries(v.answers)) if (ids.has(k) && typeof a === "string") answers[k] = a;
+    for (const [k, a] of Object.entries(v.answers)) {
+      if (!ids.has(k)) continue;
+      if (typeof a === "string") answers[k] = a;
+      else if (Array.isArray(a) && a.every((x): x is string => typeof x === "string")) answers[k] = a;
+    }
   }
   return {
     id: attemptId,
@@ -187,12 +200,13 @@ export function formatClock(totalSeconds: number): string {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }
 
-export function isAnswered(answer: string | undefined): boolean {
+export function isAnswered(answer: string | string[] | undefined): boolean {
+  if (Array.isArray(answer)) return answer.some((a) => a.trim() !== "");
   return typeof answer === "string" && answer.trim() !== "";
 }
 
 /** Numbers (1-based) of unanswered and flagged questions. */
-export function attemptSummary(questions: TestQuestion[], answers: Record<string, string>, flagged: string[]) {
+export function attemptSummary(questions: TestQuestion[], answers: Record<string, string | string[]>, flagged: string[]) {
   const unanswered = questions.flatMap((q, i) => (isAnswered(answers[q.id]) ? [] : [i + 1]));
   const flaggedNumbers = questions.flatMap((q, i) => (flagged.includes(q.id) ? [i + 1] : []));
   return { answered: questions.length - unanswered.length, unanswered, flagged: flaggedNumbers };
