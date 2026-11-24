@@ -16,7 +16,7 @@ import {
 
 type Submit = (questionId: string, answer: string) => Promise<void>;
 
-const TYPE_LABELS: Record<Question["type"], string> = { choice: "Trắc nghiệm", text: "Điền đáp án", code: "Bài tập code" };
+const TYPE_LABELS: Record<Question["type"], string> = { choice: "Trắc nghiệm", multi_choice: "Chọn nhiều đáp án", text: "Điền đáp án", code: "Bài tập code" };
 
 function Feedback({ result, expected }: { result: AnswerResult; expected?: string | null }) {
   const text = result.correct
@@ -104,7 +104,7 @@ function ChoiceItem({ index, q, result, submit, onRetry }: { index: number; q: C
 }
 
 function TextItem({ index, q, result, submit, onRetry }: { index: number; q: TextQuestion; result: AnswerResult | null; submit: Submit; onRetry: () => void }) {
-  const [value, setValue] = useState(result?.answer ?? "");
+  const [value, setValue] = useState(typeof result?.answer === "string" ? result.answer : "");
   const [busy, setBusy] = useState(false);
   const titleId = `q-${q.id}`;
   const inputId = `q-${q.id}-input`;
@@ -161,7 +161,12 @@ function TextItem({ index, q, result, submit, onRetry }: { index: number; q: Tex
           )
         )}
       </div>
-      {result && <Feedback result={result} expected={result.correct ? null : result.correct_answer} />}
+      {result && (
+        <Feedback
+          result={result}
+          expected={result.correct ? null : Array.isArray(result.correct_answer) ? result.correct_answer.join(", ") : result.correct_answer}
+        />
+      )}
     </form>
   );
 }
@@ -277,9 +282,9 @@ export function LessonQuestions({
           <ChoiceItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} />
         ) : q.type === "text" ? (
           <TextItem key={q.id} index={i} q={q} result={answers[q.id] ?? null} submit={submit} onRetry={() => retry(q.id)} />
-        ) : (
+        ) : q.type === "code" ? (
           <CodeItem key={q.id} index={i} q={q} lessonId={lessonId} result={answers[q.id] ?? null} />
-        ),
+        ) : null,
       )}
       {error && (
         <p role="alert" className="type-body-s text-danger">

@@ -37,7 +37,7 @@ function QuestionGrid({
   onPick,
 }: {
   attempt: Attempt;
-  answers: Record<string, string>;
+  answers: Record<string, string | string[]>;
   flagged: string[];
   current: number;
   onPick: (i: number) => void;
@@ -98,7 +98,7 @@ export function TestRunner({
   /** The parent submits persisted answers and shows the server result. */
   onSubmit: (reason: "user" | "timeout") => Promise<void>;
 }) {
-  const [answers, setAnswers] = useState<Record<string, string>>(attempt.answers);
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>(attempt.answers);
   const [flagged, setFlagged] = useState<string[]>(attempt.flagged);
   const [current, setCurrent] = useState(() => Math.max(0, attempt.questions.findIndex((q) => !isAnswered(attempt.answers[q.id]))));
   const [save, setSave] = useState<SaveState>({ status: "idle", at: attempt.saved_at ? Date.parse(attempt.saved_at) : null });
@@ -335,7 +335,7 @@ export function TestRunner({
           <section aria-labelledby="test-q" className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:gap-5 md:p-8">
             <div className="flex items-center justify-between gap-3">
               <p className="type-micro text-[var(--accent-text)]">
-                Câu {current + 1} / {total} · {q.type === "choice" ? "Trắc nghiệm" : "Điền đáp án"}
+                Câu {current + 1} / {total} · {q.type === "choice" ? "Trắc nghiệm" : q.type === "multi_choice" ? "Chọn nhiều đáp án" : "Điền đáp án"}
               </p>
               <Button variant="secondary" size="s" onClick={() => toggleFlag(q.id)} disabled={submitting || finalizing || expired} aria-pressed={isFlagged} className={isFlagged ? "border-[var(--warning)] text-[var(--warning)]" : ""}>
                 <FlagIcon size={14} />
@@ -380,7 +380,7 @@ export function TestRunner({
                 <input
                   id={`ans-${q.id}`}
                   key={q.id}
-                  value={answers[q.id] ?? ""}
+                  value={typeof answers[q.id] === "string" ? (answers[q.id] as string) : ""}
                   disabled={submitting || finalizing || expired}
                   onChange={(e) => answer(q.id, e.target.value)}
                   maxLength={200}
