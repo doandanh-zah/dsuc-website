@@ -13,7 +13,7 @@ import { InvalidSessionError } from "./identity.ts";
 import { createRouteRegistry } from "./routes/index.ts";
 import { agentAccessConfig } from "./features/agent-access/config.ts";
 import { createAgentAccess } from "./features/agent-access/index.ts";
-import { tools } from "./features/agent-access/tools.ts";
+import { academyTools, tools } from "./features/agent-access/tools.ts";
 import type { SharedRateGate } from "./shared-rate-limit.ts";
 
 const ADMIN_ORIGIN = "https://admin.dsuc.website";
@@ -110,8 +110,8 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     return http(`/oauth/authorize?${q}`);
   };
   /** register-less flow: authorize → admin approves → returns the redirect_to query. */
-  const consent = async (clientId: string, verifier: string, approver = users.admin) => {
-    const a = await authorize(clientId, verifier);
+  const consent = async (clientId: string, verifier: string, approver = users.admin, scope = "academy:write") => {
+    const a = await authorize(clientId, verifier, { scope });
     assert.equal(a.status, 302);
     const location = new URL(a.headers.get("location")!);
     assert.equal(location.origin + location.pathname, `${ADMIN_ORIGIN}/oauth/consent`);
@@ -119,9 +119,9 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const approved = await privy(approver, `/oauth/requests/${request}/approve`, "POST");
     return { request, approved };
   };
-  const connect = async (clientId: string, approver = users.admin) => {
+  const connect = async (clientId: string, approver = users.admin, scope = "academy:write") => {
     const verifier = randomBytes(32).toString("base64url");
-    const { approved } = await consent(clientId, verifier, approver);
+    const { approved } = await consent(clientId, verifier, approver, scope);
     assert.equal(approved.status, 200, JSON.stringify(approved.body));
     const redirect = new URL(approved.body.redirect_to);
     assert.equal(redirect.searchParams.get("state"), "st-1");
@@ -298,7 +298,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal((await rpc(token, "tools/list", undefined, { Origin: "https://evil.example.com" })).status, 403);
     assert.equal((await rpc(token, "tools/list", undefined, { Origin: ADMIN_ORIGIN })).status, 200);
     const init = await rpc(token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, "dsuc-academy");
+    assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, "dsuc-admin");
     assert.equal(init.headers.get("mcp-session-id"), null, "stateless: no session");
     const get = await http("/mcp", { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
@@ -308,11 +308,13 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     for (const tool of list.body.result.tools) {
       assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 20); assert.ok(Array.isArray(tool.inputSchema.required));
     }
-    assert.ok(!names.some((n: string) => /user|role|badge|department|member/.test(n)), "no tool reaches non-Academy tables");
-    assert.equal(tools.length, names.length);
+    assert.ok(!names.some((n: string) => /user|role|badge|department|member/.test(n)), "academy:write scope never exposes non-Academy tools");
+    assert.equal(academyTools.length, names.length);
     const destructive = list.body.result.tools.filter((x: { annotations?: { destructiveHint?: boolean } }) => x.annotations?.destructiveHint).map((x: { name: string }) => x.name).sort();
     assert.deepEqual(destructive, ["delete_exercise", "delete_question", "publish_course", "unpublish_course", "update_course"]);
-    assert.equal((await rpc(token, "tools/call", { name: "list_users", arguments: {} })).body.error.code, -32602);
+    const deniedByScope = await call(token, "list_users", {});
+    assert.equal(deniedByScope.isError, true); assert.equal(deniedByScope.data.error.code, "insufficient_scope");
+    assert.equal((await rpc(token, "tools/call", { name: "no_such_tool", arguments: {} })).body.error.code, -32602);
     const batch = await http("/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` }, body: "[]" });
     assert.equal(batch.status, 400);
   });
@@ -686,6 +688,131 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     await admin.query("UPDATE users SET position=NULL WHERE id=$1", [users.second]);
     const request = new URL(a.headers.get("location")!).searchParams.get("request")!;
     assert.equal((await privy(users.second, `/oauth/requests/${request}/approve`, "POST")).status, 403);
+  });
+
+  await t.test("admin:write scope exposes all 65 Admin tools across users, departments, roles, badges, content, CRUD, approvals, audit and connections", async () => {
+    const pr = await http("/.well-known/oauth-protected-resource");
+    assert.deepEqual(pr.body.scopes_supported, ["academy:write", "admin:write"]);
+    // Combined scope string from MCP clients joining scopes_supported canonicalizes to admin:write.
+    const { tokens } = await connect(clientId, users.admin, "academy:write admin:write");
+    assert.equal(tokens.status, 200, JSON.stringify(tokens.body));
+    assert.equal(tokens.body.scope, "admin:write");
+    const refreshed = await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.body.refresh_token, client_id: clientId });
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.body.scope, "admin:write");
+    const token = refreshed.body.access_token as string;
+
+    const list = await rpc(token, "tools/list");
+    assert.equal(list.status, 200);
+    assert.equal(list.body.result.tools.length, tools.length);
+    assert.equal(tools.length, 65);
+
+    // 1. Departments
+    const dept = await call(token, "create_department", { name: "Builder" });
+    assert.equal(dept.isError, false, JSON.stringify(dept.data));
+    assert.ok((await call(token, "list_departments", {})).data.some((d: Json) => d.key === dept.data.key));
+
+    // 2. Pre-provision user by email, update, lock/unlock, and verify audit via_agent
+    const createdUser = await call(token, "create_user", {
+      email: "AgentMember@dsuc.club",
+      display_name: "Agent Member",
+      handle: "agent_member_1",
+      role: "member",
+      department: dept.data.key,
+      note: "Created by MCP admin",
+    });
+    assert.equal(createdUser.isError, false, JSON.stringify(createdUser.data));
+    assert.equal(createdUser.data.privy_did, null);
+    assert.equal(createdUser.data.email, "agentmember@dsuc.club");
+    assert.equal(createdUser.data.department, dept.data.key);
+    assert.ok((await call(token, "list_users", { q: "agentmember" })).data.items.some((u: Json) => u.id === createdUser.data.id));
+
+    const setLeadRes = await call(token, "update_department", { department_key: dept.data.key, lead_user_id: createdUser.data.id });
+    assert.equal(setLeadRes.isError, false, JSON.stringify(setLeadRes.data));
+    assert.equal(setLeadRes.data.lead_user_id, createdUser.data.id);
+
+    const locked = await call(token, "lock_user", { user_id: createdUser.data.id, reason: "MCP moderation test" });
+    assert.equal(locked.isError, false, JSON.stringify(locked.data));
+    assert.equal(locked.data.status, "locked");
+    const unlocked = await call(token, "unlock_user", { user_id: createdUser.data.id, note: "Cleared" });
+    assert.equal(unlocked.isError, false, JSON.stringify(unlocked.data));
+    assert.equal(unlocked.data.status, "active");
+
+    // 3. Role request approval via MCP
+    const reqId = randomUUID();
+    await admin.query("INSERT INTO role_requests(id,user_id,from_role,requested_role,status) VALUES($1,$2,'community','mentor','pending')", [reqId, users.community]);
+    const reqs = await call(token, "list_role_requests", { status: "pending" });
+    assert.ok(reqs.data.items.some((r: Json) => r.id === reqId));
+    const approvedReq = await call(token, "approve_role_request", { request_id: reqId, role: "mentor", note: "Approved via MCP" });
+    assert.equal(approvedReq.isError, false, JSON.stringify(approvedReq.data));
+    assert.equal(approvedReq.data.status, "approved");
+
+    // 4. Badges: create, get, update, award, holders, history, revoke
+    const badge = await call(token, "create_badge", { name: "MCP Builder", icon: "code", tone: "gold", mode: "manual" });
+    assert.equal(badge.isError, false, JSON.stringify(badge.data));
+    assert.equal((await call(token, "get_badge", { badge_id: badge.data.id })).data.name, "MCP Builder");
+    const awarded = await call(token, "award_badge", { badge_id: badge.data.id, user_ids: [createdUser.data.id], note: "Great work" });
+    assert.equal(awarded.isError, false, JSON.stringify(awarded.data));
+    assert.deepEqual(awarded.data.awarded, [createdUser.data.id]);
+    const badgeHolders = await call(token, "list_badge_holders", { badge_id: badge.data.id });
+    assert.equal(badgeHolders.data.items.length, 1);
+    const awardId = badgeHolders.data.items[0].award_id as string;
+    const revokedAward = await call(token, "revoke_badge_award", { award_id: awardId, reason: "Test revoke" });
+    assert.equal(revokedAward.isError, false, JSON.stringify(revokedAward.data));
+    assert.ok((await call(token, "list_badge_awards", { badge_id: badge.data.id })).data.items.length >= 2);
+    assert.equal((await call(token, "delete_badge", { badge_id: badge.data.id })).data.error.code, "badge_has_holders");
+
+    // 5. Landing content: site_stats & partners
+    const stat = await call(token, "create_site_stat", { value: "200+", label_vi: "Thành viên", label_en: "Members", sort_order: 1, visible: true });
+    assert.equal(stat.isError, false, JSON.stringify(stat.data));
+    assert.equal((await call(token, "update_site_stat", { stat_id: stat.data.id, value: "250+" })).data.value, "250+");
+    assert.equal((await call(token, "delete_site_stat", { stat_id: stat.data.id })).data.deleted, true);
+
+    const partner = await call(token, "create_partner", { name: "Solana", logo_url: "https://example.com/logo.png", url: "https://solana.com", sort_order: 1, visible: true });
+    assert.equal(partner.isError, false, JSON.stringify(partner.data));
+    assert.equal((await call(token, "delete_partner", { partner_id: partner.data.id })).data.deleted, true);
+
+    // 6. Admin CRUD tables & Audit log
+    const schema = await call(token, "get_admin_schema", {});
+    assert.ok(schema.data.tables.some((tb: Json) => tb.name === "badges"));
+    const crudRec = await call(token, "create_table_record", { table: "site_stats", data: { value: "99", label_vi: "Dự án", label_en: "Projects", sort_order: 2, visible: false } });
+    assert.equal(crudRec.isError, false, JSON.stringify(crudRec.data));
+    assert.equal((await call(token, "list_table_records", { table: "site_stats", q: "Dự án" })).data.items.length, 1);
+    assert.equal((await call(token, "delete_table_record", { table: "site_stats", id: crudRec.data.id })).data.deleted, true);
+
+    const auditLog = await call(token, "list_audit_log", { limit: 10 });
+    assert.ok(auditLog.data.items.some((e: Json) => e.via_agent?.client_id === clientId));
+
+    // 7. Academy admin: approve_exercise (President/VP allowed, Corelead 403), revoke_exercise_approval, delete_track/delete_course
+    const coreleadAdminGrant = await connect(clientId, users.corelead, "admin:write");
+    const coreleadToken = coreleadAdminGrant.tokens.body.access_token as string;
+    const queue = await call(token, "list_exercise_approvals", {});
+    assert.equal(queue.isError, false, JSON.stringify(queue.data));
+    assert.equal(queue.data.can_approve, true);
+    const pendingEx = queue.data.exercises.find((e: Json) => e.status === "pending");
+    assert.ok(pendingEx, "expected a pending exercise from earlier authoring test");
+    const coreleadApprove = await call(coreleadToken, "approve_exercise", { exercise_id: pendingEx.exercise_id, test_digest: pendingEx.test_digest });
+    assert.equal(coreleadApprove.isError, true);
+    assert.equal(coreleadApprove.data.error.code, "forbidden");
+    const presApprove = await call(token, "approve_exercise", { exercise_id: pendingEx.exercise_id, test_digest: pendingEx.test_digest });
+    assert.equal(presApprove.isError, false, JSON.stringify(presApprove.data));
+    assert.equal(presApprove.data.approval.approved_by.id, users.admin);
+    const revokedApproval = await call(token, "revoke_exercise_approval", { approval_id: presApprove.data.approval.id });
+    assert.equal(revokedApproval.isError, false, JSON.stringify(revokedApproval.data));
+    assert.ok(revokedApproval.data.revoked_at);
+
+    // 8. Agent connections: list & revoke another grant via MCP
+    const conns = await call(token, "list_agent_connections", {});
+    assert.equal(conns.isError, false, JSON.stringify(conns.data));
+    const coreleadConn = conns.data.items.find((c: Json) => c.granted_by.id === users.corelead);
+    assert.ok(coreleadConn);
+    const revokedConn = await call(token, "revoke_agent_connection", { connection_id: coreleadConn.id });
+    assert.equal(revokedConn.isError, false, JSON.stringify(revokedConn.data));
+    assert.equal((await rpc(coreleadToken, "tools/list")).status, 401, "revoked grant dies immediately");
+
+    // Cleanup department (clear user department first, then delete)
+    assert.equal((await call(token, "update_user", { user_id: createdUser.data.id, department: null })).isError, false);
+    assert.equal((await call(token, "delete_department", { department_key: dept.data.key })).data.deleted, true);
   });
 
   await t.test("anonymous OAuth endpoints have conservative per-route budgets keyed by socket peer", async () => {

@@ -1100,7 +1100,7 @@ paths:
                   items:
                     type: "array"
                     items:
-                      "$ref": "#/components/schemas/Me"
+                      "$ref": "#/components/schemas/AdminUser"
                   next_cursor:
                     anyOf:
                       -
@@ -1166,6 +1166,42 @@ paths:
           in: "query"
           schema:
             type: "string"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCreateUser"
+      summary: "Pre-provision a user account by email before first Privy sign-in"
+      description: "Creates a pre-provisioned user row with privy_did = null and a unique lowercase email. When that person first signs in via Privy with the same verified email, POST /auth/session links privy_did atomically while preserving role, position, department, member_number, profile fields and badges. Enforces position_requires_member, media_lead sync, audit and automatic badge reconciliation."
+      security:
+        -
+          privyBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/AdminUserCreate"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminUser"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/ServerError"
   "/admin/users/{id}":
     patch:
       tags:
@@ -1182,7 +1218,7 @@ paths:
           content:
             "application/json":
               schema:
-                "$ref": "#/components/schemas/Me"
+                "$ref": "#/components/schemas/AdminUser"
         "400":
           "$ref": "#/components/responses/BadRequest"
         "401":
@@ -2129,7 +2165,7 @@ paths:
           content:
             "application/json":
               schema:
-                "$ref": "#/components/schemas/Me"
+                "$ref": "#/components/schemas/AdminUser"
         "400":
           "$ref": "#/components/responses/BadRequest"
         "401":
@@ -2175,7 +2211,7 @@ paths:
           content:
             "application/json":
               schema:
-                "$ref": "#/components/schemas/Me"
+                "$ref": "#/components/schemas/AdminUser"
         "400":
           "$ref": "#/components/responses/BadRequest"
         "401":
@@ -3237,7 +3273,7 @@ paths:
         - "Agents"
       operationId: "agentAuthorize"
       summary: "Authorization endpoint (code + PKCE S256)"
-      description: "Anonymous browser navigation. A valid request is stored as a short-lived (10 minute) pending request and answered with 302 to ADMIN_APP_URL/oauth/consent?request=<opaque id>. An unknown client_id or unregistered redirect_uri yields a 400 JSON error and never a redirect. Other errors redirect to the registered redirect_uri with error, error_description, state and iss. scope may be omitted (defaults to academy:write); resource, when sent, must equal the MCP resource."
+      description: "Anonymous browser navigation. A valid request is stored as a short-lived (10 minute) pending request and answered with 302 to ADMIN_APP_URL/oauth/consent?request=<opaque id>. An unknown client_id or unregistered redirect_uri yields a 400 JSON error and never a redirect. Other errors redirect to the registered redirect_uri with error, state and iss. scope may be omitted (defaults to AGENT_DEFAULT_SCOPE, currently academy:write); supported scopes are academy:write and admin:write (space-separated combinations including admin:write canonicalize to admin:write); resource, when sent, must equal the MCP resource."
       security: []
       parameters:
         -
@@ -3285,9 +3321,9 @@ paths:
           name: "scope"
           in: "query"
           required: false
+          description: "Supported scopes: academy:write (Academy only) or admin:write (full Admin access). Space-separated combinations containing admin:write canonicalize to admin:write."
           schema:
             type: "string"
-            enum: ["academy:write"]
         -
           name: "resource"
           in: "query"
@@ -3521,7 +3557,7 @@ paths:
         - "Agents"
       operationId: "agentMcp"
       summary: "Remote MCP server (Streamable HTTP, stateless, JSON responses)"
-      description: "One JSON-RPC message per POST; no sessions, no SSE; GET returns 405. Send Accept: application/json, text/event-stream. Requires an access token with scope academy:write; the granting user must still be an active admin on every request or the response is 401 invalid_token. 401 carries WWW-Authenticate: Bearer resource_metadata=<API_PUBLIC_URL>/.well-known/oauth-protected-resource. Tools: list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, get_exercise, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, create_exercise, update_exercise, delete_exercise, set_test_policy, validate_course, publish_course, unpublish_course. Tool errors are MCP tool results with isError true and text {error:{code,message,field?}} using the Admin API error codes. validate_course and publish_course spend the granting admin's expensive budget."
+      description: "One JSON-RPC message per POST; no sessions, no SSE; GET returns 405. Send Accept: application/json, text/event-stream. Requires an access token with scope academy:write (22 Academy tools) or admin:write (all 65 Admin tools covering Academy, exercise approvals, users/pre-provisioned members, role requests, departments, badges/awards, site_stats/partners, allowlisted CRUD tables, audit log and agent connections). The granting user must still be an active admin on every request or the response is 401 invalid_token. 401 carries WWW-Authenticate: Bearer resource_metadata=<API_PUBLIC_URL>/.well-known/oauth-protected-resource. Tool errors are MCP tool results with isError true and text {error:{code,message,field?}} using the Admin API error codes. validate_course and publish_course spend the granting admin's expensive budget."
       security:
         -
           agentBearer: []
@@ -3569,7 +3605,7 @@ components:
     agentBearer:
       type: "http"
       scheme: "bearer"
-      bearerFormat: "Opaque OAuth access token issued by this API (scope academy:write)"
+      bearerFormat: "Opaque OAuth access token issued by this API (scope academy:write or admin:write)"
   parameters:
     RequestId:
       name: "request_id"
@@ -4021,6 +4057,197 @@ components:
         - "show_wallet"
         - "member_number"
         - "created_at"
+    AdminUser:
+      type: "object"
+      additionalProperties: false
+      description: "Same shape as Me, except privy_did is null for Admin pre-provisioned members who have not yet signed in via Privy."
+      properties:
+        id:
+          type: "string"
+        privy_did:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        email:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        handle:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        display_name:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        socials:
+          anyOf:
+            -
+              "$ref": "#/components/schemas/SocialLinks"
+            -
+              type: "null"
+        solana_address:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        role:
+          "$ref": "#/components/schemas/Role"
+        position:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        department:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        title:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        bio:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        skills:
+          type: "array"
+          items:
+            type: "string"
+        show_wallet:
+          type: "boolean"
+        member_number:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+        created_at:
+          type: "string"
+          format: "date-time"
+        status:
+          type: "string"
+          enum:
+            - "active"
+            - "locked"
+        lock_reason:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "id"
+        - "privy_did"
+        - "email"
+        - "handle"
+        - "display_name"
+        - "avatar_url"
+        - "socials"
+        - "solana_address"
+        - "role"
+        - "position"
+        - "department"
+        - "title"
+        - "bio"
+        - "skills"
+        - "show_wallet"
+        - "member_number"
+        - "created_at"
+    AdminUserCreate:
+      type: "object"
+      additionalProperties: false
+      properties:
+        email:
+          type: "string"
+          maxLength: 254
+        display_name:
+          anyOf:
+            -
+              type: "string"
+              maxLength: 60
+            -
+              type: "null"
+        handle:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[a-z0-9_]{3,20}$"
+            -
+              type: "null"
+        role:
+          "$ref": "#/components/schemas/Role"
+        position:
+          anyOf:
+            -
+              type: "string"
+              enum:
+                - "president"
+                - "vice_president"
+                - "corelead"
+                - "media_lead"
+            -
+              type: "null"
+        department:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+        member_number:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 1
+            -
+              type: "null"
+        title:
+          anyOf:
+            -
+              type: "string"
+              maxLength: 80
+            -
+              type: "null"
+        bio:
+          anyOf:
+            -
+              type: "string"
+              maxLength: 160
+            -
+              type: "null"
+        note:
+          anyOf:
+            -
+              type: "string"
+              maxLength: 300
+            -
+              type: "null"
+      required:
+        - "email"
     MePatch:
       type: "object"
       additionalProperties: false
@@ -7816,7 +8043,7 @@ components:
             enum: ["code"]
         scope:
           type: "string"
-          enum: ["academy:write"]
+          description: "Supported scopes: academy:write, admin:write (or space-separated combination)."
       required:
         - "client_name"
         - "redirect_uris"
@@ -7932,7 +8159,7 @@ components:
           description: "True only for loopback callbacks or origins in the server allow-list AGENT_REDIRECT_ORIGINS (default https://claude.ai, https://claude.com). When false the consent page must warn that the client is unverified and require an extra confirmation."
         scope:
           type: "string"
-          enum: ["academy:write"]
+          enum: ["academy:write", "admin:write"]
         resource:
           type: "string"
         expires_at:

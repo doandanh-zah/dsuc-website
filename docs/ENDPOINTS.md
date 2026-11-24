@@ -94,8 +94,9 @@ Empty arrays are valid; Frontend hides empty landing sections. Never insert gues
 
 | Method | Path | Access | Request | Response |
 |---|---|---|---|---|
-| GET | `/admin/users` | Admin | `cursor, limit` | 200 `{items:Me[],next_cursor}` |
-| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch` | 200 `Me` + audit |
+| GET | `/admin/users` | Admin | `cursor, limit` | 200 `{items:AdminUser[],next_cursor,total}` |
+| POST | `/admin/users` | Admin | `AdminUserCreate` (`email` bắt buộc) | 201 `AdminUser` (`privy_did: null`) + audit; tự khớp khi user đăng nhập Privy bằng email đó |
+| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch` | 200 `AdminUser` + audit |
 | GET | `/admin/schema` | Admin | — | 200 `AdminSchema`, allowlisted tables and fields |
 | GET | `/admin/tables/{table}` | Admin | `cursor, limit` | 200 `{items,next_cursor}` |
 | POST | `/admin/tables/{table}` | Admin | `AdminRecord` | 201 `AdminRecord` + audit |
@@ -149,8 +150,8 @@ The following paths extend the B0 contract to match merged Frontend screens. **T
 | PATCH/DELETE | `/admin/tracks/{key}` | `TrackPatch` → `AdminTrack` / 204 | 409 track_not_empty when a course uses track |
 | PUT | `/admin/tracks/order` | `TrackOrder` → `AdminTrack[]` | Validate all keys, apply atomic reorder, audit |
 | GET | `/admin/exercise-approvals` | → `ExerciseApprovalQueue` | Mọi admin: hàng chờ duyệt code exercise (`status` approved/pending/incomplete, `program_id`, `test_digest`, `official_tests` để đọc, `created_by`, `created_via_agent`, `updated_at`, `description`, `files` công khai — không kèm `solution_files`) + lịch sử duyệt; `can_approve` |
-| POST | `/admin/exercise-approvals` | `ExerciseApprovalRequest` {`exercise_id`, `test_digest`} → `ExerciseApproval` 201/200 | **Chỉ President/Vice President**, không bao giờ qua agent. Duyệt đúng cặp program + bộ test hiện tại; digest lệch → 409 `stale_exercise`; chưa đủ nội dung → 422 `invalid_exercise`; audit |
-| DELETE | `/admin/exercise-approvals/{id}` | → `ExerciseApproval` | Chỉ President/VP. Thu hồi (giữ lịch sử); bài đã xuất bản dựa vào bản duyệt này trả `exercise_unavailable`; 409 `already_revoked`; audit |
+| POST | `/admin/exercise-approvals` | `ExerciseApprovalRequest` {`exercise_id`, `test_digest`} → `ExerciseApproval` 201/200 | **Chỉ President/Vice President** (qua Admin UI hoặc MCP grant `admin:write` do President/VP cấp). Duyệt đúng cặp program + bộ test hiện tại; digest lệch → 409 `stale_exercise`; chưa đủ nội dung → 422 `invalid_exercise`; audit |
+| DELETE | `/admin/exercise-approvals/{id}` | → `ExerciseApproval` | Chỉ President/VP (Admin UI hoặc MCP `admin:write`). Thu hồi (giữ lịch sử); bài đã xuất bản dựa vào bản duyệt này trả `exercise_unavailable`; 409 `already_revoked`; audit |
 | GET/POST | `/admin/courses?track=` | `AdminCourseRow[]` / `CourseCreate` → `AdminCourse` | Draft/published/hidden states; 409 slug_taken |
 | GET/PATCH/DELETE | `/admin/courses/{id}` | `AdminCourse` / `CourseDraftPatch` → `AdminCourse` / 204 | Optimistic check base_updated_at, 409 stale_draft; update draft only |
 | POST | `/admin/courses/{id}/publish`, `/unpublish` | `AdminCourse` | On publish 422 `invalid_course` with `field` = `lessons.{lessonId}` when that lesson's body, questions, test policy or code exercise is invalid; student APIs read published snapshot only |
@@ -173,7 +174,7 @@ Chi tiết luồng, hợp đồng chuyển giao cho trang consent và mô hình 
 
 | Method | Path | Access | Request | Response |
 |---|---|---|---|---|
-| POST | `/mcp` | Bearer `academy:write` do API cấp | JSON-RPC (Streamable HTTP, stateless, không SSE) | 200 JSON-RPC; 401 + `WWW-Authenticate: Bearer resource_metadata=…`; GET → 405 |
+| POST | `/mcp` | Bearer `academy:write` hoặc `admin:write` do API cấp | JSON-RPC (Streamable HTTP, stateless, không SSE) | 200 JSON-RPC; 401 + `WWW-Authenticate: Bearer resource_metadata=…`; GET → 405 |
 | GET | `/.well-known/oauth-protected-resource` (và `/mcp`) | Public | — | 200 `OAuthProtectedResource` |
 | GET | `/.well-known/oauth-authorization-server` | Public | — | 200 `OAuthServerMetadata` |
 | POST | `/oauth/register` | Public (10/phút/peer) | `OAuthClientRegistration` | 201 `OAuthClient`; 400 `invalid_redirect_uri` / `invalid_client_metadata` |
@@ -187,5 +188,8 @@ Chi tiết luồng, hợp đồng chuyển giao cho trang consent và mô hình 
 | DELETE | `/admin/agent-connections/{id}` | Admin | — | 204 + audit; 409 `already_revoked` |
 
 - `AdminAudit.via_agent` (mới, luôn có mặt): `{client_id, client_name}` khi thao tác được agent thực hiện qua MCP thay mặt `actor_user_id`; `null` với thao tác của người và hệ thống.
-- Tool MCP: `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, get_exercise, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, create_exercise, update_exercise, delete_exercise, set_test_policy, validate_course, publish_course, unpublish_course`. Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin.
+- Tool MCP:
+  - Scope `academy:write` (22 tool Academy): `list_tracks, list_courses, get_course, get_lesson, list_questions, get_test, get_exercise, create_track, update_track, create_course, update_course, set_lesson_content, create_question, update_question, delete_question, create_exercise, update_exercise, delete_exercise, set_test_policy, validate_course, publish_course, unpublish_course`.
+  - Scope `admin:write` (toàn bộ 65 tool = 22 tool Academy + 43 tool Admin): thêm `delete_track, reorder_tracks, delete_course, list_exercise_approvals, approve_exercise, revoke_exercise_approval, list_users, create_user, update_user, lock_user, unlock_user, list_role_requests, approve_role_request, reject_role_request, list_departments, create_department, update_department, delete_department, list_badges, get_badge, create_badge, update_badge, delete_badge, list_badge_holders, award_badge, list_badge_awards, revoke_badge_award, list_site_stats, create_site_stat, update_site_stat, delete_site_stat, list_partners, create_partner, update_partner, delete_partner, get_admin_schema, list_table_records, create_table_record, update_table_record, delete_table_record, list_audit_log, list_agent_connections, revoke_agent_connection`.
+  - Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin (thiếu scope → `insufficient_scope`).
 

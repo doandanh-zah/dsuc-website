@@ -9,6 +9,7 @@ import {
 } from "../features/admin-users/common.ts";
 import {
   createDepartment,
+  createUser,
   decideRoleRequest,
   deleteDepartment,
   listDepartments,
@@ -43,7 +44,7 @@ export const handleAdminUsers: RouteHandler = async (ctx) => {
   );
   const table = /^\/admin\/tables\/([^/]+)(?:\/([^/]+))?$/.exec(ctx.path);
   const owned =
-    (ctx.path === "/admin/users" && ctx.method === "GET") ||
+    (ctx.path === "/admin/users" && ["GET", "POST"].includes(ctx.method)) ||
     (user &&
       ((!user[2] && ctx.method === "PATCH") ||
         (user[2] && ctx.method === "POST"))) ||
@@ -90,7 +91,12 @@ export const handleAdminUsers: RouteHandler = async (ctx) => {
         "DELETE does not accept a body",
       );
     if (ctx.path === "/admin/users")
-      ctx.send(200, await listUsers(ctx.db, ctx.url.searchParams));
+      ctx.send(
+        ctx.method === "GET" ? 200 : 201,
+        ctx.method === "GET"
+          ? await listUsers(ctx.db, ctx.url.searchParams)
+          : await createUser(ctx.db, actorId, await readAdminJson(ctx.req)),
+      );
     else if (user) {
       const id = requireId(user[1]!);
       ctx.send(

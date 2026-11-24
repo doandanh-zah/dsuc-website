@@ -1,22 +1,22 @@
 import type { PoolClient } from "pg";
 import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
-import { auditVia, withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
+import { withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
 import { AdminInputError, missing, object, uuid, uuidPattern } from "../admin-users/common.ts";
 import { AcademyError } from "../academy/model.ts";
 import { approvedBundle, bundle, digest, programAddress, type ExerciseBundle } from "./model.ts";
 
 /**
  * Who approved an exact (program, official tests) pair. Operator settings stay
- * authoritative; a person (President / Vice President) can also approve one pair
- * in Admin. Agents never approve: they only author exercises.
+ * authoritative; a President or Vice President can also approve one pair in
+ * Admin or via an `admin:write` MCP connection they authorized.
  */
 export type Approval = { source: "operator" } | { source: "admin"; id: string };
 type Query = Pick<PoolClient, "query">;
 
 export const APPROVER_POSITIONS = ["president", "vice_president"] as const;
 export const approvalHint =
-  "A President or Vice President must approve this exact program_id and official_tests in Admin (Exercise approvals) before the course can be published. Changing program_id or official_tests needs a new approval.";
+  "A President or Vice President must approve this exact program_id and official_tests (in Admin Exercise approvals or via an admin:write MCP grant) before the course can be published. Changing program_id or official_tests needs a new approval.";
 
 export async function approvalFor(db: Query, exercise: Pick<ExerciseBundle, "program_id" | "official_tests">, env: NodeJS.ProcessEnv = process.env): Promise<Approval | null> {
   if (approvedBundle(exercise as ExerciseBundle, env)) return { source: "operator" };
@@ -132,8 +132,6 @@ function canApprove(account: Pick<Account, "role" | "position">) {
   return account.role === "member" && (APPROVER_POSITIONS as readonly string[]).includes(account.position ?? "");
 }
 function approverOnly(account: Account) {
-  // Only an interactive Admin session can approve; MCP tool calls run inside auditVia.
-  if (auditVia.getStore()) throw new AdminInputError(403, "forbidden", "Agents cannot approve code exercises");
   if (!canApprove(account)) throw new AdminInputError(403, "forbidden", "President or Vice President required");
 }
 

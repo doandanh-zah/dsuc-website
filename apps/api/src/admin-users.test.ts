@@ -1045,6 +1045,84 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         );
       },
     );
+    await t.test(
+      "POST /admin/users pre-provisions members by email with invariants and audit",
+      async () => {
+        await db.query(
+          "UPDATE users SET role='member',position='president',status='active',lock_reason=NULL WHERE id=$1",
+          [actors[0]],
+        );
+        const created = await request(
+          "/admin/users",
+          "POST",
+          {
+            email: "NewMember@DSUC.club",
+            display_name: "New Member",
+            handle: "new_member_1",
+            role: "member",
+            note: "Onboarded from roster",
+          },
+          actors[0],
+        );
+        assert.equal(created.status, 201, JSON.stringify(created.json));
+        assert.deepEqual(Object.keys(created.json).sort(), meKeys);
+        assert.equal(created.json.privy_did, null);
+        assert.equal(created.json.email, "newmember@dsuc.club");
+        assert.equal(created.json.role, "member");
+        assert.ok(created.json.member_number >= 1);
+        assert.equal(
+          (
+            await request(
+              "/admin/users",
+              "POST",
+              { email: "newmember@dsuc.club" },
+              actors[0],
+            )
+          ).status,
+          409,
+        );
+        assert.equal(
+          (
+            await request(
+              "/admin/users",
+              "POST",
+              { email: "other@dsuc.club", handle: "new_member_1" },
+              actors[0],
+            )
+          ).status,
+          409,
+        );
+        assert.equal(
+          (
+            await request(
+              "/admin/users",
+              "POST",
+              { email: "badpos@dsuc.club", role: "mentor", position: "corelead" },
+              actors[0],
+            )
+          ).status,
+          400,
+        );
+        assert.equal(
+          (
+            await request(
+              "/admin/users",
+              "POST",
+              { email: "baddept@dsuc.club", department: "missing-dept" },
+              actors[0],
+            )
+          ).status,
+          422,
+        );
+        const audit = await db.query(
+          "SELECT action, after->>'preprovisioned' AS preprov, after->>'note' AS note FROM audit_log WHERE table_name='users' AND record_id=$1 AND action='create'",
+          [created.json.id],
+        );
+        assert.equal(audit.rowCount, 1);
+        assert.equal(audit.rows[0]?.preprov, "true");
+        assert.equal(audit.rows[0]?.note, "Onboarded from roster");
+      },
+    );
   } finally {
     server.closeAllConnections();
     server.close();

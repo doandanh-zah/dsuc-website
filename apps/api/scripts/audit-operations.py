@@ -56,6 +56,7 @@ IMPLEMENTED = {
     "saveTestAttempt": ("apps/api/src/routes/academy.ts", "apps/api/src/academy.test.ts"),
     "submitTestAttempt": ("apps/api/src/routes/academy.ts", "apps/api/src/academy.test.ts"),
     "adminListUsers": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
+    "adminCreateUser": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminUpdateUser": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminGetSchema": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminListTableRows": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
