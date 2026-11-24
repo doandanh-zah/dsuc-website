@@ -87,14 +87,14 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
     mentor: randomUUID(),
   };
 
-  for (const [key, labelVi, labelEn, sortOrder] of [
-    ["media", "Media", "Media", 1],
-    ["core", "Core", "Core", 2],
-    ["tech", "Kỹ thuật", "Tech", 3],
+  for (const [key, name, sortOrder] of [
+    ["media", "Media", 1],
+    ["core", "Core", 2],
+    ["tech", "Tech", 3],
   ] as const) {
     await db.query(
-      "INSERT INTO departments(key, label_vi, label_en, sort_order) VALUES ($1,$2,$3,$4) ON CONFLICT (key) DO NOTHING",
-      [key, labelVi, labelEn, sortOrder],
+      "INSERT INTO departments(key, name, sort_order) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING",
+      [key, name, sortOrder],
     );
   }
 
