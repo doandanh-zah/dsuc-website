@@ -1,11 +1,15 @@
 "use client";
 
 import { ChevronRightIcon, WalletIcon } from "@/components/ui/icons";
+import { useLocale } from "@/lib/i18n";
+import { getWalletCopy } from "@/lib/i18n/wallet";
 import { formatToken, formatUsd, usdValue } from "@/lib/wallet/format";
 import { useWalletSummary } from "./wallet-provider";
 
 /** Figma "Menu người dùng (mở)" (80:2874), row "Ví ≈ $35,12": opens the wallet drawer. */
 export function WalletMenuEntry({ onOpen }: { onOpen: () => void }) {
+  const { locale } = useLocale();
+  const copy = getWalletCopy(locale);
   const wallet = useWalletSummary();
   if (!wallet) return null;
   const { balances, prices } = wallet.data;
@@ -26,7 +30,7 @@ export function WalletMenuEntry({ onOpen }: { onOpen: () => void }) {
     >
       <WalletIcon size={18} className="text-accent" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="type-micro text-dim">Ví</span>
+        <span className="type-micro text-dim">{copy.menuLabel}</span>
         <span className="truncate text-[15px] leading-[1.3] font-medium text-fg">{value}</span>
       </span>
       <ChevronRightIcon size={16} className="text-dim" />

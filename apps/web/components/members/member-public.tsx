@@ -24,6 +24,9 @@ import {
   type IconProps,
 } from "@/components/ui/icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getMembersCopy } from "@/lib/i18n/members";
 import { memberPath, parseMemberDetail, type MemberDetail } from "@/lib/members/directory";
 import { ROLE_LABELS, departmentLabel, displayName } from "@/lib/members/labels";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
@@ -56,9 +59,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Skeleton() {
+function Skeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label="Đang tải hồ sơ" className="flex flex-col gap-8 md:flex-row md:items-center md:gap-14">
+    <div aria-busy="true" aria-label={label} className="flex flex-col gap-8 md:flex-row md:items-center md:gap-14">
       <div className="mx-auto h-[433px] w-[260px] animate-pulse rounded-xl bg-skeleton md:mx-0" />
       <div className="flex flex-1 flex-col gap-4">
         <div className="h-4 w-20 animate-pulse rounded bg-skeleton" />
@@ -70,13 +73,16 @@ function Skeleton() {
 }
 
 function Profile({ m }: { m: MemberDetail }) {
+  const { locale } = useLocale();
+  const copy = getMembersCopy(locale);
+  const common = getCommonCopy(locale);
   const name = displayName(m, m.handle);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, m.socials?.[s.key]);
     return url ? [{ ...s, url }] : [];
   });
   const x = socials.find((s) => s.key === "x");
-  const meta = [m.title, departmentLabel(m.department)].filter(Boolean).join(" · ");
+  const meta = [m.title, departmentLabel(m.department, locale)].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -108,7 +114,7 @@ function Profile({ m }: { m: MemberDetail }) {
                     <Icon size={16} />
                     {label}
                     <ExternalLinkIcon size={12} className="text-dim" />
-                    <span className="sr-only">(mở tab mới)</span>
+                    <span className="sr-only">{common.newTabSr}</span>
                   </a>
                 </li>
               ))}
@@ -119,7 +125,7 @@ function Profile({ m }: { m: MemberDetail }) {
       </section>
 
       <div className="mt-12 grid gap-12 md:mt-16 lg:grid-cols-[minmax(0,768px)_minmax(0,400px)] lg:justify-between">
-        <Section title="Dự án">
+        <Section title={copy.projectsTitle}>
           {m.projects.length > 0 ? (
             <ul className="grid gap-4 sm:grid-cols-2">
               {m.projects.map((p) => (
@@ -129,13 +135,13 @@ function Profile({ m }: { m: MemberDetail }) {
               ))}
             </ul>
           ) : (
-            <p className="type-body-s rounded-lg border border-line-subtle bg-surface p-5 text-soft">{name} chưa thêm dự án nào.</p>
+            <p className="type-body-s rounded-lg border border-line-subtle bg-surface p-5 text-soft">{copy.noProjects(name)}</p>
           )}
         </Section>
 
         <div className="flex flex-col gap-8">
           {m.skills.length > 0 && (
-            <Section title="Kỹ năng">
+            <Section title={copy.skillsTitle}>
               <ul className="flex flex-wrap gap-2">
                 {m.skills.map((s) => (
                   <li key={s}>
@@ -146,7 +152,7 @@ function Profile({ m }: { m: MemberDetail }) {
             </Section>
           )}
           {m.badges.length > 0 && (
-            <Section title="Huy hiệu">
+            <Section title={copy.badgesTitle}>
               <ul className="flex flex-wrap gap-3">
                 {m.badges.map((b) => {
                   const Icon = BADGE_ICONS[b.icon];
@@ -162,17 +168,17 @@ function Profile({ m }: { m: MemberDetail }) {
               </ul>
             </Section>
           )}
-          <Section title="Liên hệ">
+          <Section title={copy.contactTitle}>
             <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-glow-blue-s">
               <p className="type-body-s text-soft">
-                DSUC không có chat nội bộ. Hãy nhắn qua mạng xã hội mà {m.role === "mentor" ? "mentor" : "member"} đã công khai.
+                {copy.contactNote(m.role === "mentor" ? "mentor" : "member")}
               </p>
               {x ? (
                 <ButtonLink href={x.url} {...EXTERNAL_LINK_PROPS} variant="secondary" icon={<ExternalLinkIcon />} className="w-full !justify-start">
-                  Nhắn qua X<span className="sr-only"> (mở tab mới)</span>
+                  {copy.messageOnX}<span className="sr-only"> {common.newTabSr}</span>
                 </ButtonLink>
               ) : socials.length === 0 ? (
-                <p className="type-body-s text-dim">{name} chưa công khai kênh liên hệ nào.</p>
+                <p className="type-body-s text-dim">{copy.noContact(name)}</p>
               ) : null}
             </div>
           </Section>
@@ -195,6 +201,9 @@ export function handleFromPath(path: string): string {
 
 /** Figma "Member · Hồ sơ" (55:1717 / 55:1915). No learning progress here; 404 for unknown or community users. */
 export function MemberPublic() {
+  const { locale } = useLocale();
+  const copy = getMembersCopy(locale);
+  const common = getCommonCopy(locale);
   // Served through a rewrite: the browser URL (/members/<handle>) holds the handle. It is read after
   // mount, because the prerendered HTML was made for the rewrite destination, not this URL.
   const pathname = usePathname();
@@ -232,16 +241,16 @@ export function MemberPublic() {
     <div className="flex flex-col gap-8 md:gap-14">
       <Link href="/members" className="type-micro inline-flex w-fit items-center gap-2 text-soft hover:text-accent">
         <ArrowLeftIcon size={16} />
-        Danh bạ
+        {copy.backToDirectory}
       </Link>
       {!current ? (
-        <Skeleton />
+        <Skeleton label={copy.loadingProfileAria} />
       ) : current.status === "error" ? (
         <div className="rounded-xl border border-line-subtle bg-surface p-6">
-          <h1 className="type-h4 text-fg">Chưa tải được hồ sơ</h1>
-          <p className="type-body-s mt-2 text-soft">{current.message ?? "Kiểm tra kết nối rồi thử lại."}</p>
+          <h1 className="type-h4 text-fg">{copy.profileErrorTitle}</h1>
+          <p className="type-body-s mt-2 text-soft">{current.message ?? copy.errorFallback}</p>
           <Button variant="secondary" size="s" onClick={() => setNonce((n) => n + 1)} className="mt-4">
-            Thử lại
+            {common.guards.retry}
           </Button>
         </div>
       ) : current.status === "ready" ? (

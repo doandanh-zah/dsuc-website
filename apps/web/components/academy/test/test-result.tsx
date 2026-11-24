@@ -6,10 +6,11 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { ArrowRightIcon, AwardIcon, BookOpenIcon, CheckCircleIcon, ClockIcon, CloseIcon, UnlockIcon } from "@/components/ui/icons";
 import { lessonHref, type LessonKind } from "@/lib/academy/catalog";
 import { formatClock, lessonsToReview, type TestInfo, type TestResult } from "@/lib/academy/test";
+import { getAcademyCopy, useLocale, type Locale } from "@/lib/i18n";
 
-function timeOfDay(iso: string): string {
+function timeOfDay(iso: string, locale: Locale): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(locale === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Figma "Bài test · Kết quả đạt / chưa đạt" (84:4258 / 84:4446, 84:4350 / 84:4524). */
@@ -26,6 +27,9 @@ export function TestResultView({
   onRetry: () => void;
   busy: boolean;
 }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale);
+  const t = copy.test;
   const [onlyWrong, setOnlyWrong] = useState(false);
   const courseHref = `/academy/${encodeURIComponent(info.course_slug)}`;
   const toReview = lessonsToReview(result.review);
@@ -49,21 +53,20 @@ export function TestResultView({
           }`}
         >
           {result.passed ? <CheckCircleIcon size={14} /> : <CloseIcon size={14} />}
-          {result.passed ? "Đạt" : "Chưa đạt"}
+          {result.passed ? t.passed : t.failed}
         </p>
         <h1 id="test-score" className={`font-display text-[72px] leading-none font-bold md:text-[96px] ${result.passed ? "text-accent" : "text-fg"}`}>
           {result.percent}%<span className="sr-only">, {info.title}</span>
         </h1>
         <p className="type-body-m text-soft">
-          {result.score} / {result.total} câu đúng ·{" "}
           {result.passed
-            ? `Điểm đạt ${result.pass_percent}% · Làm trong ${formatClock(result.duration_seconds)}`
-            : `Cần ${result.pass_percent}% để đạt · Lượt ${result.attempt_number} / ${result.max_attempts}`}
+            ? t.passedSummary(result.score, result.total, result.pass_percent, formatClock(result.duration_seconds))
+            : t.failedSummary(result.score, result.total, result.pass_percent, result.attempt_number, result.max_attempts)}
         </p>
-        {result.auto_submitted && <p className="type-micro text-[var(--warning)]">Hết giờ, hệ thống đã tự nộp.</p>}
+        {result.auto_submitted && <p className="type-micro text-[var(--warning)]">{t.autoSubmittedNotice}</p>}
         <div
           role="progressbar"
-          aria-label="Điểm"
+          aria-label={t.scoreProgressAria}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={result.percent}
@@ -79,24 +82,24 @@ export function TestResultView({
           {result.unlocked ? (
             <div className="flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-5">
               <UnlockIcon size={20} className="text-accent" />
-              <h2 className="type-h4 text-fg">Đã mở khoá chương {result.unlocked.chapter_number}</h2>
+              <h2 className="type-h4 text-fg">{t.unlockedChapter(result.unlocked.chapter_number)}</h2>
               <p className="type-body-s text-soft">
-                {result.unlocked.title} · {result.unlocked.lesson_count} bài
+                {result.unlocked.title} · {t.lessonCount(result.unlocked.lesson_count)}
               </p>
               <Link href={nextHref} className={buttonClass("secondary", "s")}>
-                Học tiếp
+                {t.continueBtn}
                 <ArrowRightIcon size={14} />
               </Link>
             </div>
           ) : null}
           <div className={`flex flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-5 ${result.unlocked ? "" : "md:col-span-2"}`}>
             <AwardIcon size={20} className="text-accent" />
-            <h2 className="type-h4 text-fg">Thông tin chứng chỉ</h2>
+            <h2 className="type-h4 text-fg">{t.certInfoTitle}</h2>
             <p className="type-body-s text-soft">
-              Xem trang khoá để kiểm tra điều kiện và trạng thái chứng chỉ.
+              {t.certInfoBody}
             </p>
             <Link href={courseHref} className={buttonClass("secondary", "s")}>
-              Về trang khoá
+              {copy.lesson.backToCoursePage}
               <ArrowRightIcon size={14} />
             </Link>
           </div>
@@ -106,7 +109,7 @@ export function TestResultView({
           {toReview.length > 0 && (
             <section aria-labelledby="on-lai" className="flex flex-col gap-3 rounded-xl border border-line-subtle bg-surface p-4 md:p-5">
               <h2 id="on-lai" className="type-h4 text-fg">
-                Nên ôn lại
+                {t.reviewLessonsHeading}
               </h2>
               <ul className="flex flex-col gap-2">
                 {toReview.map((r) => (
@@ -120,7 +123,7 @@ export function TestResultView({
                         {r.lesson.number} {r.lesson.title}
                       </span>
                       <span className="type-micro shrink-0 text-danger">
-                        {r.wrong} / {r.total} câu sai
+                        {t.wrongOfTotal(r.wrong, r.total)}
                       </span>
                     </Link>
                   </li>
@@ -131,10 +134,11 @@ export function TestResultView({
           <p className="type-body-s flex items-start gap-3 rounded-xl border border-[var(--warning)] bg-[var(--warning-bg)] px-4 py-3 text-fg">
             <ClockIcon size={18} className="mt-0.5 text-[var(--warning)]" />
             {result.attempts_left > 0
-              ? `Còn ${result.attempts_left} lượt làm lại.${
-                  result.next_attempt_at ? ` Lượt tiếp mở sau ${info.cooldown_minutes} phút (${timeOfDay(result.next_attempt_at)}).` : ""
-                } Hết lượt cần mentor mở lại.`
-              : "Đã hết lượt làm. Nhờ mentor mở lại để làm tiếp."}
+              ? t.attemptsLeftNotice(
+                  result.attempts_left,
+                  result.next_attempt_at ? t.cooldownAt(info.cooldown_minutes, timeOfDay(result.next_attempt_at, locale)) : "",
+                )
+              : t.noAttemptsLeftNotice}
           </p>
         </>
       )}
@@ -142,7 +146,7 @@ export function TestResultView({
       <section aria-labelledby="xem-lai" className="flex flex-col gap-3 rounded-xl border border-line-subtle bg-surface p-4 md:p-5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="xem-lai" className="type-h4 text-fg">
-            Xem lại đáp án
+            {t.reviewAnswersHeading}
           </h2>
           <button
             type="button"
@@ -150,11 +154,11 @@ export function TestResultView({
             onClick={() => setOnlyWrong((v) => !v)}
             className="type-micro text-[var(--link)] transition-colors hover:text-fg aria-pressed:text-accent"
           >
-            {onlyWrong ? "Hiện tất cả" : "Chỉ câu sai"}
+            {onlyWrong ? t.showAll : t.onlyWrong}
           </button>
         </div>
         {review.length === 0 ? (
-          <p className="type-body-s text-soft">Không có câu sai.</p>
+          <p className="type-body-s text-soft">{t.noWrongAnswers}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {review.map((r) => (
@@ -166,13 +170,17 @@ export function TestResultView({
                     <CloseIcon size={16} className="mt-0.5 text-danger" />
                   )}
                   <span>
-                    Câu {r.number} · {r.prompt}
-                    <span className="sr-only">{r.correct ? " (đúng)" : " (sai)"}</span>
+                    {t.questionPrefix(r.number)}
+                    {r.prompt}
+                    <span className="sr-only">{r.correct ? t.correctSr : t.wrongSr}</span>
                   </span>
                 </p>
                 {!r.correct && (
                   <p className="type-micro pl-[26px] text-dim">
-                    Bạn chọn: {r.your_answer ?? "bỏ trống"} · Đáp án: {r.correct_answer ?? "—"}
+                    {t.yourChoiceLabel(
+                      Array.isArray(r.your_answer) ? r.your_answer.join(", ") : (r.your_answer ?? t.blankAnswer),
+                      Array.isArray(r.correct_answer) ? r.correct_answer.join(", ") : (r.correct_answer ?? "—"),
+                    )}
                     {r.explanation ? `. ${r.explanation}` : ""}
                   </p>
                 )}
@@ -186,11 +194,11 @@ export function TestResultView({
         {result.passed ? (
           <>
             <Link href={courseHref} className={buttonClass("secondary", "m")}>
-              Về khoá học
+              {copy.lesson.backToCourse}
             </Link>
             {result.unlocked && (
               <Link href={nextHref} className={buttonClass("primary", "m")}>
-                Học chương {result.unlocked.chapter_number}
+                {t.studyChapter(result.unlocked.chapter_number)}
                 <ArrowRightIcon size={16} />
               </Link>
             )}
@@ -201,16 +209,16 @@ export function TestResultView({
               href={chapterStart ? lessonHref(info.course_slug, { id: chapterStart.id, kind: "reading" }) : courseHref}
               className={buttonClass("secondary", "m")}
             >
-              Ôn lại chương {info.chapter.number}
+              {t.reviewChapter(info.chapter.number)}
             </Link>
             {result.attempts_left > 0 &&
               (waitSeconds > 0 ? (
                 <Button variant="primary" disabled>
-                  Làm lại sau {formatClock(waitSeconds)}
+                  {t.retryAfter(formatClock(waitSeconds))}
                 </Button>
               ) : (
                 <Button onClick={onRetry} disabled={busy}>
-                  Làm lại
+                  {t.retryTest}
                   <ArrowRightIcon size={16} />
                 </Button>
               ))}

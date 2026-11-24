@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { ComponentType } from "react";
 import {
@@ -10,6 +12,8 @@ import {
   type IconProps,
 } from "@/components/ui/icons";
 import { lessonHref, lessonMeta, type Chapter, type LessonKind, type LessonSummary } from "@/lib/academy/catalog";
+import { useLocale, type Locale } from "@/lib/i18n";
+import { getAcademyCopy, type AcademyCopy } from "@/lib/i18n/academy";
 
 const KIND_ICONS: Record<LessonKind, ComponentType<IconProps>> = {
   video: PlayIcon,
@@ -19,13 +23,13 @@ const KIND_ICONS: Record<LessonKind, ComponentType<IconProps>> = {
   test: FileTextIcon,
 };
 
-function chapterLabel(ch: Chapter): { text: string; className: string } | null {
-  if (ch.status === "locked") return { text: ch.lock_reason ?? "Chưa mở", className: "text-dim" };
+function chapterLabel(ch: Chapter, copy: AcademyCopy["chapters"]): { text: string; className: string } | null {
+  if (ch.status === "locked") return { text: ch.lock_reason ?? copy.lockedDefault, className: "text-dim" };
   if (ch.test_result?.passed) {
-    return { text: `Đã đạt bài test ${ch.test_result.score}/${ch.test_result.total}`, className: "text-[var(--success-text)]" };
+    return { text: copy.passedTest(ch.test_result.score, ch.test_result.total), className: "text-[var(--success-text)]" };
   }
-  if (ch.status === "completed") return { text: "Hoàn thành", className: "text-[var(--success-text)]" };
-  if (ch.status === "in_progress") return { text: "Đang học", className: "text-[var(--accent-text)]" };
+  if (ch.status === "completed") return { text: copy.completed, className: "text-[var(--success-text)]" };
+  if (ch.status === "in_progress") return { text: copy.inProgress, className: "text-[var(--accent-text)]" };
   return null;
 }
 
@@ -34,11 +38,15 @@ function LessonRow({
   lesson,
   locked,
   current,
+  copy,
+  locale,
 }: {
   courseSlug: string;
   lesson: LessonSummary;
   locked: boolean;
   current: boolean;
+  copy: AcademyCopy["chapters"];
+  locale: Locale;
 }) {
   const Icon = locked ? LockIcon : lesson.completed ? CheckCircleIcon : current ? PlayIcon : KIND_ICONS[lesson.kind];
   const iconClass = locked
@@ -48,7 +56,7 @@ function LessonRow({
       : current
         ? "text-accent"
         : "text-soft";
-  const status = locked ? "chưa mở" : lesson.completed ? "đã học" : current ? "bài tiếp theo" : null;
+  const status = locked ? copy.statusLockedSr : lesson.completed ? copy.statusCompletedSr : current ? copy.statusNextSr : null;
   const body = (
     <>
       <Icon size={18} className={iconClass} />
@@ -58,7 +66,7 @@ function LessonRow({
           {lesson.title}
           {status && <span className="sr-only"> ({status})</span>}
         </span>
-        <span className={`type-body-s ${locked ? "text-dim" : "text-soft"}`}>{lessonMeta(lesson)}</span>
+        <span className={`type-body-s ${locked ? "text-dim" : "text-soft"}`}>{lessonMeta(lesson, locale)}</span>
       </span>
     </>
   );
@@ -92,10 +100,12 @@ export function ChapterList({
   chapters: Chapter[];
   currentLessonId: string | null;
 }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).chapters;
   return (
     <ol className="flex flex-col gap-6">
       {chapters.map((ch) => {
-        const label = chapterLabel(ch);
+        const label = chapterLabel(ch, copy);
         const locked = ch.status === "locked";
         return (
           <li key={ch.id}>
@@ -105,7 +115,7 @@ export function ChapterList({
             >
               <header className="flex flex-col gap-1 px-3 md:flex-row md:items-baseline md:justify-between md:gap-4">
                 <h3 id={`chapter-${ch.id}`} className="type-h4 text-fg">
-                  Chương {ch.number} · {ch.title}
+                  {copy.chapterPrefix(ch.number, ch.title)}
                 </h3>
                 {label && <p className={`type-micro shrink-0 ${label.className}`}>{label.text}</p>}
               </header>
@@ -117,6 +127,8 @@ export function ChapterList({
                     lesson={l}
                     locked={locked}
                     current={!locked && l.id === currentLessonId}
+                    copy={copy}
+                    locale={locale}
                   />
                 ))}
               </ul>

@@ -1,3 +1,5 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import type { ComponentType } from "react";
@@ -5,6 +7,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { GithubIcon, GlobeIcon, SendIcon, XLogoIcon, type IconProps } from "@/components/ui/icons";
 import { memberNumberLabel, type FeaturedMember, type SocialLinks } from "@/lib/api/home";
+import { useLocale, type Locale } from "@/lib/i18n";
+import { getMembersCopy } from "@/lib/i18n/members";
 import {
   ROLE_LABELS,
   departmentLabel,
@@ -41,9 +45,9 @@ export type MemberCardData = Pick<
 > & { role: import("@/lib/api/types").Role; member_number?: number | null };
 
 /** Subtitle under the name: the lead's title, else the department, else the role. */
-function subtitle(m: MemberCardData, kind: MemberKind): string {
-  if (kind === "lead") return positionLabel(m.position)?.title ?? ROLE_LABELS[m.role];
-  return departmentLabel(m.department) ?? ROLE_LABELS[m.role];
+function subtitle(m: MemberCardData, kind: MemberKind, locale: Locale): string {
+  if (kind === "lead") return positionLabel(m.position, locale)?.title ?? ROLE_LABELS[m.role];
+  return departmentLabel(m.department, locale) ?? ROLE_LABELS[m.role];
 }
 
 export function MemberCard({
@@ -62,8 +66,10 @@ export function MemberCard({
   /** Fill the parent's width (directory grid) instead of the fixed 260px. */
   fluid?: boolean;
 }) {
+  const { locale } = useLocale();
+  const copy = getMembersCopy(locale);
   const kind = memberKind(member);
-  const name = displayName(member, "Thành viên DSUC");
+  const name = displayName(member, copy.memberFallbackName);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, member.socials?.[s.key]);
     return url ? [{ ...s, url }] : [];
@@ -108,7 +114,7 @@ export function MemberCard({
             name
           )}
         </h3>
-        <p className="type-micro text-soft">{subtitle(member, kind)}</p>
+        <p className="type-micro text-soft">{subtitle(member, kind, locale)}</p>
       </div>
       <div aria-hidden="true" className="mt-auto h-px bg-line" />
       <ul className="relative z-10 flex min-h-4 items-center justify-center gap-4">
@@ -118,7 +124,7 @@ export function MemberCard({
               href={url}
               {...EXTERNAL_LINK_PROPS}
               tabIndex={tabIndex}
-              aria-label={`${label} của ${name} (mở tab mới)`}
+              aria-label={copy.socialAria(label, name)}
               className="flex text-fg transition-colors hover:text-accent"
             >
               <Icon size={16} />

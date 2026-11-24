@@ -1,8 +1,10 @@
 "use client";
 
-import { Children, isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Children, isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { CodePanel, type CodeFocus } from "@/components/academy/lesson/code-panel";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { markdownHeadings, parseLineRef, safeUrl, slugify, type LineRef, type ReadingContent } from "@/lib/academy/lesson";
 
@@ -13,7 +15,7 @@ function textOf(node: ReactNode): string {
 }
 
 /** Markdown elements in DSUC type styles. Raw HTML in the markdown is never rendered (react-markdown default). */
-function markdownComponents(onLineRef: (ref: LineRef) => void): Components {
+function markdownComponents(onLineRef: (ref: LineRef) => void, viewInCodeSr: string): Components {
   return {
     h2: ({ children }) => (
       <h2 id={slugify(textOf(children))} className="type-h4 mt-2 scroll-mt-24 text-fg first:mt-0">
@@ -47,7 +49,7 @@ function markdownComponents(onLineRef: (ref: LineRef) => void): Components {
             className="rounded-sm text-[var(--accent-text)] underline decoration-dotted underline-offset-4 hover:decoration-solid"
           >
             {children}
-            <span className="sr-only"> (xem trong panel code)</span>
+            <span className="sr-only">{viewInCodeSr}</span>
           </button>
         );
       }
@@ -90,13 +92,15 @@ function useActiveHeading(ids: string[]): string | null {
 }
 
 export function ReadingToc({ markdown, hasQuestions }: { markdown: string; hasQuestions: boolean }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const headings = markdownHeadings(markdown);
   const [ids] = useState(() => headings.map((h) => h.id));
   const active = useActiveHeading(ids);
   if (!headings.length && !hasQuestions) return null;
   return (
-    <nav aria-label="Trong bài này" className="flex flex-col gap-2">
-      <p className="type-micro text-[var(--accent-text)]">Trong bài này</p>
+    <nav aria-label={copy.inThisLesson} className="flex flex-col gap-2">
+      <p className="type-micro text-[var(--accent-text)]">{copy.inThisLesson}</p>
       <ul className="flex flex-col gap-1">
         {headings.map((h) => (
           <li key={h.id}>
@@ -114,7 +118,7 @@ export function ReadingToc({ markdown, hasQuestions }: { markdown: string; hasQu
         {hasQuestions && (
           <li>
             <a href="#cau-hoi" className="type-body-s block px-0 py-2 text-soft transition-colors hover:text-fg">
-              Câu hỏi cuối bài
+              {copy.endQuestions}
             </a>
           </li>
         )}
@@ -128,8 +132,9 @@ export function ReadingToc({ markdown, hasQuestions }: { markdown: string; hasQu
  * Also used by the Admin preview, which renders it from the draft in the browser.
  */
 export function ReadingArticle({ markdown, onLineRef, className = "" }: { markdown: string; onLineRef?: (ref: LineRef) => void; className?: string }) {
-  // The handler is read once: callers pass a stable callback (or none, in the Admin preview).
-  const [components] = useState(() => markdownComponents(onLineRef ?? (() => undefined)));
+  const { locale } = useLocale();
+  const viewInCodeSr = getAcademyCopy(locale).lesson.viewInCodePanelSr;
+  const components = useMemo(() => markdownComponents(onLineRef ?? (() => undefined), viewInCodeSr), [onLineRef, viewInCodeSr]);
   return (
     <article className={`flex min-w-0 flex-col gap-5 ${className}`}>
       <Markdown components={components} skipHtml>

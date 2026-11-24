@@ -9,6 +9,7 @@ import { setApiAuth, wakeApi, type ApiAuth } from "@/lib/api/client";
 import { SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
 import { privyLoadPlan } from "@/lib/auth/privy-loading";
 import { DEV_LOGIN, TEST_AUTH, PRIVY_APP_ID } from "@/lib/env";
+import { LocaleProvider } from "@/lib/i18n";
 import type { WalletBackend } from "@/lib/wallet/backend";
 
 // The login SDK (and the Solana libraries it brings) is about two thirds of the JavaScript of
@@ -26,23 +27,22 @@ export function Providers({ children }: { children: ReactNode }) {
   // One non-blocking GET /health per page load so a sleeping API starts booting early.
   useEffect(() => { wakeApi(); }, []);
 
+  let content: ReactNode;
   if (TEST_AUTH && TestSessionProvider) {
-    return <TestSessionProvider><MeProvider>{children}</MeProvider></TestSessionProvider>;
-  }
-
-  if (DEV_LOGIN && DevProviders) {
-    return <DevProviders>{children}</DevProviders>;
-  }
-
-  if (!PRIVY_APP_ID) {
-    return (
+    content = <TestSessionProvider><MeProvider>{children}</MeProvider></TestSessionProvider>;
+  } else if (DEV_LOGIN && DevProviders) {
+    content = <DevProviders>{children}</DevProviders>;
+  } else if (!PRIVY_APP_ID) {
+    content = (
       <UnconfiguredSessionProvider>
         <MeProvider>{children}</MeProvider>
       </UnconfiguredSessionProvider>
     );
+  } else {
+    content = <DeferredPrivyProviders>{children}</DeferredPrivyProviders>;
   }
 
-  return <DeferredPrivyProviders>{children}</DeferredPrivyProviders>;
+  return <LocaleProvider>{content}</LocaleProvider>;
 }
 
 /** True when the login service has a stored session in this browser (same keys as AUTH_HINT_SCRIPT). */

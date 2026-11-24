@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeftIcon, CheckCircleIcon, FileTextIcon, LockIcon, PlayIcon, BookOpenIcon, SlidesIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { lessonHref, lessonMeta, type CourseDetail, type LessonKind } from "@/lib/academy/catalog";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 
 const KIND_ICONS = { video: PlayIcon, reading: BookOpenIcon, slide: SlidesIcon, quiz: FileTextIcon, test: FileTextIcon } satisfies Record<
   LessonKind,
@@ -20,8 +24,11 @@ export function CourseOutline({
   onNavigate?: () => void;
   showHeader?: boolean;
 }) {
+  const { locale } = useLocale();
+  const academy = getAcademyCopy(locale);
+  const copy = academy.lesson;
   return (
-    <nav aria-label="Mục lục khoá" className="flex flex-col gap-5">
+    <nav aria-label={copy.courseOutline} className="flex flex-col gap-5">
       {showHeader && (
         <div className="flex flex-col gap-2 px-2">
           <Link
@@ -30,10 +37,10 @@ export function CourseOutline({
             className="type-micro inline-flex items-center gap-1.5 text-[var(--link)] transition-colors hover:text-fg"
           >
             <ArrowLeftIcon size={14} />
-            Chi tiết khoá
+            {copy.courseDetails}
           </Link>
           <p className="type-h4 text-fg">{course.title}</p>
-          <ProgressBar value={course.progress ?? 0} label="Tiến độ" />
+          <ProgressBar value={course.progress ?? 0} label={academy.course.progressLabel} />
         </div>
       )}
       <ol className="flex flex-col gap-4">
@@ -42,7 +49,7 @@ export function CourseOutline({
           return (
             <li key={ch.id} className="flex flex-col gap-1">
               <p className="type-micro px-2 text-dim">
-                Chương {ch.number} · {ch.title}
+                {academy.chapters.chapterPrefix(ch.number, ch.title)}
               </p>
               <ul className="flex flex-col gap-0.5">
                 {ch.lessons.map((l) => {
@@ -55,9 +62,9 @@ export function CourseOutline({
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className={`type-label-s ${locked ? "text-dim" : "text-fg"}`}>
                           {l.number} · {l.title}
-                          {l.completed && <span className="sr-only"> (đã học)</span>}
+                          {l.completed && <span className="sr-only">{copy.completedSr}</span>}
                         </span>
-                        <span className={`type-body-s ${locked ? "text-dim" : "text-soft"}`}>{lessonMeta(l)}</span>
+                        <span className={`type-body-s ${locked ? "text-dim" : "text-soft"}`}>{lessonMeta(l, locale)}</span>
                       </span>
                     </>
                   );

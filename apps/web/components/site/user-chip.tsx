@@ -12,6 +12,8 @@ import { useMe } from "@/lib/api/use-me";
 import { isAdmin } from "@/lib/auth/roles";
 import { useSession } from "@/lib/auth/session";
 import { shortAddress } from "@/lib/auth/wallet";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
 import { displayName } from "@/lib/members/labels";
 
 const itemClass =
@@ -60,8 +62,10 @@ export function UserChip({
     };
   }, [open]);
 
+  const { locale } = useLocale();
+  const copy = getCommonCopy(locale);
   const address = me?.solana_address ?? session.solanaAddress;
-  const name = displayName(me, address ? shortAddress(address) : "Tài khoản");
+  const name = displayName(me, address ? shortAddress(address) : copy.accountFallback);
   const close = () => setOpen(false);
 
   return (
@@ -77,7 +81,7 @@ export function UserChip({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`Tài khoản: ${name}`}
+        aria-label={copy.accountAria(name)}
         onClick={() => setOpen((o) => !o)}
         className={`flex max-w-[min(320px,80vw)] items-center gap-2.5 rounded-full border bg-overlay py-1 pr-3 pl-1 text-fg transition-colors hover:border-accent ${
           active ? "border-accent" : "border-line"
@@ -99,14 +103,14 @@ export function UserChip({
           <li>
             <Link href={publicSiteHref("/profile", hostname, port)} onClick={close} className={itemClass}>
               <UserIcon size={16} />
-              Hồ sơ
+              {copy.profile}
             </Link>
           </li>
           {isAdmin(me) && (
             <li>
               <Link href={adminEntryHref(hostname)} onClick={close} className={itemClass}>
                 <ShieldIcon size={16} />
-                Admin
+                {copy.admin}
               </Link>
             </li>
           )}
@@ -120,7 +124,7 @@ export function UserChip({
               className={itemClass}
             >
               <LogOutIcon size={16} />
-              Đăng xuất
+              {copy.logout}
             </button>
           </li>
         </ul>

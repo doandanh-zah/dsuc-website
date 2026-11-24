@@ -18,6 +18,9 @@ import {
   type MemberSummary,
 } from "@/lib/members/directory";
 import { ROLE_LABELS } from "@/lib/members/labels";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getMembersCopy, type MembersCopy } from "@/lib/i18n/members";
 import { publicDepartmentOptions, type PublicDepartment } from "@/lib/profile/public-departments";
 import { usePublicDepartments } from "@/lib/profile/use-public-departments";
 
@@ -34,17 +37,22 @@ type ListState = {
   errorMessage?: string;
 };
 
-function summary(f: MemberFilters, count: number | null, departments: readonly PublicDepartment[] | null): string {
-  const parts = [count === null ? null : `${count} người`];
+function summary(
+  f: MemberFilters,
+  count: number | null,
+  departments: readonly PublicDepartment[] | null,
+  copy: MembersCopy,
+): string {
+  const parts = [count === null ? null : copy.countLabel(count)];
   if (f.role) parts.push(ROLE_LABELS[f.role]);
-  if (f.dept) parts.push(`Ban ${departments?.find((d) => d.key === f.dept)?.name ?? f.dept}`);
+  if (f.dept) parts.push(copy.deptPrefix(departments?.find((d) => d.key === f.dept)?.name ?? f.dept));
   if (f.q) parts.push(`“${f.q}”`);
   return parts.filter(Boolean).join(" · ");
 }
 
-function GridSkeleton() {
+function GridSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label="Đang tải danh bạ">
+    <div aria-busy="true" aria-label={label}>
       <div className="hidden grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6 md:grid">
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="h-[433px] animate-pulse rounded-xl bg-skeleton" />
@@ -59,8 +67,23 @@ function GridSkeleton() {
   );
 }
 
+export function MembersPageHeader() {
+  const { locale } = useLocale();
+  const copy = getMembersCopy(locale);
+  return (
+    <header className="flex flex-col gap-3">
+      <p className="type-micro text-[var(--accent-text)]">{copy.eyebrow}</p>
+      <h1 className="type-display-m text-fg">{copy.title}</h1>
+      <p className="type-body-l max-w-[760px] text-soft">{copy.description}</p>
+    </header>
+  );
+}
+
 /** Figma "Members" (53:1274 / 53:1583), empty (53:1726) and loading (53:1804) states. */
 export function MembersDirectory() {
+  const { locale } = useLocale();
+  const copy = getMembersCopy(locale);
+  const common = getCommonCopy(locale);
   const router = useRouter();
   const departments = usePublicDepartments();
   const pathname = usePathname();
@@ -130,19 +153,19 @@ export function MembersDirectory() {
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
         <label className="flex h-[46px] items-center gap-[10px] rounded-md border border-line bg-raised px-[14px] focus-within:border-accent focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] md:w-[360px] md:shrink-0">
           <SearchIcon className="text-soft" />
-          <span className="sr-only">Tìm member</span>
+          <span className="sr-only">{copy.searchSr}</span>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm theo tên, kỹ năng…"
+            placeholder={copy.searchPlaceholder}
             maxLength={80}
             className="type-body-m min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
           />
         </label>
-        <div role="group" aria-label="Lọc" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
+        <div role="group" aria-label={copy.filterGroupAria} className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
           <FilterChip selected={!filters.role} onClick={() => navigate({ ...filters, role: null })}>
-            Tất cả
+            {copy.all}
           </FilterChip>
           {(["member", "mentor"] as const).map((role) => (
             <FilterChip key={role} selected={filters.role === role} onClick={() => navigate({ ...filters, role: filters.role === role ? null : role })}>
@@ -159,46 +182,46 @@ export function MembersDirectory() {
               {d.label}
             </FilterChip>
           ))}
-          {departments.loading ? <span role="status" className="type-body-s shrink-0 text-dim">Đang tải ban…</span> : departments.error ? (
+          {departments.loading ? <span role="status" className="type-body-s shrink-0 text-dim">{copy.loadingDepartments}</span> : departments.error ? (
             <div className="flex shrink-0 items-center gap-2">
               <span role="alert" className="type-body-s text-danger">{departments.error}</span>
-              <Button variant="secondary" size="s" onClick={departments.retry}>Thử lại danh sách ban</Button>
+              <Button variant="secondary" size="s" onClick={departments.retry}>{copy.retryDepartments}</Button>
             </div>
-          ) : departments.departments?.length === 0 ? <span role="status" className="type-body-s shrink-0 text-dim">Chưa có ban để lọc.</span> : null}
+          ) : departments.departments?.length === 0 ? <span role="status" className="type-body-s shrink-0 text-dim">{copy.noDepartments}</span> : null}
         </div>
       </div>
 
       <p role="status" aria-live="polite" className="type-micro text-dim">
-        {current?.status === "ready" ? summary(filters, count, departments.departments) : "Đang tải…"}
+        {current?.status === "ready" ? summary(filters, count, departments.departments, copy) : common.loadingEllipsis}
       </p>
 
       {!current || current.status === "loading" ? (
-        <GridSkeleton />
+        <GridSkeleton label={copy.loadingDirectoryAria} />
       ) : current.status === "error" ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-line-subtle bg-surface px-6 py-12 text-center">
-          <p className="type-h4 text-fg">Chưa tải được danh bạ</p>
-          <p className="type-body-s text-soft">{current.errorMessage ?? "Kiểm tra kết nối rồi thử lại."}</p>
+          <p className="type-h4 text-fg">{copy.errorTitle}</p>
+          <p className="type-body-s text-soft">{current.errorMessage ?? copy.errorFallback}</p>
           <Button variant="secondary" size="s" onClick={() => setNonce((n) => n + 1)}>
-            Thử lại
+            {common.guards.retry}
           </Button>
         </div>
       ) : current.items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-line-subtle bg-surface px-6 py-12 text-center">
           <SearchIcon size={22} className="text-soft" />
-          <p className="type-h4 text-fg">{hasFilters ? "Không có ai khớp bộ lọc" : "Danh bạ đang trống"}</p>
+          <p className="type-h4 text-fg">{hasFilters ? copy.emptyFilteredTitle : copy.emptyTitle}</p>
           <p className="type-body-s text-soft">
-            {hasFilters ? "Thử bỏ bớt bộ lọc hoặc tìm từ khác." : "Member và mentor sẽ hiện ở đây khi được Ban điều hành duyệt."}
+            {hasFilters ? copy.emptyFilteredBody : copy.emptyBody}
           </p>
           {hasFilters && (
             <Button variant="secondary" size="s" onClick={clear}>
-              Xoá bộ lọc
+              {copy.clearFilters}
             </Button>
           )}
         </div>
       ) : (
         <>
           {/* Cards use <h3>; this keeps the heading outline h1 > h2 > h3. */}
-          <h2 className="sr-only">Danh sách</h2>
+          <h2 className="sr-only">{copy.listSr}</h2>
           <ul className="hidden grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6 md:grid">
             {current.items.map((m) => (
               <li key={m.id} className="flex">
@@ -222,9 +245,9 @@ export function MembersDirectory() {
                 aria-busy={current.loadingMore || undefined}
                 className="max-md:w-full"
               >
-                {current.loadingMore ? "Đang tải…" : "Tải thêm"}
+                {current.loadingMore ? common.loadingEllipsis : copy.loadMore}
               </Button>
-              {current.moreError && <p className="type-body-s text-danger">Chưa tải thêm được. Bấm để thử lại.</p>}
+              {current.moreError && <p className="type-body-s text-danger">{copy.loadMoreError}</p>}
             </div>
           )}
         </>

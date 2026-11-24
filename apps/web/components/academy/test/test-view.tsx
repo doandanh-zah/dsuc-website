@@ -10,10 +10,14 @@ import { LockIcon } from "@/components/ui/icons";
 import { TEST_PATHS, parseAttempt, parseTestInfo, parseTestResult, type Attempt, type TestResult } from "@/lib/academy/test";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { useApiData } from "@/lib/api/use-api-data";
+import { getAcademyCopy, useLocale } from "@/lib/i18n";
 
 type Phase = { kind: "intro" } | { kind: "running"; attempt: Attempt } | { kind: "result"; result: TestResult };
 
 function Message({ title, text, courseSlug, retry, locked }: { title: string; text: string; courseSlug: string; retry?: () => void; locked?: boolean }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale);
+
   return (
     <div className="mx-auto flex max-w-[640px] flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
       {locked && <LockIcon size={22} className="text-dim" />}
@@ -22,25 +26,27 @@ function Message({ title, text, courseSlug, retry, locked }: { title: string; te
       <div className="flex flex-wrap gap-3">
         {retry && (
           <Button variant="secondary" size="s" onClick={retry}>
-            Thử lại
+            {copy.lesson.retry}
           </Button>
         )}
         <Link href={`/academy/${encodeURIComponent(courseSlug)}`} className={buttonClass("ghost", "s")}>
-          Về trang khoá
+          {copy.lesson.backToCoursePage}
         </Link>
       </div>
     </div>
   );
 }
 
-function startError(e: unknown): string {
-  if (e instanceof ApiError && e.code === "no_attempts_left") return "Đã hết lượt làm. Nhờ mentor mở lại.";
-  if (e instanceof ApiError && e.code === "cooldown") return "Chưa tới giờ làm lượt tiếp.";
-  return "Không bắt đầu được. Kiểm tra kết nối rồi thử lại.";
+function startError(e: unknown, t: ReturnType<typeof getAcademyCopy>["test"]): string {
+  if (e instanceof ApiError && e.code === "no_attempts_left") return t.errorNoAttempts;
+  if (e instanceof ApiError && e.code === "cooldown") return t.errorCooldown;
+  return t.errorStart;
 }
 
 /** Chapter test: intro → focus-mode runner → result. */
 export function TestView({ courseSlug, testId }: { courseSlug: string; testId: string }) {
+  const { locale } = useLocale();
+  const t = getAcademyCopy(locale).test;
   const [rev, setRev] = useState(0);
   const { data: info, loading, error } = useApiData(TEST_PATHS.test(testId), parseTestInfo, true, rev);
   const [phase, setPhase] = useState<Phase>({ kind: "intro" });
@@ -69,7 +75,7 @@ export function TestView({ courseSlug, testId }: { courseSlug: string; testId: s
       if (!attempt) throw new Error("bad attempt");
       setPhase({ kind: "running", attempt });
     } catch (e) {
-      setActionError(startError(e));
+      setActionError(startError(e, t));
       refresh();
     } finally {
       setBusy(false);
@@ -88,17 +94,17 @@ export function TestView({ courseSlug, testId }: { courseSlug: string; testId: s
   );
 
   if (error instanceof ApiError && error.status === 403) {
-    return <Message locked title="Bài test chưa mở" text={error.message || "Hoàn thành chương trước để mở bài test."} courseSlug={courseSlug} />;
+    return <Message locked title={t.lockedTitle} text={error.message || t.lockedFallback} courseSlug={courseSlug} />;
   }
   if (error instanceof ApiError && error.status === 404) {
-    return <Message title="Không tìm thấy bài test" text="Bài test này không tồn tại hoặc đã bị gỡ." courseSlug={courseSlug} />;
+    return <Message title={t.notFoundTitle} text={t.notFoundBody} courseSlug={courseSlug} />;
   }
   if (loading && !info) {
-    return <div aria-busy="true" aria-label="Đang tải bài test" className="mx-auto h-[520px] w-full max-w-[720px] animate-pulse rounded-2xl bg-skeleton" />;
+    return <div aria-busy="true" aria-label={t.loadingAria} className="mx-auto h-[520px] w-full max-w-[720px] animate-pulse rounded-2xl bg-skeleton" />;
   }
-  if (error || !info) return <Message title="Không tải được bài test" text="Kiểm tra kết nối rồi thử lại." courseSlug={courseSlug} retry={refresh} />;
+  if (error || !info) return <Message title={t.loadErrorTitle} text={t.loadErrorBody} courseSlug={courseSlug} retry={refresh} />;
   if (info.course_slug !== courseSlug) {
-    return <Message title="Không tìm thấy bài test" text="Bài test này không thuộc khoá đang mở." courseSlug={courseSlug} />;
+    return <Message title={t.notFoundTitle} text={t.wrongCourseBody} courseSlug={courseSlug} />;
   }
 
   if (phase.kind === "running") {

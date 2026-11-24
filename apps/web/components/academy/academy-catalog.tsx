@@ -18,11 +18,8 @@ import {
 } from "@/lib/academy/catalog";
 import { ApiError } from "@/lib/api/client";
 import { useApiData } from "@/lib/api/use-api-data";
-
-const STATUS_CHIPS = [
-  { value: "in_progress", label: "Đang học" },
-  { value: "completed", label: "Hoàn thành" },
-] as const;
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 
 function Skeleton({ className }: { className: string }) {
   return <div className={`animate-pulse rounded-xl bg-skeleton ${className}`} />;
@@ -37,8 +34,26 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
+export function AcademyPageHeader() {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).page;
+  return (
+    <header className="flex flex-col gap-3 md:gap-4">
+      <p className="type-micro text-[var(--accent-text)]">{copy.eyebrow}</p>
+      <h1 className="type-display-l text-fg">{copy.title}</h1>
+      <p className="type-body-l max-w-[720px] text-soft">{copy.description}</p>
+    </header>
+  );
+}
+
 /** Figma "Academy · Danh sách" (57:2 / 57:309): tracks with the user's progress, then every course with filters. */
 export function AcademyCatalog() {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).catalog;
+  const statusChips = [
+    { value: "in_progress", label: copy.inProgress },
+    { value: "completed", label: copy.completed },
+  ] as const;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -67,19 +82,19 @@ export function AcademyCatalog() {
       {(loading || tracks.length > 0 || tracksData.error) && (
         <section aria-labelledby="academy-tracks" className="flex flex-col gap-4 md:gap-4">
           <h2 id="academy-tracks" className="type-h2 text-fg">
-            Lộ trình
+            {copy.tracksHeading}
           </h2>
           {loading ? (
-            <div aria-busy="true" aria-label="Đang tải lộ trình" className="grid gap-3 md:grid-cols-3 md:gap-6">
+            <div aria-busy="true" aria-label={copy.loadingTracksAria} className="grid gap-3 md:grid-cols-3 md:gap-6">
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} className="h-[160px] md:h-[209px]" />
               ))}
             </div>
           ) : tracksData.error ? (
-            <Notice title="Không tải được lộ trình">
+            <Notice title={copy.tracksErrorTitle}>
               <p className="type-body-s text-soft">{tracksData.error.message}</p>
               <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
-                Thử lại
+                {copy.retry}
               </Button>
             </Notice>
           ) : (
@@ -97,17 +112,17 @@ export function AcademyCatalog() {
       <section aria-labelledby="academy-courses" className="flex flex-col gap-4 md:gap-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
           <h2 id="academy-courses" className="type-h2 text-fg">
-            Tất cả khoá học
+            {copy.coursesHeading}
           </h2>
           <div
             role="group"
-            aria-label="Lọc khoá học"
+            aria-label={copy.filterGroupAria}
             className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0"
           >
             <FilterChip selected={!hasFilters} onClick={() => navigate({ status: null, track: null })}>
-              Tất cả
+              {copy.all}
             </FilterChip>
-            {STATUS_CHIPS.map((c) => (
+            {statusChips.map((c) => (
               <FilterChip
                 key={c.value}
                 selected={filters.status === c.value}
@@ -125,37 +140,37 @@ export function AcademyCatalog() {
         </div>
 
         <p className="sr-only" role="status">
-          {loading ? "" : `${visible.length} khoá học`}
+          {loading ? "" : copy.courseCountSr(visible.length)}
         </p>
 
         {loading ? (
-          <div aria-busy="true" aria-label="Đang tải khoá học" className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div aria-busy="true" aria-label={copy.loadingCoursesAria} className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-[345px] max-md:[&:nth-child(n+3)]:hidden" />
             ))}
           </div>
         ) : coursesData.error ? (
-          <Notice title={coursesData.error instanceof ApiError && coursesData.error.status === 403 ? "Không đủ quyền" : "Không tải được khoá học"}>
+          <Notice title={coursesData.error instanceof ApiError && coursesData.error.status === 403 ? copy.forbiddenTitle : copy.coursesErrorTitle}>
             <p className="type-body-s text-soft">{coursesData.error.message}</p>
             <Button variant="secondary" size="s" onClick={() => setAttempt((n) => n + 1)}>
-              Thử lại
+              {copy.retry}
             </Button>
           </Notice>
         ) : courses.length === 0 ? (
-          <Notice title="Chưa có khoá học nào">
-            <p className="type-body-s text-soft">Khoá học sẽ xuất hiện tại đây khi được xuất bản.</p>
+          <Notice title={copy.emptyTitle}>
+            <p className="type-body-s text-soft">{copy.emptyBody}</p>
           </Notice>
         ) : visible.length === 0 ? (
-          <Notice title="Không có khoá học khớp bộ lọc">
+          <Notice title={copy.noMatchTitle}>
             <p className="type-body-s text-soft">
               {filters.status === "completed"
-                ? "Bạn chưa hoàn thành khoá nào ở mục này."
+                ? copy.noMatchCompleted
                 : filters.status === "in_progress"
-                  ? "Bạn chưa học dở khoá nào ở mục này."
-                  : "Thử bỏ bớt bộ lọc."}
+                  ? copy.noMatchInProgress
+                  : copy.noMatchGeneric}
             </p>
             <Button variant="secondary" size="s" onClick={() => navigate({ status: null, track: null })}>
-              Xem tất cả
+              {copy.viewAll}
             </Button>
           </Notice>
         ) : (

@@ -2,35 +2,37 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { LocaleToggle } from "@/components/site/locale-toggle";
 import { Logo } from "@/components/site/logo";
 import { SiteMenu } from "@/components/site/site-menu";
 import { UserChip } from "@/components/site/user-chip";
 import { buttonClass } from "@/components/ui/button";
 import { ExternalLinkIcon, MenuIcon } from "@/components/ui/icons";
-import { MEMBER_NAV } from "@/lib/home/nav";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy, getMemberNav } from "@/lib/i18n/common";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 
-/** Nav in the header: "Hồ sơ của tôi" lives in the user chip instead (Figma 49:915). */
-const HEADER_NAV = MEMBER_NAV.filter((l) => l.href !== "/profile");
-
 /**
- * Figma "App header" (49:915) for signed-in pages: mono nav · logo · user chip.
- * Under 1024px the nav moves into the site menu.
+ * Figma "App header" (49:915) for signed-in pages: mono nav · logo · locale + user chip.
+ * Under 1024px the nav and locale toggle move into the site menu.
  */
 export function AppHeader() {
   const pathname = usePathname();
+  const { locale } = useLocale();
+  const copy = getCommonCopy(locale);
+  const memberNav = getMemberNav(locale);
+  const headerNav = memberNav.filter((l) => l.href !== "/profile");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const onOpenChange = useCallback((open: boolean) => setMenuOpen(open), []);
   const item = "type-micro inline-flex items-center gap-1.5 transition-colors hover:text-accent";
 
   return (
     <>
       <header className="sticky top-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line-subtle bg-overlay px-4 py-3 backdrop-blur-[9px] md:gap-6 md:px-8 md:py-4">
-        <nav aria-label="Điều hướng" className="justify-self-start">
+        <nav aria-label={copy.navAria} className="justify-self-start">
           <ul className="flex items-center gap-6 max-lg:hidden">
-            {HEADER_NAV.map((link) => {
+            {headerNav.map((link) => {
               const current = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
               return (
                 <li key={link.href} className="flex">
@@ -38,7 +40,7 @@ export function AppHeader() {
                     <a href={link.href} {...EXTERNAL_LINK_PROPS} className={`${item} text-soft`}>
                       {link.label}
                       <ExternalLinkIcon size={12} className="text-dim" />
-                      <span className="sr-only">(mở tab mới)</span>
+                      <span className="sr-only">{copy.newTabSr}</span>
                     </a>
                   ) : (
                     <Link
@@ -62,16 +64,19 @@ export function AppHeader() {
             aria-haspopup="dialog"
             aria-expanded={menuOpen}
             aria-controls="site-menu"
-            aria-label="Menu"
+            aria-label={copy.menuLabel}
             className={buttonClass("secondary", "s", "px-[9px] lg:hidden")}
           >
             <MenuIcon size={16} />
           </button>
         </nav>
         <Logo />
-        <UserChip className="justify-self-end" active={pathname.startsWith("/profile")} showRole={false} />
+        <div className="flex items-center gap-3 justify-self-end">
+          <LocaleToggle className="max-lg:hidden" />
+          <UserChip active={pathname.startsWith("/profile")} showRole={false} />
+        </div>
       </header>
-      <SiteMenu dialogRef={dialogRef} onOpenChange={onOpenChange} links={MEMBER_NAV} />
+      <SiteMenu dialogRef={dialogRef} onOpenChange={setMenuOpen} links={memberNav} />
     </>
   );
 }

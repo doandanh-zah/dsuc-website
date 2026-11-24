@@ -8,6 +8,9 @@ import { CheckIcon, CloseIcon, TrashIcon, UploadIcon } from "@/components/ui/ico
 import { TextareaField } from "@/components/ui/textarea-field";
 import { ApiError } from "@/lib/api/client";
 import { uploadImage } from "@/lib/api/upload";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getProfileCopy } from "@/lib/i18n/profile";
 import {
   PROJECT_LIMITS,
   formFromProject,
@@ -37,6 +40,10 @@ export function ProjectDrawer({
   onSave: (input: ProjectInput) => Promise<void>;
   onDelete: () => void;
 }) {
+  const { locale } = useLocale();
+  const profileCopy = getProfileCopy(locale);
+  const copy = profileCopy.projects;
+  const common = getCommonCopy(locale);
   const initial = formFromProject(project);
   const [form, setForm] = useState<ProjectForm>(initial);
   const [touched, setTouched] = useState(false);
@@ -78,7 +85,7 @@ export function ProjectDrawer({
       set("image_url", uploaded.url);
     } catch (e) {
       setPreview(null);
-      setUploadError(e instanceof Error ? e.message : "Tải ảnh lên không thành công.");
+      setUploadError(e instanceof Error ? e.message : copy.photoUploadFailed);
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -103,7 +110,7 @@ export function ProjectDrawer({
         setServerErrors({ [field]: err.message });
         focusInvalid();
       } else {
-        setError(err instanceof Error && err.message ? `Chưa lưu được: ${err.message}` : "Chưa lưu được. Thử lại sau.");
+        setError(copy.saveFailed(err instanceof Error && err.message ? err.message : undefined));
       }
     }
   };
@@ -119,13 +126,13 @@ export function ProjectDrawer({
         <span aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-line md:hidden" />
         <div className="flex items-center gap-[10px]">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h2 className="type-h3 text-fg">{project ? "Sửa dự án" : "Thêm dự án"}</h2>
-            <p className="type-micro text-dim">Hiện trên hồ sơ công khai</p>
+            <h2 className="type-h3 text-fg">{project ? copy.editProject : copy.addProject}</h2>
+            <p className="type-micro text-dim">{copy.drawerSubtitle}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng"
+            aria-label={common.close}
             className="flex rounded-md border border-line-subtle p-2 text-soft transition-colors hover:border-line hover:text-fg"
           >
             <CloseIcon size={16} />
@@ -153,45 +160,45 @@ export function ProjectDrawer({
             />
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="s" disabled={uploading} aria-invalid={shown("image_url") ? true : undefined} aria-describedby={imageNoteId} onClick={() => fileRef.current?.click()} icon={<UploadIcon size={16} />}>
-                {uploading ? "Đang tải lên…" : form.image_url ? "Đổi ảnh" : "Tải ảnh lên"}
+                {uploading ? copy.uploading : form.image_url ? copy.changePhoto : copy.uploadPhoto}
               </Button>
               {form.image_url && !uploading && (
                 <Button variant="ghost" size="s" onClick={() => set("image_url", "")}>
-                  Gỡ ảnh
+                  {copy.removePhoto}
                 </Button>
               )}
             </div>
             <p id={imageNoteId} role={imageError ? "alert" : undefined} className={imageError ? "type-body-s text-danger" : "type-micro text-dim"}>
-              {imageError ?? "JPG/PNG/WebP, tỉ lệ 2:1, tối đa 2 MB."}
+              {imageError ?? copy.photoHint}
             </p>
           </div>
         </div>
 
-        <Field label="Tên dự án" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={PROJECT_LIMITS.title + 20} error={shown("title")} data-autofocus />
+        <Field label={copy.nameLabel} value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={PROJECT_LIMITS.title + 20} error={shown("title")} data-autofocus />
         <Field
-          label="Kết quả / nhãn (không bắt buộc)"
-          placeholder="Giải 2 · Hackathon"
+          label={copy.resultLabel}
+          placeholder={copy.resultPlaceholder}
           value={form.result}
           onChange={(e) => set("result", e.target.value)}
           error={shown("result")}
         />
         <TextareaField
-          label="Mô tả ngắn"
+          label={copy.descLabel}
           value={form.description}
           onChange={(e) => set("description", e.target.value)}
-          helper={`Tối đa ${PROJECT_LIMITS.description} ký tự · còn ${Math.max(0, PROJECT_LIMITS.description - descLength)}.`}
+          helper={copy.descHelper(PROJECT_LIMITS.description, Math.max(0, PROJECT_LIMITS.description - descLength))}
           error={errors.description}
         />
         <Field
-          label="Tag"
-          placeholder="Anchor, Next.js"
+          label={copy.tagsLabel}
+          placeholder={copy.tagsPlaceholder}
           value={form.tags}
           onChange={(e) => set("tags", e.target.value)}
-          helper={`Phân cách bằng dấu phẩy, tối đa ${PROJECT_LIMITS.tags}.`}
+          helper={copy.tagsHelper(PROJECT_LIMITS.tags)}
           error={shown("tags")}
         />
         <Field
-          label="Link mã nguồn (không bắt buộc)"
+          label={copy.repoLabel}
           placeholder="https://github.com/…"
           inputMode="url"
           autoCapitalize="none"
@@ -201,7 +208,7 @@ export function ProjectDrawer({
           error={shown("repo_url")}
         />
         <Field
-          label="Link demo (không bắt buộc)"
+          label={copy.demoLabel}
           placeholder="https://…"
           inputMode="url"
           autoCapitalize="none"
@@ -221,15 +228,15 @@ export function ProjectDrawer({
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line-subtle bg-raised px-5 py-4 md:px-6">
         {project && (
           <Button variant="danger" onClick={onDelete} disabled={saving} icon={<TrashIcon />}>
-            Xoá
+            {copy.deleteBtn}
           </Button>
         )}
         <span className="flex-1" />
         <Button variant="ghost" onClick={onClose} disabled={saving} className="max-md:hidden">
-          Huỷ
+          {copy.cancelBtn}
         </Button>
         <Button type="submit" disabled={!dirty || saving || uploading} aria-busy={saving || undefined} icon={<CheckIcon />}>
-          {saving ? "Đang lưu…" : "Lưu dự án"}
+          {saving ? profileCopy.edit.saving : copy.saveBtn}
         </Button>
       </div>
     </form>

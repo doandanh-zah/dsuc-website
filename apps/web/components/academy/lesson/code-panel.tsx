@@ -4,6 +4,8 @@ import { Highlight, Prism, type PrismTheme } from "prism-react-renderer";
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, CopyIcon, FileTextIcon } from "@/components/ui/icons";
 import { inRanges, type CodeFile, type LineRef } from "@/lib/academy/lesson";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 
 // Colours are the --code-* tokens in globals.css.
 const THEME: PrismTheme = {
@@ -39,6 +41,8 @@ export type CodeFocus = LineRef & { seq: number };
  * highlighted; a click on "dòng 10–15" in the article switches tab and scrolls to those lines.
  */
 export function CodePanel({ files, focus, className = "" }: { files: CodeFile[]; focus: CodeFocus | null; className?: string }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).lesson;
   const [active, setActive] = useState(0);
   const [copied, setCopied] = useState(false);
   const [lastSeq, setLastSeq] = useState<number | null>(null);
@@ -68,7 +72,7 @@ export function CodePanel({ files, focus, className = "" }: { files: CodeFile[];
 
   if (!file) return null;
 
-  const copy = async () => {
+  const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(file.code);
       setCopied(true);
@@ -79,11 +83,11 @@ export function CodePanel({ files, focus, className = "" }: { files: CodeFile[];
 
   return (
     <section
-      aria-label="Code mẫu"
+      aria-label={copy.codeSampleAria}
       className={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-[var(--code-bg)] shadow-glow-blue-s ${className}`}
     >
       <div className="flex items-stretch gap-2 border-b border-line-subtle bg-surface pr-2 md:pr-3">
-        <div role="tablist" aria-label="File" className="flex min-w-0 flex-1 overflow-x-auto">
+        <div role="tablist" aria-label={copy.filesAria} className="flex min-w-0 flex-1 overflow-x-auto">
           {files.map((f, i) => (
             <button
               key={f.name}
@@ -103,19 +107,19 @@ export function CodePanel({ files, focus, className = "" }: { files: CodeFile[];
         <span className="type-micro self-center text-dim max-sm:hidden">{prismLanguage(file.language) === "plain" ? file.language : prismLanguage(file.language)}</span>
         <button
           type="button"
-          onClick={copy}
+          onClick={copyCode}
           className="type-micro my-2 inline-flex items-center gap-1.5 self-center rounded-sm border border-line px-2.5 py-1.5 text-soft transition-colors hover:border-accent hover:text-accent"
           aria-label={`Copy ${file.name}`}
         >
           {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-          {copied ? "Đã copy" : "Copy"}
+          {copied ? copy.copied : copy.copy}
         </button>
         <span className="sr-only" role="status">
-          {copied ? `Đã copy ${file.name}` : ""}
+          {copied ? copy.copiedFileSr(file.name) : ""}
         </span>
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-4" tabIndex={0} aria-label={`Nội dung ${file.name}`}>
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-4" tabIndex={0} aria-label={copy.fileContentAria(file.name)}>
         <Highlight code={file.code} language={prismLanguage(file.language)} theme={THEME}>
           {({ tokens, getLineProps, getTokenProps }) => (
             <pre className="type-code min-w-max">
@@ -157,7 +161,7 @@ export function CodePanel({ files, focus, className = "" }: { files: CodeFile[];
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle px-4 py-3">
         {file.path && <p className="type-code min-w-0 truncate text-dim">{file.path}</p>}
         {file.highlight.length > 0 && (
-          <p className="type-micro text-[var(--accent-text)]">Dòng {rangeLabel(file.highlight)} được nhắc trong bài</p>
+          <p className="type-micro text-[var(--accent-text)]">{copy.highlightedLines(rangeLabel(file.highlight))}</p>
         )}
       </div>
     </section>

@@ -6,6 +6,8 @@ import { ProjectDrawer } from "@/components/profile/project-drawer";
 import { Button } from "@/components/ui/button";
 import { AlertCircleIcon, CloseIcon, GripIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
+import { useLocale } from "@/lib/i18n";
+import { getProfileCopy } from "@/lib/i18n/profile";
 import {
   moveProject,
   orderPatches,
@@ -17,8 +19,8 @@ import {
 
 const iconButton = "flex rounded-md border border-line-subtle p-2 transition-colors hover:border-line";
 
-function message(e: unknown): string {
-  return e instanceof Error && e.message ? e.message : "Lỗi không xác định.";
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
 }
 
 /**
@@ -27,6 +29,9 @@ function message(e: unknown): string {
  * dragging the grip or by focusing it and using ↑ ↓ Home End.
  */
 export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
+  const { locale } = useLocale();
+  const profileCopy = getProfileCopy(locale);
+  const copy = profileCopy.projects;
   const [rows, setRows] = useState<Project[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -44,13 +49,13 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
         setLoadError(null);
       },
       (e: unknown) => {
-        if (!cancelled) setLoadError(message(e));
+        if (!cancelled) setLoadError(errorMessage(e, copy.unknownError));
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [nonce]);
+  }, [nonce, copy.unknownError]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
@@ -71,9 +76,9 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
     const next = moveProject(rows, from, to);
     const patches = orderPatches(rows, next);
     setRows(next);
-    setAnnouncement(`Đã chuyển ${rows[from].title} tới vị trí ${to + 1} trên ${rows.length}.`);
+    setAnnouncement(copy.reorderAnnounce(rows[from].title, to + 1, rows.length));
     Promise.all(patches.map((p) => projectsApi.update(p.id, { sort_order: p.sort_order }))).catch((e: unknown) => {
-      setActionError(`Chưa lưu được thứ tự: ${message(e)}`);
+      setActionError(copy.reorderError(errorMessage(e, copy.unknownError)));
       reload();
     });
   };
@@ -131,7 +136,7 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
       setRows(rows.map((r) => (r.id === target.id ? (updated ?? { ...r, ...input }) : r)));
     } else {
       const created = await projectsApi.create(input, rows.length + 1);
-      if (!created) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
+      if (!created) throw new Error(copy.invalidServerResponse);
       setRows([...rows, created]);
     }
     setEditing(null);
@@ -152,7 +157,7 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
         return Promise.all(patches.map((p) => projectsApi.update(p.id, { sort_order: p.sort_order })));
       })
       .catch((e: unknown) => {
-        setActionError(`Chưa xoá được: ${message(e)}`);
+        setActionError(copy.deleteError(errorMessage(e, copy.unknownError)));
         reload();
       });
   };
@@ -164,13 +169,13 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-title`} className="type-h4 text-fg">
-            Dự án
+            {copy.title}
           </h2>
-          {shown && shown.length > 0 && <p className="type-body-s text-soft">Hiện trên hồ sơ công khai. Kéo để đổi thứ tự.</p>}
+          {shown && shown.length > 0 && <p className="type-body-s text-soft">{copy.editorNote}</p>}
         </div>
         {shown && shown.length > 0 && (
           <Button variant="secondary" size="s" onClick={() => setEditing({ project: null })} icon={<PlusIcon size={16} />}>
-            Thêm dự án
+            {copy.addProject}
           </Button>
         )}
       </div>
@@ -179,7 +184,7 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
         <div role="alert" className="type-body-s flex items-start gap-3 rounded-md border border-danger/50 bg-danger/10 px-4 py-3 text-danger">
           <AlertCircleIcon className="mt-[2px]" />
           <p className="min-w-0 flex-1">{actionError}</p>
-          <button type="button" onClick={() => setActionError(null)} aria-label="Đóng thông báo" className="flex rounded-sm">
+          <button type="button" onClick={() => setActionError(null)} aria-label={copy.closeNoticeAria} className="flex rounded-sm">
             <CloseIcon size={16} />
           </button>
         </div>
@@ -187,14 +192,14 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
 
       {loadError ? (
         <div role="alert" className="flex flex-col items-center gap-3 rounded-lg border border-line-subtle px-6 py-10 text-center">
-          <p className="type-h4 text-fg">Chưa tải được dự án</p>
+          <p className="type-h4 text-fg">{copy.loadError}</p>
           <p className="type-body-s text-soft">{loadError}</p>
           <Button variant="secondary" size="s" onClick={reload}>
-            Thử lại
+            {profileCopy.retry}
           </Button>
         </div>
       ) : !shown ? (
-        <div aria-busy="true" aria-label="Đang tải dự án" className="flex flex-col gap-3">
+        <div aria-busy="true" aria-label={copy.loadingAria} className="flex flex-col gap-3">
           {[0, 1].map((i) => (
             <div key={i} className="h-[74px] animate-pulse rounded-lg bg-skeleton" />
           ))}
@@ -202,12 +207,12 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
       ) : shown.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line-subtle px-6 py-12 text-center">
           <SearchIcon size={22} className="text-soft" />
-          <p className="type-h4 text-fg">Chưa có dự án nào</p>
+          <p className="type-h4 text-fg">{copy.emptyEditorTitle}</p>
           <p className="type-body-s max-w-[560px] text-soft">
-            Thêm dự án bạn đã làm (kể cả bài tập lớn, hackathon) để người khác biết bạn build gì.
+            {copy.emptyEditorBody}
           </p>
           <Button variant="secondary" size="s" onClick={() => setEditing({ project: null })}>
-            Thêm dự án đầu tiên
+            {copy.addFirst}
           </Button>
         </div>
       ) : (
@@ -229,7 +234,7 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
                     else grips.current.delete(p.id);
                   }}
                   type="button"
-                  aria-label={`Đổi thứ tự ${p.title}: kéo, hoặc dùng phím mũi tên lên và xuống`}
+                  aria-label={copy.reorderAria(p.title)}
                   onPointerDown={(e) => onGripDown(e, p, index)}
                   onKeyDown={(e) => onGripKey(e, p, index)}
                   className={`flex touch-none rounded-sm p-0.5 text-dim hover:text-fg ${dragging ? "cursor-grabbing text-fg" : "cursor-grab"}`}
@@ -241,10 +246,10 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
                   <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{p.title}</p>
                   {meta && <p className="type-micro truncate text-dim">{meta}</p>}
                 </div>
-                <button type="button" onClick={() => setEditing({ project: p })} aria-label={`Sửa ${p.title}`} className={`${iconButton} text-soft hover:text-fg`}>
+                <button type="button" onClick={() => setEditing({ project: p })} aria-label={copy.editAria(p.title)} className={`${iconButton} text-soft hover:text-fg`}>
                   <PencilIcon size={16} />
                 </button>
-                <button type="button" onClick={() => setDeleting(p)} aria-label={`Xoá ${p.title}`} className={`${iconButton} text-danger`}>
+                <button type="button" onClick={() => setDeleting(p)} aria-label={copy.deleteAria(p.title)} className={`${iconButton} text-danger`}>
                   <TrashIcon size={16} />
                 </button>
               </li>
@@ -260,7 +265,7 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
       <Sheet
         open={editing !== null}
         onClose={() => setEditing(null)}
-        label={editing?.project ? "Sửa dự án" : "Thêm dự án"}
+        label={editing?.project ? copy.editProject : copy.addProject}
         variant="responsive"
       >
         {editing && (
@@ -273,17 +278,17 @@ export function ProjectsEditor({ id = "du-an" }: { id?: string }) {
         )}
       </Sheet>
 
-      <Sheet open={deleting !== null} onClose={() => setDeleting(null)} label="Xoá dự án" variant="confirm">
+      <Sheet open={deleting !== null} onClose={() => setDeleting(null)} label={copy.deleteProject} variant="confirm">
         {deleting && (
           <div className="flex flex-col gap-3 p-6">
-            <h2 className="type-h3 text-fg">Xoá dự án?</h2>
-            <p className="type-body-s text-soft">“{deleting.title}” sẽ bị xoá khỏi hồ sơ của bạn. Không hoàn tác được.</p>
+            <h2 className="type-h3 text-fg">{copy.deleteConfirmTitle}</h2>
+            <p className="type-body-s text-soft">{copy.deleteConfirmBody(deleting.title)}</p>
             <div className="mt-3 flex justify-end gap-3">
               <Button variant="ghost" onClick={() => setDeleting(null)} autoFocus>
-                Huỷ
+                {copy.cancelBtn}
               </Button>
               <Button variant="danger" onClick={() => remove(deleting)} icon={<TrashIcon />}>
-                Xoá dự án
+                {copy.deleteProject}
               </Button>
             </div>
           </div>

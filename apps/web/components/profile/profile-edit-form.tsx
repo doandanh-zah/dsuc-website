@@ -17,6 +17,8 @@ import { apiFetch, ApiError } from "@/lib/api/client";
 import type { Me } from "@/lib/api/types";
 import { useMe } from "@/lib/api/use-me";
 import { useSession } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
+import { getProfileCopy } from "@/lib/i18n/profile";
 import { publicDepartmentOptions } from "@/lib/profile/public-departments";
 import { usePublicDepartments } from "@/lib/profile/use-public-departments";
 import {
@@ -31,8 +33,6 @@ import {
   type ProfileForm,
 } from "@/lib/profile/profile";
 
-const LEAVE_MESSAGE = "Bạn có thay đổi chưa lưu. Rời trang và bỏ các thay đổi?";
-
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5 rounded-xl border border-line-subtle bg-surface p-5 md:p-7">
@@ -46,7 +46,7 @@ function Group({ title, note, children }: { title: string; note?: string; childr
 }
 
 /** Warns before the tab closes or an in-app link is followed while there are unsaved changes. */
-function useLeaveGuard(active: boolean) {
+function useLeaveGuard(active: boolean, message: string) {
   useEffect(() => {
     if (!active) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -59,7 +59,7 @@ function useLeaveGuard(active: boolean) {
       if (!a || a.getAttribute("target") === "_blank") return;
       const url = new URL((a as HTMLAnchorElement).href, location.href);
       if (url.origin !== location.origin || url.pathname === location.pathname) return;
-      if (!window.confirm(LEAVE_MESSAGE)) {
+      if (!window.confirm(message)) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -70,10 +70,12 @@ function useLeaveGuard(active: boolean) {
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };
-  }, [active]);
+  }, [active, message]);
 }
 
 function EditForm({ me }: { me: Me }) {
+  const { locale } = useLocale();
+  const copy = getProfileCopy(locale).edit;
   const router = useRouter();
   const departments = usePublicDepartments();
   const { refresh } = useMe();
@@ -91,7 +93,7 @@ function EditForm({ me }: { me: Me }) {
   const errors: ProfileErrors = { ...validate(), ...serverErrors };
   const errorCount = Object.values(errors).filter(Boolean).length;
   const shown = (key: keyof ProfileErrors) => (touched || serverErrors[key] ? errors[key] : undefined);
-  useLeaveGuard(dirty && !saving);
+  useLeaveGuard(dirty && !saving, copy.leaveMessage);
 
   const set = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -108,7 +110,7 @@ function EditForm({ me }: { me: Me }) {
   };
 
   const cancel = () => {
-    if (dirty && !window.confirm(LEAVE_MESSAGE)) return;
+    if (dirty && !window.confirm(copy.leaveMessage)) return;
     router.push("/profile");
   };
 
@@ -135,17 +137,17 @@ function EditForm({ me }: { me: Me }) {
         setServerErrors({ [field]: err.message });
         requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       } else {
-        setSaveError(err instanceof Error && err.message ? err.message : "Chưa lưu được. Thử lại sau.");
+        setSaveError(err instanceof Error && err.message ? err.message : copy.saveFailedFallback);
       }
     }
   };
 
   const bioLength = [...form.bio].length;
   const status = saving
-    ? "Đang lưu…"
+    ? copy.saving
     : dirty
-      ? `Có thay đổi chưa lưu${touched && errorCount > 0 ? ` · ${errorCount} lỗi cần sửa` : ""}`
-      : "Chưa có thay đổi";
+      ? copy.unsavedChanges(touched ? errorCount : 0)
+      : copy.noChanges;
 
   return (
     <div ref={formRef} className="flex flex-col">
@@ -153,14 +155,14 @@ function EditForm({ me }: { me: Me }) {
         <div className="flex flex-col gap-6 md:gap-10">
           <Link href="/profile" className="type-micro inline-flex w-fit items-center gap-2 text-soft hover:text-accent">
             <ArrowLeftIcon size={16} />
-            Về hồ sơ
+            {copy.backToProfile}
           </Link>
-          <h1 className="type-h1 text-fg">Sửa hồ sơ</h1>
+          <h1 className="type-h1 text-fg">{copy.title}</h1>
         </div>
 
         {/* Projects save on their own (and have their own forms), so they sit outside this form. */}
         <form id="profile-form" noValidate onSubmit={submit} className="flex flex-col gap-6 md:gap-10">
-          <Group title="Thông tin công khai" note="Hiện trên thẻ member và trang hồ sơ.">
+          <Group title={copy.publicInfoTitle} note={copy.publicInfoNote}>
             <div tabIndex={-1} aria-invalid={shown("avatar_url") ? true : undefined}>
               <AvatarUpload
                 name={form.display_name || form.handle}
@@ -171,51 +173,51 @@ function EditForm({ me }: { me: Me }) {
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <Field
-                label="Họ và tên"
+                label={copy.displayName}
                 value={form.display_name}
                 onChange={(e) => set("display_name", e.target.value)}
                 autoComplete="name"
                 error={shown("display_name")}
               />
               <Field
-                label="Handle"
+                label={copy.handle}
                 value={form.handle}
                 onChange={(e) => set("handle", e.target.value.toLowerCase())}
                 autoCapitalize="none"
                 spellCheck={false}
-                helper="3–20 ký tự: a–z, 0–9, dấu gạch dưới."
+                helper={copy.handleHelper}
                 error={shown("handle")}
               />
             </div>
             <SelectField
-              label="Ban"
+              label={copy.department}
               options={publicDepartmentOptions(departments.departments, form.department)}
-              placeholder={departments.loading ? "Đang tải danh sách ban…" : departments.error ? "Chưa tải được danh sách ban" : "Chưa chọn"}
+              placeholder={departments.loading ? copy.deptLoading : departments.error ? copy.deptError : copy.deptUnselected}
               aria-busy={departments.loading || undefined}
               value={form.department}
               onChange={(e) => set("department", e.target.value)}
               error={shown("department")}
               className="md:w-[calc(50%-8px)]"
             />
-            {departments.loading ? <p role="status" className="type-body-s text-dim">Đang tải danh sách ban…</p> : departments.error ? (
+            {departments.loading ? <p role="status" className="type-body-s text-dim">{copy.deptLoading}</p> : departments.error ? (
               <div className="flex flex-col items-start gap-2">
                 <p role="alert" className="type-body-s text-danger">{departments.error}</p>
-                <Button variant="secondary" size="s" onClick={departments.retry}>Thử lại danh sách ban</Button>
+                <Button variant="secondary" size="s" onClick={departments.retry}>{copy.deptRetry}</Button>
               </div>
-            ) : departments.departments?.length === 0 ? <p role="status" className="type-body-s text-dim">Chưa có ban để chọn.</p> : null}
+            ) : departments.departments?.length === 0 ? <p role="status" className="type-body-s text-dim">{copy.deptEmpty}</p> : null}
             <TextareaField
-              label="Giới thiệu ngắn"
+              label={copy.bio}
               value={form.bio}
               onChange={(e) => set("bio", e.target.value)}
-              helper={`Tối đa ${BIO_MAX} ký tự · còn ${Math.max(0, BIO_MAX - bioLength)}.`}
-              error={errors.bio ? `${errors.bio} Đang có ${bioLength}.` : undefined}
+              helper={copy.bioHelper(BIO_MAX, Math.max(0, BIO_MAX - bioLength))}
+              error={errors.bio ? copy.bioCountError(errors.bio, bioLength) : undefined}
             />
-            <div tabIndex={-1} aria-label="Kỹ năng" aria-invalid={shown("skills") ? true : undefined}>
+            <div tabIndex={-1} aria-label={getProfileCopy(locale).skillsAria} aria-invalid={shown("skills") ? true : undefined}>
               <SkillsInput value={form.skills} onChange={(skills) => set("skills", skills)} error={shown("skills")} />
             </div>
           </Group>
 
-          <Group title="Liên kết" note="Dán link hoặc chỉ gõ handle.">
+          <Group title={copy.linksTitle} note={copy.linksNote}>
             <div tabIndex={-1} aria-invalid={shown("socials") ? true : undefined} className="grid gap-4 md:grid-cols-2">
               {SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
                 <Field
@@ -237,13 +239,13 @@ function EditForm({ me }: { me: Me }) {
 
         <ProjectsEditor />
 
-        <Group title="Ví Solana" note="Ví nhúng do dịch vụ đăng nhập tạo. DSUC không giữ khoá.">
+        <Group title={copy.walletTitle} note={copy.walletNote}>
           <WalletLine address={me.solana_address ?? session.solanaAddress} />
           <div tabIndex={-1} aria-invalid={shown("show_wallet") ? true : undefined}>
             <Toggle
               checked={form.show_wallet}
               onChange={(v) => set("show_wallet", v)}
-              label="Hiện địa chỉ ví trên hồ sơ công khai"
+              label={copy.showWalletLabel}
             />
             {shown("show_wallet") && <p className="type-body-s text-danger">{shown("show_wallet")}</p>}
           </div>
@@ -259,7 +261,7 @@ function EditForm({ me }: { me: Me }) {
           {saveError ?? status}
         </p>
         <Button variant="ghost" onClick={cancel} disabled={saving} className="max-md:flex-1">
-          Huỷ
+          {copy.cancel}
         </Button>
         <Button
           type="submit"
@@ -270,7 +272,7 @@ function EditForm({ me }: { me: Me }) {
           icon={<CheckIcon />}
           className="max-md:flex-1"
         >
-          {saving ? "Đang lưu…" : "Lưu thay đổi"}
+          {saving ? copy.saving : copy.saveChanges}
         </Button>
       </div>
     </div>
@@ -279,10 +281,12 @@ function EditForm({ me }: { me: Me }) {
 
 /** Figma "Profile sửa" (51:1119 / 51:1280), without "Khoá" and without the wallet block (new design pending). */
 export function ProfileEdit() {
+  const { locale } = useLocale();
+  const copy = getProfileCopy(locale);
   const { me, loading, error, refresh } = useMe();
   if (loading) {
     return (
-      <div aria-busy="true" aria-label="Đang tải hồ sơ" className="mx-auto flex w-full max-w-[800px] flex-col gap-6 px-4 pt-10 md:px-0">
+      <div aria-busy="true" aria-label={copy.loadingAria} className="mx-auto flex w-full max-w-[800px] flex-col gap-6 px-4 pt-10 md:px-0">
         <div className="h-12 w-1/2 animate-pulse rounded bg-skeleton" />
         <div className="h-[560px] animate-pulse rounded-xl bg-skeleton" />
       </div>
@@ -292,10 +296,10 @@ export function ProfileEdit() {
     return (
       <div className="mx-auto w-full max-w-[800px] px-4 pt-10 md:px-0">
         <div className="rounded-xl border border-line-subtle bg-surface p-6">
-          <h1 className="type-h4 text-fg">Chưa tải được hồ sơ</h1>
-          <p className="type-body-s mt-2 text-soft">Kiểm tra kết nối rồi thử lại.</p>
+          <h1 className="type-h4 text-fg">{copy.errorTitle}</h1>
+          <p className="type-body-s mt-2 text-soft">{copy.errorFallback}</p>
           <Button variant="secondary" size="s" onClick={refresh} className="mt-4">
-            Thử lại
+            {copy.retry}
           </Button>
         </div>
       </div>

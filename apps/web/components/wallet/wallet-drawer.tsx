@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
+import { useLocale } from "@/lib/i18n";
+import { getWalletCopy } from "@/lib/i18n/wallet";
 import { WalletOverview } from "./wallet-overview";
 import { useWallet } from "./wallet-provider";
 import { WithdrawFlow } from "./withdraw-flow";
@@ -11,6 +13,8 @@ import { WithdrawFlow } from "./withdraw-flow";
  * a right-hand drawer from 768px, a bottom sheet below. Mounted by WalletProvider while open.
  */
 export function WalletDrawer() {
+  const { locale } = useLocale();
+  const copy = getWalletCopy(locale);
   const wallet = useWallet();
   const [view, setView] = useState<"overview" | "withdraw">("overview");
   const titleId = useId();
@@ -21,7 +25,7 @@ export function WalletDrawer() {
   const balances = wallet.data.balances;
 
   return (
-    <Sheet open={wallet.isOpen} onClose={wallet.close} label="Ví của bạn" variant="responsive">
+    <Sheet open={wallet.isOpen} onClose={wallet.close} label={copy.drawerLabel} variant="responsive">
       <div className="wallet-sheet md:min-h-full">
         {view === "withdraw" && balances ? (
           <WithdrawFlow

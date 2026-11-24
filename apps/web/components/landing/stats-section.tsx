@@ -1,13 +1,19 @@
+"use client";
+
 import Image from "next/image";
 import type { CSSProperties } from "react";
 import type { SiteStat } from "@/lib/api/types";
+import { useLocale } from "@/lib/i18n";
+import { getLandingCopy } from "@/lib/i18n/landing";
 
 /**
  * "Tác động": the stats the board entered in Admin. Renders nothing without at least
  * one visible row. One row of cells on desktop, a two-column grid on mobile.
  */
 export function StatsSection({ id, stats }: { id: string; stats: SiteStat[] }) {
+  const { locale } = useLocale();
   if (stats.length === 0) return null;
+  const copy = getLandingCopy(locale).stats;
 
   return (
     <section
@@ -17,18 +23,17 @@ export function StatsSection({ id, stats }: { id: string; stats: SiteStat[] }) {
       style={{ backgroundImage: "var(--gradient-impact)" }}
     >
       <h2 id="impact-title" className="type-display-l text-center text-fg">
-        Dựng bởi builder
+        {copy.title}
       </h2>
       <p className="type-body-l max-w-[760px] text-center text-soft md:mt-5">
-        Từ buổi meetup đầu tiên ở giảng đường đến các giải hackathon khu vực, CLB lớn lên nhờ những sản phẩm đã ship
-        và những người chịu chia sẻ.
+        {copy.description}
       </p>
 
       {/* Decorative outline of Viet Nam with Hoàng Sa and Trường Sa; the yellow dot is Đà Nẵng. */}
       <div aria-hidden="true" className="relative aspect-[512/560] w-full max-w-[358px] md:mt-20 md:max-w-[512px]">
         <Image src="/images/map-vietnam.svg" alt="" fill unoptimized className="object-contain" />
         <span className="type-micro absolute top-[43.4%] left-[42%] -translate-y-1/2 whitespace-nowrap text-accent">
-          Đà Nẵng
+          {copy.cityLabel}
         </span>
       </div>
 
@@ -38,7 +43,9 @@ export function StatsSection({ id, stats }: { id: string; stats: SiteStat[] }) {
       >
         {stats.map((stat) => (
           <div key={stat.id} className="flex flex-col items-center gap-2 text-center text-fg md:gap-3">
-            <dt className="type-micro order-2">{stat.label_vi}</dt>
+            <dt className="type-micro order-2">
+              {locale === "en" ? stat.label_en?.trim() || stat.label_vi : stat.label_vi}
+            </dt>
             <dd className="type-stat order-1 max-w-full break-words">{stat.value}</dd>
           </div>
         ))}

@@ -1,9 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { ArrowRightIcon, AwardIcon, BookOpenIcon, ClockIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { LEVEL_LABELS, formatDuration, trackLabel } from "@/lib/academy/format";
+import { formatDuration, levelLabel, trackLabel } from "@/lib/academy/format";
 import { courseHref, type Course } from "@/lib/api/home";
+import { useLocale } from "@/lib/i18n";
+import { getAcademyCopy } from "@/lib/i18n/academy";
 
 // Figma "CourseCard" (8:433): cover, track, title, meta; then by status:
 // not started → "Bắt đầu học", in progress → progress + "Học tiếp", complete → 100% + "Xem chứng chỉ".
@@ -15,17 +19,13 @@ export function courseStatus(progress: number | null | undefined): CourseStatus 
   return progress >= 100 ? "completed" : "in_progress";
 }
 
-const ACTION: Record<CourseStatus, { label: string; variant: "secondary" | "ghost" }> = {
-  not_started: { label: "Bắt đầu học", variant: "secondary" },
-  in_progress: { label: "Học tiếp", variant: "secondary" },
-  completed: { label: "Xem chứng chỉ", variant: "ghost" },
-};
-
 export function CourseMeta({ course, className = "" }: { course: Course; className?: string }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).card;
   const items = [
-    course.lesson_count > 0 && { Icon: BookOpenIcon, text: `${course.lesson_count} bài` },
-    course.duration_minutes > 0 && { Icon: ClockIcon, text: formatDuration(course.duration_minutes) },
-    { Icon: AwardIcon, text: LEVEL_LABELS[course.level] },
+    course.lesson_count > 0 && { Icon: BookOpenIcon, text: copy.lessonCount(course.lesson_count) },
+    course.duration_minutes > 0 && { Icon: ClockIcon, text: formatDuration(course.duration_minutes, locale) },
+    { Icon: AwardIcon, text: levelLabel(course.level, locale) },
   ].filter((i) => i !== false);
   return (
     <ul className={`type-body-s flex flex-wrap items-center gap-x-4 gap-y-1 text-dim ${className}`}>
@@ -61,9 +61,16 @@ export function CourseCard({
   progress?: number | null;
   className?: string;
 }) {
+  const { locale } = useLocale();
+  const copy = getAcademyCopy(locale).card;
   const status = courseStatus(progress);
-  const action = ACTION[status];
-  const track = trackLabel(course.track);
+  const action =
+    status === "not_started"
+      ? { label: copy.notStarted, variant: "secondary" as const }
+      : status === "in_progress"
+        ? { label: copy.inProgress, variant: "secondary" as const }
+        : { label: copy.completed, variant: "ghost" as const };
+  const track = trackLabel(course.track, locale);
   const href = status === "completed" ? `${courseHref(course)}#chung-chi` : courseHref(course);
 
   return (

@@ -11,6 +11,9 @@ import {
   WalletIcon,
 } from "@/components/ui/icons";
 import { shortAddress } from "@/lib/auth/wallet";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getWalletCopy, type WalletCopy } from "@/lib/i18n/wallet";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { SOLSCAN_ACCOUNT_URL, SOLSCAN_TX_URL, TOKEN_NAMES, type TokenSymbol } from "@/lib/wallet/constants";
 import { describeWalletReadError } from "@/lib/wallet/errors";
@@ -25,6 +28,9 @@ type Wallet = NonNullable<ReturnType<typeof useWallet>>;
 const sectionLabel = "type-micro text-dim";
 
 export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet; onWithdraw: () => void; titleId: string }) {
+  const { locale } = useLocale();
+  const walletCopy = getWalletCopy(locale);
+  const copy = walletCopy.overview;
   const { backend, data, close, refresh } = wallet;
   const address = backend.address ?? "";
   const { balances, prices } = data;
@@ -38,24 +44,24 @@ export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet
   return (
     <div className="flex flex-col gap-5 px-4 pt-6 pb-7 md:px-6">
       <SheetHandle />
-      <DrawerHeader title="Ví của bạn" onClose={close} titleId={titleId} />
+      <DrawerHeader title={walletCopy.drawerLabel} onClose={close} titleId={titleId} />
 
       {/* Balance */}
       <section
-        aria-label="Tổng số dư"
+        aria-label={copy.totalBalance}
         className={`flex w-full flex-col gap-1.5 rounded-xl border border-line bg-surface p-5 ${empty ? "" : "shadow-glow-blue-m"}`}
       >
-        <p className={sectionLabel}>Tổng số dư</p>
+        <p className={sectionLabel}>{copy.totalBalance}</p>
         {data.status === "error" && !balances ? (
           <div className="flex flex-col items-start gap-2 py-2">
-            <p role="alert" className="type-body-s text-danger">Không tải được số dư. Dịch vụ dữ liệu Solana có thể chưa sẵn sàng; thử lại sau ít phút.</p>
+            <p role="alert" className="type-body-s text-danger">{copy.balanceLoadError}</p>
             <Button variant="secondary" size="s" onClick={() => void refresh()}>
-              Thử lại
+              {copy.retry}
             </Button>
           </div>
         ) : !balances ? (
           <p aria-busy="true" className="my-1 h-[54px] w-48 animate-pulse rounded-md bg-[var(--skeleton)]">
-            <span className="sr-only">Đang tải số dư…</span>
+            <span className="sr-only">{copy.loadingBalanceSr}</span>
           </p>
         ) : total !== null ? (
           <p className="type-h1 text-[40px] whitespace-nowrap text-fg md:text-[48px]">
@@ -75,7 +81,7 @@ export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet
             aria-expanded={empty ? undefined : receiveOpen}
             onClick={() => !empty && setReceiveOpen((o) => !o)}
           >
-            Nạp
+            {copy.deposit}
           </Button>
           <Button
             variant={empty ? "secondary" : "primary"}
@@ -84,16 +90,16 @@ export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet
             disabled={!balances || cannotWithdraw(balances)}
             onClick={onWithdraw}
           >
-            Rút
+            {copy.withdraw}
           </Button>
         </div>
       </section>
 
-      {showReceive && <ReceivePanel address={address} empty={empty} />}
+      {showReceive && <ReceivePanel address={address} empty={empty} copy={copy} />}
 
       {balances && !empty && (
-        <section aria-label="Token" className="flex flex-col gap-2">
-          <p className={sectionLabel}>Token</p>
+        <section aria-label={copy.tokens} className="flex flex-col gap-2">
+          <p className={sectionLabel}>{copy.tokens}</p>
           {(["USDC", "SOL"] as TokenSymbol[]).map((t) => {
             const amount = t === "SOL" ? balances.sol : balances.usdc;
             return (
@@ -114,16 +120,16 @@ export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet
       )}
 
       {!showReceive && (
-        <section aria-label="Địa chỉ ví nhúng" className="flex flex-col gap-2">
-          <p className={sectionLabel}>Địa chỉ ví nhúng · Solana</p>
+        <section aria-label={copy.embeddedAddressAria} className="flex flex-col gap-2">
+          <p className={sectionLabel}>{copy.embeddedAddressLabel}</p>
           <AddressBox address={address} />
-          <p className="type-body-s text-soft">Chỉ bạn kiểm soát ví này. DSUC không giữ khoá và không giữ tiền.</p>
+          <p className="type-body-s text-soft">{copy.custodyNote}</p>
         </section>
       )}
 
       {(backend.linkedWallets.length > 0 || backend.linkExternal) && !empty && (
-        <section aria-label="Ví ngoài đã liên kết" className="flex flex-col gap-2">
-          <p className={sectionLabel}>Ví ngoài đã liên kết</p>
+        <section aria-label={copy.linkedWallets} className="flex flex-col gap-2">
+          <p className={sectionLabel}>{copy.linkedWallets}</p>
           {backend.linkedWallets.map((w) => (
             <div key={w.address} className="flex items-center gap-2.5 rounded-md border border-line-subtle px-3 py-2.5">
               <WalletIcon size={16} className="text-soft" />
@@ -141,44 +147,46 @@ export function WalletOverview({ wallet, onWithdraw, titleId }: { wallet: Wallet
               className="type-body-s inline-flex items-center gap-1.5 self-start rounded-sm text-link hover:text-accent"
             >
               <PlusIcon size={14} />
-              Liên kết ví ngoài
+              {copy.linkExternal}
             </button>
           )}
         </section>
       )}
 
-      {!empty && <ActivitySection wallet={wallet} />}
+      {!empty && <ActivitySection wallet={wallet} copy={copy} />}
     </div>
   );
 }
 
-function ReceivePanel({ address, empty }: { address: string; empty: boolean }) {
+function ReceivePanel({ address, empty, copy }: { address: string; empty: boolean; copy: WalletCopy["overview"] }) {
   return (
     <>
       <section
-        aria-label="Nạp vào ví"
+        aria-label={copy.receiveAria}
         className="flex w-full flex-col items-center gap-3.5 rounded-xl border border-line-subtle bg-surface p-5"
       >
         <p className="type-body-s text-center text-soft">
-          {empty ? "Ví đang trống. " : ""}Gửi SOL hoặc USDC (mạng Solana) tới địa chỉ dưới đây.
+          {empty ? copy.emptyPrefix : ""}{copy.receivePrompt}
         </p>
-        <QrCode value={address} label={`Mã QR của địa chỉ ví ${address}`} />
+        <QrCode value={address} label={copy.qrAria(address)} />
         <AddressBox address={address} display={middleShort(address)} />
-        <Notice tone="warning">Chỉ gửi token trên mạng Solana. Gửi từ mạng khác sẽ mất tiền.</Notice>
+        <Notice tone="warning">{copy.solanaOnlyWarning}</Notice>
       </section>
-      <p className="type-body-s text-dim">Nhận thưởng bounty ở Superteam Earn bằng địa chỉ này.</p>
+      <p className="type-body-s text-dim">{copy.bountyTip}</p>
     </>
   );
 }
 
-function activityTitle(a: Activity): string {
-  if (a.failed) return "Giao dịch thất bại";
-  if (a.kind === "in" && a.token) return `Nhận ${a.token}`;
-  if (a.kind === "out" && a.token) return `Rút ${a.token}`;
-  return "Giao dịch khác";
+function activityTitle(a: Activity, copy: WalletCopy["overview"]): string {
+  if (a.failed) return copy.txFailed;
+  if (a.kind === "in" && a.token) return copy.received(a.token);
+  if (a.kind === "out" && a.token) return copy.withdrew(a.token);
+  return copy.otherTx;
 }
 
-function ActivitySection({ wallet }: { wallet: Wallet }) {
+function ActivitySection({ wallet, copy }: { wallet: Wallet; copy: WalletCopy["overview"] }) {
+  const { locale } = useLocale();
+  const common = getCommonCopy(locale);
   const { backend } = wallet;
   const [state, setState] = useState<{ status: "loading" | "ready" | "error"; items: Activity[]; error?: string }>({
     status: "loading",
@@ -207,13 +215,13 @@ function ActivitySection({ wallet }: { wallet: Wallet }) {
   const address = backend.address ?? "";
 
   return (
-    <section aria-label="Giao dịch gần đây" className="flex flex-col gap-1">
+    <section aria-label={copy.recentActivity} className="flex flex-col gap-1">
       <div className="flex items-start justify-between">
-        <p className={sectionLabel}>Giao dịch gần đây</p>
+        <p className={sectionLabel}>{copy.recentActivity}</p>
         <a href={SOLSCAN_ACCOUNT_URL(address)} {...EXTERNAL_LINK_PROPS} className="type-micro inline-flex items-center gap-1 text-link hover:text-accent">
-          Explorer
+          {copy.explorer}
           <ExternalLinkIcon size={12} />
-          <span className="sr-only"> (mở tab mới)</span>
+          <span className="sr-only"> {common.newTabSr}</span>
         </a>
       </div>
 
@@ -228,19 +236,19 @@ function ActivitySection({ wallet }: { wallet: Wallet }) {
         </ul>
       ) : state.status === "error" ? (
         <div className="flex items-center justify-between gap-3 py-2">
-          <p role="alert" className="type-body-s text-dim">Không tải được lịch sử giao dịch. {state.error}</p>
+          <p role="alert" className="type-body-s text-dim">{copy.activityLoadError(state.error ?? "")}</p>
           <button type="button" onClick={load} className="type-micro rounded-sm text-link hover:text-accent">
-            Thử lại
+            {copy.retry}
           </button>
         </div>
       ) : state.items.length === 0 ? (
-        <p className="type-body-s py-2 text-dim">Chưa có giao dịch nào.</p>
+        <p className="type-body-s py-2 text-dim">{copy.noActivity}</p>
       ) : (
         <ul className="flex flex-col">
           {state.items.map((a) => {
             const date = a.blockTime ? formatShortDate(new Date(a.blockTime * 1000)) : "";
             const who = a.counterparty
-              ? `${a.kind === "in" ? "Từ" : "Đến"} ${shortAddress(a.counterparty)}`
+              ? `${a.kind === "in" ? copy.from : copy.to} ${shortAddress(a.counterparty)}`
               : a.signature.startsWith("mock-")
                 ? ""
                 : shortAddress(a.signature, 6);
@@ -256,7 +264,7 @@ function ActivitySection({ wallet }: { wallet: Wallet }) {
                     {a.kind === "out" ? <SendIcon size={14} /> : <ArrowLeftIcon size={14} />}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="type-label-s text-fg">{activityTitle(a)}</span>
+                    <span className="type-label-s text-fg">{activityTitle(a, copy)}</span>
                     {sub && <span className="type-micro truncate text-dim">{sub}</span>}
                   </span>
                   {a.token && a.amount > 0n && (

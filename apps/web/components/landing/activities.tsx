@@ -1,10 +1,18 @@
+"use client";
+
 import { PhotoWall } from "@/components/landing/photo-wall";
 import { ButtonLink } from "@/components/ui/button";
 import { ExternalLinkIcon } from "@/components/ui/icons";
+import { useLocale } from "@/lib/i18n";
+import { getCommonCopy } from "@/lib/i18n/common";
+import { getLandingCopy } from "@/lib/i18n/landing";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 
 /** Activities: the photo wall, one line of text and a link to all events on Luma. No event cards. */
 export function Activities({ id }: { id: string }) {
+  const { locale } = useLocale();
+  const copy = getLandingCopy(locale).activities;
+  const common = getCommonCopy(locale);
   return (
     <section
       id={id}
@@ -37,12 +45,12 @@ export function Activities({ id }: { id: string }) {
           id="activities-title"
           className="type-display-l absolute inset-x-0 top-[45%] -translate-y-1/2 text-center whitespace-nowrap text-fg [text-shadow:0_4px_40px_rgba(0,0,0,0.8),0_0_24px_rgba(61,85,255,0.6)]"
         >
-          Hoạt động
+          {copy.title}
         </h2>
       </div>
 
       <p className="type-body-m px-4 text-center text-soft">
-        Meetup, workshop, hackathon và những buổi build xuyên đêm của DSUC.
+        {copy.description}
       </p>
 
       <div className="flex w-full justify-center px-4">
@@ -53,9 +61,9 @@ export function Activities({ id }: { id: string }) {
           className="max-md:w-full max-md:justify-start"
           icon={<ExternalLinkIcon />}
         >
-          <span className="max-md:hidden">Xem tất cả sự kiện trên Luma</span>
-          <span className="md:hidden">Tất cả sự kiện trên Luma</span>
-          <span className="sr-only"> (mở tab mới)</span>
+          <span className="max-md:hidden">{copy.ctaDesktop}</span>
+          <span className="md:hidden">{copy.ctaMobile}</span>
+          <span className="sr-only"> {common.newTabSr}</span>
         </ButtonLink>
       </div>
     </section>

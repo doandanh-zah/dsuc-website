@@ -7,6 +7,7 @@ import { ArrowLeftIcon, CloseIcon, DownloadIcon, InfoIcon, PlayIcon, TrashIcon, 
 import { formatSol } from "@/lib/playground/chain";
 import type { Exercise } from "@/lib/playground/exercise";
 import { shortAddress } from "@/lib/playground/wallet";
+import { getAcademyCopy, useLocale, type Locale } from "@/lib/i18n";
 import { CodeEditor } from "./code-editor";
 import {
   ConfirmDialog,
@@ -45,8 +46,9 @@ function useIsDesktop(): boolean {
   );
 }
 
-function crumb(ex: Exercise): string {
-  return ex.chapter ? `Chương ${ex.chapter.number} · ${ex.title}` : ex.title;
+function crumb(ex: Exercise, locale: Locale): string {
+  const p = getAcademyCopy(locale).playground;
+  return ex.chapter ? p.chapterCrumb(ex.chapter.number, ex.title) : ex.title;
 }
 
 function lessonHref(ex: Exercise): string {
@@ -59,6 +61,8 @@ function lessonHref(ex: Exercise): string {
  * `autoTest`: run the tests once as soon as the playground wallet is ready (Admin "Chạy test với lời giải mẫu").
  */
 export function Playground({ exercise, preview = false, autoTest = false }: { exercise: Exercise; preview?: boolean; autoTest?: boolean }) {
+  const { locale } = useLocale();
+  const p = getAcademyCopy(locale).playground;
   const pg = usePlayground(exercise);
   const autoRan = useRef(false);
   const ready = pg.wallet.address !== null;
@@ -80,17 +84,17 @@ export function Playground({ exercise, preview = false, autoTest = false }: { ex
     <>
       <ConfirmDialog
         open={confirm === "reset"}
-        title="Khôi phục file mẫu?"
-        body="Mọi thay đổi trong client/ và tests/ sẽ mất, các file trở về như lúc đầu."
-        action="Khôi phục"
+        title={p.resetTitle}
+        body={p.resetBody}
+        action={p.resetAction}
         onConfirm={pg.resetFiles}
         onClose={() => setConfirm(null)}
       />
       <ConfirmDialog
         open={confirm === "wallet"}
-        title="Tạo ví playground mới?"
-        body="Ví hiện tại và SOL devnet trong đó sẽ bị bỏ. Ví mới chưa có SOL, cần airdrop lại."
-        action="Tạo ví mới"
+        title={p.newWalletTitle}
+        body={p.newWalletBody}
+        action={p.newWalletBtn}
         onConfirm={() => void pg.wallet.newWallet()}
         onClose={() => setConfirm(null)}
       />
@@ -109,14 +113,16 @@ export function Playground({ exercise, preview = false, autoTest = false }: { ex
 }
 
 function WalletChip({ pg }: { pg: PlaygroundState }) {
+  const { locale } = useLocale();
+  const p = getAcademyCopy(locale).playground;
   const w = pg.wallet;
   return (
     <span
       className="type-code inline-flex items-center gap-2 rounded-full border border-line px-3 py-[6px] text-[13px] text-soft"
-      title={`Ví playground (devnet, không phải ví thật của bạn)${w.address ? `: ${w.address}` : ""}`}
+      title={p.walletChipTitle(w.address)}
     >
       <WalletIcon size={14} className="text-dim" />
-      <span className="sr-only">Ví playground (devnet, không phải ví thật của bạn):</span>
+      <span className="sr-only">{p.walletChipSr}</span>
       {w.address ? shortAddress(w.address) : "…"}
       <span aria-hidden="true">·</span>
       <span className="text-fg">{w.balance === null ? "…" : `${formatSol(w.balance)} SOL`}</span>
@@ -125,12 +131,14 @@ function WalletChip({ pg }: { pg: PlaygroundState }) {
 }
 
 function RunButtons({ pg, size = "s" }: { pg: PlaygroundState; size?: "s" | "m" }) {
+  const { locale } = useLocale();
+  const p = getAcademyCopy(locale).playground;
   const testPrimary = !(pg.allPassed && !pg.stale && !pg.submission);
   if (pg.running === "test" || pg.running === "start") {
     return (
       <Button variant="secondary" size={size} onClick={pg.stop}>
         <Spinner />
-        {pg.running === "test" ? "Đang test" : "Đang chạy"} · Dừng
+        {pg.running === "test" ? p.runningTest : p.runningClient} · {p.stopBtn}
         <CloseIcon size={14} />
       </Button>
     );
@@ -138,11 +146,11 @@ function RunButtons({ pg, size = "s" }: { pg: PlaygroundState; size?: "s" | "m" 
   return (
     <>
       <Button variant="secondary" size={size} onClick={() => void pg.runClient()} disabled={pg.running !== null}>
-        Chạy
+        {p.runBtn}
         <PlayIcon size={14} />
       </Button>
       <Button variant={testPrimary ? "primary" : "secondary"} size={size} onClick={() => void pg.runTests()} disabled={pg.running !== null}>
-        Test
+        {p.testBtn}
         <PlayIcon size={14} />
       </Button>
     </>
@@ -162,6 +170,8 @@ function DesktopPlayground({
   onNewWallet: () => void;
   children: React.ReactNode;
 }) {
+  const { locale } = useLocale();
+  const p = getAcademyCopy(locale).playground;
   const ex = pg.exercise;
   const file = ex.files.find((f) => f.path === pg.active) ?? ex.files[0];
   const [tab, setTab] = useState<"terminal" | "tests" | "txs">("terminal");
@@ -173,7 +183,7 @@ function DesktopPlayground({
         <p className="flex min-w-0 items-baseline gap-2 truncate">
           <span className="type-label-s text-fg">Playground</span>
           <a href={lessonHref(ex)} className="type-body-s truncate text-dim hover:text-soft">
-            / {crumb(ex)}
+            / {crumb(ex, locale)}
           </a>
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -185,7 +195,7 @@ function DesktopPlayground({
             size="s"
             onClick={pg.wallet.requestAirdrop}
             disabled={!pg.wallet.address || pg.running !== null}
-            aria-label="Airdrop 1 SOL devnet cho ví playground"
+            aria-label={p.airdropAria}
           >
             {pg.running === "airdrop" ? <Spinner /> : <DownloadIcon size={14} />}
             Airdrop
@@ -198,7 +208,7 @@ function DesktopPlayground({
           <FileTree pg={pg} onReset={onReset} />
         </aside>
 
-        <section aria-label="Trình soạn thảo" className="flex min-h-0 min-w-0 flex-col">
+        <section aria-label={p.editorAria} className="flex min-h-0 min-w-0 flex-col">
           <EditorTabs pg={pg} />
           {file.readonly && <ReadonlyBanner pg={pg} />}
           <div className="min-h-0 flex-1 bg-[var(--code-bg)]">
@@ -212,12 +222,12 @@ function DesktopPlayground({
           </div>
           <div className="flex h-[38%] min-h-[200px] flex-col border-t border-line-subtle bg-bg">
             <div className="flex items-center border-b border-line-subtle pr-2">
-              <div role="tablist" aria-label="Panel dưới" className="flex">
+              <div role="tablist" aria-label={p.bottomPanelAria} className="flex">
                 {(
                   [
                     ["terminal", "Terminal"],
                     ["tests", `Test (${pg.tests?.length ?? ex.tests.length})`],
-                    ["txs", `Giao dịch (${pg.txs.length})`],
+                    ["txs", p.txTab(pg.txs.length)],
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -235,7 +245,7 @@ function DesktopPlayground({
                 ))}
               </div>
               {tab === "terminal" && (
-                <Button variant="ghost" size="s" className="ml-auto px-2" onClick={pg.clearTerminal} aria-label="Xoá terminal">
+                <Button variant="ghost" size="s" className="ml-auto px-2" onClick={pg.clearTerminal} aria-label={p.clearTerminalAria}>
                   <TrashIcon size={14} />
                 </Button>
               )}
@@ -246,10 +256,10 @@ function DesktopPlayground({
           </div>
         </section>
 
-        <aside aria-label="Bài tập" className="flex min-h-0 flex-col border-l border-line-subtle">
+        <aside aria-label={p.exerciseAsideAria} className="flex min-h-0 flex-col border-l border-line-subtle">
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
             <div className="flex flex-col gap-2">
-              <p className="type-micro text-[var(--accent-text)]">Bài tập{ex.chapter ? ` · Chương ${ex.chapter.number}` : ""}</p>
+              <p className="type-micro text-[var(--accent-text)]">{p.exerciseEyebrow(ex.chapter?.number)}</p>
               <h1 className="type-h4 text-fg">{ex.title}</h1>
             </div>
             <Description text={ex.description} />
@@ -259,7 +269,7 @@ function DesktopPlayground({
             <WalletCard pg={pg} onNewWallet={onNewWallet} />
           </div>
           <div className="border-t border-line-subtle p-4">
-            {preview ? <p className="type-body-s text-dim">Xem trước: không nộp bài được.</p> : <SubmitBlock pg={pg} />}
+            {preview ? <p className="type-body-s text-dim">{p.previewNoSubmit}</p> : <SubmitBlock pg={pg} />}
           </div>
         </aside>
       </main>
@@ -269,6 +279,8 @@ function DesktopPlayground({
 }
 
 function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: PlaygroundState; preview: boolean; onNewWallet: () => void; children: React.ReactNode }) {
+  const { locale } = useLocale();
+  const p = getAcademyCopy(locale).playground;
   const ex = pg.exercise;
   const [tab, setTab] = useState<"brief" | "code" | "result">("code");
   const file = ex.files.find((f) => f.path === pg.active) ?? ex.files[0];
@@ -276,7 +288,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
   return (
     <div className="flex min-h-dvh flex-col bg-bg">
       <header className="flex items-center gap-3 border-b border-line-subtle px-4 py-3">
-        <a href={lessonHref(ex)} className={buttonClass("ghost", "s", "px-2")} aria-label="Về bài học">
+        <a href={lessonHref(ex)} className={buttonClass("ghost", "s", "px-2")} aria-label={p.backToLesson}>
           <ArrowLeftIcon size={18} />
         </a>
         <div className="min-w-0">
@@ -288,16 +300,16 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
       <main className="flex flex-1 flex-col">
         <p className="type-body-s flex gap-3 border-b border-line-subtle bg-[var(--warning-bg)] px-4 py-3 text-soft">
           <InfoIcon size={18} className="mt-0.5 text-[var(--warning)]" />
-          Playground dùng tốt nhất trên máy tính. Trên điện thoại chỉ sửa nhanh và chạy test.
+          {p.mobileBanner}
         </p>
 
         <div className="flex flex-1 flex-col gap-4 px-4 pt-4 pb-28">
           <div role="tablist" aria-label="Playground" className="grid grid-cols-3 gap-1 rounded-lg border border-line-subtle bg-surface p-1">
             {(
               [
-                ["brief", "Đề bài"],
-                ["code", "Code"],
-                ["result", "Kết quả"],
+                ["brief", p.tabBrief],
+                ["code", p.tabCode],
+                ["result", p.tabResult],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -315,7 +327,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
 
           {tab === "brief" && (
             <div role="tabpanel" className="flex flex-col gap-4">
-              <p className="type-micro text-[var(--accent-text)]">Bài tập{ex.chapter ? ` · Chương ${ex.chapter.number}` : ""}</p>
+              <p className="type-micro text-[var(--accent-text)]">{p.exerciseEyebrow(ex.chapter?.number)}</p>
               <Description text={ex.description} />
               <TestProgress pg={pg} />
               <Hints pg={pg} />
@@ -325,7 +337,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
           {tab === "code" && (
             <div role="tabpanel" className="flex flex-col gap-4">
               <label className="relative flex">
-                <span className="sr-only">File</span>
+                <span className="sr-only">{p.filesLabel}</span>
                 <select
                   value={file.path}
                   onChange={(e) => pg.setActive(e.target.value)}
@@ -334,7 +346,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
                   {ex.files.map((f) => (
                     <option key={f.path} value={f.path}>
                       {f.path}
-                      {f.readonly ? " (chỉ đọc)" : ""}
+                      {f.readonly ? p.readonlySuffix : ""}
                     </option>
                   ))}
                 </select>
@@ -343,7 +355,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
                 </span>
               </label>
               {file.readonly && (
-                <p className="type-micro text-dim">Chương trình đã deploy sẵn trên devnet · Chỉ đọc · {fileName(file.path)}</p>
+                <p className="type-micro text-dim">{p.mobileReadonlyBanner(fileName(file.path))}</p>
               )}
               <div className="h-[46dvh] min-h-[280px] overflow-hidden rounded-lg border border-line-subtle bg-[var(--code-bg)]">
                 <CodeEditor
@@ -354,7 +366,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
                   onChange={pg.editFile}
                 />
               </div>
-              <p className="type-micro text-dim">Kết quả test lần chạy cuối</p>
+              <p className="type-micro text-dim">{p.lastTestRun}</p>
               <TestList rows={pg.testRows} compact />
             </div>
           )}
@@ -367,21 +379,21 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
                 <Terminal pg={pg} interactive={false} />
               </div>
               <WalletCard pg={pg} onNewWallet={onNewWallet} />
-              {preview ? <p className="type-body-s text-dim">Xem trước: không nộp bài được.</p> : <SubmitBlock pg={pg} />}
+              {preview ? <p className="type-body-s text-dim">{p.previewNoSubmit}</p> : <SubmitBlock pg={pg} />}
             </div>
           )}
 
-          <p className="type-micro text-dim">Terminal, Chạy client và Giao dịch chỉ có trên máy tính.</p>
+          <p className="type-micro text-dim">{p.desktopOnlyNote}</p>
         </div>
 
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line-subtle bg-overlay px-4 py-3 backdrop-blur-[9px]">
           <a href={lessonHref(ex)} className={buttonClass("ghost", "s")}>
-            Bài học
+            {p.lessonBtn}
           </a>
           {pg.running === "test" ? (
             <Button variant="secondary" onClick={pg.stop}>
               <Spinner />
-              Dừng
+              {p.stopBtn}
             </Button>
           ) : (
             <Button
@@ -392,7 +404,7 @@ function MobilePlayground({ pg, preview, onNewWallet, children }: { pg: Playgrou
               }}
               disabled={pg.running !== null}
             >
-              Chạy test
+              {p.runTestsBtn}
               <PlayIcon size={16} />
             </Button>
           )}
