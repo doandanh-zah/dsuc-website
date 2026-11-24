@@ -32,6 +32,8 @@ tags:
     name: "Admin"
   -
     name: "Agents"
+  -
+    name: "Social"
 security:
   -
     privyBearer: []
@@ -3638,6 +3640,641 @@ paths:
           description: "Only POST is supported"
         "429":
           "$ref": "#/components/responses/RateLimited"
+  "/social/workspace":
+    get:
+      tags:
+        - "Social"
+      operationId: "getSocialWorkspace"
+      summary: "Load full DSUC Social workspace snapshot"
+      responses:
+        "200":
+          description: "Social workspace"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+  "/social/plans":
+    post:
+      tags:
+        - "Social"
+      operationId: "createSocialPlan"
+      summary: "Create a draft social campaign plan"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "201":
+          description: "Created plan"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/plans/{id}":
+    patch:
+      tags:
+        - "Social"
+      operationId: "updateSocialPlan"
+      summary: "Update a social campaign plan"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Updated plan"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/plans/{id}/submit":
+    post:
+      tags:
+        - "Social"
+      operationId: "submitSocialPlan"
+      summary: "Submit a social plan for approver review"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Submitted plan"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/social/plans/{id}/approve":
+    post:
+      tags:
+        - "Social"
+      operationId: "approveSocialPlan"
+      summary: "Approve a social plan (approver only)"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                note:
+                  type: "string"
+      responses:
+        "200":
+          description: "Approved plan"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/social/plans/{id}/request-changes":
+    post:
+      tags:
+        - "Social"
+      operationId: "requestSocialPlanChanges"
+      summary: "Request changes on a social plan (approver only)"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "note"
+              properties:
+                note:
+                  type: "string"
+      responses:
+        "200":
+          description: "Updated plan"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/posts":
+    post:
+      tags:
+        - "Social"
+      operationId: "createSocialPost"
+      summary: "Create a social post draft or submit it for review"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "201":
+          description: "Created post"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/posts/{id}":
+    patch:
+      tags:
+        - "Social"
+      operationId: "updateSocialPost"
+      summary: "Update a social post"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Updated post"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/posts/{id}/unschedule":
+    post:
+      tags:
+        - "Social"
+      operationId: "unscheduleSocialPost"
+      summary: "Revert a post back to draft"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Unscheduled post"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+  "/social/posts/{id}/reschedule":
+    post:
+      tags:
+        - "Social"
+      operationId: "rescheduleSocialPost"
+      summary: "Reschedule a post date and time"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "scheduled_date"
+                - "scheduled_time"
+              properties:
+                scheduled_date:
+                  type: "string"
+                scheduled_time:
+                  type: "string"
+      responses:
+        "200":
+          description: "Rescheduled post envelope"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/posts/{id}/approve":
+    post:
+      tags:
+        - "Social"
+      operationId: "approveSocialPost"
+      summary: "Approve a social post (approver only)"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                note:
+                  type: "string"
+      responses:
+        "200":
+          description: "Approved post"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/social/posts/{id}/request-changes":
+    post:
+      tags:
+        - "Social"
+      operationId: "requestSocialPostChanges"
+      summary: "Request changes on a social post (approver only)"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "note"
+              properties:
+                note:
+                  type: "string"
+      responses:
+        "200":
+          description: "Updated post"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/approvals/batch-approve":
+    post:
+      tags:
+        - "Social"
+      operationId: "batchApproveSocialItems"
+      summary: "Atomically approve multiple plans and posts (approver only)"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "items"
+              properties:
+                items:
+                  type: "array"
+                  items:
+                    type: "object"
+      responses:
+        "200":
+          description: "Batch approval result"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "approved_count"
+                properties:
+                  approved_count:
+                    type: "integer"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/submissions":
+    post:
+      tags:
+        - "Social"
+      operationId: "createSocialSubmission"
+      summary: "Submit media assets and brief for a social plan"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "201":
+          description: "Created submission"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/agents/{id}":
+    patch:
+      tags:
+        - "Social"
+      operationId: "updateSocialAgent"
+      summary: "Update social agent configuration (approver only)"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            enum:
+              - "scheduler"
+              - "publisher"
+              - "reporter"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Updated agent"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/agents/emergency-pause":
+    post:
+      tags:
+        - "Social"
+      operationId: "emergencyPauseSocialAgents"
+      summary: "Immediately pause all social agents (approver only)"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "reason"
+              properties:
+                reason:
+                  type: "string"
+      responses:
+        "200":
+          description: "Updated workspace"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+  "/social/agents/resume-all":
+    post:
+      tags:
+        - "Social"
+      operationId: "resumeAllSocialAgents"
+      summary: "Resume all social agents (approver only)"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                catch_up_missed:
+                  type: "boolean"
+      responses:
+        "200":
+          description: "Updated workspace"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+  "/social/channels/{key}/connect":
+    post:
+      tags:
+        - "Social"
+      operationId: "connectSocialChannel"
+      summary: "Connect or renew a social channel (approver only)"
+      parameters:
+        - name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            enum:
+              - "facebook"
+              - "x"
+              - "instagram"
+              - "tiktok"
+              - "linkedin"
+              - "threads"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                account_name:
+                  type: "string"
+      responses:
+        "200":
+          description: "Updated workspace"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/social/channels/{key}/disconnect":
+    post:
+      tags:
+        - "Social"
+      operationId: "disconnectSocialChannel"
+      summary: "Disconnect a social channel and revert scheduled posts to draft (approver only)"
+      parameters:
+        - name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            enum:
+              - "facebook"
+              - "x"
+              - "instagram"
+              - "tiktok"
+              - "linkedin"
+              - "threads"
+      responses:
+        "200":
+          description: "Updated workspace"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
 components:
   securitySchemes:
     privyBearer:

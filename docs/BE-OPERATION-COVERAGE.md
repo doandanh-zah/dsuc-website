@@ -3,7 +3,7 @@
 This inventory is generated from `contracts/openapi.yaml` by `apps/api/scripts/audit-operations.py`.
 Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Inventory `--check` and `--write` do not import or run the API, Node or a database.
 
-**91/93 operations have reviewed implementation declarations; 2 await implementation review. No runtime or live-service success is claimed by this inventory.**
+**110/112 operations have reviewed implementation declarations; 2 await implementation review. No runtime or live-service success is claimed by this inventory.**
 
 The separate `--probe` mode needs Node 22 and frozen API dependencies. It starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. This baseline probe checks the two B1/B2 successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for applicable operations. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
 
@@ -106,3 +106,22 @@ Use `--write` to refresh this table after a reviewed contract or declaration cha
 | GET | `/admin/agent-connections` | `adminListAgentConnections` | admin | Declared implemented | `apps/api/src/features/agent-access/oauth.ts`; `apps/api/src/mcp-agents.test.ts` |
 | DELETE | `/admin/agent-connections/{id}` | `adminRevokeAgentConnection` | admin | Declared implemented | `apps/api/src/features/agent-access/oauth.ts`; `apps/api/src/mcp-agents.test.ts` |
 | POST | `/mcp` | `agentMcp` | signed in | Declared implemented | `apps/api/src/features/agent-access/mcp.ts`; `apps/api/src/mcp-agents.test.ts` |
+| GET | `/social/workspace` | `getSocialWorkspace` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/plans` | `createSocialPlan` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| PATCH | `/social/plans/{id}` | `updateSocialPlan` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/plans/{id}/submit` | `submitSocialPlan` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/plans/{id}/approve` | `approveSocialPlan` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/plans/{id}/request-changes` | `requestSocialPlanChanges` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/posts` | `createSocialPost` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| PATCH | `/social/posts/{id}` | `updateSocialPost` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/posts/{id}/unschedule` | `unscheduleSocialPost` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/posts/{id}/reschedule` | `rescheduleSocialPost` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/posts/{id}/approve` | `approveSocialPost` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/posts/{id}/request-changes` | `requestSocialPostChanges` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/approvals/batch-approve` | `batchApproveSocialItems` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/submissions` | `createSocialSubmission` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| PATCH | `/social/agents/{id}` | `updateSocialAgent` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/agents/emergency-pause` | `emergencyPauseSocialAgents` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/agents/resume-all` | `resumeAllSocialAgents` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/channels/{key}/connect` | `connectSocialChannel` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |
+| POST | `/social/channels/{key}/disconnect` | `disconnectSocialChannel` | signed in | Declared implemented | `apps/api/src/routes/social.ts`; `apps/api/src/social.test.ts` |

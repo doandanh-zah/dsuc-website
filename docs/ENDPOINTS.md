@@ -193,3 +193,32 @@ Chi tiết luồng, hợp đồng chuyển giao cho trang consent và mô hình 
   - Scope `admin:write` (toàn bộ 65 tool = 22 tool Academy + 43 tool Admin): thêm `delete_track, reorder_tracks, delete_course, list_exercise_approvals, approve_exercise, revoke_exercise_approval, list_users, create_user, update_user, lock_user, unlock_user, list_role_requests, approve_role_request, reject_role_request, list_departments, create_department, update_department, delete_department, list_badges, get_badge, create_badge, update_badge, delete_badge, list_badge_holders, award_badge, list_badge_awards, revoke_badge_award, list_site_stats, create_site_stat, update_site_stat, delete_site_stat, list_partners, create_partner, update_partner, delete_partner, get_admin_schema, list_table_records, create_table_record, update_table_record, delete_table_record, list_audit_log, list_agent_connections, revoke_agent_connection`.
   - Lỗi tool là kết quả MCP `isError: true` với `{error:{code,message,field?}}` dùng đúng mã lỗi của API Admin (thiếu scope → `insufficient_scope`).
 
+## DSUC Social Workspace (issue #191, Pha 1)
+
+Công cụ nội bộ tại `https://social.dsuc.website`. Mọi endpoint `/social/*` yêu cầu tài khoản `status = active`, `role = member` và thuộc một trong hai nhóm quyền:
+- **Truy cập (`canAccessSocial`)**: `department` (không phân biệt hoa/thường) = `media`, hoặc `position ∈ {president, vice_president, media_lead, corelead}`.
+- **Duyệt & cấu hình (`isSocialApprover`)**: `position ∈ {president, vice_president, media_lead}` (bắt buộc cho duyệt/yêu cầu sửa, duyệt hàng loạt, đổi giờ/huỷ lịch bài đã duyệt, cấu hình agent, tạm dừng/bật lại agent, kết nối/ngắt kết nối kênh).
+
+| Method | Path | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/social/workspace` | Social | Trả toàn bộ snapshot workspace (`plans`, `posts`, `submissions`, `media`, `agents`, `channels`, `approval_history`, trạng thái pause). |
+| POST | `/social/plans` | Social | Tạo kế hoạch ở trạng thái `draft`. |
+| PATCH | `/social/plans/{id}` | Social | Cập nhật kế hoạch. |
+| POST | `/social/plans/{id}/submit` | Social | Gửi duyệt kế hoạch (`pending_review`). |
+| POST | `/social/plans/{id}/approve` | Approver | Duyệt kế hoạch (`approved`) + ghi `social_approval_history`. |
+| POST | `/social/plans/{id}/request-changes` | Approver | Yêu cầu sửa (bắt buộc `note`). |
+| POST | `/social/posts` | Social | Tạo bài đăng mới (`draft` hoặc `pending_review` khi `submit_for_review=true`). |
+| PATCH | `/social/posts/{id}` | Social | Cập nhật bài đăng (409 nếu đã/đang đăng). |
+| POST | `/social/posts/{id}/unschedule` | Social / Approver | Chuyển về `draft` (bài `scheduled` yêu cầu Approver). |
+| POST | `/social/posts/{id}/reschedule` | Social / Approver | Đổi ngày/giờ đăng (kiểm tra quá khứ & khung giờ agent; bài `scheduled` yêu cầu Approver và chuyển về `pending_review` khi `require_approval=true`). |
+| POST | `/social/posts/{id}/approve` | Approver | Duyệt bài đăng (`scheduled`). |
+| POST | `/social/posts/{id}/request-changes` | Approver | Yêu cầu sửa bài đăng (bắt buộc `note`). |
+| POST | `/social/approvals/batch-approve` | Approver | Duyệt nguyên tử danh sách `items: [{kind, id}]`. |
+| POST | `/social/submissions` | Social | Nộp media + brief cho kế hoạch (tự tạo bản ghi `social_media_assets`; chặn URL `.svg`). |
+| PATCH | `/social/agents/{id}` | Approver | Cập nhật cấu hình agent (`scheduler`, `publisher`, `reporter`). |
+| POST | `/social/agents/emergency-pause` | Approver | Tạm dừng khẩn cấp toàn bộ 3 agent (bắt buộc `reason`). |
+| POST | `/social/agents/resume-all` | Approver | Bật lại toàn bộ 3 agent. |
+| POST | `/social/channels/{key}/connect` | Approver | Kết nối / gia hạn kênh (`facebook`, `x`, `instagram`, `tiktok`, `linkedin`, `threads`). |
+| POST | `/social/channels/{key}/disconnect` | Approver | Ngắt kết nối kênh và tự động chuyển bài `scheduled` trên kênh đó về `draft`. |
+
+
