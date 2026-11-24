@@ -1064,12 +1064,12 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
           },
           actors[0],
         );
-        assert.equal(created.status, 201, JSON.stringify(created.json));
-        assert.deepEqual(Object.keys(created.json).sort(), meKeys);
-        assert.equal(created.json.privy_did, null);
-        assert.equal(created.json.email, "newmember@dsuc.club");
-        assert.equal(created.json.role, "member");
-        assert.ok(created.json.member_number >= 1);
+        assert.equal(created.status, 201, JSON.stringify(created.body));
+        assert.deepEqual(Object.keys(created.body).sort(), meKeys);
+        assert.equal(created.body.privy_did, null);
+        assert.equal(created.body.email, "newmember@dsuc.club");
+        assert.equal(created.body.role, "member");
+        assert.ok(created.body.member_number >= 1);
         assert.equal(
           (
             await request(
@@ -1116,7 +1116,7 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         );
         const audit = await db.query(
           "SELECT action, after->>'preprovisioned' AS preprov, after->>'note' AS note FROM audit_log WHERE table_name='users' AND record_id=$1 AND action='create'",
-          [created.json.id],
+          [created.body.id],
         );
         assert.equal(audit.rowCount, 1);
         assert.equal(audit.rows[0]?.preprov, "true");

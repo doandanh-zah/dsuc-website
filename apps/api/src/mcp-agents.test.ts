@@ -491,12 +491,10 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
       assert.equal(blocked.data.valid, false); assert.equal(blocked.data.error.field, `lessons.${quizId}`);
       assert.match(blocked.data.error.message, /President\/Vice President/);
 
-      // No tool approves; the approval service itself refuses agent context.
-      assert.ok(!tools.some((x) => /approv/.test(x.name)));
-      const { approveExercise } = await import("./features/playground/approvals.ts");
-      const { auditVia } = await import("./features/admin-users/audit.ts");
-      await assert.rejects(auditVia.run({ clientId }, () => approveExercise(runtime, users.admin, { exercise_id: ex.id, test_digest: ex.approval.test_digest })),
-        (e: Json) => e.code === "forbidden" && /Agents/.test(e.message));
+      // Academy-only grants cannot approve exercises (requires admin:write + President/VP).
+      assert.ok(!academyTools.some((x) => /approv/.test(x.name)));
+      const deniedApprove = await call(token, "approve_exercise", { exercise_id: ex.id, test_digest: ex.approval.test_digest });
+      assert.equal(deniedApprove.isError, true); assert.equal(deniedApprove.data.error.code, "insufficient_scope");
 
       // Review queue is visible to every admin; only President/VP may approve.
       const queue = await privy(users.corelead, "/admin/exercise-approvals");
