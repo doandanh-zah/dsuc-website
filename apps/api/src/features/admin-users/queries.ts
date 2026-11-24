@@ -9,6 +9,7 @@ import {
   invalid,
   pageLimit,
   queryFields,
+  uuidPattern,
 } from "./common.ts";
 import { roleRequest, roleRequestSelect } from "./membership.ts";
 
@@ -139,18 +140,89 @@ export async function listRoleRequests(
     c.release();
   }
 }
+function parseIsoTimestamp(raw: string | null, field: string): string | null {
+  if (raw === null) return null;
+  if (
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(
+      raw,
+    ) ||
+    !Number.isFinite(Date.parse(raw))
+  )
+    invalid(field, "invalid_query", 400);
+  const date = raw.slice(0, 10);
+  if (
+    date.startsWith("0000-") ||
+    new Date(date + "T00:00:00Z").toISOString().slice(0, 10) !== date
+  )
+    invalid(field, "invalid_query", 400);
+  return raw;
+}
+
 export async function listAudit(db: RouteDatabase, params: URLSearchParams) {
-  queryFields(params, ["cursor", "limit"]);
+  queryFields(params, [
+    "cursor",
+    "limit",
+    "via_agent",
+    "actor_user_id",
+    "table_name",
+    "action",
+    "since",
+    "until",
+  ]);
+  const rawViaAgent = params.get("via_agent");
+  let viaAgent: boolean | null = null;
+  if (rawViaAgent !== null) {
+    if (rawViaAgent === "1" || rawViaAgent === "true") viaAgent = true;
+    else if (rawViaAgent === "0" || rawViaAgent === "false") viaAgent = false;
+    else invalid("via_agent", "invalid_query", 400);
+  }
+  const actorUserId = params.get("actor_user_id");
+  if (actorUserId !== null && !uuidPattern.test(actorUserId))
+    invalid("actor_user_id", "invalid_query", 400);
+  const tableName = params.get("table_name");
+  if (tableName !== null && (!tableName || tableName.length > 100))
+    invalid("table_name", "invalid_query", 400);
+  const action = params.get("action");
+  if (action !== null && (!action || action.length > 100))
+    invalid("action", "invalid_query", 400);
+  const since = parseIsoTimestamp(params.get("since"), "since");
+  const until = parseIsoTimestamp(params.get("until"), "until");
+
   const limit = pageLimit(params),
-    scope = cursorScope("audit_log"),
+    scope = cursorScope([
+      "audit_log",
+      viaAgent,
+      actorUserId?.toLowerCase() ?? null,
+      tableName,
+      action,
+      since,
+      until,
+    ]),
     cursor = decodeCursor(params.get("cursor"), scope);
   const rows = (
     await db.query(
       `SELECT a.id::text,a.actor_user_id::text,a.action,a.table_name,a.record_id,a.before,a.after,a.created_at,
     c.id::text AS via_client_id,c.client_name AS via_client_name,
     ${cursorTime("a.created_at")} AS cursor_at FROM audit_log a LEFT JOIN oauth_clients c ON c.id=a.via_client_id
-    WHERE ($1::timestamptz IS NULL OR (a.created_at,a.id)<($1,$2::uuid)) ORDER BY a.created_at DESC,a.id DESC LIMIT $3`,
-      [cursor?.at ?? null, cursor?.id ?? null, limit + 1],
+    WHERE ($1::boolean IS NULL OR (a.via_client_id IS NOT NULL)=$1)
+      AND ($2::uuid IS NULL OR a.actor_user_id=$2)
+      AND ($3::text IS NULL OR a.table_name=$3)
+      AND ($4::text IS NULL OR a.action=$4)
+      AND ($5::timestamptz IS NULL OR a.created_at >= $5)
+      AND ($6::timestamptz IS NULL OR a.created_at <= $6)
+      AND ($7::timestamptz IS NULL OR (a.created_at,a.id)<($7,$8::uuid))
+    ORDER BY a.created_at DESC,a.id DESC LIMIT $9`,
+      [
+        viaAgent,
+        actorUserId,
+        tableName,
+        action,
+        since,
+        until,
+        cursor?.at ?? null,
+        cursor?.id ?? null,
+        limit + 1,
+      ],
     )
   ).rows;
   const items = rows.slice(0, limit),

@@ -102,7 +102,7 @@ Empty arrays are valid; Frontend hides empty landing sections. Never insert gues
 | POST | `/admin/tables/{table}` | Admin | `AdminRecord` | 201 `AdminRecord` + audit |
 | PATCH | `/admin/tables/{table}/{id}` | Admin | Table-validated partial record | 200 `AdminRecord` + audit |
 | DELETE | `/admin/tables/{table}/{id}` | Admin | — | 204 + audit |
-| GET | `/admin/audit-log` | Admin | `cursor, limit` | 200 `AdminAuditPage` |
+| GET | `/admin/audit-log` | Admin | `cursor, limit, via_agent?, actor_user_id?, table_name?, action?, since?, until?` | 200 `AdminAuditPage` |
 | GET / POST | `/admin/site_stats` | Admin | List / `SiteStatInput` | 200 `SiteStat[]` / 201 `SiteStat` |
 | PATCH / DELETE | `/admin/site_stats/{id}` | Admin | `SiteStatPatch` / — | 200 `SiteStat` / 204 |
 | GET / POST | `/admin/partners` | Admin | List / `PartnerInput` | 200 `Partner[]` / 201 `Partner` |

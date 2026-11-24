@@ -1508,6 +1508,48 @@ paths:
           "$ref": "#/components/parameters/Cursor"
         -
           "$ref": "#/components/parameters/Limit"
+        -
+          name: "via_agent"
+          in: "query"
+          description: "Filter by agent attribution: 1/true for agent actions only, 0/false for non-agent actions only."
+          schema:
+            type: "string"
+            enum: ["1", "0", "true", "false"]
+        -
+          name: "actor_user_id"
+          in: "query"
+          description: "Filter by human actor user UUID."
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          name: "table_name"
+          in: "query"
+          description: "Exact table_name filter."
+          schema:
+            type: "string"
+            maxLength: 100
+        -
+          name: "action"
+          in: "query"
+          description: "Exact action filter."
+          schema:
+            type: "string"
+            maxLength: 100
+        -
+          name: "since"
+          in: "query"
+          description: "Inclusive lower bound (ISO 8601 timestamp)."
+          schema:
+            type: "string"
+            format: "date-time"
+        -
+          name: "until"
+          in: "query"
+          description: "Inclusive upper bound (ISO 8601 timestamp)."
+          schema:
+            type: "string"
+            format: "date-time"
   "/admin/site_stats":
     get:
       tags:
