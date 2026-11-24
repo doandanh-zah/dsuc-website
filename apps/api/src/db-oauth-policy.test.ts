@@ -24,6 +24,7 @@ test("OAuth tables are private, hash-only, and the runtime role has only the gra
     await client.query("SET LOCAL ROLE dsuc_api");
     await client.query("INSERT INTO oauth_clients(id,client_name,redirect_uris) VALUES($1,'c','[\"https://a.example.com/cb\"]')", [clientId]);
     await client.query("INSERT INTO oauth_grants(id,client_id,user_id,scope) VALUES($1,$2,$3,'academy:write')", [grant, clientId, user]);
+    await client.query("INSERT INTO oauth_grants(client_id,user_id,scope) VALUES($1,$2,'admin:write')", [clientId, user]);
     await rejects(client, "DELETE FROM oauth_grants WHERE id=$1", [grant], "42501");
     await rejects(client, "TRUNCATE oauth_tokens", [], "42501");
     await rejects(client, "INSERT INTO oauth_tokens(token_hash,grant_id,kind,expires_at) VALUES($1,$2,'access',now()+interval '1 hour')", [Buffer.alloc(16), grant], "23514");

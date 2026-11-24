@@ -24,7 +24,7 @@ export function createAgentAccess(config: AgentAccessConfig = agentAccessConfig(
     publicRoute: oauthPublicRoute,
     handlePublic: (ctx) => handleOAuthPublic(ctx, config),
     authenticate: (ctx, token) => authenticateAccessToken(ctx.db, config, token),
-    handleMcp,
+    handleMcp: (ctx, principal, options) => handleMcp(ctx, principal, options, config),
     connections: createAgentConnectionsHandler(config),
     challenge: (invalidToken) =>
       `Bearer ${invalidToken ? 'error="invalid_token", ' : ""}resource_metadata="${config.issuer}/.well-known/oauth-protected-resource"`,

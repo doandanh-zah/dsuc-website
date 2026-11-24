@@ -2,9 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { isAdmin, type Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
-import { accountColumns, writeAudit } from "../admin-users/audit.ts";
-import { uuidPattern } from "../admin-users/common.ts";
-import { AGENT_SCOPE, type AgentAccessConfig } from "./config.ts";
+import { accountColumns, withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
+import { AdminInputError, uuidPattern } from "../admin-users/common.ts";
+import { type AgentAccessConfig, type AgentScope } from "./config.ts";
 
 export type RevokeReason = "admin" | "client" | "refresh_reuse" | "code_reuse" | "invalid_code" | "account_inactive";
 export const sha256 = (value: string): Buffer => createHash("sha256").update(value, "utf8").digest();
@@ -137,7 +137,7 @@ export async function revokeGrant(client: PoolClient, grantId: string, reason: R
   return (revoked.rowCount ?? 0) > 0;
 }
 
-async function issueTokens(client: PoolClient, config: AgentAccessConfig, grantId: string): Promise<IssuedTokens> {
+async function issueTokens(client: PoolClient, config: AgentAccessConfig, grantId: string, scope: AgentScope): Promise<IssuedTokens> {
   const now = config.now();
   const access = newSecret(config), refresh = newSecret(config);
   await client.query(
@@ -148,7 +148,7 @@ async function issueTokens(client: PoolClient, config: AgentAccessConfig, grantI
   await client.query("DELETE FROM oauth_codes WHERE expires_at < $1::timestamptz - interval '1 day'", [now]);
   return {
     access_token: access, token_type: "Bearer", expires_in: Math.floor(config.accessTtlMs / 1000),
-    refresh_token: refresh, scope: AGENT_SCOPE,
+    refresh_token: refresh, scope,
   };
 }
 
@@ -179,9 +179,9 @@ export async function exchangeCode(db: RouteDatabase, config: AgentAccessConfig,
     const now = config.now();
     const row = (await c.query<{
       grant_id: string; client_id: string; redirect_uri: string; code_challenge: string;
-      expires_at: Date; used_at: Date | null; user_id: string; revoked_at: Date | null;
+      expires_at: Date; used_at: Date | null; user_id: string; scope: AgentScope; revoked_at: Date | null;
     }>(
-      `SELECT k.grant_id::text,k.client_id::text,k.redirect_uri,k.code_challenge,k.expires_at,k.used_at,g.user_id::text,g.revoked_at
+      `SELECT k.grant_id::text,k.client_id::text,k.redirect_uri,k.code_challenge,k.expires_at,k.used_at,g.user_id::text,g.scope,g.revoked_at
        FROM oauth_codes k JOIN oauth_grants g ON g.id=k.grant_id WHERE k.code_hash=$1 FOR UPDATE OF k`,
       [sha256(input.code)])).rows[0];
     if (!row) return denied;
@@ -198,7 +198,7 @@ export async function exchangeCode(db: RouteDatabase, config: AgentAccessConfig,
       await revokeGrant(c, row.grant_id, "account_inactive", now);
       return denied;
     }
-    return { ok: true, body: await issueTokens(c, config, row.grant_id) };
+    return { ok: true, body: await issueTokens(c, config, row.grant_id, row.scope) };
   });
 }
 
@@ -208,10 +208,10 @@ export async function refreshTokens(db: RouteDatabase, config: AgentAccessConfig
   return transaction(db, async (c): Promise<TokenResult> => {
     const now = config.now();
     const row = (await c.query<{
-      grant_id: string; client_id: string; user_id: string; revoked_at: Date | null;
+      grant_id: string; client_id: string; user_id: string; scope: AgentScope; revoked_at: Date | null;
       expires_at: Date; used_at: Date | null;
     }>(
-      `SELECT t.grant_id::text,g.client_id::text,g.user_id::text,g.revoked_at,t.expires_at,t.used_at
+      `SELECT t.grant_id::text,g.client_id::text,g.user_id::text,g.scope,g.revoked_at,t.expires_at,t.used_at
        FROM oauth_tokens t JOIN oauth_grants g ON g.id=t.grant_id
        WHERE t.token_hash=$1 AND t.kind='refresh' AND g.created_at>$2 FOR UPDATE OF t`,
       [sha256(input.refreshToken), new Date(now.getTime() - config.grantMaxAgeMs)])).rows[0];
@@ -224,7 +224,7 @@ export async function refreshTokens(db: RouteDatabase, config: AgentAccessConfig
       return denied;
     }
     await c.query("UPDATE oauth_tokens SET used_at=$2 WHERE token_hash=$1", [sha256(input.refreshToken), now]);
-    return { ok: true, body: await issueTokens(c, config, row.grant_id) };
+    return { ok: true, body: await issueTokens(c, config, row.grant_id, row.scope) };
   });
 }
 
@@ -246,7 +246,7 @@ export async function revokeByToken(db: RouteDatabase, config: AgentAccessConfig
   });
 }
 
-export interface AgentPrincipal { account: Account; grantId: string; clientId: string; clientName: string }
+export interface AgentPrincipal { account: Account; grantId: string; clientId: string; clientName: string; scope: AgentScope }
 
 /**
  * Resolves an access token to a live administrator on every MCP request: the
@@ -256,8 +256,8 @@ export interface AgentPrincipal { account: Account; grantId: string; clientId: s
 export async function authenticateAccessToken(db: RouteDatabase, config: AgentAccessConfig, token: string): Promise<AgentPrincipal | null> {
   if (!isSecretShape(token)) return null;
   const now = config.now();
-  const row = (await db.query<{ grant_id: string; client_id: string; user_id: string; client_name: string; last_used_at: Date | null }>(
-    `SELECT t.grant_id::text,g.client_id::text,g.user_id::text,k.client_name,g.last_used_at
+  const row = (await db.query<{ grant_id: string; client_id: string; user_id: string; client_name: string; scope: AgentScope; last_used_at: Date | null }>(
+    `SELECT t.grant_id::text,g.client_id::text,g.user_id::text,k.client_name,g.scope,g.last_used_at
      FROM oauth_tokens t JOIN oauth_grants g ON g.id=t.grant_id JOIN oauth_clients k ON k.id=g.client_id
      WHERE t.token_hash=$1 AND t.kind='access' AND t.expires_at>$2 AND g.revoked_at IS NULL AND g.created_at>$3`,
     [sha256(token), now, new Date(now.getTime() - config.grantMaxAgeMs)])).rows[0];
@@ -269,7 +269,29 @@ export async function authenticateAccessToken(db: RouteDatabase, config: AgentAc
   }
   if (!row.last_used_at || now.getTime() - row.last_used_at.getTime() > 60_000)
     await db.query("UPDATE oauth_grants SET last_used_at=$2 WHERE id=$1", [row.grant_id, now]);
-  return { account, grantId: row.grant_id, clientId: row.client_id, clientName: row.client_name };
+  return { account, grantId: row.grant_id, clientId: row.client_id, clientName: row.client_name, scope: row.scope };
+}
+
+export async function revokeConnectionByAdmin(
+  db: RouteDatabase,
+  config: Pick<AgentAccessConfig, "now">,
+  actorId: string,
+  grantId: string,
+): Promise<void> {
+  if (!uuidPattern.test(grantId)) throw new AdminInputError(404, "not_found", "Resource not found");
+  await withAdminTransaction(db, actorId, async (c) => {
+    const g = (await c.query<{ client_id: string; client_name: string; user_id: string; scope: string; revoked_at: Date | null }>(
+      `SELECT g.client_id::text,k.client_name,g.user_id::text,g.scope,g.revoked_at FROM oauth_grants g
+       JOIN oauth_clients k ON k.id=g.client_id WHERE g.id=$1 FOR UPDATE OF g`, [grantId])).rows[0];
+    if (!g) throw new AdminInputError(404, "not_found", "Resource not found");
+    if (g.revoked_at) throw new AdminInputError(409, "already_revoked", "Connection already revoked");
+    await revokeGrant(c, grantId, "admin", config.now());
+    await writeAudit(c, {
+      actorId, action: "revoke", table: "oauth_grants", recordId: grantId,
+      before: { client_id: g.client_id, client_name: g.client_name, granted_by: g.user_id, scope: g.scope },
+      after: { revoked_reason: "admin" },
+    });
+  });
 }
 
 export async function listConnections(db: Pick<RouteDatabase, "query">, config: Pick<AgentAccessConfig, "now" | "grantMaxAgeMs">) {

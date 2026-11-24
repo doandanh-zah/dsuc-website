@@ -17,7 +17,9 @@ import {
 
 export const MEDIA_KEY = "Media";
 const roles = ["community", "member", "mentor"],
-  positions = ["president", "vice_president", "corelead", "media_lead"];
+  positions = ["president", "vice_president", "corelead", "media_lead"],
+  emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  handlePattern = /^[a-z0-9_]{3,20}$/;
 export const membershipSnapshot = (u: Account) => ({
   role: u.role,
   position: u.position,
@@ -85,12 +87,13 @@ async function protectLastAdmin(
 ) {
   if (
     before.status === "active" &&
+    before.privy_did !== null &&
     isAdmin(before) &&
     (after.status !== "active" || !isAdmin(after))
   ) {
     const n = (
       await client.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM users WHERE status='active' AND role='member' AND position IN ('president','vice_president','corelead')",
+        "SELECT count(*)::int AS n FROM users WHERE status='active' AND privy_did IS NOT NULL AND role='member' AND position IN ('president','vice_president','corelead')",
       )
     ).rows[0]!.n;
     if (n <= 1)
@@ -312,6 +315,168 @@ async function updateUserInTransaction(
   // User row is already locked; reconciliation then locks courses and badges.
   await reconcileForUser(client, id, new Date());
   return updated;
+}
+export async function createUser(
+  db: RouteDatabase,
+  actorId: string,
+  input: unknown,
+) {
+  const b = object(
+    input,
+    [
+      "email",
+      "display_name",
+      "handle",
+      "role",
+      "position",
+      "department",
+      "member_number",
+      "title",
+      "bio",
+      "note",
+    ],
+    ["email"],
+  );
+  const rawEmail = text(b.email, "email", 254, false, true)!.toLowerCase();
+  if (!emailPattern.test(rawEmail)) invalid("email");
+  const displayName = Object.hasOwn(b, "display_name")
+    ? text(b.display_name, "display_name", 60, true)
+    : null;
+  let handle: string | null = null;
+  if (Object.hasOwn(b, "handle") && b.handle !== null) {
+    const h = text(b.handle, "handle", 20, false, true)!;
+    if (!handlePattern.test(h)) invalid("handle", "invalid_handle");
+    handle = h;
+  }
+  const role = Object.hasOwn(b, "role") ? b.role : "member";
+  if (typeof role !== "string" || !roles.includes(role)) invalid("role");
+  const position = Object.hasOwn(b, "position") ? b.position : null;
+  if (
+    position !== null &&
+    (typeof position !== "string" || !positions.includes(position))
+  )
+    invalid("position");
+  if (role !== "member" && position !== null)
+    throw new AdminInputError(
+      400,
+      "position_requires_member",
+      "A position requires member role",
+      "position",
+    );
+  const department = Object.hasOwn(b, "department")
+    ? opaque(b.department, "department")
+    : null;
+  if (position === "media_lead" && department !== MEDIA_KEY)
+    throw new AdminInputError(
+      400,
+      "media_lead_requires_media",
+      "Media lead must belong to Media",
+      "position",
+    );
+  let memberNumber: number | null = Object.hasOwn(b, "member_number")
+    ? b.member_number === null
+      ? null
+      : integer(b.member_number, "member_number")
+    : null;
+  const title = Object.hasOwn(b, "title")
+    ? text(b.title, "title", 80, true)
+    : null;
+  const bio = Object.hasOwn(b, "bio") ? text(b.bio, "bio", 160, true) : null;
+  const note = Object.hasOwn(b, "note")
+    ? text(b.note, "note", 300, true)
+    : null;
+
+  return toMe(
+    await withAdminTransaction(db, actorId, async (client) => {
+      if (department !== null) {
+        const exists = await client.query(
+          "SELECT key FROM departments WHERE key=$1 FOR UPDATE",
+          [department],
+        );
+        if (!exists.rowCount) invalid("department", "invalid_department");
+      }
+      if (["member", "mentor"].includes(role) && memberNumber === null) {
+        const next = Number(
+          (
+            await client.query<{ n: string }>(
+              "SELECT coalesce(max(member_number),0)::bigint + 1 AS n FROM users",
+            )
+          ).rows[0]!.n,
+        );
+        if (next > 2147483647)
+          throw new AdminInputError(
+            409,
+            "member_number_exhausted",
+            "No membership number available",
+          );
+        memberNumber = next;
+      }
+      let created: Account;
+      try {
+        created = (
+          await client.query<Account>(
+            `INSERT INTO users(privy_did,email,handle,display_name,role,position,department,title,bio,member_number)
+             VALUES(NULL,$1,$2,$3,$4,$5,$6,$7,$8,$9)
+             RETURNING ${accountColumns}`,
+            [
+              rawEmail,
+              handle,
+              displayName,
+              role,
+              position,
+              department,
+              title,
+              bio,
+              memberNumber,
+            ],
+          )
+        ).rows[0]!;
+      } catch (error) {
+        const constraint = (error as { constraint?: string }).constraint;
+        if (constraint === "users_email_nonempty")
+          throw new AdminInputError(
+            409,
+            "email_taken",
+            "Email already belongs to an existing account",
+            "email",
+          );
+        if (constraint === "users_handle_key")
+          throw new AdminInputError(
+            409,
+            "handle_taken",
+            "Handle already taken",
+            "handle",
+          );
+        if (constraint === "users_member_number_key")
+          throw new AdminInputError(
+            409,
+            "member_number_taken",
+            "Membership number already taken",
+            "member_number",
+          );
+        throw error;
+      }
+      if (created.position === "media_lead")
+        await setLead(client, actorId, MEDIA_KEY, created.id);
+      await writeAudit(client, {
+        actorId,
+        action: "create",
+        table: "users",
+        recordId: created.id,
+        before: null,
+        after: {
+          email: created.email,
+          display_name: created.display_name,
+          handle: created.handle,
+          ...membershipSnapshot(created),
+          preprovisioned: true,
+          ...(note !== null ? { note } : {}),
+        },
+      });
+      await reconcileForUser(client, created.id, new Date());
+      return created;
+    }),
+  );
 }
 export async function patchUser(
   db: RouteDatabase,

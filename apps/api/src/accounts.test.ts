@@ -59,3 +59,35 @@ test("operator-only first-admin procedure updates a verified existing account wi
     await assert.rejects(()=>bootstrapFirstAdmin(did,db),/An administrator already exists/);
   } finally {await db.end();}
 });
+
+test("POST /auth/session upsert atomically links a pre-provisioned user by email", async t => {
+  if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
+  const db = makePool();
+  try {
+    await runMigrations(db);
+    const accounts = createAccountStore(db);
+    const id = randomUUID();
+    const email = `preprov-${id.slice(0, 8)}@dsuc.club`;
+    await db.query(
+      "INSERT INTO users(id,privy_did,email,display_name,role,member_number) VALUES($1,NULL,$2,'Pre-provisioned Member','member',$3)",
+      [id, email, Math.floor(Math.random() * 1_000_000) + 100_000],
+    );
+    const did = `did:privy:linked-${id}`;
+    const identity = { did, email: email.toUpperCase(), embeddedSolanaAddress: "So1anaEmbedded111", frozen: false };
+    const results = await Promise.all(Array.from({ length: 6 }, () => accounts.upsert(identity)));
+    assert.equal(new Set(results.map((u) => u.id)).size, 1);
+    assert.equal(results[0]?.id, id);
+    assert.equal(results[0]?.privy_did, did);
+    assert.equal(results[0]?.email, email);
+    assert.equal(results[0]?.role, "member");
+    assert.equal(results[0]?.display_name, "Pre-provisioned Member");
+    assert.equal(results[0]?.solana_address, "So1anaEmbedded111");
+    const audits = await db.query(
+      "SELECT actor_source, actor_user_id, action FROM audit_log WHERE table_name='users' AND record_id=$1 AND action='link_privy'",
+      [id],
+    );
+    assert.equal(audits.rowCount, 1);
+    assert.equal(audits.rows[0]?.actor_source, "system");
+    assert.equal(audits.rows[0]?.actor_user_id, null);
+  } finally { await db.end(); }
+});

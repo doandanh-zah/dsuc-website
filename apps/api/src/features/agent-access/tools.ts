@@ -8,14 +8,19 @@ import {
   createCourse, getCourse, listCourses, listTracks, mutateTrack, publishCourse, saveCourse, unpublishCourse,
 } from "../admin-courses/store.ts";
 import { approvalHint, exerciseApprovalState } from "../playground/approvals.ts";
+import { ACADEMY_SCOPE, scopeAllows, type AgentAccessConfig, type AgentScope } from "./config.ts";
+import { adminTools } from "./admin-tools.ts";
 import { validate, type JsonSchema } from "./schema.ts";
 
-export interface ToolContext { db: RouteDatabase; actor: string; account: Account }
+export interface ToolContext { db: RouteDatabase; actor: string; account: Account; config: AgentAccessConfig }
 export interface ToolDef {
   name: string;
+  scope: AgentScope;
   description: string;
   inputSchema: JsonSchema & { type: "object" };
   readOnly: boolean;
+  /** True when the tool mutates or deletes live/shared state destructively. */
+  destructive?: boolean;
   /** Spends the expensive rate budget before running. */
   expensive?: boolean;
   run(ctx: ToolContext, args: Record<string, unknown>): Promise<unknown>;
@@ -170,7 +175,8 @@ const policyProps: Record<string, JsonSchema> = {
   is_final: { type: "boolean", description: "The final test gates the certificate." },
 };
 
-export const tools: ToolDef[] = [
+const destructiveAcademyTools = new Set(["update_course", "delete_question", "delete_exercise", "publish_course", "unpublish_course"]);
+const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
   {
     name: "list_tracks", readOnly: true, inputSchema: obj({}, []),
     description: "List Academy tracks (key, title, description, course_count). A course needs a track_key from this list.",
@@ -182,7 +188,7 @@ export const tools: ToolDef[] = [
       title: { type: "string", minLength: 1, maxLength: 120, description: "Track title shown to learners, e.g. \"Solana cơ bản\"." },
       description: { type: ["string", "null"], maxLength: 300, description: "Short description (null for none)." },
     }, ["title"]),
-    description: "Create an Academy track (a group of courses) and return it with its server-generated `key`; pass that key as track_key to create_course. Check list_tracks first to avoid duplicates. Deleting or reordering tracks stays in the Admin UI.",
+    description: "Create an Academy track (a group of courses) and return it with its server-generated `key`; pass that key as track_key to create_course. Check list_tracks first to avoid duplicates.",
     run: (ctx, a) => mutateTrack(ctx.db, ctx.actor, "create", null, { title: a.title, description: a.description ?? null }),
   },
   {
@@ -300,7 +306,7 @@ export const tools: ToolDef[] = [
   {
     name: "create_exercise", readOnly: false,
     inputSchema: obj({ question_id: uuid("The code question (kind code) this exercise grades; one exercise per question."), ...exerciseProps }, ["question_id", "title", "program_id", "public_config", "official_tests"]),
-    description: "Create the Playground exercise of a code question. Publish rules: program_id deployed on devnet; files 1-16 with unique safe paths; entry is an editable file; test_files are readonly files; .rs/.toml files readonly; tests names unique and tests.length == official_tests.length. Agents cannot approve: the result's approval.status is pending until a President or Vice President approves this exact program_id + official_tests in Admin; until then validate_course/publish_course fail for that lesson. All *_url must be https.",
+    description: "Create the Playground exercise of a code question. Publish rules: program_id deployed on devnet; files 1-16 with unique safe paths; entry is an editable file; test_files are readonly files; .rs/.toml files readonly; tests names unique and tests.length == official_tests.length. The result's approval.status is pending until a President or Vice President approves this exact program_id + official_tests (in Admin or via approve_exercise with admin:write scope); until then validate_course/publish_course fail for that lesson. All *_url must be https.",
     run: async (ctx, a) => {
       const questionId = idOf(a, "question_id");
       assertHttpsUrls(a.public_config, "public_config");
@@ -368,6 +374,13 @@ export const tools: ToolDef[] = [
   },
 ];
 
+export const academyTools: ToolDef[] = rawAcademyTools.map((t) => ({
+  ...t,
+  scope: ACADEMY_SCOPE,
+  destructive: destructiveAcademyTools.has(t.name),
+}));
+export const tools: ToolDef[] = [...academyTools, ...adminTools];
+export const toolsForScope = (scope: AgentScope): ToolDef[] => tools.filter((t) => scopeAllows(scope, t.scope));
 export const toolByName = new Map(tools.map((t) => [t.name, t]));
 export function checkArguments(tool: ToolDef, args: unknown): Record<string, unknown> {
   const value = args ?? {};

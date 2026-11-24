@@ -2,12 +2,12 @@ import type { ServerResponse } from "node:http";
 import { isAdmin } from "../../accounts.ts";
 import type { RouteContext, RouteHandler } from "../../routes/types.ts";
 import { withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
-import { AdminInputError, uuidPattern, validUnicode } from "../admin-users/common.ts";
-import { AGENT_SCOPE, type AgentAccessConfig, isKnownRedirectOrigin } from "./config.ts";
+import { AdminInputError, validUnicode } from "../admin-users/common.ts";
+import { AGENT_SCOPES, type AgentAccessConfig, isKnownRedirectOrigin, parseAgentScope } from "./config.ts";
 import { BodyError, readFormBody, readJsonBody, sendJson } from "./http.ts";
 import {
   approveRequest, createRequest, denyRequest, exchangeCode, findOpenRequest, getClient, listConnections,
-  refreshTokens, registerClient, revokeByToken, revokeGrant,
+  refreshTokens, registerClient, revokeByToken, revokeConnectionByAdmin,
 } from "./store.ts";
 
 const oauthError = (res: ServerResponse, status: number, error: string, description: string) =>
@@ -50,15 +50,15 @@ function metadata(config: AgentAccessConfig, path: string) {
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
-      scopes_supported: [AGENT_SCOPE],
+      scopes_supported: [...AGENT_SCOPES],
       authorization_response_iss_parameter_supported: true,
     };
   return {
     resource: config.resource,
     authorization_servers: [config.issuer],
-    scopes_supported: [AGENT_SCOPE],
+    scopes_supported: [...AGENT_SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: "DSUC Academy authoring (MCP)",
+    resource_name: "DSUC Admin (MCP)",
   };
 }
 
@@ -82,8 +82,13 @@ async function register(ctx: RouteContext, config: AgentAccessConfig) {
     value === undefined || (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string" && allowed.includes(v)));
   if (!subset(m.grant_types, ["authorization_code", "refresh_token"]) || !subset(m.response_types, ["code"]))
     return oauthError(ctx.res, 400, "invalid_client_metadata", "Unsupported grant_types or response_types");
-  if (m.scope !== undefined && (typeof m.scope !== "string" || m.scope.trim() !== AGENT_SCOPE))
-    return oauthError(ctx.res, 400, "invalid_client_metadata", `Only scope ${AGENT_SCOPE} is available`);
+  let registeredScope: string = AGENT_SCOPES.join(" ");
+  if (m.scope !== undefined) {
+    const parsed = typeof m.scope === "string" ? parseAgentScope(m.scope) : null;
+    if (!parsed)
+      return oauthError(ctx.res, 400, "invalid_client_metadata", `Only scopes ${AGENT_SCOPES.join(", ")} are available`);
+    registeredScope = parsed;
+  }
   const created = await registerClient(ctx.db, config, name, uris as string[]);
   if (!created) return oauthError(ctx.res, 503, "temporarily_unavailable", "Client registration is temporarily unavailable");
   sendJson(ctx.res, 201, {
@@ -94,7 +99,7 @@ async function register(ctx: RouteContext, config: AgentAccessConfig) {
     token_endpoint_auth_method: "none",
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
-    scope: AGENT_SCOPE,
+    scope: registeredScope,
   });
 }
 
@@ -133,8 +138,8 @@ async function authorize(ctx: RouteContext, config: AgentAccessConfig) {
   const challenge = one("code_challenge");
   if (!challenge || !/^[A-Za-z0-9_-]{43}$/.test(challenge) || one("code_challenge_method") !== "S256")
     return fail("invalid_request", "PKCE with code_challenge_method S256 is required");
-  const scope = q.has("scope") ? one("scope") : AGENT_SCOPE;
-  if (scope !== AGENT_SCOPE) return fail("invalid_scope", `Only scope ${AGENT_SCOPE} is available`);
+  const scope = q.has("scope") ? parseAgentScope(one("scope") ?? "") : config.defaultScope;
+  if (!scope) return fail("invalid_scope", `Only scopes ${AGENT_SCOPES.join(", ")} are available`);
   if (q.has("resource") && one("resource") !== config.resource) return fail("invalid_target", "resource must be the MCP endpoint");
   const id = await createRequest(ctx.db, config, {
     client_id: client.id, redirect_uri: redirectUri, state, code_challenge: challenge, scope, resource: config.resource,
@@ -228,20 +233,7 @@ export function createAgentConnectionsHandler(config: AgentAccessConfig): RouteH
       } else if (connection) {
         noBody(ctx);
         const id = decodeURIComponent(connection[1]!);
-        if (!uuidPattern.test(id)) throw new AdminInputError(404, "not_found", "Resource not found");
-        await withAdminTransaction(ctx.db, actor, async (c) => {
-          const g = (await c.query<{ client_id: string; client_name: string; user_id: string; scope: string; revoked_at: Date | null }>(
-            `SELECT g.client_id::text,k.client_name,g.user_id::text,g.scope,g.revoked_at FROM oauth_grants g
-             JOIN oauth_clients k ON k.id=g.client_id WHERE g.id=$1 FOR UPDATE OF g`, [id])).rows[0];
-          if (!g) throw new AdminInputError(404, "not_found", "Resource not found");
-          if (g.revoked_at) throw new AdminInputError(409, "already_revoked", "Connection already revoked");
-          await revokeGrant(c, id, "admin", config.now());
-          await writeAudit(c, {
-            actorId: actor, action: "revoke", table: "oauth_grants", recordId: id,
-            before: { client_id: g.client_id, client_name: g.client_name, granted_by: g.user_id, scope: g.scope },
-            after: { revoked_reason: "admin" },
-          });
-        });
+        await revokeConnectionByAdmin(ctx.db, config, actor, id);
         ctx.empty(204);
       } else {
         const id = decodeURIComponent(consent![1]!);
