@@ -218,6 +218,8 @@ Công cụ nội bộ tại `https://social.dsuc.website`. Mọi endpoint `/soci
 | PATCH | `/social/agents/{id}` | Approver | Cập nhật cấu hình agent (`scheduler`, `publisher`, `reporter`). |
 | POST | `/social/agents/emergency-pause` | Approver | Tạm dừng khẩn cấp toàn bộ 3 agent (bắt buộc `reason`). |
 | POST | `/social/agents/resume-all` | Approver | Bật lại toàn bộ 3 agent. |
+| POST | `/social/agents/draft-caption` | Social | Gọi LLM phía server (`SOCIAL_LLM_API_KEY`, mặc định model theo `social_agents.llm_model` / `gpt-4.1-mini`) để soạn `caption_shared`, `caption_overrides`, `checks` + ghi `social_agent_logs` & `audit_log`. Trả 503 nếu chưa đặt key, 409 nếu agent đang tạm dừng. |
+| POST | `/social/agents/suggest-schedule` | Social | Đề xuất khung giờ đăng không trùng (cách tối thiểu 4 giờ trên cùng kênh, nằm trong `window_start..window_end` & `active_days`); dùng LLM chọn và giải thích khi có key hoặc fallback quy tắc xác định. Trả 409 nếu agent đang tạm dừng. |
 | POST | `/social/channels/{key}/connect` | Approver | Kết nối / gia hạn kênh (`facebook`, `x`, `instagram`, `tiktok`, `linkedin`, `threads`). |
 | POST | `/social/channels/{key}/disconnect` | Approver | Ngắt kết nối kênh và tự động chuyển bài `scheduled` trên kênh đó về `draft`. |
 

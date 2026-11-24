@@ -122,6 +122,8 @@ IMPLEMENTED = {
     "updateSocialAgent": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
     "emergencyPauseSocialAgents": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
     "resumeAllSocialAgents": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
+    "draftSocialCaption": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
+    "suggestSocialSchedule": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
     "connectSocialChannel": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
     "disconnectSocialChannel": ("apps/api/src/routes/social.ts", "apps/api/src/social.test.ts"),
 }

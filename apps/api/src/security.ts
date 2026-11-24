@@ -31,7 +31,9 @@ export function isPublicGet(path: string, method: string | undefined): boolean {
 export function isExpensiveOperation(path: string, method: string | undefined): boolean {
   if (method === "POST" && (/^\/exercises\/[^/]+\/submissions$/.test(path) ||
       /^\/admin\/courses\/[^/]+\/publish$/.test(path) ||
-      /^\/admin\/badges\/[^/]+\/awards$/.test(path))) return true;
+      /^\/admin\/badges\/[^/]+\/awards$/.test(path) ||
+      path === "/social/agents/draft-caption" ||
+      path === "/social/agents/suggest-schedule")) return true;
   return (method === "POST" && ["/admin/badges", "/admin/tables/badges"].includes(path)) ||
     (method === "PATCH" && /^\/admin\/(?:badges|tables\/badges)\/[^/]+$/.test(path));
 }
