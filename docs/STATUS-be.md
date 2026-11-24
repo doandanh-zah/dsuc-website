@@ -1,6 +1,17 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-24 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-25 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## MCP toàn quyền Admin (`admin:write`, 65 tool) + tạo sẵn thành viên theo email · 25/11/2026
+
+- **PR #192** (`c30d190`): đã áp migration `20261124120000_admin_mcp_and_preprovisioned_users` lên Supabase hosted (`qhjlstvpybbkzfcojthg`) qua connector trước khi squash merge (head `fb9f9ad`, CI PG17 `api` + `restore-drill` + `api-contract` + `commit-hygiene` xanh 100%).
+- **Supabase sau migration**: **11 migration**, **32 bảng** `dsuc`, 0 bảng thiếu RLS, 0 grant Data API, `users.privy_did` nullable kèm `users_identity_present`, `oauth_grants`/`oauth_authorization_requests` cho phép `academy:write` và `admin:write`; security advisor sạch (chỉ 2 mục `INFO` thiết kế sẵn của `rate_budgets`).
+- **Tính năng mới**:
+  - `POST /admin/users` tạo sẵn thành viên theo email (`privy_did = null`), tự cấp `member_number`, giữ nguyên mọi invariant + `protectLastAdmin` chỉ tính admin active đã có `privy_did`; khi user đăng nhập Privy lần đầu bằng email đó, `POST /auth/session` tự liên kết `privy_did` nguyên tử kèm system audit `link_privy`.
+  - MCP mở rộng lên **65 tool** dưới scope `admin:write` (22 tool Academy + 43 tool Admin phủ 100% API Admin, kể cả `approve_exercise`/`revoke_exercise_approval` cho President/VP và quản lý kết nối agent). Grant `academy:write` cũ giữ tách biệt (22 tool Academy). `AGENT_DEFAULT_SCOPE` giữ `academy:write` cho tới khi FE cập nhật màn `/oauth/consent`.
+- **Deploy production (`dsuc-website-api-pilot`)**: deployment `dpl_8B8ZfNyzgr17oetXgrwrdHWNmsKV` (`READY`, source `c30d190`, `sin1`) đang giữ alias `https://api.dsuc.website`. Rollback gần nhất: `dpl_GG6FoeDYVVHetJ7jESw8oNQCwfrr` (`653dca8`).
+- **Smoke test live sau deploy**: `GET /health` 200, `GET /public/stats` 200, `GET /.well-known/oauth-protected-resource` & `/.well-known/oauth-authorization-server` 200 với `scopes_supported: ["academy:write","admin:write"]` và `resource_name: "DSUC Admin (MCP)"`, `POST /admin/users` (không token) 401, `POST /mcp` (không token) 401 kèm `WWW-Authenticate`; Vercel runtime errors (1h): 0.
+- **Chờ FE**: cập nhật `/oauth/consent` & `/admin/agents` cho scope `admin:write` (sau đó bật `AGENT_DEFAULT_SCOPE=admin:write` trên Vercel) và chạy `node apps/web/scripts/sync-learner-contract.mjs`.
 
 ## Multi-choice, metadata duyệt bài code và deploy production · 24/11/2026
 
