@@ -120,8 +120,8 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
       corsOrigins: new Set(["https://social.dsuc.website"]),
       identity: {
         async verify(token) {
-          if (!token.startsWith("did:privy:social-")) throw new InvalidSessionError("Invalid");
-          return { did: token, email: null, embeddedSolanaAddress: null, frozen: false };
+          if (!token.startsWith("social-")) throw new InvalidSessionError("Invalid");
+          return { did: `did:privy:${token}`, email: null, embeddedSolanaAddress: null, frozen: false };
         },
       },
       accounts: createAccountStore(runtime),
@@ -162,7 +162,7 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
     body?: unknown,
   ) {
     const headers: Record<string, string> = {};
-    if (userId) headers.authorization = `Bearer did:privy:social-${userId}`;
+    if (userId) headers.authorization = `Bearer social-${userId}`;
     if (body !== undefined) headers["content-type"] = "application/json";
     const res = await fetch(`${base}${path}`, {
       method,
