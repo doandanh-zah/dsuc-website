@@ -3684,7 +3684,7 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/plans/{id}":
     patch:
       tags:
@@ -3720,7 +3720,7 @@ paths:
         "404":
           "$ref": "#/components/responses/NotFound"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/plans/{id}/submit":
     post:
       tags:
@@ -3823,7 +3823,7 @@ paths:
         "404":
           "$ref": "#/components/responses/NotFound"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/posts":
     post:
       tags:
@@ -3850,7 +3850,7 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/posts/{id}":
     patch:
       tags:
@@ -3888,7 +3888,7 @@ paths:
         "409":
           "$ref": "#/components/responses/Conflict"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/posts/{id}/unschedule":
     post:
       tags:
@@ -3962,7 +3962,7 @@ paths:
         "409":
           "$ref": "#/components/responses/Conflict"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/posts/{id}/approve":
     post:
       tags:
@@ -4038,7 +4038,7 @@ paths:
         "404":
           "$ref": "#/components/responses/NotFound"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/approvals/batch-approve":
     post:
       tags:
@@ -4075,7 +4075,7 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/submissions":
     post:
       tags:
@@ -4102,7 +4102,7 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/agents/{id}":
     patch:
       tags:
@@ -4141,7 +4141,7 @@ paths:
         "404":
           "$ref": "#/components/responses/NotFound"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/agents/emergency-pause":
     post:
       tags:
@@ -4172,7 +4172,7 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
         "422":
-          "$ref": "#/components/responses/ValidationError"
+          "$ref": "#/components/responses/Unprocessable"
   "/social/agents/resume-all":
     post:
       tags:

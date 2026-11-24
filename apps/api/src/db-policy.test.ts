@@ -48,7 +48,7 @@ test("attempt policy snapshots are nonnullable JSON objects and preserve private
     const defaultRow = (await client.query("INSERT INTO test_attempts(user_id,test_id,attempt_number,expires_at,submitted_at) VALUES ($1,$2,2,now()+interval '15 minutes',now()) RETURNING policy_snapshot", [user, testId])).rows[0];
     assert.deepEqual(defaultRow.policy_snapshot, {});
     const tables = (await client.query("SELECT count(*)::int AS total, bool_and(c.relrowsecurity) AS all_rls FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND c.relkind='r'")).rows[0];
-    assert.equal(tables.total, 32);
+    assert.equal(tables.total, 43);
     assert.equal(tables.all_rls, true);
     for (const role of ["anon", "authenticated", "service_role"]) {
       const access = (await client.query("SELECT has_schema_privilege($1,'dsuc','USAGE') AS schema_access, has_column_privilege($1,'dsuc.test_attempts','policy_snapshot','SELECT,INSERT,UPDATE') AS column_access", [role])).rows[0];

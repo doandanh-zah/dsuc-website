@@ -87,12 +87,23 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
     mentor: randomUUID(),
   };
 
+  for (const [key, labelVi, labelEn, sortOrder] of [
+    ["media", "Media", "Media", 1],
+    ["core", "Core", "Core", 2],
+    ["tech", "Kỹ thuật", "Tech", 3],
+  ] as const) {
+    await db.query(
+      "INSERT INTO departments(key, label_vi, label_en, sort_order) VALUES ($1,$2,$3,$4) ON CONFLICT (key) DO NOTHING",
+      [key, labelVi, labelEn, sortOrder],
+    );
+  }
+
   for (const [id, name, role, position, department] of [
-    [users.mediaLead, "Võ Minh Thư", "member", "media_lead", "Media"],
-    [users.president, "Trần Minh Khoa", "member", "president", "Core"],
+    [users.mediaLead, "Võ Minh Thư", "member", "media_lead", "media"],
+    [users.president, "Trần Minh Khoa", "member", "president", "core"],
     [users.mediaMember, "Lê Thu Hà", "member", null, "media"],
-    [users.corelead, "Nguyễn Core", "member", "corelead", "Tech"],
-    [users.plainMember, "Phạm Tech", "member", null, "Tech"],
+    [users.corelead, "Nguyễn Core", "member", "corelead", "tech"],
+    [users.plainMember, "Phạm Tech", "member", null, "tech"],
     [users.community, "Khách Cộng Đồng", "community", null, null],
     [users.mentor, "Anh Mentor", "mentor", null, null],
   ] as const) {
