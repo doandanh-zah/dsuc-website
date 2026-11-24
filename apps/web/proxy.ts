@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_ORIGIN, OAUTH_CONSENT_PATH, canonicalAdminUrl, isAdminHost, isInternalAdminPath, isOAuthConsentPath, isPublicHost } from "@/lib/admin-url";
+import { canonicalSocialUrl, isInternalSocialPath, isSocialHost } from "@/lib/social-url";
 
 const ASSET = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|pdf|css|js|map|txt|xml|webmanifest)$/i;
 
-/** Host routing only. The existing AuthGuard, AdminGuard and API authorization still apply. */
+/** Host routing only. The existing AuthGuard, AdminGuard, SocialGuard and API authorization still apply. */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   // Next dev may put its bind hostname in nextUrl. Match only literal known Host values;
@@ -27,6 +28,32 @@ export function proxy(request: NextRequest) {
   if (isPublicHost(hostname) && isInternalAdminPath(pathname)) {
     return NextResponse.redirect(canonicalAdminUrl(pathname, search), 308);
   }
+  if (isPublicHost(hostname) && isInternalSocialPath(pathname)) {
+    return NextResponse.redirect(canonicalSocialUrl(pathname, search), 308);
+  }
+
+  if (isSocialHost(hostname)) {
+    if (isInternalSocialPath(pathname)) {
+      const target = canonicalSocialUrl(pathname, search);
+      if (hostname === "social.localhost") {
+        target.protocol = request.nextUrl.protocol;
+        target.hostname = "social.localhost";
+        target.port = request.nextUrl.port;
+      }
+      return NextResponse.redirect(target, 308);
+    }
+    if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/_next/") || ASSET.test(pathname)) {
+      return NextResponse.next();
+    }
+    const target = request.nextUrl.clone();
+    // Static detail pages read the browser URL; never expose their internal placeholders.
+    target.pathname = pathname === "/plan-view" || pathname === "/post-view" ? "/social/__missing-route" :
+      /^\/plans\/[^/]+\/?$/.test(pathname) ? "/social/plan-view" :
+      /^\/posts\/[^/]+\/?$/.test(pathname) ? "/social/post-view" :
+      pathname === "/" ? "/social" : `/social${pathname}`;
+    return NextResponse.rewrite(target);
+  }
+
   if (!isAdminHost(hostname)) return NextResponse.next();
 
   if (isInternalAdminPath(pathname)) {
