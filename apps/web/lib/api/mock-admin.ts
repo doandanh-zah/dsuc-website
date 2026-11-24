@@ -618,9 +618,51 @@ function seedAudit(): AdminAudit[] {
   ];
 }
 
-/** GET /admin/audit-log?cursor=&limit= (contracts/openapi.yaml `AdminAuditPage`), newest first. */
+/** GET /admin/audit-log?cursor=&limit=&via_agent=&actor_user_id=&table_name=&action=&since=&until= (contracts/openapi.yaml `AdminAuditPage`), newest first. */
 function auditLog(params: URLSearchParams) {
-  const rows = [...readMockAudit(), ...seedAudit()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const rawViaAgent = params.get("via_agent");
+  let viaAgent: boolean | null = null;
+  if (rawViaAgent !== null) {
+    if (rawViaAgent === "1" || rawViaAgent === "true") viaAgent = true;
+    else if (rawViaAgent === "0" || rawViaAgent === "false") viaAgent = false;
+    else throw new ApiError(400, "invalid_query", "Tham số via_agent không hợp lệ.");
+  }
+
+  const actorUserId = params.get("actor_user_id");
+  const tableName = params.get("table_name");
+  if (tableName !== null && (!tableName || tableName.length > 100)) {
+    throw new ApiError(400, "invalid_query", "Tham số table_name không hợp lệ.");
+  }
+  const action = params.get("action");
+  if (action !== null && (!action || action.length > 100)) {
+    throw new ApiError(400, "invalid_query", "Tham số action không hợp lệ.");
+  }
+
+  const parseBound = (raw: string | null, field: string): number | null => {
+    if (raw === null) return null;
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(raw)) {
+      throw new ApiError(400, "invalid_query", `Tham số ${field} không hợp lệ.`);
+    }
+    const ms = Date.parse(raw);
+    if (!Number.isFinite(ms)) throw new ApiError(400, "invalid_query", `Tham số ${field} không hợp lệ.`);
+    return ms;
+  };
+  const sinceMs = parseBound(params.get("since"), "since");
+  const untilMs = parseBound(params.get("until"), "until");
+
+  const rows = [...readMockAudit(), ...seedAudit()]
+    .filter((r) => {
+      if (viaAgent !== null && (r.via_agent !== null) !== viaAgent) return false;
+      if (actorUserId !== null && (r.actor_user_id === null || r.actor_user_id.toLowerCase() !== actorUserId.toLowerCase())) return false;
+      if (tableName !== null && r.table_name !== tableName) return false;
+      if (action !== null && r.action !== action) return false;
+      const at = Date.parse(r.created_at);
+      if (sinceMs !== null && at < sinceMs) return false;
+      if (untilMs !== null && at > untilMs) return false;
+      return true;
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
   const offset = Math.max(0, Number(params.get("cursor")) || 0);
   const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
   return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
