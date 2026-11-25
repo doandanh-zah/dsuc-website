@@ -126,6 +126,32 @@ export type AcademyCopy = {
     videoSummaryTab: string;
     videoResourcesTab: (count: number) => string;
     videoTabsAria: string;
+    subtitleControlsAria: string;
+    subtitleBilingual: string;
+    subtitleOff: string;
+    subtitleDockedYoutube: string;
+    subtitleOverlayMode: string;
+    subtitleDockedMode: string;
+    subtitleModeAria: string;
+    subtitleFontSizeAria: string;
+    subtitleLoading: string;
+    subtitleError: string;
+    subtitleRetry: string;
+    subtitleEmptyCue: string;
+    segmentRangeBadge: (start: string, end: string) => string;
+    segmentEndedTitle: string;
+    segmentReplay: string;
+    segmentContinue: string;
+    segmentNextLesson: string;
+    transcriptHeading: string;
+    transcriptToggleShow: string;
+    transcriptToggleHide: string;
+    transcriptSearchPlaceholder: string;
+    transcriptSearchAria: string;
+    transcriptNoMatch: string;
+    transcriptOutOfSegmentSr: string;
+    readingMediaHeading: string;
+    jumpToMediaSr: string;
     slidesUnavailable: string;
     downloadPdf: string;
     downloadPdfAria: (title: string) => string;
@@ -479,6 +505,32 @@ const VI: AcademyCopy = {
     videoSummaryTab: "Tóm tắt",
     videoResourcesTab: (count) => `Tài liệu · ${count}`,
     videoTabsAria: "Nội dung kèm video",
+    subtitleControlsAria: "Điều khiển phụ đề",
+    subtitleBilingual: "VI + EN",
+    subtitleOff: "Tắt",
+    subtitleDockedYoutube: "DOCKED (YOUTUBE)",
+    subtitleOverlayMode: "Overlay",
+    subtitleDockedMode: "Docked",
+    subtitleModeAria: "Kiểu hiển thị phụ đề",
+    subtitleFontSizeAria: "Cỡ chữ phụ đề",
+    subtitleLoading: "Đang tải phụ đề…",
+    subtitleError: "Không tải được phụ đề.",
+    subtitleRetry: "Thử lại",
+    subtitleEmptyCue: "Phụ đề sẽ hiện tại đây khi video phát.",
+    segmentRangeBadge: (start, end) => `Đoạn bài học ${start} – ${end}`,
+    segmentEndedTitle: "Đã hết đoạn video của bài học này",
+    segmentReplay: "Xem lại đoạn",
+    segmentContinue: "Xem tiếp",
+    segmentNextLesson: "Chuyển bài tiếp theo",
+    transcriptHeading: "Transcript",
+    transcriptToggleShow: "Hiện Transcript",
+    transcriptToggleHide: "Ẩn Transcript",
+    transcriptSearchPlaceholder: "Tìm trong transcript…",
+    transcriptSearchAria: "Tìm kiếm trong transcript",
+    transcriptNoMatch: "Không có câu phụ đề nào khớp từ khoá.",
+    transcriptOutOfSegmentSr: " (ngoài đoạn bài học)",
+    readingMediaHeading: "Video minh hoạ trong bài",
+    jumpToMediaSr: " (cuộn tới video minh hoạ)",
     slidesUnavailable: "Chưa có slide bài học được duyệt.",
     downloadPdf: "Tải PDF",
     downloadPdfAria: (title) => `Tải PDF: ${title}`,
@@ -839,6 +891,32 @@ const EN: AcademyCopy = {
     videoSummaryTab: "Summary",
     videoResourcesTab: (count) => `Resources · ${count}`,
     videoTabsAria: "Video companion content",
+    subtitleControlsAria: "Subtitle controls",
+    subtitleBilingual: "VI + EN",
+    subtitleOff: "Off",
+    subtitleDockedYoutube: "DOCKED (YOUTUBE)",
+    subtitleOverlayMode: "Overlay",
+    subtitleDockedMode: "Docked",
+    subtitleModeAria: "Subtitle display mode",
+    subtitleFontSizeAria: "Subtitle font size",
+    subtitleLoading: "Loading subtitles…",
+    subtitleError: "Could not load subtitles.",
+    subtitleRetry: "Retry",
+    subtitleEmptyCue: "Subtitles will appear here while playing.",
+    segmentRangeBadge: (start, end) => `Lesson segment ${start} – ${end}`,
+    segmentEndedTitle: "Reached the end of this lesson segment",
+    segmentReplay: "Replay segment",
+    segmentContinue: "Continue watching",
+    segmentNextLesson: "Next lesson",
+    transcriptHeading: "Transcript",
+    transcriptToggleShow: "Show transcript",
+    transcriptToggleHide: "Hide transcript",
+    transcriptSearchPlaceholder: "Search transcript…",
+    transcriptSearchAria: "Search transcript",
+    transcriptNoMatch: "No subtitle cues match your search.",
+    transcriptOutOfSegmentSr: " (outside lesson segment)",
+    readingMediaHeading: "Embedded videos",
+    jumpToMediaSr: " (scroll to embedded video)",
     slidesUnavailable: "No approved lesson slides yet.",
     downloadPdf: "Download PDF",
     downloadPdfAria: (title) => `Download PDF: ${title}`,

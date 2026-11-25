@@ -121,5 +121,10 @@ describe("learner API contract", () => {
     assertSchema("SavedAttempt", await mockFetch(`/tests/attempts/${attempt.id}`, { method: "PATCH", body: JSON.stringify({ answers: {}, flagged: [] }) }, identity));
     assertSchema("TestResult", await mockFetch(`/tests/attempts/${attempt.id}/submit`, { method: "POST" }, identity));
     assertSchema("Exercise", await mockFetch("/exercises/counter-full", undefined, identity));
+    assertSchema("LessonSubtitlesResponse", await mockFetch("/lessons/l-2-1/subtitles", undefined, identity));
+    assertSchema(
+      "LessonSubtitlesResponse",
+      await mockFetch("/lessons/l-2-2/subtitles?video_asset_id=11111111-1111-4111-8111-111111111102", undefined, identity),
+    );
   });
 });

@@ -14,6 +14,7 @@ import type { Attempt, TestInfo, TestResult } from "@/lib/academy/test";
 import { CERTIFICATE_ISSUER, verifyHref } from "@/lib/academy/certificate";
 import { SITE_URL } from "@/lib/env";
 import { mockLessonBody, mockTest, type MockTest } from "./mock-academy-content";
+import { mockLessonSubtitlesWithEtag } from "./mock-academy-subtitles";
 import type { LearningItem } from "./home";
 import { ApiError } from "./errors";
 import { MOCK_ACADEMY_COURSES, type CourseSeed } from "./mock-academy-seed";
@@ -758,10 +759,24 @@ function academyRoute(method: string, pathname: string, search: URLSearchParams,
     if (method === "GET" && !testRoute[2]) return mockTestInfo(testId);
     if (method === "POST" && testRoute[2]) return startAttempt(testId);
   }
-  const lesson = /^\/lessons\/([^/]+)(\/complete|\/answers)?$/.exec(pathname);
+  const lesson = /^\/lessons\/([^/]+)(\/complete|\/answers|\/subtitles)?$/.exec(pathname);
   if (lesson) {
     const lessonId = decodeURIComponent(lesson[1]);
     if (method === "GET" && !lesson[2]) return mockLessonDetail(lessonId);
+    if (method === "GET" && lesson[2] === "/subtitles") {
+      // Ensure the lesson exists and is unlocked for the current viewer.
+      openLesson(lessonId, readAcademyState());
+      const langsParam = search.get("langs");
+      const langs = langsParam ? langsParam.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+      const clip = search.get("clip") === "true" || search.get("clip") === "1";
+      const res = mockLessonSubtitlesWithEtag(lessonId, {
+        videoAssetId: search.get("video_asset_id"),
+        langs,
+        clip,
+      });
+      if (res.status === 200) return res.body;
+      return undefined;
+    }
     if (method === "POST" && lesson[2] === "/complete") return completeLesson(lessonId);
     if (method === "POST" && lesson[2] === "/answers") return answerQuestion(lessonId, init);
   }

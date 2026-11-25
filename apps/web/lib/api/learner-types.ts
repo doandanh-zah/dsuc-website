@@ -54,9 +54,13 @@ export type LessonRef = { id: string; number: string; title: string; kind: "vide
 
 export type LessonContent = VideoContent | ReadingContent | SlideContent | QuizContent;
 
-export type VideoContent = { type: "video"; video_url: string; poster_url: string | null; summary: string | null; resources: Array<{ title: string; url: string; kind: "pdf" | "github" | "link"; }>; };
+export type VideoContent = { type: "video"; video_url: string; poster_url: string | null; summary: string | null; resources: Array<{ title: string; url: string; kind: "pdf" | "github" | "link"; }>; video_asset_id?: string | null; start_seconds?: number | null; end_seconds?: number | null; subtitles?: Array<SubtitleTrackSummary>; };
 
-export type ReadingContent = { type: "reading"; markdown: string; files: Array<{ name: string; path: string | null; language: string; code: string; highlight: Array<Array<number>>; }>; };
+export type SubtitleTrackSummary = { lang: string; label: string; is_default: boolean; version: number; cue_count: number; updated_at: string; };
+
+export type ReadingContent = { type: "reading"; markdown: string; files: Array<{ name: string; path: string | null; language: string; code: string; highlight: Array<Array<number>>; }>; media?: Array<ReadingMediaItem>; };
+
+export type ReadingMediaItem = { id: string; title: string; video_url: string; poster_url: string | null; video_asset_id?: string | null; start_seconds?: number | null; end_seconds?: number | null; subtitles?: Array<SubtitleTrackSummary>; };
 
 export type SlideContent = { type: "slide"; pages: Array<{ image_url: string; alt: string; }>; pdf_url: string | null; };
 
@@ -133,3 +137,9 @@ export type OAuthRevokeRequest = { token: string; token_type_hint?: string; clie
 export type AgentConsentRequest = { client: { id: string; name: string; }; redirect_origin: string; redirect_origin_known: boolean; scope: "academy:write" | "admin:write"; resource: string; expires_at: string; };
 
 export type AgentConsentRedirect = { redirect_to: string; };
+
+export type LessonSubtitlesResponse = { video_asset_id: string; clip: boolean; start_seconds: number | null; end_seconds: number | null; tracks: Array<LessonSubtitleTrack>; };
+
+export type LessonSubtitleTrack = { lang: string; label: string; is_default: boolean; version: number; cue_count: number; updated_at: string; cues: Array<SubtitleCue>; };
+
+export type SubtitleCue = { start_ms: number; end_ms: number; text: string; meta?: Record<string, unknown>; };
