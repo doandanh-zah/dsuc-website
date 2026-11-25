@@ -65,6 +65,7 @@ function authorizeOrigin(req: IncomingMessage, res: ServerResponse, services: Au
     return false;
   }
   res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Expose-Headers", "ETag");
   return true;
 }
 
@@ -158,8 +159,14 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
     }
 
     return (async () => {
+      const subtitlePut = incoming.method === "PUT" && /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+$/.test(path);
       const req = await boundedRequest(incoming, {
-        ...limits, bodyBytes: bootstrap ? Math.min(16384, limits.bodyBytes) : limits.bodyBytes
+        ...limits,
+        bodyBytes: bootstrap
+          ? Math.min(16384, limits.bodyBytes)
+          : subtitlePut
+            ? Math.max(2 * 1024 * 1024, limits.bodyBytes)
+            : limits.bodyBytes
       });
       if (!active()) return;
       // Header/path/origin and bounded body guards precede shared DB writes.
@@ -177,7 +184,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
           error(res, 403, "origin_not_allowed", "Origin not allowed");
           return;
         }
-        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, If-None-Match");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
         res.setHeader("Access-Control-Max-Age", "600");
         sendNoContent(res, 204);

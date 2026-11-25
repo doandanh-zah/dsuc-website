@@ -304,14 +304,14 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
     const list = await rpc(token, "tools/list");
     const names = list.body.result.tools.map((x: { name: string }) => x.name).sort();
-    assert.deepEqual(names, ["create_course", "create_exercise", "create_question", "create_track", "delete_exercise", "delete_question", "get_course", "get_exercise", "get_lesson", "get_test", "list_courses", "list_questions", "list_tracks", "publish_course", "set_lesson_content", "set_test_policy", "unpublish_course", "update_course", "update_exercise", "update_question", "update_track", "validate_course"]);
+    assert.deepEqual(names, ["abort_subtitle_import", "append_subtitle_import_chunk", "commit_subtitle_import", "create_course", "create_exercise", "create_question", "create_track", "delete_exercise", "delete_question", "delete_subtitle_track", "get_course", "get_exercise", "get_lesson", "get_subtitle_revision", "get_subtitle_track", "get_test", "get_video", "list_courses", "list_questions", "list_subtitle_revisions", "list_tracks", "list_videos", "patch_subtitle_cues", "publish_course", "publish_subtitle_track", "rollback_subtitle_track", "set_lesson_content", "set_test_policy", "start_subtitle_import", "unpublish_course", "update_course", "update_exercise", "update_question", "update_track", "upsert_video", "validate_course", "validate_subtitle_track"]);
     for (const tool of list.body.result.tools) {
       assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 20); assert.ok(Array.isArray(tool.inputSchema.required));
     }
     assert.ok(!names.some((n: string) => /user|role|badge|department|member/.test(n)), "academy:write scope never exposes non-Academy tools");
     assert.equal(academyTools.length, names.length);
     const destructive = list.body.result.tools.filter((x: { annotations?: { destructiveHint?: boolean } }) => x.annotations?.destructiveHint).map((x: { name: string }) => x.name).sort();
-    assert.deepEqual(destructive, ["delete_exercise", "delete_question", "publish_course", "unpublish_course", "update_course"]);
+    assert.deepEqual(destructive, ["delete_exercise", "delete_question", "delete_subtitle_track", "publish_course", "publish_subtitle_track", "rollback_subtitle_track", "unpublish_course", "update_course"]);
     const deniedByScope = await call(token, "list_users", {});
     assert.equal(deniedByScope.isError, true); assert.equal(deniedByScope.data.error.code, "insufficient_scope");
     assert.equal((await rpc(token, "tools/call", { name: "no_such_tool", arguments: {} })).body.error.code, -32602);
@@ -688,7 +688,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal((await privy(users.second, `/oauth/requests/${request}/approve`, "POST")).status, 403);
   });
 
-  await t.test("admin:write scope exposes all 65 Admin tools across users, departments, roles, badges, content, CRUD, approvals, audit and connections", async () => {
+  await t.test("admin:write scope exposes all 80 Admin tools across users, departments, roles, badges, content, subtitles, CRUD, approvals, audit and connections", async () => {
     const pr = await http("/.well-known/oauth-protected-resource");
     assert.deepEqual(pr.body.scopes_supported, ["academy:write", "admin:write"]);
     // Combined scope string from MCP clients joining scopes_supported canonicalizes to admin:write.
@@ -703,7 +703,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
     assert.equal(list.body.result.tools.length, tools.length);
-    assert.equal(tools.length, 65);
+    assert.equal(tools.length, 80);
 
     // 1. Departments
     const dept = await call(token, "create_department", { name: "Builder" });

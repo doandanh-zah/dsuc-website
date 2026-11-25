@@ -290,6 +290,39 @@ function httpUrl(value: unknown): boolean {
     return false;
   }
 }
+function nonSvgHttpUrl(value: unknown): boolean {
+  if (!httpUrl(value)) return false;
+  try {
+    const u = new URL(value as string);
+    return !/\.svg$/i.test(decodeURIComponent(u.pathname));
+  } catch {
+    return false;
+  }
+}
+const MEDIA_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+function validTimeRange(start: unknown, end: unknown): boolean {
+  const sOk = start == null || integer(start, 0, 864000);
+  const eOk = end == null || integer(end, 1, 864000);
+  if (!sOk || !eOk) return false;
+  if (start != null && end != null && (end as number) <= (start as number)) return false;
+  return true;
+}
+function validReadingMedia(media: unknown): boolean {
+  if (media === undefined) return true;
+  if (!Array.isArray(media) || media.length > 6) return false;
+  const seen = new Set<string>();
+  for (const item of media) {
+    if (!isObject(item)) return false;
+    if (typeof item.id !== "string" || !MEDIA_ID_RE.test(item.id) || seen.has(item.id)) return false;
+    seen.add(item.id);
+    if (!safeText(item.title, 200) || !(item.title as string).trim()) return false;
+    if (!httpUrl(item.video_url)) return false;
+    if (item.poster_url != null && !nonSvgHttpUrl(item.poster_url)) return false;
+    if (item.video_asset_id != null && (typeof item.video_asset_id !== "string" || !uuid.test(item.video_asset_id))) return false;
+    if (!validTimeRange(item.start_seconds, item.end_seconds)) return false;
+  }
+  return true;
+}
 function content(
   value: unknown,
   kind: string,
@@ -310,13 +343,16 @@ function content(
           f.highlight.every(
             (h) => Array.isArray(h) && h.every((n) => integer(n, 0, 100000)),
           ),
-      )
+      ) &&
+      validReadingMedia(value.media)
     );
   if (kind === "video")
     return (
       httpUrl(value.video_url) &&
-      (value.poster_url == null || httpUrl(value.poster_url)) &&
+      (value.poster_url == null || nonSvgHttpUrl(value.poster_url)) &&
       (value.summary == null || safeText(value.summary, 20000)) &&
+      (value.video_asset_id == null || (typeof value.video_asset_id === "string" && uuid.test(value.video_asset_id))) &&
+      validTimeRange(value.start_seconds, value.end_seconds) &&
       Array.isArray(value.resources) &&
       value.resources.every(
         (r) =>
@@ -339,9 +375,13 @@ function content(
   );
 }
 /** Public DTOs are reconstructed, never spread from a privileged publication. */
-export function publicContent(v: Record<string, unknown>, kind: string) {
-  if (kind === "reading")
-    return {
+export function publicContent(
+  v: Record<string, unknown>,
+  kind: string,
+  subtitleMap?: ReadonlyMap<string, unknown[]>,
+) {
+  if (kind === "reading") {
+    const out: Record<string, unknown> = {
       type: kind,
       markdown: v.markdown,
       files: (v.files as Record<string, unknown>[]).map((f) => ({
@@ -352,7 +392,25 @@ export function publicContent(v: Record<string, unknown>, kind: string) {
         highlight: f.highlight,
       })),
     };
-  if (kind === "video")
+    if (Array.isArray(v.media)) {
+      out.media = (v.media as Record<string, unknown>[]).map((m) => {
+        const assetId = typeof m.video_asset_id === "string" ? m.video_asset_id : null;
+        return {
+          id: m.id,
+          title: m.title,
+          video_url: m.video_url,
+          poster_url: m.poster_url ?? null,
+          video_asset_id: assetId,
+          start_seconds: m.start_seconds ?? null,
+          end_seconds: m.end_seconds ?? null,
+          subtitles: assetId ? (subtitleMap?.get(assetId) ?? []) : [],
+        };
+      });
+    }
+    return out;
+  }
+  if (kind === "video") {
+    const assetId = typeof v.video_asset_id === "string" ? v.video_asset_id : null;
     return {
       type: kind,
       video_url: v.video_url,
@@ -363,7 +421,12 @@ export function publicContent(v: Record<string, unknown>, kind: string) {
         url: r.url,
         kind: r.kind,
       })),
+      ...(assetId !== null || v.video_asset_id !== undefined ? { video_asset_id: assetId } : {}),
+      ...(v.start_seconds !== undefined ? { start_seconds: v.start_seconds ?? null } : {}),
+      ...(v.end_seconds !== undefined ? { end_seconds: v.end_seconds ?? null } : {}),
+      ...(assetId ? { subtitles: subtitleMap?.get(assetId) ?? [] } : {}),
     };
+  }
   if (kind === "slide")
     return {
       type: kind,

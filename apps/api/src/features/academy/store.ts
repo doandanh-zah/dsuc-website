@@ -10,6 +10,12 @@ import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import { reconcileForUser } from "../admin-badges/service.ts";
 import {
+  fetchPublishedSubtitlesForTarget,
+  loadPublishedSubtitleSummaries,
+  type LearnerSubtitleTarget,
+} from "../subtitles/service.ts";
+import { validateLang } from "../subtitles/parser.ts";
+import {
   AcademyError,
   attemptPolicy,
   correct,
@@ -506,6 +512,19 @@ export async function getLesson(db: RouteDatabase, user: Account, id: string) {
       const n = items[index + offset];
       return n && !locked(course, s, n.chapterIndex) ? lessonRef(n) : null;
     };
+    const videoAssetIds: string[] = [];
+    if (body.content && typeof body.content === "object") {
+      const c = body.content as Record<string, unknown>;
+      if (typeof c.video_asset_id === "string") videoAssetIds.push(c.video_asset_id);
+      if (Array.isArray(c.media)) {
+        for (const m of c.media) {
+          if (m && typeof m === "object" && typeof (m as Record<string, unknown>).video_asset_id === "string") {
+            videoAssetIds.push((m as Record<string, unknown>).video_asset_id as string);
+          }
+        }
+      }
+    }
+    const subtitleMap = await loadPublishedSubtitleSummaries(client, videoAssetIds);
     return {
       id,
       course_slug: course.published.slug,
@@ -518,10 +537,67 @@ export async function getLesson(db: RouteDatabase, user: Account, id: string) {
       completed: s.completed.has(id),
       prev: neighbor(-1),
       next: neighbor(1),
-      content: publicContent(body.content, item.lesson.kind),
+      content: publicContent(body.content, item.lesson.kind, subtitleMap),
       questions: body.questions.map((q) => publicQuestion(q, true)),
       answers,
     };
+  });
+}
+
+export async function getLessonSubtitles(
+  db: RouteDatabase,
+  user: Account,
+  id: string,
+  params: URLSearchParams,
+  ifNoneMatch: string | undefined,
+) {
+  return userTransaction(db, user.id, async (client, actual) => {
+    const { course, item } = await byLesson(client, actual, id, false);
+    const s = await state(client, user.id, course);
+    checkLock(course, s, item.chapterIndex);
+    const body = course.published._academy.lessons[id];
+    if (!body) throw new AcademyError(404, "not_found", "Lesson not found");
+    const c = body.content as Record<string, unknown>;
+
+    const requestedVideoId = params.get("video_asset_id")?.trim() || null;
+    const clipParam = params.get("clip")?.trim().toLowerCase();
+    const clip = clipParam === "true" || clipParam === "1";
+    const langsParam = params.get("langs")?.trim() ?? "";
+    const langs = langsParam
+      ? langsParam.split(",").map((l) => validateLang(l, "langs"))
+      : null;
+
+    let target: LearnerSubtitleTarget | null = null;
+    if (item.lesson.kind === "video") {
+      const lessonAssetId = typeof c.video_asset_id === "string" ? c.video_asset_id : null;
+      if (!lessonAssetId) throw new AcademyError(404, "not_found", "Lesson has no linked video asset");
+      if (requestedVideoId && requestedVideoId !== lessonAssetId) {
+        throw new AcademyError(404, "not_found", "video_asset_id does not belong to this lesson");
+      }
+      target = {
+        video_asset_id: lessonAssetId,
+        start_seconds: typeof c.start_seconds === "number" ? c.start_seconds : null,
+        end_seconds: typeof c.end_seconds === "number" ? c.end_seconds : null,
+      };
+    } else if (item.lesson.kind === "reading") {
+      if (!requestedVideoId) {
+        throw new AcademyError(422, "invalid_field", "video_asset_id is required for reading lessons", "video_asset_id");
+      }
+      const media = Array.isArray(c.media) ? (c.media as Record<string, unknown>[]) : [];
+      const found = media.find((m) => m.video_asset_id === requestedVideoId);
+      if (!found) {
+        throw new AcademyError(404, "not_found", "video_asset_id does not belong to this lesson");
+      }
+      target = {
+        video_asset_id: requestedVideoId,
+        start_seconds: typeof found.start_seconds === "number" ? found.start_seconds : null,
+        end_seconds: typeof found.end_seconds === "number" ? found.end_seconds : null,
+      };
+    } else {
+      throw new AcademyError(404, "not_found", "Lesson does not support subtitles");
+    }
+
+    return fetchPublishedSubtitlesForTarget(client, target, langs, clip, ifNoneMatch);
   });
 }
 function parseMultiChoiceAnswer(

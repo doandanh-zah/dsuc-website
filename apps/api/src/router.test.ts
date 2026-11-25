@@ -68,7 +68,7 @@ const unimplementedModules: RouteModules = {
   publicContent: unimplemented, profile: unimplemented, members: unimplemented,
   academy: unimplemented, adminUsers: unimplemented, badges: unimplemented,
   adminCourses: unimplemented, playground: unimplemented, social: unimplemented,
-  agentConnections: unimplemented
+  subtitles: unimplemented, agentConnections: unimplemented
 };
 function registry(modules: Partial<RouteModules> = {}) {
   return createRouteRegistry({ ...unimplementedModules, ...modules });

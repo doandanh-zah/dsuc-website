@@ -9,6 +9,7 @@ import { handleBadges } from "./badges.ts";
 import { handleAdminCourses } from "./admin-courses.ts";
 import { handlePlayground } from "./playground.ts";
 import { handleSocial } from "./social.ts";
+import { handleSubtitles } from "./subtitles.ts";
 import { defaultAgentAccess } from "../features/agent-access/index.ts";
 import type { RouteContext, RouteHandler, RouteRegistry } from "./types.ts";
 
@@ -22,6 +23,7 @@ export interface RouteModules {
   adminCourses: RouteHandler;
   playground: RouteHandler;
   social: RouteHandler;
+  subtitles: RouteHandler;
   agentConnections: RouteHandler;
 }
 
@@ -29,6 +31,7 @@ const defaultModules: RouteModules = {
   publicContent: handlePublicContent, profile: handleProfile, members: handleMembers,
   academy: handleAcademy, adminUsers: handleAdminUsers, badges: handleBadges,
   adminCourses: handleAdminCourses, playground: handlePlayground, social: handleSocial,
+  subtitles: handleSubtitles,
   agentConnections: (context) => defaultAgentAccess().connections(context)
 };
 
@@ -54,7 +57,7 @@ export function createRouteRegistry(overrides: Partial<RouteModules> = {}): Rout
         throw new Error("Admin context required");
       }
       return dispatch([
-        modules.profile, modules.members, modules.academy, modules.adminUsers,
+        modules.profile, modules.members, modules.subtitles, modules.academy, modules.adminUsers,
         modules.badges, modules.adminCourses, modules.playground, modules.social,
         modules.agentConnections
       ], context);

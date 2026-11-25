@@ -32,8 +32,11 @@ export function isExpensiveOperation(path: string, method: string | undefined): 
   if (method === "POST" && (/^\/exercises\/[^/]+\/submissions$/.test(path) ||
       /^\/admin\/courses\/[^/]+\/publish$/.test(path) ||
       /^\/admin\/badges\/[^/]+\/awards$/.test(path) ||
+      /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+\/(?:publish|rollback)$/.test(path) ||
+      /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+\/imports\/[^/]+\/commit$/.test(path) ||
       path === "/social/agents/draft-caption" ||
       path === "/social/agents/suggest-schedule")) return true;
+  if (method === "PUT" && /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+$/.test(path)) return true;
   return (method === "POST" && ["/admin/badges", "/admin/tables/badges"].includes(path)) ||
     (method === "PATCH" && /^\/admin\/(?:badges|tables\/badges)\/[^/]+$/.test(path));
 }
