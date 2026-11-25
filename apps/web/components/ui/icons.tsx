@@ -479,3 +479,12 @@ export function XSmallIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function VideoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2" y="4" width="10.5" height="10" rx="1.5" />
+      <path d="M12.5 7.5L16.25 5.25V12.75L12.5 10.5V7.5Z" />
+    </Icon>
+  );
+}

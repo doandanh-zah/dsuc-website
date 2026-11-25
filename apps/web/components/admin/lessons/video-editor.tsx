@@ -1,21 +1,42 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { VideoPlayer } from "@/components/academy/lesson/video-lesson";
+import { AdminLink as Link } from "@/components/admin/admin-link";
+import { VideoAssetPickerSheet } from "@/components/admin/videos/video-asset-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { GripIcon, InfoIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
+import { ExternalLinkIcon, GripIcon, InfoIcon, PlusIcon, TrashIcon, VideoIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { moveItem } from "@/lib/admin/courses";
-import { LIMITS, RESOURCE_KINDS, learnerContent, videoSource, type ResourceDraft, type ResourceKind, type VideoDraft } from "@/lib/admin/lesson-content";
+import {
+  LIMITS,
+  RESOURCE_KINDS,
+  learnerContent,
+  videoSource,
+  type ResourceDraft,
+  type ResourceKind,
+  type VideoDraft,
+} from "@/lib/admin/lesson-content";
+import { adminSubtitlesApi, videoEditPath, type VideoAssetDetail } from "@/lib/admin/subtitles";
+import { apiFetch } from "@/lib/api/client";
 import { useReorder } from "./use-reorder";
 
+const subtitlesApi = adminSubtitlesApi(apiFetch);
 const RESOURCE_LABELS: Record<ResourceKind, string> = { pdf: "PDF", github: "GitHub", link: "Link" };
 
+function parseOptionalInt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isInteger(n) ? n : null;
+}
+
 /**
- * Figma 145:4873 / 145:5119 "Sửa bài Video": one link (YouTube / Vimeo embed through
- * youtube-nocookie or player.vimeo, or a direct .mp4/.webm/.ogg file), a preview that loads the player
- * only on Play, a summary under the video and attached resources. Poster and duration sit in the aside.
+ * Figma 145:4873 / 145:5119 + 166:9443 "Sửa bài Video":
+ * Supports picking/creating a shared `video_asset_id` (with published subtitle tracks summary &
+ * "Mở Subtitle Editor ↗" link), optional `[start_seconds, end_seconds]` clip range, while keeping
+ * full backward compatibility with plain `video_url` lessons.
  */
 export function VideoEditor({
   draft,
@@ -34,6 +55,24 @@ export function VideoEditor({
   const summaryId = useId();
   const summaryError = errors.get("summary");
 
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [assetDetail, setAssetDetail] = useState<VideoAssetDetail | null>(null);
+
+  useEffect(() => {
+    const assetId = draft.video_asset_id;
+    if (!assetId) return;
+    let alive = true;
+    subtitlesApi.getVideo(assetId).then(
+      (detail) => alive && setAssetDetail(detail),
+      () => alive && setAssetDetail(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [draft.video_asset_id]);
+
+  const activeAsset = draft.video_asset_id && assetDetail?.id === draft.video_asset_id ? assetDetail : null;
+
   const urlNote =
     source.kind === "invalid"
       ? undefined
@@ -42,15 +81,71 @@ export function VideoEditor({
         : `Nhận diện: ${source.label}`;
   const urlError = source.kind === "invalid" ? source.message : errors.get("video_url");
 
+  const rangeInlineError =
+    draft.start_seconds != null && draft.end_seconds != null && draft.end_seconds <= draft.start_seconds
+      ? "Thời điểm kết thúc phải lớn hơn thời điểm bắt đầu."
+      : errors.get("end_seconds");
+
+  const publishedTracks = activeAsset?.tracks.filter((t) => t.published_version != null) ?? [];
+
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="video-source-title" className="flex flex-col gap-4 rounded-lg border border-line-subtle bg-raised p-4 md:p-5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="video-source-title" className="type-body-m font-semibold text-fg">
-            Nguồn video
+            Nguồn video & Phụ đề
           </h2>
-          <span className="type-micro text-dim max-md:hidden">Nhúng: YouTube · Vimeo · file</span>
+          <Button variant="secondary" size="s" icon={<VideoIcon size={15} />} onClick={() => setPickerOpen(true)}>
+            {draft.video_asset_id ? "Đổi video từ thư viện" : "Chọn / Tạo Video Asset"}
+          </Button>
         </div>
+
+        {/* Linked Video Asset card */}
+        {draft.video_asset_id && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface p-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="type-label-s truncate text-fg">
+                  {activeAsset?.title ?? `Video Asset: ${draft.video_asset_id}`}
+                </span>
+                <span className="type-micro rounded-sm bg-raised px-1.5 py-0.5 text-dim">
+                  {activeAsset ? (activeAsset.provider === "youtube" ? "YouTube" : "HTML5") : "Đã gắn"}
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {publishedTracks.length > 0 ? (
+                  publishedTracks.map((t) => (
+                    <span
+                      key={t.lang}
+                      className="type-micro rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-300"
+                    >
+                      {t.lang.toUpperCase()} · v{t.published_version} Live
+                    </span>
+                  ))
+                ) : (
+                  <span className="type-micro text-dim">Chưa có phụ đề xuất bản</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href={videoEditPath(draft.video_asset_id)}
+                className="type-label-s inline-flex items-center gap-1 rounded-md border border-accent/50 bg-accent/10 px-3 py-1.5 text-accent hover:bg-accent/20"
+              >
+                Mở Subtitle Editor
+                <ExternalLinkIcon size={14} />
+              </Link>
+              <button
+                type="button"
+                onClick={() => set({ video_asset_id: null })}
+                className="type-micro rounded-sm px-2 py-1 text-dim hover:text-danger"
+              >
+                Gỡ liên kết
+              </button>
+            </div>
+          </div>
+        )}
+
         <Field
           label="Link video"
           value={draft.video_url}
@@ -62,6 +157,27 @@ export function VideoEditor({
           spellCheck={false}
           maxLength={LIMITS.url}
         />
+
+        {/* Clip range: start_seconds / end_seconds */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Bắt đầu từ giây (start_seconds · tuỳ chọn)"
+            value={draft.start_seconds != null ? String(draft.start_seconds) : ""}
+            onChange={(e) => set({ start_seconds: parseOptionalInt(e.target.value) })}
+            placeholder="VD: 0"
+            inputMode="numeric"
+            error={errors.get("start_seconds")}
+          />
+          <Field
+            label="Kết thúc tại giây (end_seconds · tuỳ chọn)"
+            value={draft.end_seconds != null ? String(draft.end_seconds) : ""}
+            onChange={(e) => set({ end_seconds: parseOptionalInt(e.target.value) })}
+            placeholder="VD: 300"
+            inputMode="numeric"
+            error={rangeInlineError ?? undefined}
+          />
+        </div>
+
         {preview?.type === "video" ? (
           <VideoPlayer key={preview.video_url} content={preview} title={title || "Video bài học"} />
         ) : (
@@ -71,7 +187,7 @@ export function VideoEditor({
         )}
         <p className="type-body-s flex items-start gap-2 text-dim">
           <InfoIcon size={16} className="mt-[2px] shrink-0" />
-          Chỉ YouTube, Vimeo và file video được nhúng; link khác không lưu được.
+          Chỉ YouTube, Vimeo và file video được nhúng; gắn Video Asset để hiển thị phụ đề song ngữ trên trang học viên.
         </p>
       </section>
 
@@ -98,6 +214,20 @@ export function VideoEditor({
       </section>
 
       <ResourcesPanel resources={draft.resources} errors={errors} onChange={(resources) => set({ resources })} />
+
+      <VideoAssetPickerSheet
+        open={pickerOpen}
+        defaultUrl={draft.video_url}
+        defaultTitle={title}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(video) => {
+          set({
+            video_asset_id: video.id,
+            video_url: video.source_url,
+          });
+          setPickerOpen(false);
+        }}
+      />
     </div>
   );
 }
