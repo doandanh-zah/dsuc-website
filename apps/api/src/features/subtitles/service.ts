@@ -95,7 +95,7 @@ async function videoUsageList(client: PoolClient, videoId: string) {
     source: string;
   }>(
     `SELECT l.id::text AS lesson_id, l.title AS lesson_title, l.kind AS lesson_kind,
-            c.id::text AS course_id, c.slug AS course_slug, c.title AS course_title, 'draft' AS source
+            c.id::text AS course_id, c.slug AS course_slug, COALESCE(c.draft->>'title', c.slug) AS course_title, 'draft' AS source
      FROM lessons l
      JOIN courses c ON c.id = l.course_id
      WHERE (l.content->>'video_asset_id' = $1)
@@ -104,7 +104,7 @@ async function videoUsageList(client: PoolClient, videoId: string) {
           ))
      UNION
      SELECT (elem.key)::text AS lesson_id, '' AS lesson_title, COALESCE(elem.value->'content'->>'type', '') AS lesson_kind,
-            c.id::text AS course_id, c.slug AS course_slug, c.title AS course_title, 'published' AS source
+            c.id::text AS course_id, c.slug AS course_slug, COALESCE(c.published->>'title', c.slug) AS course_title, 'published' AS source
      FROM courses c,
           LATERAL jsonb_each(COALESCE(c.published->'_academy'->'lessons', '{}'::jsonb)) elem
      WHERE c.published IS NOT NULL
