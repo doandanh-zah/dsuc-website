@@ -2,7 +2,7 @@
 
 Bảng tiến độ phía Frontend (`apps/web/`, khung monorepo, `legacy/`, deploy Vercel). Chỉ orchestrator Frontend cập nhật file này.
 
-Cập nhật: 2026-11-22
+Cập nhật: 2026-11-25
 
 Tiến độ tích hợp mới nhất ở mục **Bàn giao điều phối · 22/11/2026** cuối file; xem thêm [handoff tiếp tục](FE-ORCHESTRATOR-HANDOFF-2026-11-22.md). Bảng task và các checkpoint trước giữ lịch sử triển khai; trạng thái mock, môi trường và blocker cũ phải đọc cùng checkpoint mới. `contracts/openapi.yaml` hiện hành là nguồn chuẩn; số operation có code không thay thế nghiệm thu nghiệp vụ thật.
 
@@ -409,4 +409,22 @@ Branch `fe/admin-exercise-approvals`, theo backend #179 (`GET/POST /admin/exerci
 | Người tạo (tên + chip "Agent · tên client" nếu agent tạo) | `created_by { id, display_name }`, `created_via_agent { client_name } \| null` |
 | Cập nhật (thời điểm sửa gần nhất) | `updated_at` |
 | Đề bài, file mẫu (đang đọc thêm qua `/admin/tables/exercises`) | `description`, `files` trong item (tuỳ chọn, bớt một request) |
+
+## Cập nhật tích hợp · 25/11/2026
+
+Các đợt phát hành mới nhất đã merge lên `main` và deploy production (`dsuc.website`, `admin.dsuc.website`, `social.dsuc.website`):
+
+- **Đồng bộ hợp đồng** (PR #194 `52b6fd5`, PR #202 `97a952b`): cập nhật `apps/web/lib/api/learner-contract.json` và `learner-types.ts` qua `sync-learner-contract.mjs` theo `contracts/openapi.yaml` mới nhất (PR #188, #192, #196, #197, #200).
+- **DSUC Social (`social.dsuc.website`)** (PR #190 `e57cd93`, PR #202 `97a952b`):
+  - Dựng đủ toàn bộ màn theo Figma `Screens · Social` (`70:2`), gắn domain `https://social.dsuc.website` trên Vercel (`verified: true`), định tuyến host trong `proxy.ts`, phân quyền `SocialGuard` (`president`, `vice_president`, `media_lead`, thành viên ban Media, `corelead`).
+  - Rà khớp toàn bộ 19 endpoint Pha 1 (`PR #197`) cho `API_MOCK=0` (bỏ ngày/ID/bộ đếm mock cứng, khoá sửa bài `published`/`publishing`, chặn `Huỷ lên lịch` cho người không có quyền duyệt, đủ thông báo lỗi tiếng Việt cho mã lỗi Social).
+  - Nối 2 endpoint AI server-side Pha 2 (`PR #200`): `POST /social/agents/draft-caption` (panel soạn caption AI, điền `caption_shared` + `caption_overrides`, hiện `model` + `checks`, xử lý rõ `503 llm_not_configured` và `409 agent_paused`) và `POST /social/agents/suggest-schedule` (gợi ý khung giờ không trùng + hiện `rationale` và nguồn `LLM` / `Quy tắc lịch (fallback)`).
+  - Ảnh kiểm chứng 1440/390: `docs/qa/fe-social-app/`, `docs/qa/fe-social-live-ai/`.
+- **Song ngữ VI/EN & màn 403 hệ thống** (PR #193 `df537dd`): bật chuyển đổi VI/EN toàn site chính (`LocaleProvider` + `LocaleToggle`) và màn 403 theo Figma `77:2` / `77:49` gắn vào `AdminGuard`. Ảnh kiểm chứng: `docs/qa/fe-i18n-403/`.
+- **Admin · Duyệt bài code & câu chọn nhiều đáp án** (PR #199 `30b69c4`): nối Backend #187 (cột Người tạo + chip `Agent · <client>`, cột Cập nhật, đọc thẳng `description`/`files` từ item) và Backend #188 (`multi_choice` ở Admin soạn câu, bài học, bài test và kết quả). Ảnh kiểm chứng: `docs/qa/fe-academy-187-188/`.
+- **Admin · MCP `admin:write` & tạo sẵn thành viên** (PR #198 `10d9ee4`): cập nhật `/oauth/consent` và `/admin/agents` cho scope `admin:write` ("Toàn quyền Admin", giữ cảnh báo chống lừa consent và thu hẹp mục "Không được" còn "Ví và tài sản của bạn") khớp `AGENT_DEFAULT_SCOPE=admin:write` live; thêm badge "Chưa đăng nhập" (`privy_did === null`) và ngăn kéo "Thêm thành viên" (`POST /admin/users`) trên `/admin/users`. Ảnh kiểm chứng: `docs/qa/fe-admin-mcp-users/`.
+- **Admin · Audit log lọc phía server** (PR #203 `f77fa7c`): nối Backend PR #196, gửi query `via_agent` (`1`/`0`), `actor_user_id`, `table_name`, `action`, `since`, `until` (ISO 8601) lên `GET /admin/audit-log` kèm giữ nguyên phân trang cursor và xuất CSV theo bộ lọc hiện hành; mock phản chiếu cùng tham số.
+- **Kiểm tra sau phát hành**: `dsuc.website`, `dsuc.website/forbidden`, `admin.dsuc.website`, `/audit`, `/agents`, `/oauth/consent` (đủ `no-store`, `no-referrer`, `noindex`), `/exercise-approvals`, `social.dsuc.website`, `/posts/new`, `/agents` trả HTTP/2 200; CORS preflight `OPTIONS https://api.dsuc.website/social/workspace` từ `https://social.dsuc.website` trả 204.
+- **Còn chờ nghiệm thu thực tế trên production**: đăng nhập Privy và test toàn bộ luồng ghi thật trên `social.dsuc.website` (cần chủ dự án thêm `https://social.dsuc.website` vào Privy Allowed Origins nếu chưa thêm), Profile Projects CRUD, rút 0.001 SOL, hoàn thành 1 khoá + `/verify`, duyệt bài code và kết nối agent MCP `admin:write`. Playground grader (#56) tiếp tục giữ `grader_unavailable` theo chốt $0; gas/phí SOL ví nhúng để sau.
+
 
