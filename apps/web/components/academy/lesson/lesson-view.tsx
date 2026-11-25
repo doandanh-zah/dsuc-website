@@ -275,6 +275,8 @@ export function LessonView() {
     </div>
   );
 
+  const nextHref = lesson.next ? lessonHref(lesson.course_slug, lesson.next) : null;
+
   if (isReading && lesson.content.type === "reading") {
     const content = lesson.content;
     return (
@@ -296,7 +298,7 @@ export function LessonView() {
           </aside>
           <div className="flex min-w-0 flex-1 flex-col gap-8 md:gap-10">
             {header}
-            <ReadingLesson content={content} />
+            <ReadingLesson content={content} lessonId={lesson.id} nextLessonHref={nextHref} />
             {questions}
             {nav}
           </div>
@@ -317,7 +319,9 @@ export function LessonView() {
         {course && <CourseBar course={course} lessonId={lesson.id} copy={copy} className="lg:hidden" />}
         <div className="mx-auto flex w-full max-w-[1072px] flex-col gap-6 px-4 pt-6 pb-10 md:gap-8 md:px-12 md:pt-10">
           {header}
-          {lesson.content.type === "video" && <VideoLesson content={lesson.content} title={lesson.title} />}
+          {lesson.content.type === "video" && (
+            <VideoLesson content={lesson.content} title={lesson.title} lessonId={lesson.id} nextLessonHref={nextHref} />
+          )}
           {lesson.content.type === "slide" && <SlideLesson content={lesson.content} title={lesson.title} />}
           {lesson.content.type === "quiz" && lesson.content.intro && <p className="type-body-l text-soft">{lesson.content.intro}</p>}
           {questions}

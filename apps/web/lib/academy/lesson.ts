@@ -14,11 +14,25 @@ export const LESSON_PATHS = {
   lesson: (id: string) => `/lessons/${encodeURIComponent(id)}`,
   complete: (id: string) => `/lessons/${encodeURIComponent(id)}/complete`,
   answers: (id: string) => `/lessons/${encodeURIComponent(id)}/answers`,
+  subtitles: (id: string, params?: { videoAssetId?: string | null; langs?: string[]; clip?: boolean }) => {
+    const query = new URLSearchParams();
+    if (params?.videoAssetId) query.set("video_asset_id", params.videoAssetId);
+    if (params?.langs && params.langs.length > 0) query.set("langs", params.langs.join(","));
+    if (params?.clip) query.set("clip", "true");
+    const qs = query.toString();
+    return `/lessons/${encodeURIComponent(id)}/subtitles${qs ? `?${qs}` : ""}`;
+  },
 } as const;
 
 export type LessonLink = Contract.LessonRef;
 
 export type Resource = Contract.VideoContent["resources"][number];
+
+export type SubtitleTrackSummary = Contract.SubtitleTrackSummary;
+export type ReadingMediaItem = Contract.ReadingMediaItem;
+export type SubtitleCue = Contract.SubtitleCue;
+export type LessonSubtitleTrack = Contract.LessonSubtitleTrack;
+export type LessonSubtitlesResponse = Contract.LessonSubtitlesResponse;
 
 export type VideoContent = Contract.VideoContent;
 
@@ -115,19 +129,88 @@ function parseFile(v: unknown): CodeFile | null {
   };
 }
 
+const nonNegative = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null;
+
+const MEDIA_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+export function parseSubtitleTrackSummary(v: unknown): SubtitleTrackSummary | null {
+  if (!isRecord(v)) return null;
+  const lang = text(v.lang);
+  const label = text(v.label);
+  const updatedAt = text(v.updated_at);
+  const version = positive(v.version);
+  const cueCount = nonNegative(v.cue_count);
+  if (!lang || !label || !updatedAt || version == null || cueCount == null) return null;
+  return {
+    lang,
+    label,
+    is_default: v.is_default === true,
+    version,
+    cue_count: cueCount,
+    updated_at: updatedAt,
+  };
+}
+
+function parseReadingMediaItem(v: unknown): ReadingMediaItem | null {
+  if (!isRecord(v)) return null;
+  const mediaId = text(v.id);
+  const title = text(v.title);
+  const url = v.video_url === "about:blank" ? v.video_url : safeUrl(v.video_url);
+  if (!mediaId || !MEDIA_ID_RE.test(mediaId) || !title || !url) return null;
+  const item: ReadingMediaItem = {
+    id: mediaId,
+    title,
+    video_url: url,
+    poster_url: safeUrl(v.poster_url),
+  };
+  if (v.video_asset_id !== undefined) item.video_asset_id = text(v.video_asset_id);
+  if (v.start_seconds !== undefined) item.start_seconds = nonNegative(v.start_seconds);
+  if (v.end_seconds !== undefined) item.end_seconds = positive(v.end_seconds);
+  if (Array.isArray(v.subtitles)) item.subtitles = list(v.subtitles, parseSubtitleTrackSummary);
+  return item;
+}
+
 function parseContent(v: unknown): LessonContent | null {
   if (!isRecord(v)) return null;
   switch (v.type) {
     case "video": {
       // The mock uses the standard blank URI for media that has not been supplied.
       const url = v.video_url === "about:blank" ? v.video_url : safeUrl(v.video_url);
-      return url
-        ? { type: "video", video_url: url, poster_url: safeUrl(v.poster_url), summary: text(v.summary), resources: list(v.resources, parseResource) }
-        : null;
+      if (!url) return null;
+      const content: VideoContent = {
+        type: "video",
+        video_url: url,
+        poster_url: safeUrl(v.poster_url),
+        summary: text(v.summary),
+        resources: list(v.resources, parseResource),
+      };
+      if (v.video_asset_id !== undefined) content.video_asset_id = text(v.video_asset_id);
+      if (v.start_seconds !== undefined) content.start_seconds = nonNegative(v.start_seconds);
+      if (v.end_seconds !== undefined) content.end_seconds = positive(v.end_seconds);
+      if (Array.isArray(v.subtitles)) content.subtitles = list(v.subtitles, parseSubtitleTrackSummary);
+      return content;
     }
     case "reading": {
       const markdown = raw(v.markdown);
-      return markdown ? { type: "reading", markdown, files: list(v.files, parseFile).slice(0, 6) } : null;
+      if (!markdown) return null;
+      const content: ReadingContent = {
+        type: "reading",
+        markdown,
+        files: list(v.files, parseFile).slice(0, 6),
+      };
+      if (Array.isArray(v.media)) {
+        const seen = new Set<string>();
+        const media: ReadingMediaItem[] = [];
+        for (const item of list(v.media, parseReadingMediaItem)) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          media.push(item);
+          if (media.length >= 6) break;
+        }
+        content.media = media;
+      }
+      return content;
     }
     case "slide": {
       const pages = list(v.pages, (p) => {
@@ -214,7 +297,7 @@ export function parseLessonDetail(v: unknown): LessonDetail | null {
 // ---- Video ----
 
 export type VideoEmbed =
-  | { kind: "iframe"; src: string; thumbnail: string | null }
+  | { kind: "iframe"; src: string; thumbnail: string | null; provider?: "youtube" | "vimeo"; videoId?: string }
   | { kind: "file"; src: string }
   | { kind: "link"; src: string };
 
@@ -236,14 +319,27 @@ export function videoEmbed(url: string): VideoEmbed {
   if (yt && /^[\w-]{6,20}$/.test(yt)) {
     return {
       kind: "iframe",
-      src: `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0&cc_lang_pref=vi`,
+      provider: "youtube",
+      videoId: yt,
+      src: `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0&enablejsapi=1&cc_lang_pref=vi`,
       thumbnail: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`,
     };
   }
   const vimeo = host === "vimeo.com" ? /^\/(\d+)/.exec(u.pathname)?.[1] : host === "player.vimeo.com" ? /^\/video\/(\d+)/.exec(u.pathname)?.[1] : null;
-  if (vimeo) return { kind: "iframe", src: `https://player.vimeo.com/video/${vimeo}?autoplay=1`, thumbnail: null };
+  if (vimeo) return { kind: "iframe", provider: "vimeo", videoId: vimeo, src: `https://player.vimeo.com/video/${vimeo}?autoplay=1`, thumbnail: null };
   if (/\.(mp4|webm|ogg)$/i.test(u.pathname)) return { kind: "file", src: u.toString() };
   return { kind: "link", src: u.toString() };
+}
+
+/** Formats milliseconds into MM:SS or H:MM:SS for subtitle timestamps and segment badges. */
+export function formatTimestampMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 // ---- Reading ----
@@ -281,6 +377,12 @@ export function parseLineRef(href: string | undefined): LineRef | null {
   const to = Number(m[3] ?? m[2]);
   if (!from || !to) return null;
   return { file: m[1] ? decodeURIComponent(m[1]) : null, from: Math.min(from, to), to: Math.max(from, to) };
+}
+
+/** "#media:cpi-walkthrough" → "cpi-walkthrough"; null for any other link. */
+export function parseMediaRef(href: string | undefined): string | null {
+  const m = href && /^#media:([a-z0-9][a-z0-9_-]{0,63})$/.exec(href);
+  return m ? m[1] : null;
 }
 
 export function inRanges(line: number, ranges: number[][]): boolean {

@@ -3,6 +3,11 @@ import "server-only";
 // a real API never sends them to the browser (see lib/academy/lesson.ts).
 
 import type { CodeFile, LessonContent } from "@/lib/academy/lesson";
+import {
+  MOCK_HTML5_ASSET_ID,
+  MOCK_YOUTUBE_ASSET_ID,
+  mockSubtitleSummaries,
+} from "@/lib/api/mock-academy-subtitles";
 
 export type MockQuestion =
   | { id: string; type: "choice"; prompt: string; options: { id: string; text: string }[]; answer: string; explanation: string }
@@ -129,17 +134,72 @@ const MINT_QUESTIONS: MockQuestion[] = [
 ];
 
 const BODIES: Record<string, MockLessonBody> = {
+  "l-1-1": {
+    content: {
+      type: "video",
+      video_url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+      poster_url: "/images/mock/course-1.jpg",
+      video_asset_id: MOCK_HTML5_ASSET_ID,
+      start_seconds: 0,
+      end_seconds: null,
+      subtitles: mockSubtitleSummaries(MOCK_HTML5_ASSET_ID),
+      summary: "Tổng quan mô hình Account và Program trên Solana với phụ đề song ngữ Việt - Anh hỗ trợ chế độ Overlay và Docked.",
+      resources: [
+        { title: "Tài liệu Solana Accounts", url: "https://solana.com/docs/core/accounts", kind: "link" },
+      ],
+    },
+    questions: [MINT_QUESTIONS[0]],
+  },
+  "l-2-1": {
+    content: {
+      type: "video",
+      video_url: "https://www.youtube.com/watch?v=0P8JeL3TURU",
+      poster_url: null,
+      video_asset_id: MOCK_YOUTUBE_ASSET_ID,
+      start_seconds: 10,
+      end_seconds: 65,
+      subtitles: mockSubtitleSummaries(MOCK_YOUTUBE_ASSET_ID),
+      summary: "Giải thích Mint account, Associated Token Account (ATA) và cách xác thực chữ ký authority khi gọi CPI trên Solana.",
+      resources: [
+        { title: "Slide bài giảng (PDF)", url: "/images/mock/slides/token-account.pdf", kind: "pdf" },
+        { title: "Tài liệu SPL Token", url: "https://spl.solana.com/token", kind: "link" },
+      ],
+    },
+    questions: [MINT_QUESTIONS[0]],
+  },
   "l-2-2": {
     content: {
       type: "reading",
       files: [LIB_RS, CARGO_TOML, TEST_TS],
+      media: [
+        {
+          id: "cpi-walkthrough",
+          title: "Minh hoạ luồng gọi CPI token::mint_to",
+          video_url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+          poster_url: "/images/mock/course-1.jpg",
+          video_asset_id: MOCK_HTML5_ASSET_ID,
+          start_seconds: 0,
+          end_seconds: null,
+          subtitles: mockSubtitleSummaries(MOCK_HTML5_ASSET_ID),
+        },
+        {
+          id: "mint-recap",
+          title: "Ôn lại Mint & ATA (đoạn 00:10 – 00:52)",
+          video_url: "https://www.youtube.com/watch?v=0P8JeL3TURU",
+          poster_url: null,
+          video_asset_id: MOCK_YOUTUBE_ASSET_ID,
+          start_seconds: 10,
+          end_seconds: 52,
+          subtitles: mockSubtitleSummaries(MOCK_YOUTUBE_ASSET_ID),
+        },
+      ],
       markdown: `## Mint là gì
 
-Mỗi loại token trên Solana có một **Mint account** giữ tổng cung và quyền mint. Muốn tạo thêm token, chương trình phải gọi Token Program qua CPI.
+Mỗi loại token trên Solana có một **Mint account** giữ tổng cung và quyền mint. Muốn tạo thêm token, chương trình phải gọi Token Program qua CPI. Bạn có thể [xem lại đoạn Mint & ATA](#media:mint-recap) nếu cần ôn nhanh khái niệm.
 
 ## Gọi Token Program bằng CPI
 
-Ta dựng \`CpiContext\` từ account của Token Program và ba account liên quan: mint, tài khoản nhận và authority. Xem [dòng 10–15](#L10-15) ở panel code bên cạnh.
+Ta dựng \`CpiContext\` từ account của Token Program và ba account liên quan: mint, tài khoản nhận và authority. Xem [dòng 10–15](#L10-15) ở panel code bên cạnh hoặc [xem video minh hoạ CPI](#media:cpi-walkthrough).
 
 1. Lấy \`token_program\` làm chương trình được gọi.
 2. Truyền \`token::MintTo { mint, to, authority }\`.
