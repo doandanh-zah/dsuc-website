@@ -16,7 +16,7 @@ import { handleAdminCourses } from "./routes/admin-courses.ts";
 import { handleSubtitles } from "./routes/subtitles.ts";
 import { auditVia } from "./features/admin-users/audit.ts";
 import { toolByName } from "./features/agent-access/tools.ts";
-import { defaultAgentAccessConfig } from "./features/agent-access/config.ts";
+import { agentAccessConfig } from "./features/agent-access/config.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
 test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import, revisions/rollback, and MCP", async (t) => {
@@ -447,7 +447,7 @@ test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import,
 
   await t.test("Academy MCP tools run with via_client_id audit summary (no cues dump)", async () => {
     const adminAcc = (await db.query("SELECT * FROM users WHERE id = $1", [adminId])).rows[0];
-    const ctx = { db: runtime!, actor: adminId, account: adminAcc, config: defaultAgentAccessConfig() };
+    const ctx = { db: runtime!, actor: adminId, account: adminAcc, config: agentAccessConfig() };
 
     await auditVia.run({ clientId: oauthClientId }, async () => {
       const up = await toolByName.get("upsert_video")!.run(ctx, {
