@@ -17,7 +17,9 @@ describe("canonical Admin host routing", () => {
   });
   it.each([
     ["/", "/admin/content"], ["/users", "/admin/users"], ["/courses", "/admin/courses"],
-    ["/courses/c1", "/admin/course-edit"], ["/courses/c1/lessons/l1", "/admin/lesson-edit"], ["/courses/c1/lessons/l1/exercises/e1", "/admin/exercise-edit"], ["/badges/new", "/admin/badges/new"],
+    ["/courses/c1", "/admin/course-edit"], ["/courses/c1/lessons/l1", "/admin/lesson-edit"], ["/courses/c1/lessons/l1/exercises/e1", "/admin/exercise-edit"],
+    ["/videos", "/admin/videos"], ["/videos/v1", "/admin/video-edit"],
+    ["/badges/new", "/admin/badges/new"],
     ["/badges/edit?id=b1", "/admin/badges/edit?id=b1"], ["/missing", "/admin/missing"],
   ])("rewrites admin %s to the protected internal route", (path, expected) => {
     const r = response(`https://admin.dsuc.website${path}`);
@@ -50,6 +52,7 @@ describe("canonical Admin host routing", () => {
     expect(response("https://admin.dsuc.website/course-edit").headers.get("x-middleware-rewrite")).toBe("https://admin.dsuc.website/admin/__missing-route");
     expect(response("https://admin.dsuc.website/lesson-edit").headers.get("x-middleware-rewrite")).toBe("https://admin.dsuc.website/admin/__missing-route");
     expect(response("https://admin.dsuc.website/exercise-edit").headers.get("x-middleware-rewrite")).toBe("https://admin.dsuc.website/admin/__missing-route");
+    expect(response("https://admin.dsuc.website/video-edit").headers.get("x-middleware-rewrite")).toBe("https://admin.dsuc.website/admin/__missing-route");
   });
   it("uses only exact Host values when the framework URL contains its bind host", () => {
     expect(response("http://localhost:3451/admin/users", { host: "dsuc.website" }).headers.get("location")).toBe("https://admin.dsuc.website/users");

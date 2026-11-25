@@ -42,17 +42,42 @@ export const LIMITS = {
   intro: 20000,
   /** Code panel tabs the learner page shows (lib/academy/lesson.ts keeps the first 6). */
   files: 6,
+  /** Embedded video media items allowed in a reading lesson (backend max 6). */
+  media: 6,
+  mediaTitle: 200,
+  maxSeconds: 864000,
 } as const;
+
+export const MEDIA_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 /* ---------- editor drafts ---------- */
 
 export type ResourceKind = "pdf" | "github" | "link";
 export const RESOURCE_KINDS: readonly ResourceKind[] = ["pdf", "github", "link"];
 export type ResourceDraft = { title: string; url: string; kind: ResourceKind };
-export type VideoDraft = { type: "video"; video_url: string; poster_url: string; summary: string; resources: ResourceDraft[] };
+export type VideoDraft = {
+  type: "video";
+  video_url: string;
+  poster_url: string;
+  summary: string;
+  resources: ResourceDraft[];
+  video_asset_id?: string | null;
+  start_seconds?: number | null;
+  end_seconds?: number | null;
+};
+
+export type ReadingMediaDraft = {
+  id: string;
+  title: string;
+  video_asset_id: string | null;
+  video_url: string;
+  poster_url: string;
+  start_seconds: number | null;
+  end_seconds: number | null;
+};
 
 export type FileDraft = { name: string; path: string; language: string; code: string; highlight: [number, number][] };
-export type ReadingDraft = { type: "reading"; markdown: string; files: FileDraft[] };
+export type ReadingDraft = { type: "reading"; markdown: string; files: FileDraft[]; media?: ReadingMediaDraft[] };
 
 export type PageDraft = { image_url: string; alt: string };
 export type SlideDraft = { type: "slide"; pages: PageDraft[]; pdf_url: string };
@@ -62,6 +87,19 @@ export type QuizDraft = { type: "quiz"; intro: string };
 export type ContentDraft = VideoDraft | ReadingDraft | SlideDraft | QuizDraft;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const optSec = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) ? v : null;
+
+export function isSvgUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const u = new URL(trimmed);
+    return /\.svg$/i.test(decodeURIComponent(u.pathname));
+  } catch {
+    return /\.svg(?:[?#]|$)/i.test(trimmed);
+  }
+}
 
 function parseRanges(v: unknown): [number, number][] {
   if (!Array.isArray(v)) return [];
@@ -76,8 +114,19 @@ function parseRanges(v: unknown): [number, number][] {
 }
 
 export function emptyDraft(kind: ContentKind): ContentDraft {
-  if (kind === "video") return { type: "video", video_url: "", poster_url: "", summary: "", resources: [] };
-  if (kind === "reading") return { type: "reading", markdown: "", files: [] };
+  if (kind === "video") {
+    return {
+      type: "video",
+      video_url: "",
+      poster_url: "",
+      summary: "",
+      resources: [],
+      video_asset_id: null,
+      start_seconds: null,
+      end_seconds: null,
+    };
+  }
+  if (kind === "reading") return { type: "reading", markdown: "", files: [], media: [] };
   if (kind === "quiz") return { type: "quiz", intro: "" };
   return { type: "slide", pages: [], pdf_url: "" };
 }
@@ -102,6 +151,9 @@ export function parseContentDraft(kind: ContentKind, v: unknown): ContentDraft {
             kind: RESOURCE_KINDS.find((k) => k === r.kind) ?? "link",
           }))
         : [],
+      video_asset_id: text(v.video_asset_id),
+      start_seconds: optSec(v.start_seconds),
+      end_seconds: optSec(v.end_seconds),
     };
   }
   if (kind === "reading") {
@@ -115,6 +167,17 @@ export function parseContentDraft(kind: ContentKind, v: unknown): ContentDraft {
             language: str(f.language),
             code: str(f.code),
             highlight: parseRanges(f.highlight),
+          }))
+        : [],
+      media: Array.isArray(v.media)
+        ? v.media.filter(isRecord).map((m) => ({
+            id: str(m.id),
+            title: str(m.title),
+            video_asset_id: text(m.video_asset_id),
+            video_url: str(m.video_url),
+            poster_url: str(m.poster_url),
+            start_seconds: optSec(m.start_seconds),
+            end_seconds: optSec(m.end_seconds),
           }))
         : [],
     };
@@ -136,11 +199,14 @@ export function serializeContent(d: ContentDraft): Record<string, unknown> {
     const out: Record<string, unknown> = { type: "video", video_url: d.video_url.trim() };
     if (d.poster_url.trim()) out.poster_url = d.poster_url.trim();
     if (d.summary.trim()) out.summary = d.summary.trim();
+    if (d.video_asset_id?.trim()) out.video_asset_id = d.video_asset_id.trim();
+    if (d.start_seconds != null) out.start_seconds = d.start_seconds;
+    if (d.end_seconds != null) out.end_seconds = d.end_seconds;
     out.resources = d.resources.map((r) => ({ title: r.title.trim(), url: r.url.trim(), kind: r.kind }));
     return out;
   }
   if (d.type === "reading") {
-    return {
+    const out: Record<string, unknown> = {
       type: "reading",
       markdown: d.markdown.replace(/\r\n/g, "\n"),
       files: d.files.map((f) => {
@@ -152,6 +218,22 @@ export function serializeContent(d: ContentDraft): Record<string, unknown> {
         return file;
       }),
     };
+    const media = d.media ?? [];
+    if (media.length > 0) {
+      out.media = media.map((m) => {
+        const item: Record<string, unknown> = {
+          id: m.id.trim(),
+          title: m.title.trim(),
+          video_url: m.video_url.trim(),
+        };
+        if (m.video_asset_id?.trim()) item.video_asset_id = m.video_asset_id.trim();
+        if (m.poster_url.trim()) item.poster_url = m.poster_url.trim();
+        if (m.start_seconds != null) item.start_seconds = m.start_seconds;
+        if (m.end_seconds != null) item.end_seconds = m.end_seconds;
+        return item;
+      });
+    }
+    return out;
   }
   const out: Record<string, unknown> = {
     type: "slide",
@@ -247,7 +329,19 @@ export function contentProblems(d: ContentDraft): ContentProblem[] {
     const src = videoSource(d.video_url);
     if (src.kind === "empty") add("video_url", "Chưa có link video.");
     else if (src.kind === "invalid") add("video_url", `Link video: ${src.message.charAt(0).toLowerCase()}${src.message.slice(1)}`);
-    if (d.poster_url.trim()) checkUrl("poster_url", "Ảnh bìa", d.poster_url);
+    if (d.poster_url.trim()) {
+      checkUrl("poster_url", "Ảnh bìa", d.poster_url);
+      if (isSvgUrl(d.poster_url)) add("poster_url", "Ảnh bìa: không chấp nhận tệp .svg.");
+    }
+    if (d.start_seconds != null && (!Number.isInteger(d.start_seconds) || d.start_seconds < 0 || d.start_seconds > LIMITS.maxSeconds)) {
+      add("start_seconds", `Thời điểm bắt đầu phải là số nguyên từ 0 đến ${LIMITS.maxSeconds.toLocaleString("vi-VN")} giây.`);
+    }
+    if (d.end_seconds != null && (!Number.isInteger(d.end_seconds) || d.end_seconds < 1 || d.end_seconds > LIMITS.maxSeconds)) {
+      add("end_seconds", `Thời điểm kết thúc phải là số nguyên từ 1 đến ${LIMITS.maxSeconds.toLocaleString("vi-VN")} giây.`);
+    }
+    if (d.start_seconds != null && d.end_seconds != null && d.end_seconds <= d.start_seconds) {
+      add("end_seconds", "Thời điểm kết thúc phải lớn hơn thời điểm bắt đầu.");
+    }
     checkText("summary", "Tóm tắt", d.summary, LIMITS.summary);
     d.resources.forEach((r, i) => {
       const n = `Tài liệu ${i + 1}`;
@@ -276,6 +370,38 @@ export function contentProblems(d: ContentDraft): ContentProblem[] {
       if (!f.code.trim()) add(`files.${i}.code`, `${n}: chưa có code.`);
       else checkText(`files.${i}.code`, `${n}: code`, f.code, LIMITS.code);
       if (f.highlight.some(([a, b]) => a < 0 || b > LIMITS.line)) add(`files.${i}.highlight`, `${n}: số dòng tô từ 0 đến ${LIMITS.line}.`);
+    });
+    const media = d.media ?? [];
+    if (media.length > LIMITS.media) add("media", `Tối đa ${LIMITS.media} video nhúng trong một bài đọc.`);
+    const mediaIds = new Set<string>();
+    media.forEach((m, i) => {
+      const n = `Video nhúng ${i + 1}`;
+      const slug = m.id.trim();
+      if (!slug) add(`media.${i}.id`, `${n}: chưa có mã slug.`);
+      else if (!MEDIA_ID_PATTERN.test(slug)) add(`media.${i}.id`, `${n}: mã slug chỉ gồm chữ thường, số, '-' hoặc '_' (tối đa 64 ký tự, bắt đầu bằng chữ/số).`);
+      else if (mediaIds.has(slug)) add(`media.${i}.id`, `${n}: mã slug '${slug}' bị trùng.`);
+      if (slug) mediaIds.add(slug);
+
+      if (!m.title.trim()) add(`media.${i}.title`, `${n}: chưa có tiêu đề.`);
+      else checkText(`media.${i}.title`, `${n}: tiêu đề`, m.title, LIMITS.mediaTitle);
+
+      const src = videoSource(m.video_url);
+      if (src.kind === "empty") add(`media.${i}.video_url`, `${n}: chưa có link video.`);
+      else if (src.kind === "invalid") add(`media.${i}.video_url`, `${n}: ${src.message.charAt(0).toLowerCase()}${src.message.slice(1)}`);
+
+      if (m.poster_url.trim()) {
+        checkUrl(`media.${i}.poster_url`, `${n}: ảnh bìa`, m.poster_url);
+        if (isSvgUrl(m.poster_url)) add(`media.${i}.poster_url`, `${n}: ảnh bìa không chấp nhận tệp .svg.`);
+      }
+      if (m.start_seconds != null && (!Number.isInteger(m.start_seconds) || m.start_seconds < 0 || m.start_seconds > LIMITS.maxSeconds)) {
+        add(`media.${i}.start_seconds`, `${n}: thời điểm bắt đầu không hợp lệ.`);
+      }
+      if (m.end_seconds != null && (!Number.isInteger(m.end_seconds) || m.end_seconds < 1 || m.end_seconds > LIMITS.maxSeconds)) {
+        add(`media.${i}.end_seconds`, `${n}: thời điểm kết thúc không hợp lệ.`);
+      }
+      if (m.start_seconds != null && m.end_seconds != null && m.end_seconds <= m.start_seconds) {
+        add(`media.${i}.end_seconds`, `${n}: thời điểm kết thúc phải lớn hơn thời điểm bắt đầu.`);
+      }
     });
     return out;
   }

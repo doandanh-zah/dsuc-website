@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
       { source: "/admin/courses/:course/lessons/:lesson/exercises/:exercise", destination: "/admin/exercise-edit" },
       { source: "/admin/courses/:course/lessons/:lesson", destination: "/admin/lesson-edit" },
       { source: "/admin/courses/:course", destination: "/admin/course-edit" },
+      { source: "/admin/videos/:id", destination: "/admin/video-edit" },
       { source: "/social/plans/:id", destination: "/social/plan-view" },
       { source: "/social/posts/:id", destination: "/social/post-view" },
       { source: "/academy/:course/test/:test", destination: "/lesson-view" },

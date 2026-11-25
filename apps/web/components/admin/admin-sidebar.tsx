@@ -14,6 +14,7 @@ import {
   ShieldIcon,
   SparkleIcon,
   UsersIcon,
+  VideoIcon,
   ZapIcon,
   type IconProps,
 } from "@/components/ui/icons";
@@ -29,6 +30,7 @@ const ICONS: Record<AdminNavItem["icon"], (props: IconProps) => React.ReactNode>
   file: FileTextIcon,
   book: BookOpenIcon,
   code: CodeIcon,
+  video: VideoIcon,
   award: AwardIcon,
   sparkle: SparkleIcon,
   zap: ZapIcon,

@@ -42,6 +42,13 @@ const MESSAGES: Record<string, string> = {
   files_required: "Vui lòng chọn ít nhất một tệp ảnh hoặc video.",
   plan_required: "Vui lòng chọn kế hoạch hợp lệ.",
   post_not_found: "Bài đăng đã chọn không tồn tại.",
+  record_in_use: "Video đang được sử dụng trong bài học. Hãy gỡ liên kết khỏi bài học trước khi xoá.",
+  write_conflict: "Phụ đề vừa được chỉnh sửa ở nơi khác. Tải lại phiên bản mới nhất trước khi lưu.",
+  base_updated_at_required: "Thiếu mốc cập nhật (base_updated_at). Vui lòng tải lại trang.",
+  invalid_lang: "Mã ngôn ngữ không hợp lệ (ví dụ: vi, en, ja, zh-Hans).",
+  invalid_cues: "Dữ liệu phụ đề không hợp lệ. Vui lòng kiểm tra mốc thời gian và nội dung cue.",
+  invalid_shift: "Không thể dịch mốc thời gian vì sẽ tạo ra thời điểm âm (< 00:00).",
+  reference_track_not_found: "Không tìm thấy track ngôn ngữ tham chiếu để căn mốc thời gian.",
 };
 
 /** Unrecognised server prose never leaks into the UI. */
