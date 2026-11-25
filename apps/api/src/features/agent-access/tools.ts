@@ -10,6 +10,7 @@ import {
 import { approvalHint, exerciseApprovalState } from "../playground/approvals.ts";
 import { ACADEMY_SCOPE, scopeAllows, type AgentAccessConfig, type AgentScope } from "./config.ts";
 import { adminTools } from "./admin-tools.ts";
+import { subtitleAcademyTools } from "./subtitle-tools.ts";
 import { validate, type JsonSchema } from "./schema.ts";
 
 export interface ToolContext { db: RouteDatabase; actor: string; account: Account; config: AgentAccessConfig }
@@ -108,12 +109,24 @@ const infoProps: Record<string, JsonSchema> = {
 const contentSchema: JsonSchema = {
   description: "Lesson content object (or null to clear); its `type` must equal the lesson kind. All *_url values must be https.",
   anyOf: [
-    obj({ type: { enum: ["video"] }, video_url: { type: "string" }, poster_url: { type: "string" }, summary: { type: "string", maxLength: 20000 },
+    obj({ type: { enum: ["video"] }, video_url: { type: "string" }, poster_url: { type: ["string", "null"] }, summary: { type: ["string", "null"], maxLength: 20000 },
+      video_asset_id: { type: ["string", "null"], description: "Optional UUID from upsert_video." },
+      start_seconds: { type: ["integer", "null"], minimum: 0 },
+      end_seconds: { type: ["integer", "null"], minimum: 1 },
       resources: { type: "array", items: obj({ title: { type: "string", maxLength: 1000 }, url: { type: "string" }, kind: { enum: ["pdf", "github", "link"] } }, ["title", "url", "kind"]) } },
       ["type", "video_url", "resources"]),
     obj({ type: { enum: ["reading"] }, markdown: { type: "string", maxLength: 100000 },
-      files: { type: "array", items: obj({ name: { type: "string", maxLength: 200 }, path: { type: "string", maxLength: 1000 }, language: { type: "string", maxLength: 100 },
-        code: { type: "string", maxLength: 100000 }, highlight: { type: "array", items: { type: "array", items: { type: "integer" } } } }, ["name", "code"]) } },
+      files: { type: "array", items: obj({ name: { type: "string", maxLength: 200 }, path: { type: ["string", "null"], maxLength: 1000 }, language: { type: "string", maxLength: 100 },
+        code: { type: "string", maxLength: 100000 }, highlight: { type: "array", items: { type: "array", items: { type: "integer" } } } }, ["name", "code"]) },
+      media: { type: "array", maxItems: 6, items: obj({
+        id: { type: "string", pattern: "^[a-z0-9][a-z0-9_-]{0,63}$" },
+        title: { type: "string", minLength: 1, maxLength: 200 },
+        video_url: { type: "string" },
+        poster_url: { type: ["string", "null"] },
+        video_asset_id: { type: ["string", "null"] },
+        start_seconds: { type: ["integer", "null"], minimum: 0 },
+        end_seconds: { type: ["integer", "null"], minimum: 1 },
+      }, ["id", "title", "video_url"]) } },
       ["type", "markdown", "files"]),
     obj({ type: { enum: ["slide"] }, pages: { type: "array", items: obj({ image_url: { type: "string" }, alt: { type: "string", maxLength: 2000 } }, ["image_url"]) }, pdf_url: { type: "string" } },
       ["type", "pages"]),
@@ -374,11 +387,14 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
   },
 ];
 
-export const academyTools: ToolDef[] = rawAcademyTools.map((t) => ({
-  ...t,
-  scope: ACADEMY_SCOPE,
-  destructive: destructiveAcademyTools.has(t.name),
-}));
+export const academyTools: ToolDef[] = [
+  ...rawAcademyTools.map((t): ToolDef => ({
+    ...t,
+    scope: ACADEMY_SCOPE,
+    destructive: destructiveAcademyTools.has(t.name),
+  })),
+  ...subtitleAcademyTools,
+];
 export const tools: ToolDef[] = [...academyTools, ...adminTools];
 export const toolsForScope = (scope: AgentScope): ToolDef[] => tools.filter((t) => scopeAllows(scope, t.scope));
 export const toolByName = new Map(tools.map((t) => [t.name, t]));

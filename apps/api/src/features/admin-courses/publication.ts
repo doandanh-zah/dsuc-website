@@ -164,11 +164,34 @@ export async function buildPublication(
           shuffle_questions: test.shuffle_questions === true,
           questions_per_attempt: test.questions_per_attempt ?? null,
         };
-      } else
+      } else {
+        const c = source.content as Record<string, unknown> | null;
+        const referencedVideoIds: string[] = [];
+        if (c && typeof c === "object") {
+          if (typeof c.video_asset_id === "string") referencedVideoIds.push(c.video_asset_id);
+          if (Array.isArray(c.media)) {
+            for (const m of c.media) {
+              if (m && typeof m === "object" && typeof (m as Record<string, unknown>).video_asset_id === "string") {
+                referencedVideoIds.push((m as Record<string, unknown>).video_asset_id as string);
+              }
+            }
+          }
+        }
+        if (referencedVideoIds.length > 0) {
+          const uniqueIds = [...new Set(referencedVideoIds)];
+          const found = (await client.query<{ id: string }>(
+            "SELECT id::text FROM video_assets WHERE id = ANY($1::uuid[])",
+            [uniqueIds],
+          )).rows.map((r) => r.id);
+          if (found.length !== uniqueIds.length) {
+            invalidCourse("Referenced video_asset_id does not exist", `lessons.${lesson.id}`);
+          }
+        }
         snapshot._academy.lessons[lesson.id] = {
           content: source.content,
           questions: qs,
         };
+      }
     }
   }
   if (draft.certificate && finals !== 1)

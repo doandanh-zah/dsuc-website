@@ -688,7 +688,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal((await privy(users.second, `/oauth/requests/${request}/approve`, "POST")).status, 403);
   });
 
-  await t.test("admin:write scope exposes all 65 Admin tools across users, departments, roles, badges, content, CRUD, approvals, audit and connections", async () => {
+  await t.test("admin:write scope exposes all 80 Admin tools across users, departments, roles, badges, content, subtitles, CRUD, approvals, audit and connections", async () => {
     const pr = await http("/.well-known/oauth-protected-resource");
     assert.deepEqual(pr.body.scopes_supported, ["academy:write", "admin:write"]);
     // Combined scope string from MCP clients joining scopes_supported canonicalizes to admin:write.
@@ -703,7 +703,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
     assert.equal(list.body.result.tools.length, tools.length);
-    assert.equal(tools.length, 65);
+    assert.equal(tools.length, 80);
 
     // 1. Departments
     const dept = await call(token, "create_department", { name: "Builder" });
