@@ -343,6 +343,7 @@ test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import,
 
     const saved = await req(adminId, "PATCH", `/admin/courses/${courseId}`, {
       base_updated_at: createdCourse.body.updated_at,
+      certificate: false,
       chapters: [{
         id: chapterId,
         title: "Chapter 1",
