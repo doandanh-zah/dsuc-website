@@ -90,7 +90,7 @@ test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import,
     "INSERT INTO oauth_clients(id, client_name, redirect_uris) VALUES ($1, 'Subtitle Agent', '[\"https://agent.example/cb\"]'::jsonb)",
     [oauthClientId],
   );
-  await db.query("INSERT INTO tracks(key, name, sort_order) VALUES ('solana', 'Solana', 1) ON CONFLICT DO NOTHING");
+  await db.query("INSERT INTO tracks(key, title, sort_order) VALUES ('solana', 'Solana', 1) ON CONFLICT DO NOTHING");
 
   const noop: RouteHandler = async () => false;
   const app = createApp(
