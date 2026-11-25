@@ -4371,6 +4371,801 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/NotFound"
+  "/lessons/{id}/subtitles":
+    get:
+      tags:
+        - "Academy"
+      operationId: "getLessonSubtitles"
+      summary: "Fetch published subtitles for a video or reading lesson media item"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "video_asset_id"
+          in: "query"
+          required: false
+          description: "Optional for video lessons (defaults to lesson video_asset_id); required for reading lessons with media[]."
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "langs"
+          in: "query"
+          required: false
+          description: "Comma-separated BCP-47 language codes (e.g. vi,en). Defaults to all published tracks."
+          schema:
+            type: "string"
+        - name: "clip"
+          in: "query"
+          required: false
+          description: "When true, filter cues intersecting lesson [start_seconds, end_seconds] server-side."
+          schema:
+            type: "boolean"
+      responses:
+        "200":
+          description: "Published subtitle tracks with cues"
+          headers:
+            ETag:
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/LessonSubtitlesResponse"
+        "304":
+          description: "Not Modified (ETag matched If-None-Match)"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/admin/videos":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListVideos"
+      summary: "List shared Academy video assets"
+      parameters:
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "provider"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "youtube"
+              - "html5"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: "Video asset list"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminUpsertVideo"
+      summary: "Create or resolve a shared video asset by (provider, external_id)"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Resolved existing video asset"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "201":
+          description: "Created video asset"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/admin/videos/{id}":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminGetVideo"
+      summary: "Get video asset detail with tracks and lesson usages"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Video detail"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminUpdateVideo"
+      summary: "Update shared video asset metadata"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Updated video asset"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminDeleteVideo"
+      summary: "Delete an unreferenced video asset"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "204":
+          description: "Deleted"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+  "/admin/videos/{id}/subtitles/{lang}":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminGetSubtitleTrack"
+      summary: "Get draft and published metadata plus paginated cues for a subtitle track"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "start_ms"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 0
+        - name: "end_ms"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 0
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 0
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 500
+      responses:
+        "200":
+          description: "Subtitle track detail"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+    put:
+      tags:
+        - "Admin"
+      operationId: "adminPutSubtitleTrack"
+      summary: "Create or replace draft cues for a subtitle track (up to 2 MB body)"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Updated subtitle track draft"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "201":
+          description: "Created subtitle track draft"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminPatchSubtitleTrack"
+      summary: "Patch subtitle track metadata, individual cues, or shift timestamps"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Updated subtitle track draft"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminDeleteSubtitleTrack"
+      summary: "Delete a subtitle track and its revision history"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "204":
+          description: "Deleted"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/admin/videos/{id}/subtitles/{lang}/validate":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminValidateSubtitleTrack"
+      summary: "Validate draft cues and return structured errors and warnings"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Validation report"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/admin/videos/{id}/subtitles/{lang}/publish":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminPublishSubtitleTrack"
+      summary: "Publish draft cues as an immutable subtitle revision"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "base_updated_at"
+              properties:
+                base_updated_at:
+                  type: "string"
+                change_note:
+                  type: "string"
+      responses:
+        "200":
+          description: "Published revision summary"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+  "/admin/videos/{id}/subtitles/{lang}/revisions":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListSubtitleRevisions"
+      summary: "List immutable revision history for a subtitle track"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Revision list"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/admin/videos/{id}/subtitles/{lang}/revisions/{version}":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminGetSubtitleRevision"
+      summary: "Get a specific immutable subtitle revision with optional cue pagination"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "version"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 1
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 0
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 500
+      responses:
+        "200":
+          description: "Revision detail"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+  "/admin/videos/{id}/subtitles/{lang}/rollback":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminRollbackSubtitleTrack"
+      summary: "Append a new revision rolling back to a previous version"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "target_version"
+              properties:
+                target_version:
+                  type: "integer"
+                  minimum: 1
+                sync_draft:
+                  type: "boolean"
+                change_note:
+                  type: "string"
+      responses:
+        "200":
+          description: "Rolled back revision summary"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+  "/admin/videos/{id}/subtitles/{lang}/imports":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminStartSubtitleImport"
+      summary: "Start a staged chunked subtitle import session"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "201":
+          description: "Created import session"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}/chunks/{chunkIndex}":
+    put:
+      tags:
+        - "Admin"
+      operationId: "adminPutSubtitleImportChunk"
+      summary: "Idempotently upload a single staged subtitle import chunk"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "sessionId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "chunkIndex"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "payload"
+              properties:
+                payload:
+                  type: "string"
+                sha256:
+                  type: "string"
+      responses:
+        "200":
+          description: "Chunk stored"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}/commit":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCommitSubtitleImport"
+      summary: "Assemble, validate, and commit a staged subtitle import session into draft"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "sessionId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "Committed subtitle track draft"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+  "/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}":
+    delete:
+      tags:
+        - "Admin"
+      operationId: "adminAbortSubtitleImport"
+      summary: "Abort a staged subtitle import session and discard its chunks"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "lang"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "sessionId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "204":
+          description: "Aborted"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
 components:
   securitySchemes:
     privyBearer:
@@ -6149,6 +6944,31 @@ components:
               - "title"
               - "url"
               - "kind"
+        video_asset_id:
+          anyOf:
+            -
+              type: "string"
+              format: "uuid"
+            -
+              type: "null"
+        start_seconds:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+        end_seconds:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 1
+            -
+              type: "null"
+        subtitles:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubtitleTrackSummary"
       required:
         - "type"
         - "video_url"
@@ -6196,10 +7016,173 @@ components:
               - "language"
               - "code"
               - "highlight"
+        media:
+          type: "array"
+          maxItems: 6
+          items:
+            "$ref": "#/components/schemas/ReadingMediaItem"
       required:
         - "type"
         - "markdown"
         - "files"
+    SubtitleTrackSummary:
+      type: "object"
+      additionalProperties: false
+      properties:
+        lang:
+          type: "string"
+        label:
+          type: "string"
+        is_default:
+          type: "boolean"
+        version:
+          type: "integer"
+          minimum: 1
+        cue_count:
+          type: "integer"
+          minimum: 0
+        updated_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "lang"
+        - "label"
+        - "is_default"
+        - "version"
+        - "cue_count"
+        - "updated_at"
+    ReadingMediaItem:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+          pattern: "^[a-z0-9][a-z0-9_-]{0,63}$"
+        title:
+          type: "string"
+        video_url:
+          type: "string"
+          format: "uri"
+        poster_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        video_asset_id:
+          anyOf:
+            -
+              type: "string"
+              format: "uuid"
+            -
+              type: "null"
+        start_seconds:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+        end_seconds:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 1
+            -
+              type: "null"
+        subtitles:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubtitleTrackSummary"
+      required:
+        - "id"
+        - "title"
+        - "video_url"
+        - "poster_url"
+    SubtitleCue:
+      type: "object"
+      additionalProperties: false
+      properties:
+        start_ms:
+          type: "integer"
+          minimum: 0
+        end_ms:
+          type: "integer"
+          minimum: 1
+        text:
+          type: "string"
+        meta:
+          type: "object"
+          additionalProperties: true
+      required:
+        - "start_ms"
+        - "end_ms"
+        - "text"
+    LessonSubtitleTrack:
+      type: "object"
+      additionalProperties: false
+      properties:
+        lang:
+          type: "string"
+        label:
+          type: "string"
+        is_default:
+          type: "boolean"
+        version:
+          type: "integer"
+          minimum: 1
+        cue_count:
+          type: "integer"
+          minimum: 0
+        updated_at:
+          type: "string"
+          format: "date-time"
+        cues:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubtitleCue"
+      required:
+        - "lang"
+        - "label"
+        - "is_default"
+        - "version"
+        - "cue_count"
+        - "updated_at"
+        - "cues"
+    LessonSubtitlesResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        video_asset_id:
+          type: "string"
+          format: "uuid"
+        clip:
+          type: "boolean"
+        start_seconds:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 0
+            -
+              type: "null"
+        end_seconds:
+          anyOf:
+            -
+              type: "integer"
+              minimum: 1
+            -
+              type: "null"
+        tracks:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LessonSubtitleTrack"
+      required:
+        - "video_asset_id"
+        - "clip"
+        - "start_seconds"
+        - "end_seconds"
+        - "tracks"
     SlideContent:
       type: "object"
       additionalProperties: false

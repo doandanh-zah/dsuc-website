@@ -223,4 +223,30 @@ Công cụ nội bộ tại `https://social.dsuc.website`. Mọi endpoint `/soci
 | POST | `/social/channels/{key}/connect` | Approver | Kết nối / gia hạn kênh (`facebook`, `x`, `instagram`, `tiktok`, `linkedin`, `threads`). |
 | POST | `/social/channels/{key}/disconnect` | Approver | Ngắt kết nối kênh và tự động chuyển bài `scheduled` trên kênh đó về `draft`. |
 
+## DSUC Academy Multi-Language Subtitles (issue #201)
+
+Tài nguyên video dùng chung (`video_assets`) và phụ đề nhiều ngôn ngữ (`subtitle_tracks`) với lịch sử phiên bản bất biến (`subtitle_revisions`) và staged chunked import (`subtitle_import_sessions`, `subtitle_import_chunks`).
+
+- Mở rộng `VideoContent`: thêm trường optional `video_asset_id`, `start_seconds`, `end_seconds`, `subtitles: SubtitleTrackSummary[]`.
+- Mở rộng `ReadingContent`: thêm trường optional `media: ReadingMediaItem[]` (tối đa 6 video/bài đọc, mỗi item có `id` duy nhất và `subtitles: SubtitleTrackSummary[]`).
+- CORS hỗ trợ `If-None-Match` (request) và `ETag` (expose) cho `GET /lessons/{id}/subtitles`.
+- Body limit: `PUT /admin/videos/{id}/subtitles/{lang}` chấp nhận tối đa **2 MB** (tối đa 10.000 cue); `POST /mcp` giữ **256 KB** (dùng staged import với chunk ≤ 150 KB).
+
+| Method | Path | Access | Ghi chú |
+|---|---|---|---|
+| GET | `/lessons/{id}/subtitles` | Learner | Query `video_asset_id?`, `langs?`, `clip?` (`false` mặc định). Hỗ trợ `ETag`/`If-None-Match` (`304`). |
+| GET / POST | `/admin/videos` | Admin | Danh sách / tạo hoặc resolve theo `(provider, external_id)`. |
+| GET / PATCH / DELETE | `/admin/videos/{id}` | Admin | Chi tiết (kèm tracks & `usages[]`), sửa metadata, xoá (`409 record_in_use` nếu còn tham chiếu). |
+| GET / PUT / PATCH / DELETE | `/admin/videos/{id}/subtitles/{lang}` | Admin | Đọc (lọc/phân trang cue), ghi đè draft (tối đa 2 MB, hỗ trợ `cues[]` hoặc `raw_content` + `format`, `split_options`, `align_with_lang`), sửa cục bộ / `shift_ms`, xoá track. |
+| POST | `/admin/videos/{id}/subtitles/{lang}/validate` | Admin | Kiểm tra cấu trúc cue, trả danh sách errors & warnings. |
+| POST | `/admin/videos/{id}/subtitles/{lang}/publish` | Admin | Publish draft thành revision bất biến mới (`base_updated_at`, `change_note?`). |
+| GET | `/admin/videos/{id}/subtitles/{lang}/revisions` | Admin | Danh sách lịch sử phiên bản. |
+| GET | `/admin/videos/{id}/subtitles/{lang}/revisions/{version}` | Admin | Chi tiết 1 phiên bản (có phân trang `offset`/`limit`). |
+| POST | `/admin/videos/{id}/subtitles/{lang}/rollback` | Admin | Append revision mới quay lại `target_version` (`sync_draft?`, `change_note?`). |
+| POST | `/admin/videos/{id}/subtitles/{lang}/imports` | Admin | Mở phiên staged chunked import. |
+| PUT | `/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}/chunks/{chunkIndex}` | Admin | Tải 1 chunk (idempotent theo `(sessionId, chunkIndex)`). |
+| POST | `/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}/commit` | Admin | Ghép chunk, parse/validate và ghi nguyên tử vào draft. |
+| DELETE | `/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}` | Admin | Huỷ phiên import và xoá các chunk tạm. |
+
+
 
