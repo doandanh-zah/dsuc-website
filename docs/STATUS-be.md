@@ -2,6 +2,12 @@
 
 Cập nhật 2026-11-26 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Kiểu Fetch trong bước đóng gói Function · 26/11/2026
+
+- Tái hiện chẩn đoán `Response` của bộ biên dịch Function: language-service host không phân giải realpath của symlink pnpm nên không tìm thấy `undici-types` gián tiếp dưới `@types/node`; cùng chương trình với realpath có 0 chẩn đoán.
+- Entry `api/index.js` nạp `dist/vercel/src/vercel-handler.js` do `build:vercel` tạo; giữ kiểm tra kiểu Node 22 của repo trước khi đóng gói và dùng JavaScript đã biên dịch trong Function. Giữ cổng cấu hình bắt buộc, rewrite, vùng `sin1`, thời lượng 60 giây và lịch publisher.
+- Regression test biên dịch vào thư mục tạm, nạp entry thật với TypeScript loader bị tắt và xác nhận HTTP `503 service_unavailable` khi cổng cấu hình chưa bật. Kết quả test/CI và deployment được ghi trong PR tương ứng.
+
 ## DSUC Social Pha 3 (`social.dsuc.website`, issue #191) · 26/11/2026
 
 - **OAuth 2.0 + PKCE + mã hoá token AES-256-GCM**: bổ sung `POST /social/channels/{key}/oauth/start` và `POST /social/channels/{key}/oauth/callback` (Approver-only) cho 6 kênh (`x`, `facebook`, `instagram`, `linkedin`, `tiktok`, `threads`). Token được mã hoá AES-256-GCM với `SOCIAL_TOKEN_ENCRYPTION_KEY` (AAD gắn theo kênh) vào `dsuc.social_channels.encrypted_credentials` (không cần migration mới); tuyệt đối không trả token hay ghi vào `audit_log`.

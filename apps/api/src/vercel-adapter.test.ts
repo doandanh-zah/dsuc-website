@@ -7,7 +7,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -406,34 +406,66 @@ test("optional pool settings validate bounds without replacing TLS/private conte
     await unchanged.end();
   }
 });
-test("pilot entry/config typecheck and preserve a separate native entry without automatic opt-in", () => {
+test("native entry runs the checked JavaScript build without a TypeScript loader or automatic opt-in", () => {
   const config = JSON.parse(
     readFileSync(new URL("../vercel.json", import.meta.url), "utf8"),
   );
-  assert.deepEqual(config.functions, { "api/index.ts": { maxDuration: 60 } });
+  assert.deepEqual(config.functions, { "api/index.js": { maxDuration: 60 } });
   assert.deepEqual(config.rewrites, [
     { source: "/(.*)", destination: "/api/index" },
   ]);
   assert.equal(config.env?.DSUC_VERCEL_PILOT, undefined);
   assert.deepEqual(config.regions, ["sin1"]);
-  const entry = readFileSync(
-    new URL("../api/index.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(entry, /vercel-handler/);
-  assert.doesNotMatch(entry, /server\.ts|\.listen\(/);
   const require = createRequire(import.meta.url);
-  const checked = spawnSync(
-    process.execPath,
-    [
-      require.resolve("typescript/bin/tsc"),
-      "-p",
-      fileURLToPath(new URL("../tsconfig.vercel.json", import.meta.url)),
-      "--noEmit",
-      "--pretty",
-      "false",
-    ],
-    { encoding: "utf8", timeout: 30000 },
-  );
-  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  const scratchParent = new URL("../.vercel/", import.meta.url);
+  mkdirSync(scratchParent, { recursive: true });
+  const scratch = mkdtempSync(new URL("entry-test-", scratchParent));
+  try {
+    const checked = spawnSync(
+      process.execPath,
+      [
+        require.resolve("typescript/bin/tsc"),
+        "-p",
+        fileURLToPath(new URL("../tsconfig.vercel.json", import.meta.url)),
+        "--outDir", `${scratch}/dist/vercel`,
+        "--noEmitOnError",
+        "--pretty", "false",
+      ],
+      { encoding: "utf8", timeout: 30000 },
+    );
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+    mkdirSync(`${scratch}/api`);
+    copyFileSync(new URL("../api/index.js", import.meta.url), `${scratch}/api/index.js`);
+    const executed = spawnSync(
+      process.execPath,
+      ["--no-experimental-strip-types", "--input-type=module", "-e", `
+        import assert from 'node:assert/strict';
+        import { createServer } from 'node:http';
+        import { once } from 'node:events';
+        import handler from './api/index.js';
+        import { vercelHandler } from './dist/vercel/src/vercel-handler.js';
+        assert.equal(handler, vercelHandler);
+        const server = createServer(handler);
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        try {
+          const response = await fetch('http://127.0.0.1:' + server.address().port + '/health');
+          assert.equal(response.status, 503);
+          assert.equal((await response.json()).error.code, 'service_unavailable');
+        } finally {
+          server.closeAllConnections();
+          await new Promise(resolve => server.close(resolve));
+        }
+      `],
+      {
+        cwd: scratch,
+        env: { ...process.env, DSUC_VERCEL_PILOT: "", NODEJS_HELPERS: "", NODE_OPTIONS: "" },
+        encoding: "utf8",
+        timeout: 30000,
+      },
+    );
+    assert.equal(executed.status, 0, executed.stdout + executed.stderr);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });

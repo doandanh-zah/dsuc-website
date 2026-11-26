@@ -4,6 +4,6 @@
     "rootDir": ".",
     "outDir": "dist/vercel"
   },
-  "include": ["src/**/*.ts", "api/**/*.ts"],
+  "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

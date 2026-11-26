@@ -4,7 +4,7 @@
   "buildCommand": "pnpm run build:vercel",
   "outputDirectory": "public",
   "functions": {
-    "api/index.ts": {
+    "api/index.js": {
       "maxDuration": 60
     }
   },
