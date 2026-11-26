@@ -597,7 +597,7 @@ export async function runScheduledSocialPublish(
         );
         await client.query(
           `INSERT INTO social_agent_logs (agent_id, status, text)
-           VALUES ('publisher', 'ok', $1)`,
+           VALUES ('publisher', 'published', $1)`,
           [`Đã đăng "${post.title}" lên ${channelList}`],
         );
         await client.query(
@@ -637,7 +637,7 @@ export async function runScheduledSocialPublish(
         );
         await client.query(
           `INSERT INTO social_agent_logs (agent_id, status, text)
-           VALUES ('publisher', 'error', $1)`,
+           VALUES ('publisher', 'failed', $1)`,
           [`Lỗi đăng "${post.title}": ${summary}`],
         );
         await client.query(
