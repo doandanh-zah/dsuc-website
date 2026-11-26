@@ -14,7 +14,7 @@ import { getCommonCopy, getMemberNav } from "@/lib/i18n/common";
 import { getHomeCopy } from "@/lib/i18n/home";
 import { getLandingCopy } from "@/lib/i18n/landing";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
-import { displayName } from "@/lib/members/labels";
+import { shortGreetingName } from "@/lib/members/labels";
 
 const rule = "h-px min-w-0 flex-1 bg-line";
 
@@ -60,7 +60,7 @@ export function HomeHero({ id }: { id: string }) {
   const { locale } = useLocale();
   const copy = getHomeCopy(locale).hero;
   const landingHero = getLandingCopy(locale).hero;
-  const name = displayName(me, copy.guestFallbackName);
+  const name = shortGreetingName(me, copy.guestFallbackName);
 
   return (
     <section
