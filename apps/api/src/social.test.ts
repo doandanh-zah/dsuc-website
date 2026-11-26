@@ -619,7 +619,7 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
       caption_shared: "DSUC auto-publish test tweet!",
       caption_overrides: {},
       media_ids: [],
-      submit_for_approval: true,
+      submit_for_review: true,
     });
     assert.equal(duePostRes.status, 201);
     const duePostId = duePostRes.body.id;
@@ -669,7 +669,7 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
       caption_shared: "This should fail with 401",
       caption_overrides: {},
       media_ids: [],
-      submit_for_approval: true,
+      submit_for_review: true,
     });
     assert.equal(failPostRes.status, 201);
     const failPostId = failPostRes.body.id;
