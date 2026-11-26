@@ -2,7 +2,9 @@
 
 Canonical machine-readable source: [`contracts/openapi.yaml`](../contracts/openapi.yaml).
 Target API: `https://api.dsuc.website`; local `http://localhost:4000`.
-**Documentation only**: these endpoints are not yet implemented or deployed. The first implementation is B1 (#20); authenticated service behavior is B2 (#21).
+Implementation coverage is tracked in [`BE-OPERATION-COVERAGE.md`](BE-OPERATION-COVERAGE.md), with deployment and acceptance evidence in [`STATUS-be.md`](STATUS-be.md).
+
+The Vercel Function entry `apps/api/api/index.js` loads the JavaScript emitted by `build:vercel`. The build checks the TypeScript API before function packaging; the endpoint paths and authentication rules below also apply to that entry.
 
 ## Rules shared by every endpoint
 
