@@ -1,12 +1,16 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { PoolClient } from "pg";
 import type { Account } from "../../accounts.ts";
-import { isAdmin } from "../../accounts.ts";
+import { isAdmin, toMe } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import { AdminInputError } from "./common.ts";
 
 export const accountColumns = `id::text,privy_did,email,handle,display_name,avatar_url,socials,solana_address,
  role,position,department,title,bio,skills,show_wallet,member_number,status,lock_reason,created_at`;
+export const toAdminUser = (account: Account, featured: boolean) => ({
+  ...toMe(account),
+  featured,
+});
 export interface AuditEvent {
   actorId: string;
   action: string;

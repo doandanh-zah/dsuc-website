@@ -1,6 +1,13 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-26 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-27 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## Admin chọn thành viên nổi bật (issue #219) · 27/11/2026
+
+- Mở rộng `AdminUser` với boolean `featured` và `AdminUserPatch` với `featured?: boolean`; áp dụng cho HTTP Admin và tool `update_user` của MCP. Admin được chọn/gỡ chính mình nhưng các rào self role/position, self-lock và last-admin giữ nguyên.
+- `featured=true` chỉ nhận user active, role member/mentor, handle hợp lệ và có `member_number`; lỗi trả 422 `featured_ineligible`, field `featured`. `featured=false` vẫn gỡ được user đã mất eligibility. Request lặp là no-op; thêm lại append cuối theo `sort_order` ổn định.
+- Mỗi thay đổi thật ghi audit `create`/`delete` trên `featured_members` cùng transaction. Public `GET /members/featured` tiếp tục lọc eligibility nên role/status/profile thay đổi không làm lộ user không hợp lệ.
+- Không cần migration: dùng bảng `dsuc.featured_members` hiện hữu; không seed hoặc tự chọn user production.
 
 ## Kiểu Fetch trong bước đóng gói Function · 26/11/2026
 

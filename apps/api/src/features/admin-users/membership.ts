@@ -1,11 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import { isAdmin, toMe, type Account } from "../../accounts.ts";
+import { isAdmin, type Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
-import { accountColumns, withAdminTransaction, writeAudit } from "./audit.ts";
+import {
+  accountColumns,
+  toAdminUser,
+  withAdminTransaction,
+  writeAudit,
+} from "./audit.ts";
 import { reconcileForUser } from "../admin-badges/service.ts";
 import {
   AdminInputError,
+  bool,
   integer,
   invalid,
   missing,
@@ -59,6 +65,7 @@ export function validateUserPatch(input: unknown) {
       "position",
       "department",
       "member_number",
+      "featured",
       "note",
     ]),
     out: Record<string, unknown> = {};
@@ -76,6 +83,7 @@ export function validateUserPatch(input: unknown) {
     } else if (key === "department") out[key] = opaque(value, key);
     else if (key === "member_number")
       out[key] = value === null ? null : integer(value, key);
+    else if (key === "featured") out[key] = bool(value, key);
     else out[key] = text(value, key, 300, true);
   }
   return out;
@@ -316,6 +324,80 @@ async function updateUserInTransaction(
   await reconcileForUser(client, id, new Date());
   return updated;
 }
+async function featuredState(client: PoolClient, id: string) {
+  return Boolean(
+    (
+      await client.query(
+        "SELECT 1 FROM featured_members WHERE user_id=$1",
+        [id],
+      )
+    ).rowCount,
+  );
+}
+async function setFeaturedInTransaction(
+  client: PoolClient,
+  actorId: string,
+  account: Account,
+  featured: boolean,
+  note: string | null,
+) {
+  const existing = (
+    await client.query<{ sort_order: number }>(
+      "SELECT sort_order FROM featured_members WHERE user_id=$1 FOR UPDATE",
+      [account.id],
+    )
+  ).rows[0];
+  if (featured) {
+    if (
+      account.status !== "active" ||
+      !["member", "mentor"].includes(account.role) ||
+      account.handle === null ||
+      !handlePattern.test(account.handle) ||
+      account.member_number === null
+    )
+      throw new AdminInputError(
+        422,
+        "featured_ineligible",
+        "Featured members must be active members or mentors with a valid handle and membership number",
+        "featured",
+      );
+    if (existing) return true;
+    const inserted = (
+      await client.query<{ sort_order: number }>(
+        `INSERT INTO featured_members(user_id,sort_order)
+         SELECT $1,coalesce(max(sort_order),0)+1 FROM featured_members
+         RETURNING sort_order`,
+        [account.id],
+      )
+    ).rows[0]!;
+    await writeAudit(client, {
+      actorId,
+      action: "create",
+      table: "featured_members",
+      recordId: account.id,
+      before: null,
+      after: {
+        user_id: account.id,
+        sort_order: inserted.sort_order,
+        ...(note !== null ? { note } : {}),
+      },
+    });
+    return true;
+  }
+  if (!existing) return false;
+  await client.query("DELETE FROM featured_members WHERE user_id=$1", [
+    account.id,
+  ]);
+  await writeAudit(client, {
+    actorId,
+    action: "delete",
+    table: "featured_members",
+    recordId: account.id,
+    before: { user_id: account.id, sort_order: existing.sort_order },
+    after: note !== null ? { note } : null,
+  });
+  return false;
+}
 export async function createUser(
   db: RouteDatabase,
   actorId: string,
@@ -386,7 +468,7 @@ export async function createUser(
     ? text(b.note, "note", 300, true)
     : null;
 
-  return toMe(
+  return toAdminUser(
     await withAdminTransaction(db, actorId, async (client) => {
       if (department !== null) {
         const exists = await client.query(
@@ -476,6 +558,7 @@ export async function createUser(
       await reconcileForUser(client, created.id, new Date());
       return created;
     }),
+    false,
   );
 }
 export async function patchUser(
@@ -485,11 +568,37 @@ export async function patchUser(
   input: unknown,
 ) {
   const patch = validateUserPatch(input);
-  return toMe(
-    await withAdminTransaction(db, actorId, (c) =>
-      updateUserInTransaction(c, actorId, id, patch),
-    ),
-  );
+  return withAdminTransaction(db, actorId, async (client) => {
+    const hasFeatured = Object.hasOwn(patch, "featured");
+    const membershipPatch = Object.fromEntries(
+      Object.entries(patch).filter(([key]) => key !== "featured"),
+    );
+    const changesMembership = [
+      "role",
+      "position",
+      "department",
+      "member_number",
+    ].some((key) => Object.hasOwn(membershipPatch, key));
+    const account =
+      changesMembership || (!hasFeatured && Object.hasOwn(patch, "note"))
+        ? await updateUserInTransaction(
+            client,
+            actorId,
+            id,
+            membershipPatch,
+          )
+        : await user(client, id);
+    const featured = hasFeatured
+      ? await setFeaturedInTransaction(
+          client,
+          actorId,
+          account,
+          patch.featured as boolean,
+          typeof patch.note === "string" ? patch.note : null,
+        )
+      : await featuredState(client, id);
+    return toAdminUser(account, featured);
+  });
 }
 export async function setLocked(
   db: RouteDatabase,
@@ -542,7 +651,7 @@ export async function setLocked(
       },
     });
     if (!locked) await reconcileForUser(client, id, new Date());
-    return toMe(result);
+    return toAdminUser(result, await featuredState(client, id));
   });
 }
 export async function listDepartments(db: RouteDatabase) {

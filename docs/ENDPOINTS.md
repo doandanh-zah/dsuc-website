@@ -96,9 +96,9 @@ Empty arrays are valid; Frontend hides empty landing sections. Never insert gues
 
 | Method | Path | Access | Request | Response |
 |---|---|---|---|---|
-| GET | `/admin/users` | Admin | `cursor, limit` | 200 `{items:AdminUser[],next_cursor,total}` |
-| POST | `/admin/users` | Admin | `AdminUserCreate` (`email` bắt buộc) | 201 `AdminUser` (`privy_did: null`) + audit; tự khớp khi user đăng nhập Privy bằng email đó |
-| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch` | 200 `AdminUser` + audit |
+| GET | `/admin/users` | Admin | `cursor, limit` | 200 `{items:AdminUser[],next_cursor,total}`; mỗi user có `featured` |
+| POST | `/admin/users` | Admin | `AdminUserCreate` (`email` bắt buộc) | 201 `AdminUser` (`privy_did: null`, `featured:false`) + audit; tự khớp khi user đăng nhập Privy bằng email đó |
+| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch`, gồm `featured?: boolean` | 200 `AdminUser` + audit cho mỗi thay đổi thật |
 | GET | `/admin/schema` | Admin | — | 200 `AdminSchema`, allowlisted tables and fields |
 | GET | `/admin/tables/{table}` | Admin | `cursor, limit` | 200 `{items,next_cursor}` |
 | POST | `/admin/tables/{table}` | Admin | `AdminRecord` | 201 `AdminRecord` + audit |
@@ -163,6 +163,7 @@ The following paths extend the B0 contract to match merged Frontend screens. **T
 - `AdminAudit.actor_user_id` remains required and accepts string or null. A null actor denotes an automated system event, never a fabricated Privy user or human administrator. The database privately enforces user/non-null versus system/null attribution; `actor_source` is not a response field. Audit history remains append-only.
 
 - `AdminUserPatch.member_number` accepts null or a positive integer (minimum 1), matching database membership-number uniqueness and validation. Zero is rejected with 422 and `error.field=member_number`. This corrects the Admin write constraint only; learner response schemas are unchanged.
+- `AdminUser.featured` phản ánh bản ghi curated trong `featured_members`, kể cả khi user hiện không còn đủ điều kiện public. `AdminUserPatch.featured=true` chỉ nhận user `active`, role `member|mentor`, handle hợp lệ và `member_number` khác null; vi phạm trả 422 `featured_ineligible` với `error.field=featured`. `featured=false` luôn được phép, kể cả khi user đã mất eligibility. Thêm lại sau khi gỡ được append cuối danh sách; request lặp không đổi thứ tự và không tạo audit thừa. Homepage tiếp tục chỉ đọc `GET /members/featured` và lọc eligibility hiện hành.
 - `Me` accepts optional response fields `status=active|locked` and `lock_reason`. A locked account cannot access any protected endpoint: 403 `account_locked`. `AdminUserPatch.note` is optional for audit. The error envelope also supports optional `error.field` for associating validation failures with form controls.
 - `BadgeInput` and `BadgePatch` differ: the latter accepts a subset of fields. Badges must never be automatically awarded based only on client-provided signals; all course progress and role conditions must be checked server-side. Hidden badges are not awarded again; `public=false` badges are never returned on another member's profile.
 - Uploaded partner logo URLs containing `.svg` as the path extension are rejected by the Backend validation. Do not fetch arbitrary URL content server-side without SSRF controls.

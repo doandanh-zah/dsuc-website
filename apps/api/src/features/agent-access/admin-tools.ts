@@ -225,9 +225,10 @@ export const adminTools: ToolDef[] = [
       position: positionEnum,
       department: { type: ["string", "null"], maxLength: 1000 },
       member_number: { type: ["integer", "null"], minimum: 1 },
+      featured: { type: "boolean", description: "Add or remove the user from the curated homepage featured list. Adding requires an active member/mentor with a valid handle and member number." },
       note: { type: ["string", "null"], maxLength: 300, description: "Optional audit note." },
     }, ["user_id"]),
-    description: "Update a user's role, position, department, or member_number. Enforces self_change (cannot change own role/position), last_admin protection, position_requires_member, media_lead sync, audit, and auto-badge reconciliation.",
+    description: "Update a user's role, position, department, member_number, or curated homepage featured state. Enforces self_change (cannot change own role/position), last_admin protection, featured eligibility, position_requires_member, media_lead sync, audit, and auto-badge reconciliation.",
     run: (ctx, a) => patchUser(ctx.db, ctx.actor, idOf(a, "user_id"), without(a, "user_id")),
   },
   {

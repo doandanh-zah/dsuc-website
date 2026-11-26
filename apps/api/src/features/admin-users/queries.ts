@@ -1,6 +1,6 @@
-import { toMe, type Account } from "../../accounts.ts";
+import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
-import { accountColumns } from "./audit.ts";
+import { accountColumns, toAdminUser } from "./audit.ts";
 import {
   cursorScope,
   cursorTime,
@@ -67,8 +67,9 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
       )
     ).rows[0]!.n;
     const rows = (
-      await c.query<Account & { cursor_at: string }>(
-        `SELECT ${accountColumns},${cursorTime("created_at")} AS cursor_at FROM users WHERE ${where}
+      await c.query<Account & { cursor_at: string; featured: boolean }>(
+        `SELECT ${accountColumns},EXISTS(SELECT 1 FROM featured_members f WHERE f.user_id=users.id) AS featured,
+        ${cursorTime("created_at")} AS cursor_at FROM users WHERE ${where}
       AND ($6::timestamptz IS NULL OR (created_at,id)<($6,$7::uuid)) ORDER BY created_at DESC,id DESC LIMIT $8`,
         [...values, cursor?.at ?? null, cursor?.id ?? null, limit + 1],
       )
@@ -77,7 +78,7 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     const items = rows.slice(0, limit),
       last = items.at(-1);
     return {
-      items: items.map(toMe),
+      items: items.map((row) => toAdminUser(row, row.featured)),
       next_cursor:
         rows.length > limit && last ? encodeCursor(scope, last) : null,
       total,
