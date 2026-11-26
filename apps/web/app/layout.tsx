@@ -8,6 +8,12 @@ import "./globals.css";
 const title = "DSUC — Cộng đồng builder Solana tại Đà Nẵng";
 const description =
   "DUT Superteam University Club: CLB sinh viên Solana của Đại học Bách khoa – Đại học Đà Nẵng. Cùng nhau học, build và ship sản phẩm trên Solana, không cần kinh nghiệm.";
+const defaultOgImage = {
+  url: "/images/act-08.jpg",
+  width: 1500,
+  height: 845,
+  alt: "DSUC — DUT Superteam University Club tại Đại học Bách khoa Đà Nẵng",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -20,9 +26,15 @@ export const metadata: Metadata = {
     url: "/",
     title,
     description,
+    images: [defaultOgImage],
   },
-  // Images come from app/opengraph-image.tsx and app/twitter-image.tsx.
-  twitter: { card: "summary_large_image", site: "@dsuc_sol", title, description },
+  twitter: {
+    card: "summary_large_image",
+    site: "@dsuc_sol",
+    title,
+    description,
+    images: [defaultOgImage],
+  },
   applicationName: "DSUC",
 };
 
