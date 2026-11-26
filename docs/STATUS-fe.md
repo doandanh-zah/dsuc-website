@@ -427,4 +427,11 @@ Các đợt phát hành mới nhất đã merge lên `main` và deploy productio
 - **Kiểm tra sau phát hành**: `dsuc.website`, `dsuc.website/forbidden`, `admin.dsuc.website`, `/audit`, `/agents`, `/oauth/consent` (đủ `no-store`, `no-referrer`, `noindex`), `/exercise-approvals`, `social.dsuc.website`, `/posts/new`, `/agents` trả HTTP/2 200; CORS preflight `OPTIONS https://api.dsuc.website/social/workspace` từ `https://social.dsuc.website` trả 204.
 - **Còn chờ nghiệm thu thực tế trên production**: đăng nhập Privy và test toàn bộ luồng ghi thật trên `social.dsuc.website` (cần chủ dự án thêm `https://social.dsuc.website` vào Privy Allowed Origins nếu chưa thêm), Profile Projects CRUD, rút 0.001 SOL, hoàn thành 1 khoá + `/verify`, duyệt bài code và kết nối agent MCP `admin:write`. Playground grader (#56) tiếp tục giữ `grader_unavailable` theo chốt $0; gas/phí SOL ví nhúng để sau.
 
+## Social · Đăng nhập tại chỗ · 26/11/2026
+
+- Nghiệm thu phát hiện khách trên Social bị chuyển tới `/?login=1`, nhưng host này vẫn phục vụ trang được bảo vệ nên không có `LoginIntent` của landing public để tự mở hộp đăng nhập. Dòng "Đang kiểm tra đăng nhập…" còn hiện cùng nút Đăng nhập dù dịch vụ đã sẵn sàng và chưa có phiên.
+- `AuthGuard` dùng lại cách mở đăng nhập tại chỗ của Admin cho `social.dsuc.website` / `social.localhost`: mở một lần khi sẵn sàng, giữ nguyên URL (kể cả query/hash callback kênh), giữ nút thử lại sau khi huỷ. Luồng redirect landing trên host public, kiểm tra hồ sơ và quyền Social không đổi.
+- Kiểm tra: 6 regression Social thất bại trước bản sửa; sau bản sửa, 56/56 test liên quan Social/Public/Admin/routing/callback đạt. ESLint toàn web, sinh route types và TypeScript đạt. Build production Turbopack đạt với App ID công khai, `API_MOCK=0` và API canonical; build chạy trên bản sao nguồn APFS đã đối chiếu SHA-256 của guard/test/config/package vì Turbopack không giải quyết được dependency symlink ngoài workspace ExFAT. Không đổi cấu hình build.
+- Chưa nghiệm thu: đăng nhập Google hoàn tất trên Social, OAuth kết nối kênh → tạo bài → duyệt → đăng thật. Bản sửa chỉ xử lý entry đăng nhập và bảo toàn URL; chưa xác định nguyên nhân luồng Google quay lại trạng thái khách.
+
 

@@ -7,13 +7,14 @@ import { useMe } from "@/lib/api/use-me";
 import { useApiWaking } from "@/lib/api/use-api-waking";
 import { useSession } from "@/lib/auth/session";
 import { isAdminHost } from "@/lib/admin-url";
+import { isSocialHost } from "@/lib/social-url";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n";
 import { getCommonCopy } from "@/lib/i18n/common";
 
 // Everything under this group requires a signed-in user. Guests go back to the
-// landing page, which opens the login modal because of ?login=1. Admin guests
-// open login in place so OAuth stays on the admin origin and retains the current path.
+// landing page, which opens the login modal because of ?login=1. Admin and Social
+// guests open login in place so OAuth retains the current origin, path and query.
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { ready, authenticated, configured, login } = useSession();
   const loginOpened = useRef(false);
@@ -25,7 +26,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready || authenticated) return;
-    if (isAdminHost(window.location.hostname)) {
+    if (isAdminHost(window.location.hostname) || isSocialHost(window.location.hostname)) {
       if (configured && !loginOpened.current) {
         loginOpened.current = true;
         login();
