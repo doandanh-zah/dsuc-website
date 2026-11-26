@@ -69,6 +69,21 @@ describe("MemberCard", () => {
     const html = renderToStaticMarkup(<MemberCard member={base} tabbable={false} />);
     expect(html.match(/tabindex="-1"/g)?.length).toBe(2);
   });
+
+  it("renders a full-bleed square avatar when avatar_url is set and initials fallback otherwise", () => {
+    const withAvatar = renderToStaticMarkup(
+      <MemberCard member={{ ...base, avatar_url: "https://cdn.dsuc.website/khoa.jpg" }} />,
+    );
+    expect(withAvatar).toContain('src="https://cdn.dsuc.website/khoa.jpg"');
+    expect(withAvatar).toContain("h-full w-full object-cover");
+    expect(withAvatar).toContain("overflow-hidden rounded-lg");
+    expect(withAvatar).not.toContain("width:96px");
+    expect(withAvatar).not.toContain(">MK<");
+
+    const withoutAvatar = renderToStaticMarkup(<MemberCard member={{ ...base, avatar_url: null }} />);
+    expect(withoutAvatar).toContain(">MK<");
+    expect(withoutAvatar).toContain("width:96px");
+  });
 });
 
 const course: Course = {

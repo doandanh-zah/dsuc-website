@@ -1,10 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { DaNangClock } from "@/components/landing/clock";
 import { ApplyButton } from "@/components/site/apply-button";
 import { LocaleToggle } from "@/components/site/locale-toggle";
-import { Logo } from "@/components/site/logo";
 import { UserChip } from "@/components/site/user-chip";
 import { buttonClass } from "@/components/ui/button";
 import { ExternalLinkIcon } from "@/components/ui/icons";
@@ -58,6 +58,7 @@ function MemberNav({ className = "" }: { className?: string }) {
 export function HomeHero({ id }: { id: string }) {
   const { me, loading } = useMe();
   const { locale } = useLocale();
+  const common = getCommonCopy(locale);
   const copy = getHomeCopy(locale).hero;
   const landingHero = getLandingCopy(locale).hero;
   const name = shortGreetingName(me, copy.guestFallbackName);
@@ -85,9 +86,18 @@ export function HomeHero({ id }: { id: string }) {
         <div className="absolute inset-x-0 bottom-0 h-[1.5px]" style={{ background: "var(--gradient-horizon-line)" }} />
       </div>
 
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-3 md:gap-6">
         <span aria-hidden="true" className={rule} />
-        <Logo />
+        <Link
+          href="/"
+          aria-label={common.logoAria}
+          className="inline-flex min-w-0 max-w-full items-center gap-2"
+        >
+          <Image src="/dsuc-mark.png" alt="" width={26} height={26} className="size-[22px] shrink-0 object-contain sm:size-[26px]" />
+          <span className="font-brand text-center text-[13px] leading-tight font-bold tracking-[0.01em] text-fg sm:text-[16px] sm:tracking-[0.02em] md:text-[19px] md:leading-none md:tracking-[0.04em]">
+            DUT Superteam University Club
+          </span>
+        </Link>
         <span aria-hidden="true" className={rule} />
       </div>
 

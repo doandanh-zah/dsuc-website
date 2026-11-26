@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { GithubIcon, GlobeIcon, SendIcon, XLogoIcon, type IconProps } from "@/components/ui/icons";
@@ -70,6 +70,9 @@ export function MemberCard({
   const copy = getMembersCopy(locale);
   const kind = memberKind(member);
   const name = displayName(member, copy.memberFallbackName);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const avatarUrl = member.avatar_url?.trim() || null;
+  const showPhoto = Boolean(avatarUrl && failedSrc !== avatarUrl);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, member.socials?.[s.key]);
     return url ? [{ ...s, url }] : [];
@@ -93,8 +96,19 @@ export function MemberCard({
         </span>
       </div>
       <div aria-hidden="true" className="h-px bg-line" />
-      <div className="flex h-[200px] items-center justify-center rounded-lg bg-skeleton">
-        <Avatar name={name} src={member.avatar_url} size={96} />
+      <div className="flex h-[200px] items-center justify-center overflow-hidden rounded-lg bg-skeleton">
+        {showPhoto && avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={avatarUrl}
+            alt=""
+            loading="lazy"
+            onError={() => setFailedSrc(avatarUrl)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <Avatar name={name} src={null} size={96} />
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         <RoleBadge role={member.role} />
