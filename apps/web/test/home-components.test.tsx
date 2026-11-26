@@ -4,7 +4,7 @@ import { CourseCard, courseStatus } from "@/components/academy/course-card";
 import { MemberCard, type MemberCardData } from "@/components/members/member-card";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import type { Course } from "@/lib/api/home";
-import { departmentLabel, displayName, initials, memberKind } from "@/lib/members/labels";
+import { departmentLabel, displayName, initials, memberKind, shortGreetingName } from "@/lib/members/labels";
 
 const base: MemberCardData = {
   handle: "minhkhoa",
@@ -27,6 +27,17 @@ describe("member labels", () => {
   it("falls back from display name to handle to the given text", () => {
     expect(displayName({ display_name: " ", handle: "khoa" }, "bạn")).toBe("khoa");
     expect(displayName(null, "bạn")).toBe("bạn");
+  });
+
+  it("extracts the short given name for the home hero greeting", () => {
+    expect(shortGreetingName({ display_name: "Đoàn Đỗ Thành Danh", handle: "danh" }, "bạn")).toBe("Danh");
+    expect(shortGreetingName({ display_name: "Nguyễn Minh Anh", handle: "anh" }, "bạn")).toBe("Anh");
+    expect(shortGreetingName({ display_name: "Zah", handle: "zah" }, "bạn")).toBe("Zah");
+    expect(shortGreetingName({ display_name: "  Đoàn   Đỗ   Thành   Danh  ", handle: "danh" }, "bạn")).toBe("Danh");
+    expect(shortGreetingName({ display_name: "   ", handle: "khoa" }, "bạn")).toBe("khoa");
+    expect(shortGreetingName({ display_name: null, handle: "  khoa  " }, "bạn")).toBe("khoa");
+    expect(shortGreetingName({ display_name: "", handle: "  " }, "bạn")).toBe("bạn");
+    expect(shortGreetingName(null, "builder")).toBe("builder");
   });
 
   it("picks the card colour kind", () => {

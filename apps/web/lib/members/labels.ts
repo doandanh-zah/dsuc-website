@@ -64,3 +64,16 @@ export function displayName(
 ): string {
   return person?.display_name?.trim() || person?.handle?.trim() || fallback;
 }
+
+/** Short given name for the home hero greeting: last word of display name, then handle, then `fallback`. */
+export function shortGreetingName(
+  person: { display_name?: string | null; handle?: string | null } | null | undefined,
+  fallback: string,
+): string {
+  const full = person?.display_name?.trim();
+  if (full) {
+    const words = full.split(/\s+/);
+    return words[words.length - 1] ?? full;
+  }
+  return person?.handle?.trim() || fallback;
+}
