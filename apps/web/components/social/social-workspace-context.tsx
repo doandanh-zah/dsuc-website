@@ -5,6 +5,7 @@ import { initials } from "@/lib/admin-nav";
 import { useMe } from "@/lib/api/use-me";
 import {
   batchApproveSocialItems,
+  completeSocialChannelOAuth,
   connectOrRenewSocialChannel,
   createSocialPlan,
   createSocialSubmission,
@@ -17,7 +18,9 @@ import {
   resumeAllSocialAgents,
   reviewSocialPlan,
   reviewSocialPost,
+  runSocialPublisher,
   saveSocialPost,
+  startSocialChannelOAuth,
   submitSocialPlan,
   suggestSocialSchedule,
   unscheduleSocialPost,
@@ -30,12 +33,16 @@ import type {
   SocialAgentConfigPatch,
   SocialAgentId,
   SocialChannelKey,
+  SocialChannelOAuthCallbackInput,
+  SocialChannelOAuthStartResult,
   SocialDraftCaptionInput,
   SocialDraftCaptionResult,
   SocialPlan,
   SocialPlanInput,
   SocialPost,
   SocialPostInput,
+  SocialPublisherRunOptions,
+  SocialPublisherRunReport,
   SocialSubmissionInput,
   SocialSuggestScheduleInput,
   SocialSuggestScheduleResult,
@@ -72,6 +79,9 @@ type SocialContextValue = {
   resumeAllAgents: (catchUpMissed: boolean) => Promise<void>;
   connectChannel: (key: SocialChannelKey, accountName?: string) => Promise<void>;
   disconnectChannel: (key: SocialChannelKey) => Promise<void>;
+  startChannelOAuth: (key: SocialChannelKey, redirectUri?: string) => Promise<SocialChannelOAuthStartResult>;
+  completeChannelOAuth: (key: SocialChannelKey, payload: SocialChannelOAuthCallbackInput) => Promise<SocialWorkspace>;
+  runPublisher: (options?: SocialPublisherRunOptions) => Promise<SocialPublisherRunReport>;
   draftCaption: (input: SocialDraftCaptionInput) => Promise<SocialDraftCaptionResult>;
   suggestSchedule: (input: SocialSuggestScheduleInput) => Promise<SocialSuggestScheduleResult>;
 };
@@ -257,6 +267,31 @@ export function SocialWorkspaceProvider({ children }: { children: ReactNode }) {
     showToast("Đã ngắt kết nối kênh. Các bài đã lên lịch trên kênh này đã chuyển về Nháp.");
   }, [actor, showToast]);
 
+  const startChannelOAuth = useCallback(async (key: SocialChannelKey, redirectUri?: string) => {
+    return startSocialChannelOAuth(key, redirectUri);
+  }, []);
+
+  const completeChannelOAuth = useCallback(async (key: SocialChannelKey, payload: SocialChannelOAuthCallbackInput) => {
+    const ws = await completeSocialChannelOAuth(key, payload, actor);
+    setWorkspace(ws);
+    return ws;
+  }, [actor]);
+
+  const runPublisher = useCallback(async (options?: SocialPublisherRunOptions) => {
+    const report = await runSocialPublisher(options, actor);
+    await syncAfterWrite();
+    if (report.skipped_reason) {
+      showToast("Chưa chạy đăng bài do điều kiện tạm dừng hoặc ngoài khung giờ.");
+    } else if (report.processed === 0) {
+      showToast("Không có bài nào đến hạn đăng.");
+    } else if (report.failed === 0) {
+      showToast(`Đã đăng thành công ${report.published}/${report.processed} bài.`);
+    } else {
+      showToast(`Đã xử lý ${report.processed} bài: ${report.published} thành công, ${report.failed} lỗi.`);
+    }
+    return report;
+  }, [actor, syncAfterWrite, showToast]);
+
   const draftCaption = useCallback(async (input: SocialDraftCaptionInput) => {
     return draftSocialCaption(input, actor);
   }, [actor]);
@@ -308,6 +343,9 @@ export function SocialWorkspaceProvider({ children }: { children: ReactNode }) {
     resumeAllAgents,
     connectChannel,
     disconnectChannel,
+    startChannelOAuth,
+    completeChannelOAuth,
+    runPublisher,
     draftCaption,
     suggestSchedule,
   }), [
@@ -339,6 +377,9 @@ export function SocialWorkspaceProvider({ children }: { children: ReactNode }) {
     resumeAllAgents,
     connectChannel,
     disconnectChannel,
+    startChannelOAuth,
+    completeChannelOAuth,
+    runPublisher,
     draftCaption,
     suggestSchedule,
   ]);
