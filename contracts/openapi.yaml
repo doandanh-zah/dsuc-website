@@ -4371,6 +4371,201 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/NotFound"
+  "/social/channels/{key}/oauth/start":
+    post:
+      tags:
+        - "Social"
+      operationId: "startSocialChannelOAuth"
+      summary: "Start OAuth 2.0 + PKCE authorization flow for a social channel (approver only)"
+      parameters:
+        - name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            enum:
+              - "facebook"
+              - "x"
+              - "instagram"
+              - "tiktok"
+              - "linkedin"
+              - "threads"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                redirect_uri:
+                  type: "string"
+                  format: "uri"
+      responses:
+        "200":
+          description: "Authorization URL, signed state (embeds PKCE verifier), and expiry"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "channel"
+                  - "authorize_url"
+                  - "state"
+                  - "expires_at"
+                properties:
+                  channel:
+                    type: "string"
+                  authorize_url:
+                    type: "string"
+                    format: "uri"
+                  state:
+                    type: "string"
+                  expires_at:
+                    type: "string"
+                    format: "date-time"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "503":
+          description: "OAuth provider credentials or encryption key not configured"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/social/channels/{key}/oauth/callback":
+    post:
+      tags:
+        - "Social"
+      operationId: "completeSocialChannelOAuth"
+      summary: "Exchange OAuth authorization code and store AES-256-GCM encrypted credentials (approver only)"
+      parameters:
+        - name: "key"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            enum:
+              - "facebook"
+              - "x"
+              - "instagram"
+              - "tiktok"
+              - "linkedin"
+              - "threads"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "code"
+                - "state"
+              properties:
+                code:
+                  type: "string"
+                state:
+                  type: "string"
+                account_name:
+                  type: "string"
+      responses:
+        "200":
+          description: "Updated workspace (credentials remain encrypted server-side)"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "502":
+          description: "Upstream social provider rejected token exchange"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: "OAuth provider credentials or encryption key not configured"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/social/publisher/run":
+    post:
+      tags:
+        - "Social"
+      operationId: "runSocialPublisher"
+      summary: "Trigger a manual sweep of due scheduled social posts (approver only)"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                force_outside_window:
+                  type: "boolean"
+                limit:
+                  type: "integer"
+                  minimum: 1
+                  maximum: 25
+      responses:
+        "200":
+          description: "Publisher run report"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "skipped_reason"
+                  - "checked_at"
+                  - "processed"
+                  - "published"
+                  - "failed"
+                  - "results"
+                properties:
+                  skipped_reason:
+                    type:
+                      - "string"
+                      - "null"
+                  checked_at:
+                    type: "string"
+                    format: "date-time"
+                  processed:
+                    type: "integer"
+                  published:
+                    type: "integer"
+                  failed:
+                    type: "integer"
+                  results:
+                    type: "array"
+                    items:
+                      type: "object"
+                      additionalProperties: true
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
   "/lessons/{id}/subtitles":
     get:
       tags:

@@ -14,5 +14,13 @@
       "destination": "/api/index"
     }
   ],
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "schedules": {
+    "social-publisher": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "path": "/internal/social/publish",
+      "requestMethod": "POST"
+    }
+  }
 }

@@ -1,6 +1,16 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-25 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-26 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## DSUC Social Pha 3 (`social.dsuc.website`, issue #191) · 26/11/2026
+
+- **OAuth 2.0 + PKCE + mã hoá token AES-256-GCM**: bổ sung `POST /social/channels/{key}/oauth/start` và `POST /social/channels/{key}/oauth/callback` (Approver-only) cho 6 kênh (`x`, `facebook`, `instagram`, `linkedin`, `tiktok`, `threads`). Token được mã hoá AES-256-GCM với `SOCIAL_TOKEN_ENCRYPTION_KEY` (AAD gắn theo kênh) vào `dsuc.social_channels.encrypted_credentials` (không cần migration mới); tuyệt đối không trả token hay ghi vào `audit_log`.
+- **Bộ đăng bài tự động (Scheduled Publisher)**: bổ sung `POST /social/publisher/run` (Approver chạy tay) và `POST /internal/social/publish` (xác thực `Bearer SOCIAL_CRON_SECRET` / `CRON_SECRET` bằng `timingSafeEqual`) kèm Vercel static schedule `social-publisher` (`*/15 * * * *`, `Asia/Ho_Chi_Minh`) trong `apps/api/vercel.json`. Dùng `pg_try_advisory_xact_lock`, tôn trọng `emergency_paused`, trạng thái `enabled` và khung giờ/`active_days` của agent `publisher`, tự đánh dấu kênh `disconnected` khi provider trả 401/403.
+
+## DSUC Academy Multi-Language Subtitles (issue #201) · 26/11/2026
+
+- **PR #207 (`f65d2e5`) + PR #208 (`d1f40d4`)**: đã áp migration `20261125080000_academy_subtitles.sql` lên Supabase hosted (`qhjlstvpybbkzfcojthg`) — **13 migration**, **48 bảng** `dsuc`, **49 RLS policies**; triển khai 19 endpoint Learner/Admin (`ETag`/`304`, `clip=true`, 2 MB `PUT`, CORS `If-None-Match`/`ETag`) + 15 tool Academy MCP (tổng 37 tool Academy / 80 tool `admin:write`).
+- **Deploy production (`dsuc-website-api-pilot`)**: `dpl_7XFyfLgRLPuDX2L8FwCKxmgjEXm9` (`READY`, source `d1f40d4`, `sin1`), 0 runtime errors.
 
 ## DSUC Social Pha 1 & Pha 2 (`social.dsuc.website`, issue #191) + bộ lọc Audit log · 25/11/2026
 
