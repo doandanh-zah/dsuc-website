@@ -216,6 +216,8 @@ Ghi lại, **chưa sửa code**. Xử lý trong task riêng sau khi chủ dự �
 
 Trạng thái lỗi bootstrap phiên dùng lại ô thông báo `AuthGuard` và `Button` secondary hiện có: không hiển thị các thao tác của trang bảo vệ khi hồ sơ chưa tải được; lỗi tạm thời có nút Thử lại, lỗi 403 giữ thông báo quyền truy cập. Không thêm màn hình, token hoặc bố cục điều hướng mới.
 
+Khách trên `social.dsuc.website` / `social.localhost` mở hộp đăng nhập tại chỗ một lần khi dịch vụ sẵn sàng, cùng cách với Admin. Giữ nguyên đường dẫn, query và hash (kể cả callback kết nối kênh); huỷ hộp đăng nhập vẫn có nút Đăng nhập để thử lại. Không đổi bố cục, token hoặc phân quyền Social.
+
 | Component | File | Variant / prop | Trạng thái |
 |---|---|---|---|
 | `Button`, `ButtonLink`, `buttonClass()` | `components/ui/button.tsx` | `variant`: `primary` (vàng + glow, tối đa một nút/màn), `secondary` (graphite + viền), `ghost`, `danger`; `size`: `m` (`type-label`), `s` (`type-micro`); `icon` | hover, `focus-visible`, `disabled` / `aria-disabled` |
