@@ -228,7 +228,7 @@ export const handleSocial: RouteHandler = async (context) => {
         return true;
       }
       if (channelOAuthMatch[2] === "start") {
-        context.send(200, startChannelOAuth(account, key, await readOptionalJson(req)));
+        context.send(200, await startChannelOAuth(account, key, await readOptionalJson(req)));
         return true;
       }
       context.send(200, await completeChannelOAuth(db, account, key, await readAdminJson(req)));

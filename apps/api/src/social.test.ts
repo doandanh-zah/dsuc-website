@@ -517,9 +517,9 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
     const started = await req(users.mediaLead, "POST", "/social/channels/x/oauth/start");
     assert.equal(started.status, 200);
     assert.equal(started.body.channel, "x");
-    assert.ok(started.body.authorization_url.startsWith("https://x.com/i/oauth2/authorize?"));
+    assert.ok(started.body.authorize_url.startsWith("https://x.com/i/oauth2/authorize?"));
     assert.ok(typeof started.body.state === "string" && started.body.state.length > 20);
-    assert.ok(typeof started.body.code_verifier === "string" && started.body.code_verifier.length > 20);
+    assert.ok(typeof started.body.expires_at === "string");
 
     // Exchange code via mock exchanger and persist encrypted credentials
     const secretToken = "x-secret-access-token-999";
@@ -540,7 +540,6 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
     const completed = await req(users.mediaLead, "POST", "/social/channels/x/oauth/callback", {
       code: "auth-code-123",
       state: started.body.state,
-      code_verifier: started.body.code_verifier,
     });
     assert.equal(completed.status, 200);
     const xChannel = completed.body.channels.find((c: { key: string }) => c.key === "x");

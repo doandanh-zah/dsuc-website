@@ -8,7 +8,7 @@ import { CHANNEL_LABELS, SocialInputError, type SocialChannelKey } from "./valid
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const VN_DAY_CODES = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"] as const;
-const LOCK_KEY = "dsuc:social:publish";
+const PUBLISHER_LOCK_ID = 739104218;
 const PUBLISH_TIMEOUT_MS = 15_000;
 
 function vnDayCode(now: Date): string {
@@ -401,8 +401,7 @@ export async function runScheduledSocialPublish(
 
   return withTx(db, async (client) => {
     const lockRes = await client.query<{ locked: boolean }>(
-      "SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS locked",
-      [LOCK_KEY],
+      `SELECT pg_try_advisory_xact_lock(${PUBLISHER_LOCK_ID}) AS locked`,
     );
     if (!lockRes.rows[0]?.locked) {
       return {
@@ -593,7 +592,7 @@ export async function runScheduledSocialPublish(
         const channelList = post.channels.map((c) => CHANNEL_LABELS[c]).join(", ");
         await client.query(
           `INSERT INTO social_post_history (post_id, kind, text)
-           VALUES ($1, 'published', $2)`,
+           VALUES ($1, 'agent', $2)`,
           [post.id, `Agent Đăng bài đã xuất bản lên ${channelList}`],
         );
         await client.query(

@@ -4402,35 +4402,27 @@ paths:
                   format: "uri"
       responses:
         "200":
-          description: "Authorization URL, signed state, PKCE verifier, and scopes"
+          description: "Authorization URL, signed state (embeds PKCE verifier), and expiry"
           content:
             "application/json":
               schema:
                 type: "object"
                 required:
                   - "channel"
-                  - "authorization_url"
+                  - "authorize_url"
                   - "state"
-                  - "code_verifier"
-                  - "redirect_uri"
-                  - "scopes"
+                  - "expires_at"
                 properties:
                   channel:
                     type: "string"
-                  authorization_url:
+                  authorize_url:
                     type: "string"
                     format: "uri"
                   state:
                     type: "string"
-                  code_verifier:
+                  expires_at:
                     type: "string"
-                  redirect_uri:
-                    type: "string"
-                    format: "uri"
-                  scopes:
-                    type: "array"
-                    items:
-                      type: "string"
+                    format: "date-time"
         "401":
           "$ref": "#/components/responses/Unauthorized"
         "403":
@@ -4442,7 +4434,11 @@ paths:
         "429":
           "$ref": "#/components/responses/RateLimited"
         "503":
-          "$ref": "#/components/responses/ServiceUnavailable"
+          description: "OAuth provider credentials or encryption key not configured"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/social/channels/{key}/oauth/callback":
     post:
       tags:
@@ -4471,17 +4467,11 @@ paths:
               required:
                 - "code"
                 - "state"
-                - "code_verifier"
               properties:
                 code:
                   type: "string"
                 state:
                   type: "string"
-                code_verifier:
-                  type: "string"
-                redirect_uri:
-                  type: "string"
-                  format: "uri"
                 account_name:
                   type: "string"
       responses:
@@ -4505,9 +4495,17 @@ paths:
         "429":
           "$ref": "#/components/responses/RateLimited"
         "502":
-          "$ref": "#/components/responses/ServiceUnavailable"
+          description: "Upstream social provider rejected token exchange"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
         "503":
-          "$ref": "#/components/responses/ServiceUnavailable"
+          description: "OAuth provider credentials or encryption key not configured"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/social/publisher/run":
     post:
       tags:
@@ -4543,8 +4541,9 @@ paths:
                   - "results"
                 properties:
                   skipped_reason:
-                    type: "string"
-                    nullable: true
+                    type:
+                      - "string"
+                      - "null"
                   checked_at:
                     type: "string"
                     format: "date-time"
