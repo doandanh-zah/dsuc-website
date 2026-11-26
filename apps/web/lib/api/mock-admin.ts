@@ -16,6 +16,7 @@ import { fold } from "@/lib/members/directory";
 import { DEPARTMENTS } from "@/lib/profile/departments";
 import { ApiError } from "./errors";
 import { mockAdminTables } from "./mock-admin-tables";
+import { mockFeaturedEligibilityReason, readCuratedMockMembers, readMockFeaturedIds, setMockFeaturedId } from "./mock-admin-featured";
 import type { Me, Role } from "./types";
 
 export const MOCK_ROLE_REQUESTS_STORAGE_KEY = "dsuc.mockRoleRequests";
@@ -303,8 +304,34 @@ function selfRow(me: Me): MockAdminUser {
     role: me.role,
     department: me.department ?? null,
     position: me.position ?? null,
+    member_number: me.member_number,
     created_at: me.created_at,
   };
+}
+
+function adminUserResult(user: MockAdminUser) {
+  return { ...user, status: user.status ?? "active", member_number: user.member_number ?? null, featured: readMockFeaturedIds()?.includes(user.id) ?? false };
+}
+
+export function readCuratedMockFeaturedMembers(me: Me) {
+  return readCuratedMockMembers([selfRow(me), ...readMockAdminUsers().filter((user) => user.id !== me.id)]);
+}
+
+function changeFeatured(user: MockAdminUser, featured: boolean, note: string | null, actorId: string) {
+  if (featured && mockFeaturedEligibilityReason(user)) throw new ApiError(422, "featured_ineligible", "Người dùng chưa đủ điều kiện nổi bật.", "featured");
+  const change = setMockFeaturedId(user.id, featured);
+  if (change.changed) {
+    const snapshot = { user_id: user.id, sort_order: change.sortOrder };
+    writeAudit({
+      actor_user_id: actorId,
+      action: featured ? "create" : "delete",
+      table_name: "featured_members",
+      record_id: user.id,
+      before: featured ? null : snapshot,
+      after: featured ? withNote(snapshot, note) : note ? { note } : null,
+    });
+  }
+  return adminUserResult(user);
 }
 
 /** /admin/users…; `undefined` when the path is not one of these. */
@@ -328,7 +355,7 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     // Cursor = offset as text, like the other mock lists. Shape as in contracts/openapi.yaml.
     const offset = Math.max(0, Number(params.get("cursor")) || 0);
     const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
-    return { items: rows.slice(offset, offset + limit), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
+    return { items: rows.slice(offset, offset + limit).map(adminUserResult), next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
   }
 
   if (pathname === "/admin/users" && method === "POST") {
@@ -424,7 +451,7 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
         noteOf(input.note),
       ),
     });
-    return created;
+    return adminUserResult(created);
   }
 
   const lockMatch = /^\/admin\/users\/([^/]+)\/(lock|unlock)$/.exec(pathname);
@@ -433,10 +460,17 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   const match = /^\/admin\/users\/([^/]+)$/.exec(pathname);
   if (!match || method !== "PATCH") return undefined;
   const userId = decodeURIComponent(match[1]);
+  const input = body(init);
+  if ("featured" in input && typeof input.featured !== "boolean") throw new ApiError(422, "invalid_field", "Lựa chọn nổi bật không hợp lệ.", "featured");
+  const membershipFields = ["role", "position", "department", "member_number"];
+  if ("featured" in input && !membershipFields.some((key) => key in input)) {
+    const target = all.find((user) => user.id === userId);
+    if (!target) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
+    return changeFeatured(target, input.featured as boolean, noteOf(input.note), me.id);
+  }
   if (userId === me.id) throw new ApiError(403, "self_change", "Không thể tự đổi role hoặc quyền của chính mình.");
   const before = stored.find((u) => u.id === userId);
   if (!before) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
-  const input = body(init);
   const after: MockAdminUser = { ...before };
 
   if ("role" in input) {
@@ -460,8 +494,9 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   if (isAdmin(before) && !isAdmin(after) && all.filter(isActiveAdmin).length <= 1) {
     throw new ApiError(409, "last_admin", "Không thể gỡ quyền của admin cuối cùng.");
   }
+  if (input.featured === true && mockFeaturedEligibilityReason(after)) throw new ApiError(422, "featured_ineligible", "Người dùng chưa đủ điều kiện nổi bật.", "featured");
 
-  if (auditDiff(userSnapshot(before), userSnapshot(after)).length === 0) return before;
+  if (auditDiff(userSnapshot(before), userSnapshot(after)).length === 0) return typeof input.featured === "boolean" ? changeFeatured(before, input.featured, noteOf(input.note), me.id) : adminUserResult(before);
   const [saved] = commitUser(after);
   writeAudit({
     actor_user_id: me.id,
@@ -471,10 +506,10 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     before: userSnapshot(before),
     after: withNote(userSnapshot(saved), noteOf(input.note)),
   });
-  return saved;
+  return typeof input.featured === "boolean" ? changeFeatured(saved, input.featured, noteOf(input.note), me.id) : adminUserResult(saved);
 }
 
-function lockUser(userId: string, action: "lock" | "unlock", init: RequestInit | undefined, me: Me): MockAdminUser {
+function lockUser(userId: string, action: "lock" | "unlock", init: RequestInit | undefined, me: Me): ReturnType<typeof adminUserResult> {
   const all = [selfRow(me), ...readMockAdminUsers().filter((u) => u.id !== me.id)];
   if (userId === me.id) throw new ApiError(403, "self_lock", "Không thể tự khoá tài khoản của chính mình.");
   const before = readMockAdminUsers().find((u) => u.id === userId);
@@ -483,13 +518,13 @@ function lockUser(userId: string, action: "lock" | "unlock", init: RequestInit |
   if (action === "lock") {
     const reason = noteOf(input.reason);
     if (!reason) throw new ApiError(400, "reason_required", "Cần lý do khoá.");
-    if (before.status === "locked") return before;
+    if (before.status === "locked") return adminUserResult(before);
     if (isActiveAdmin(before) && all.filter(isActiveAdmin).length <= 1) throw new ApiError(409, "last_admin", "Không thể khoá admin cuối cùng.");
     const [saved] = commitUser({ ...before, status: "locked", lock_reason: reason });
     writeAudit({ actor_user_id: me.id, action: "lock", table_name: "users", record_id: before.id, before: { status: "active" }, after: { status: "locked", lock_reason: reason } });
-    return saved;
+    return adminUserResult(saved);
   }
-  if (before.status !== "locked") return before;
+  if (before.status !== "locked") return adminUserResult(before);
   const [saved] = commitUser({ ...before, status: "active", lock_reason: null });
   writeAudit({
     actor_user_id: me.id,
@@ -499,7 +534,7 @@ function lockUser(userId: string, action: "lock" | "unlock", init: RequestInit |
     before: { status: "locked", lock_reason: before.lock_reason ?? null },
     after: withNote({ status: "active" }, noteOf(input.note)),
   });
-  return saved;
+  return adminUserResult(saved);
 }
 
 function slug(name: string): string {

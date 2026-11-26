@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDomainHost, useDomainPort } from "@/components/site/use-domain-host";
 import { publicSiteHref } from "@/lib/admin-url";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -30,6 +30,7 @@ import {
   type UserPatch,
 } from "@/lib/admin/users";
 import { relativeTime } from "@/lib/admin/format";
+import { featuredActionDisabledReason, featuredSaveError } from "@/lib/admin/featured-members";
 import { apiFetch } from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
 import { isAdmin } from "@/lib/auth/roles";
@@ -63,6 +64,10 @@ function PreProvisionedBadge() {
   );
 }
 
+function FeaturedBadge() {
+  return <span className="type-micro inline-flex shrink-0 items-center rounded-sm border border-line bg-raised px-2 py-0.5 whitespace-nowrap text-fg">Nổi bật</span>;
+}
+
 /** Admin · Người dùng & ban (Figma 73:1016 desktop, 73:1323 mobile). */
 export function UsersAdmin() {
   const hostname = useDomainHost();
@@ -83,6 +88,10 @@ export function UsersAdmin() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [featuredPending, setFeaturedPending] = useState<Set<string>>(new Set());
+  const pendingFeaturedIds = useRef(new Set<string>());
+  const listRequestId = useRef(0);
+  const [featuredError, setFeaturedError] = useState<{ user: AdminUser; selected: boolean; message: string } | null>(null);
 
   // Search waits for a pause in typing and starts again from the first page.
   useEffect(() => {
@@ -95,14 +104,15 @@ export function UsersAdmin() {
 
   useEffect(() => {
     let alive = true;
+    const requestId = ++listRequestId.current;
     api.list({ q, filter, cursor }).then(
       (loaded) => {
-        if (!alive) return;
+        if (!alive || requestId !== listRequestId.current) return;
         setPage(loaded);
         setLoadError(null);
       },
       (error: unknown) => {
-        if (!alive) return;
+        if (!alive || requestId !== listRequestId.current) return;
         setPage(null);
         setLoadError(error instanceof Error ? error.message : "Lỗi không xác định.");
       },
@@ -126,6 +136,7 @@ export function UsersAdmin() {
 
   /** After a change: other rows and the departments can change too (leads, media_lead), so refetch quietly. */
   const changed = (message: string) => {
+    listRequestId.current += 1;
     setEditing(null);
     setToast(message);
     setNonce((n) => n + 1);
@@ -144,6 +155,24 @@ export function UsersAdmin() {
     changed(`Đã thêm thành viên ${personName(created)}.`);
   };
 
+  const setFeatured = async (user: AdminUser, selected = !user.featured) => {
+    if (pendingFeaturedIds.current.has(user.id)) return;
+    pendingFeaturedIds.current.add(user.id);
+    setFeaturedPending(new Set(pendingFeaturedIds.current));
+    setFeaturedError(null);
+    try {
+      const updated = await api.update(user.id, { featured: selected });
+      if (updated.id !== user.id || updated.featured !== selected) throw new Error("Không xác nhận được trạng thái nổi bật sau khi lưu. Hãy thử lại.");
+      setPage((current) => current ? { ...current, items: current.items.map((row) => row.id === updated.id ? updated : row) } : current);
+      changed(selected ? `Đã thêm ${personName(updated)} vào nổi bật.` : `Đã gỡ ${personName(updated)} khỏi nổi bật.`);
+    } catch (error) {
+      setFeaturedError({ user, selected, message: featuredSaveError(error) });
+    } finally {
+      pendingFeaturedIds.current.delete(user.id);
+      setFeaturedPending(new Set(pendingFeaturedIds.current));
+    }
+  };
+
   const lockOrUnlock = async (user: AdminUser, text: string) => {
     if (user.status === "locked") {
       await api.unlock(user.id, text || null);
@@ -156,9 +185,18 @@ export function UsersAdmin() {
 
   const menuItems = (user: AdminUser): RowMenuItem[] => {
     const profile = user.handle && user.role !== "community" ? publicSiteHref(`/members/${encodeURIComponent(user.handle)}`, hostname, port) : null;
+    const pending = featuredPending.has(user.id);
+    const featuredReason = featuredActionDisabledReason(user);
     return [
       { label: "Đổi role / position", icon: <ShieldIcon size={16} />, onSelect: () => setEditing({ user, kind: "role" }) },
       { label: "Chuyển ban", icon: <UsersIcon size={16} />, onSelect: () => setEditing({ user, kind: "department" }) },
+      {
+        label: pending ? "Đang lưu…" : user.featured ? "Gỡ khỏi nổi bật" : "Thêm vào nổi bật",
+        icon: <UserIcon size={16} />,
+        onSelect: () => void setFeatured(user),
+        disabled: pending ? "Đang lưu lựa chọn nổi bật." : featuredReason,
+        description: pending ? undefined : featuredReason,
+      },
       profile
         ? { label: "Xem hồ sơ", icon: <UserIcon size={16} />, href: profile }
         : { label: "Xem hồ sơ", icon: <UserIcon size={16} />, onSelect: () => {}, disabled: "Chỉ member và mentor có hồ sơ công khai." },
@@ -219,6 +257,18 @@ export function UsersAdmin() {
             {page ? `${items.length} người dùng${total !== null ? ` trên ${total}` : ""}` : ""}
           </div>
 
+          {featuredError && (
+            <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/50 bg-danger/10 p-5">
+              <p className="type-body-s flex items-center gap-2 text-fg">
+                <AlertCircleIcon className="text-danger" />
+                Không lưu được lựa chọn nổi bật cho {personName(featuredError.user)}: {featuredError.message}
+              </p>
+              <Button variant="secondary" size="s" disabled={featuredPending.has(featuredError.user.id)} onClick={() => void setFeatured(featuredError.user, featuredError.selected)}>
+                Thử lại
+              </Button>
+            </div>
+          )}
+
           {loadError ? (
             <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/50 bg-danger/10 p-5">
               <p className="type-body-s flex items-center gap-2 text-fg">
@@ -260,10 +310,14 @@ export function UsersAdmin() {
               {/* Mobile: one card per user (Figma 73:1323). */}
               <ul className="flex flex-col gap-3 md:hidden">
                 {items.map((u) => (
-                  <li key={u.id} className="flex items-center gap-3 rounded-lg border border-line-subtle bg-surface p-4">
+                  <li key={u.id} aria-busy={featuredPending.has(u.id) || undefined} className="flex items-center gap-3 rounded-lg border border-line-subtle bg-surface p-4">
                     <Avatar name={personName(u)} src={u.avatar_url} size={48} />
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{personName(u)}</p>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{personName(u)}</p>
+                        {u.featured === true && <FeaturedBadge />}
+                        {featuredPending.has(u.id) && <span role="status" className="type-micro shrink-0 text-dim">Đang lưu…</span>}
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <RoleBadge role={u.role} />
                         <PositionCell user={u} departments={departments} />
@@ -297,13 +351,15 @@ export function UsersAdmin() {
                   </thead>
                   <tbody>
                     {items.map((u) => (
-                      <tr key={u.id} className="h-[60px] border-t border-line-subtle bg-bg transition-colors hover:bg-surface">
+                      <tr key={u.id} aria-busy={featuredPending.has(u.id) || undefined} className="h-[60px] border-t border-line-subtle bg-bg transition-colors hover:bg-surface">
                         <td className="px-4">
                           <div className="flex min-w-0 items-center gap-[10px]">
                             <Avatar name={personName(u)} src={u.avatar_url} size={32} />
                             <div className="flex min-w-0 flex-col gap-[2px]">
                               <span className="flex min-w-0 items-center gap-2">
                                 <span className="type-label-s truncate text-fg">{personName(u)}</span>
+                                {u.featured === true && <FeaturedBadge />}
+                                {featuredPending.has(u.id) && <span role="status" className="type-micro shrink-0 text-dim">Đang lưu…</span>}
                                 {u.privy_did === null && <PreProvisionedBadge />}
                                 {u.status === "locked" && <LockedBadge />}
                               </span>

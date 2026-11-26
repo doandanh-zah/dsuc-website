@@ -25,7 +25,7 @@ import { ApiError } from "./errors";
 import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
-import { mockAdminFetch } from "./mock-admin";
+import { mockAdminFetch, readCuratedMockFeaturedMembers } from "./mock-admin";
 import { mockAgentConnectionsFetch, mockOAuthFetch, mockOAuthMetadataFetch } from "./mock-agent-access";
 import { mockAdminCoursesFetch } from "./mock-admin-courses";
 import { mockExerciseApprovalsFetch } from "./mock-admin-exercise-approvals";
@@ -292,7 +292,7 @@ async function mockFetchRaw(
   // Signed-in home page (tentative contract in ./home.ts).
   // Learning and the course list follow the Academy progress (./mock-academy.ts) unless overridden.
   const homeLists: [string, string, () => unknown[]][] = [
-    [HOME_PATHS.featuredMembers, MOCK_FEATURED_STORAGE_KEY, () => MOCK_FEATURED],
+    [HOME_PATHS.featuredMembers, MOCK_FEATURED_STORAGE_KEY, () => readCuratedMockFeaturedMembers(mockMe(identity)) ?? MOCK_FEATURED],
     [HOME_PATHS.myLearning, MOCK_LEARNING_STORAGE_KEY, () => mockLearningFromAcademy()],
     ["/courses", MOCK_COURSES_STORAGE_KEY, () => mockCourseSummaries()],
   ];
