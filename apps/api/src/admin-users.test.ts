@@ -16,6 +16,7 @@ import {
   withAdminTransaction,
   writeAudit,
 } from "./features/admin-users/audit.ts";
+import { patchUser } from "./features/admin-users/membership.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
 const meKeys = [
@@ -38,6 +39,7 @@ const meKeys = [
   "created_at",
   "status",
   "lock_reason",
+  "featured",
 ].sort();
 test("Admin operations persist with real PostgreSQL authorization, transactions and audit", async (t) => {
   if (!process.env.DATABASE_URL) {
@@ -326,6 +328,129 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
           (await request("/admin/users?q=" + encodeURIComponent("' OR 1=1 --")))
             .body.total,
           0,
+        );
+      },
+    );
+    await t.test(
+      "featured membership is eligible, self-service safe, ordered, idempotent and audited",
+      async () => {
+        await assert.rejects(
+          patchUser(runtime!, actors[0]!, actors[0]!, { featured: true }),
+          (error: unknown) => {
+            const failure = error as {
+              status?: number;
+              code?: string;
+              field?: string;
+            };
+            return (
+              failure.status === 422 &&
+              failure.code === "featured_ineligible" &&
+              failure.field === "featured"
+            );
+          },
+        );
+        const nextNumber = Number(
+          (
+            await db.query<{ n: string }>(
+              "SELECT coalesce(max(member_number),0)::bigint + 10 AS n FROM users",
+            )
+          ).rows[0]!.n,
+        );
+        await db.query(
+          "UPDATE users SET handle='featured_admin',member_number=$2 WHERE id=$1",
+          [actors[0], nextNumber],
+        );
+        const selected = await patchUser(runtime!, actors[0]!, actors[0]!, {
+          featured: true,
+          note: "Homepage",
+        });
+        assert.equal(selected.featured, true);
+        const firstOrder = (
+          await db.query<{ sort_order: number }>(
+            "SELECT sort_order FROM featured_members WHERE user_id=$1",
+            [actors[0]],
+          )
+        ).rows[0]!.sort_order;
+        assert.equal(
+          (
+            await patchUser(runtime!, actors[0]!, actors[0]!, {
+              featured: true,
+            })
+          ).featured,
+          true,
+        );
+        assert.equal(
+          (
+            await db.query<{ n: number }>(
+              "SELECT count(*)::int AS n FROM featured_members WHERE user_id=$1",
+              [actors[0]],
+            )
+          ).rows[0]!.n,
+          1,
+        );
+        assert.equal(
+          (
+            await db.query<{ n: number }>(
+              "SELECT count(*)::int AS n FROM audit_log WHERE table_name='featured_members' AND record_id=$1 AND action='create'",
+              [actors[0]],
+            )
+          ).rows[0]!.n,
+          1,
+        );
+        await db.query(
+          "UPDATE users SET handle='featured_member',member_number=$2 WHERE id=$1",
+          [second, nextNumber + 1],
+        );
+        assert.equal(
+          (
+            await patchUser(runtime!, actors[0]!, second, { featured: true })
+          ).featured,
+          true,
+        );
+        const removed = await patchUser(runtime!, actors[0]!, actors[0]!, {
+          featured: false,
+        });
+        assert.equal(removed.featured, false);
+        assert.equal(
+          (
+            await patchUser(runtime!, actors[0]!, actors[0]!, {
+              featured: false,
+            })
+          ).featured,
+          false,
+        );
+        const appended = await patchUser(runtime!, actors[0]!, actors[0]!, {
+          featured: true,
+        });
+        assert.equal(appended.featured, true);
+        assert.ok(
+          (
+            await db.query<{ sort_order: number }>(
+              "SELECT sort_order FROM featured_members WHERE user_id=$1",
+              [actors[0]],
+            )
+          ).rows[0]!.sort_order > firstOrder,
+        );
+        await db.query("UPDATE users SET status='locked' WHERE id=$1", [
+          actors[0],
+        ]);
+        const lockedRemoval = await patchUser(
+          runtime!,
+          actors[1]!,
+          actors[0]!,
+          { featured: false },
+        );
+        assert.equal(lockedRemoval.featured, false);
+        await db.query("UPDATE users SET status='active' WHERE id=$1", [
+          actors[0],
+        ]);
+        const audit = await db.query(
+          "SELECT action,before,after FROM audit_log WHERE table_name='featured_members' AND record_id=$1 ORDER BY created_at",
+          [actors[0]],
+        );
+        assert.deepEqual(
+          audit.rows.map((row) => row.action),
+          ["create", "delete", "create", "delete"],
         );
       },
     );

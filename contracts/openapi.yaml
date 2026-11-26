@@ -1210,7 +1210,7 @@ paths:
         - "Admin"
       operationId: "adminUpdateUser"
       summary: "admin Update User"
-      description: "Audit atomically. Do not remove the last admin. Membership approval only by admin."
+      description: "Updates membership fields and/or the curated homepage featured state in one transaction. featured=true requires an active member or mentor with a valid handle and non-null member_number; an ineligible add returns 422 featured_ineligible with field=featured. featured=false remains allowed after eligibility is lost. Repeated featured requests are idempotent, and real list changes are audited. Admins may change their own featured state without bypassing the existing self role/position, self-lock, or last-admin protections."
       security:
         -
           privyBearer: []
@@ -5911,6 +5911,9 @@ components:
               minimum: 0
             -
               type: "null"
+        featured:
+          type: "boolean"
+          description: "True when the user has a curated featured_members record, even if current role/status/profile eligibility prevents the public reader from displaying it."
         created_at:
           type: "string"
           format: "date-time"
@@ -5942,6 +5945,7 @@ components:
         - "skills"
         - "show_wallet"
         - "member_number"
+        - "featured"
         - "created_at"
     AdminUserCreate:
       type: "object"
@@ -8339,6 +8343,9 @@ components:
               minimum: 1
             -
               type: "null"
+        featured:
+          type: "boolean"
+          description: "Add or remove this user from the curated homepage featured list."
         note:
           anyOf:
             -
