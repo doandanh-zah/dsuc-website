@@ -13,6 +13,9 @@ import { InvalidSessionError } from "./identity.ts";
 import { createRouteRegistry } from "./routes/index.ts";
 import { handleSocial } from "./routes/social.ts";
 import { setSocialLlmClient } from "./features/social/llm.ts";
+import { decryptChannelCredentials, encryptChannelCredentials } from "./features/social/crypto.ts";
+import { setSocialOAuthExchanger } from "./features/social/oauth.ts";
+import { setSocialChannelPublisher, SocialPublishError } from "./features/social/publisher.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
 test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and record audit", async (t) => {
@@ -470,5 +473,231 @@ test("Social workspace operations enforce RBAC, persist under dsuc_api RLS, and 
     });
     assert.equal(pausedSlot.status, 409);
     assert.equal(pausedSlot.body.error.code, "agent_paused");
+  });
+
+  await t.test("Phase 3 OAuth + AES-256-GCM encrypted credentials: start, callback, AAD check, zero token leakage", async () => {
+    const prevKey = process.env.SOCIAL_TOKEN_ENCRYPTION_KEY;
+    const prevClientId = process.env.SOCIAL_OAUTH_X_CLIENT_ID;
+    const prevClientSecret = process.env.SOCIAL_OAUTH_X_CLIENT_SECRET;
+    process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = "a".repeat(64);
+    process.env.SOCIAL_OAUTH_X_CLIENT_ID = "x-client-id-test";
+    process.env.SOCIAL_OAUTH_X_CLIENT_SECRET = "x-client-secret-test";
+    t.after(() => {
+      setSocialOAuthExchanger(null);
+      if (prevKey === undefined) delete process.env.SOCIAL_TOKEN_ENCRYPTION_KEY;
+      else process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = prevKey;
+      if (prevClientId === undefined) delete process.env.SOCIAL_OAUTH_X_CLIENT_ID;
+      else process.env.SOCIAL_OAUTH_X_CLIENT_ID = prevClientId;
+      if (prevClientSecret === undefined) delete process.env.SOCIAL_OAUTH_X_CLIENT_SECRET;
+      else process.env.SOCIAL_OAUTH_X_CLIENT_SECRET = prevClientSecret;
+    });
+
+    // Crypto round-trip + AAD binding + tamper rejection
+    const cipher = encryptChannelCredentials("x", {
+      access_token: "tok_roundtrip",
+      refresh_token: "ref_roundtrip",
+      token_type: "bearer",
+      scope: "tweet.write",
+      account_id: "uid_1",
+      account_name: "@dsuc",
+      obtained_at: new Date().toISOString(),
+    });
+    const plain = decryptChannelCredentials("x", cipher);
+    assert.equal(plain.access_token, "tok_roundtrip");
+    assert.throws(() => decryptChannelCredentials("facebook", cipher));
+    const tampered = Buffer.from(cipher);
+    tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 0xff;
+    assert.throws(() => decryptChannelCredentials("x", tampered));
+
+    // Non-approver cannot start OAuth
+    const denied = await req(users.mediaMember, "POST", "/social/channels/x/oauth/start");
+    assert.equal(denied.status, 403);
+
+    // Approver starts OAuth
+    const started = await req(users.mediaLead, "POST", "/social/channels/x/oauth/start");
+    assert.equal(started.status, 200);
+    assert.equal(started.body.channel, "x");
+    assert.ok(started.body.authorization_url.startsWith("https://x.com/i/oauth2/authorize?"));
+    assert.ok(typeof started.body.state === "string" && started.body.state.length > 20);
+    assert.ok(typeof started.body.code_verifier === "string" && started.body.code_verifier.length > 20);
+
+    // Exchange code via mock exchanger and persist encrypted credentials
+    const secretToken = "x-secret-access-token-999";
+    setSocialOAuthExchanger(async ({ channel, code }) => {
+      assert.equal(channel, "x");
+      assert.equal(code, "auth-code-123");
+      return {
+        access_token: secretToken,
+        refresh_token: "x-secret-refresh-token-999",
+        token_type: "bearer",
+        scope: "tweet.read tweet.write",
+        expires_in: 7200,
+        account_id: "x_acct_42",
+        account_name: "@dsuc_official",
+      };
+    });
+
+    const completed = await req(users.mediaLead, "POST", "/social/channels/x/oauth/callback", {
+      code: "auth-code-123",
+      state: started.body.state,
+      code_verifier: started.body.code_verifier,
+    });
+    assert.equal(completed.status, 200);
+    const xChannel = completed.body.channels.find((c: { key: string }) => c.key === "x");
+    assert.equal(xChannel.status, "connected");
+    assert.equal(xChannel.account_name, "@dsuc_official");
+    assert.ok(!JSON.stringify(completed.body).includes(secretToken));
+
+    // Verify encrypted_credentials in DB is encrypted and never plaintext
+    const row = (await db.query<{ encrypted_credentials: Buffer | null }>(
+      "SELECT encrypted_credentials FROM social_channels WHERE key = 'x'",
+    )).rows[0];
+    assert.ok(row?.encrypted_credentials && row.encrypted_credentials.length > 32);
+    assert.ok(!row.encrypted_credentials.toString("utf8").includes(secretToken));
+    const decrypted = decryptChannelCredentials("x", Buffer.from(row.encrypted_credentials));
+    assert.equal(decrypted.access_token, secretToken);
+    assert.equal(decrypted.account_id, "x_acct_42");
+
+    // Verify audit_log never stores plaintext token
+    const leakedAudit = (await db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM audit_log WHERE after::text LIKE $1 OR before::text LIKE $1",
+      [`%${secretToken}%`],
+    )).rows[0]!.n;
+    assert.equal(leakedAudit, 0);
+  });
+
+  await t.test("Phase 3 Publisher: internal cron auth, pause guard, manual publish success & 401 token-revoked disconnect", async () => {
+    const prevKey = process.env.SOCIAL_TOKEN_ENCRYPTION_KEY;
+    const prevCron = process.env.SOCIAL_CRON_SECRET;
+    process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = "a".repeat(64);
+    process.env.SOCIAL_CRON_SECRET = "cron-secret-test-value";
+    t.after(() => {
+      setSocialChannelPublisher(null);
+      if (prevKey === undefined) delete process.env.SOCIAL_TOKEN_ENCRYPTION_KEY;
+      else process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = prevKey;
+      if (prevCron === undefined) delete process.env.SOCIAL_CRON_SECRET;
+      else process.env.SOCIAL_CRON_SECRET = prevCron;
+    });
+
+    // Cron auth guards
+    const noAuth = await fetch(`${base}/internal/social/publish`, { method: "POST" });
+    assert.equal(noAuth.status, 401);
+    const wrongAuth = await fetch(`${base}/internal/social/publish`, {
+      method: "POST",
+      headers: { authorization: "Bearer wrong-secret" },
+    });
+    assert.equal(wrongAuth.status, 401);
+    const badMethod = await fetch(`${base}/internal/social/publish`, {
+      method: "GET",
+      headers: { authorization: "Bearer cron-secret-test-value" },
+    });
+    assert.equal(badMethod.status, 405);
+
+    // While emergency_paused is true (from previous test), cron skips cleanly
+    const pausedCron = await fetch(`${base}/internal/social/publish`, {
+      method: "POST",
+      headers: { authorization: "Bearer cron-secret-test-value" },
+    });
+    assert.equal(pausedCron.status, 200);
+    const pausedReport = await pausedCron.json();
+    assert.equal(pausedReport.skipped_reason, "emergency_paused");
+    assert.equal(pausedReport.processed, 0);
+
+    // Resume all agents
+    const resumed = await req(users.president, "POST", "/social/agents/resume-all", {
+      catch_up_missed: false,
+    });
+    assert.equal(resumed.status, 200);
+
+    // Create and approve a due post on X
+    const duePostRes = await req(users.mediaMember, "POST", "/social/posts", {
+      title: "Bài đăng tự động X #1",
+      plan_id: planId,
+      channels: ["x"],
+      scheduled_date: "2025-01-15",
+      scheduled_time: "09:00",
+      auto_schedule: false,
+      caption_shared: "DSUC auto-publish test tweet!",
+      caption_overrides: {},
+      media_ids: [],
+      submit_for_approval: true,
+    });
+    assert.equal(duePostRes.status, 201);
+    const duePostId = duePostRes.body.id;
+
+    const approved = await req(users.mediaLead, "POST", `/social/posts/${duePostId}/approve`, { note: "" });
+    assert.equal(approved.status, 200);
+
+    // Non-approver cannot trigger manual publisher run
+    const deniedRun = await req(users.mediaMember, "POST", "/social/publisher/run", {
+      force_outside_window: true,
+    });
+    assert.equal(deniedRun.status, 403);
+
+    // Mock publisher succeeds -> post becomes published
+    setSocialChannelPublisher(async ({ channel, caption }) => {
+      assert.equal(channel, "x");
+      assert.equal(caption, "DSUC auto-publish test tweet!");
+      return { externalId: "tweet_987654", externalUrl: "https://x.com/i/web/status/tweet_987654" };
+    });
+
+    const runOk = await req(users.mediaLead, "POST", "/social/publisher/run", {
+      force_outside_window: true,
+      limit: 5,
+    });
+    assert.equal(runOk.status, 200);
+    assert.equal(runOk.body.skipped_reason, null);
+    assert.equal(runOk.body.published, 1);
+    assert.equal(runOk.body.failed, 0);
+    assert.equal(runOk.body.results[0].status, "published");
+    assert.equal(runOk.body.results[0].external_ids.x, "tweet_987654");
+
+    const postRow = (await db.query<{ status: string; published_at: Date | null }>(
+      "SELECT status, published_at FROM social_posts WHERE id = $1",
+      [duePostId],
+    )).rows[0];
+    assert.equal(postRow?.status, "published");
+    assert.ok(postRow?.published_at !== null);
+
+    // Second due post fails with 401 -> post becomes failed and channel X disconnects
+    const failPostRes = await req(users.mediaMember, "POST", "/social/posts", {
+      title: "Bài đăng X lỗi token",
+      plan_id: planId,
+      channels: ["x"],
+      scheduled_date: "2025-01-16",
+      scheduled_time: "09:00",
+      auto_schedule: false,
+      caption_shared: "This should fail with 401",
+      caption_overrides: {},
+      media_ids: [],
+      submit_for_approval: true,
+    });
+    assert.equal(failPostRes.status, 201);
+    const failPostId = failPostRes.body.id;
+    await req(users.mediaLead, "POST", `/social/posts/${failPostId}/approve`, { note: "" });
+
+    setSocialChannelPublisher(async () => {
+      throw new SocialPublishError("X từ chối đăng bài (401): Token revoked", 401, true);
+    });
+
+    const runFail = await req(users.mediaLead, "POST", "/social/publisher/run", {
+      force_outside_window: true,
+    });
+    assert.equal(runFail.status, 200);
+    assert.equal(runFail.body.published, 0);
+    assert.equal(runFail.body.failed, 1);
+    assert.equal(runFail.body.results[0].status, "failed");
+
+    const failedPostRow = (await db.query<{ status: string; error_message: string | null }>(
+      "SELECT status, error_message FROM social_posts WHERE id = $1",
+      [failPostId],
+    )).rows[0];
+    assert.equal(failedPostRow?.status, "failed");
+    assert.ok(failedPostRow?.error_message?.includes("Token revoked"));
+
+    const xDisconnected = (await db.query<{ status: string }>(
+      "SELECT status FROM social_channels WHERE key = 'x'",
+    )).rows[0];
+    assert.equal(xDisconnected?.status, "disconnected");
   });
 });

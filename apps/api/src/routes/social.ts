@@ -21,6 +21,8 @@ import {
   SocialInputError,
 } from "../features/social/validation.ts";
 import { draftSocialCaption, suggestSocialSchedule } from "../features/social/llm.ts";
+import { completeChannelOAuth, startChannelOAuth } from "../features/social/oauth.ts";
+import { parsePublisherRunInput, runScheduledSocialPublish } from "../features/social/publisher.ts";
 import { loadSocialWorkspace } from "../features/social/workspace.ts";
 import {
   batchApproveSocialItems,
@@ -200,6 +202,36 @@ export const handleSocial: RouteHandler = async (context) => {
       }
       const patch = parseAgentPatch(await readAdminJson(req));
       context.send(200, await updateSocialAgent(db, account, agentId, patch));
+      return true;
+    }
+
+    // POST /social/publisher/run
+    if (method === "POST" && path === "/social/publisher/run") {
+      const input = parsePublisherRunInput(await readOptionalJson(req));
+      context.send(
+        200,
+        await runScheduledSocialPublish(db, {
+          actor: account,
+          forceOutsideWindow: input.force_outside_window,
+          limit: input.limit,
+        }),
+      );
+      return true;
+    }
+
+    // POST /social/channels/:key/oauth/(start|callback)
+    const channelOAuthMatch = path.match(/^\/social\/channels\/([^/]+)\/oauth\/(start|callback)$/);
+    if (method === "POST" && channelOAuthMatch?.[1] && channelOAuthMatch[2]) {
+      const key = decodeSegment(channelOAuthMatch[1]);
+      if (!isChannelKey(key)) {
+        context.fail(404, "not_found", "Channel not found");
+        return true;
+      }
+      if (channelOAuthMatch[2] === "start") {
+        context.send(200, startChannelOAuth(account, key, await readOptionalJson(req)));
+        return true;
+      }
+      context.send(200, await completeChannelOAuth(db, account, key, await readAdminJson(req)));
       return true;
     }
 

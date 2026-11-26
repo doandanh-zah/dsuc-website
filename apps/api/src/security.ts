@@ -35,7 +35,9 @@ export function isExpensiveOperation(path: string, method: string | undefined): 
       /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+\/(?:publish|rollback)$/.test(path) ||
       /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+\/imports\/[^/]+\/commit$/.test(path) ||
       path === "/social/agents/draft-caption" ||
-      path === "/social/agents/suggest-schedule")) return true;
+      path === "/social/agents/suggest-schedule" ||
+      path === "/social/publisher/run" ||
+      /^\/social\/channels\/[^/]+\/oauth\/(?:start|callback)$/.test(path))) return true;
   if (method === "PUT" && /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+$/.test(path)) return true;
   return (method === "POST" && ["/admin/badges", "/admin/tables/badges"].includes(path)) ||
     (method === "PATCH" && /^\/admin\/(?:badges|tables\/badges)\/[^/]+$/.test(path));

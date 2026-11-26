@@ -222,6 +222,10 @@ Công cụ nội bộ tại `https://social.dsuc.website`. Mọi endpoint `/soci
 | POST | `/social/agents/suggest-schedule` | Social | Đề xuất khung giờ đăng không trùng (cách tối thiểu 4 giờ trên cùng kênh, nằm trong `window_start..window_end` & `active_days`); dùng LLM chọn và giải thích khi có key hoặc fallback quy tắc xác định. Trả 409 nếu agent đang tạm dừng. |
 | POST | `/social/channels/{key}/connect` | Approver | Kết nối / gia hạn kênh (`facebook`, `x`, `instagram`, `tiktok`, `linkedin`, `threads`). |
 | POST | `/social/channels/{key}/disconnect` | Approver | Ngắt kết nối kênh và tự động chuyển bài `scheduled` trên kênh đó về `draft`. |
+| POST | `/social/channels/{key}/oauth/start` | Approver | Khởi tạo OAuth 2.0 + PKCE (S256) và `state` ký HMAC-SHA256 (hết hạn 10 phút) cho kênh. Trả 503 nếu chưa đặt `SOCIAL_OAUTH_<PROVIDER>_CLIENT_ID`/`_SECRET` hoặc `SOCIAL_TOKEN_ENCRYPTION_KEY`. |
+| POST | `/social/channels/{key}/oauth/callback` | Approver | Đổi `code` + `code_verifier` lấy token, mã hoá AES-256-GCM (AAD gắn `channelKey`) lưu vào `social_channels.encrypted_credentials`, tự khôi phục bài `failed` sang `scheduled`, không ghi token vào `audit_log` hay response. |
+| POST | `/social/publisher/run` | Approver | Chạy thủ công bộ đăng bài cho các bài `scheduled` đã đến hạn (`force_outside_window?`, `limit?`). |
+| POST | `/internal/social/publish` | Cron (`Bearer SOCIAL_CRON_SECRET` / `CRON_SECRET`) | Endpoint nội bộ cho Vercel Schedules (`*/15 * * * *`, `Asia/Ho_Chi_Minh`) chạy bộ đăng bài tự động với khóa advisory PostgreSQL, tôn trọng `emergency_paused`, `enabled`, khung giờ và `active_days`. |
 
 ## DSUC Academy Multi-Language Subtitles (issue #201)
 
