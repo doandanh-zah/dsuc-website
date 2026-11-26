@@ -9,6 +9,9 @@
 //   PATCH /admin/users/:id   body: AdminUserPatch (+ optional note) -> AdminUser
 //   POST  /admin/users/:id/lock     body: { reason }  -> AdminUser (status "locked")
 //   POST  /admin/users/:id/unlock   body: { note }    -> AdminUser (status "active")
+//   PATCH featured only selects/removes a curated homepage member (Backend #220).
+//         Adding requires an active Member/Mentor with a valid handle and member number;
+//         removal remains allowed after eligibility is lost. A caller can curate themselves.
 //
 // Server rules (the frontend only mirrors them as UX):
 // - 401 / 403 as every /admin/* endpoint;
@@ -74,6 +77,9 @@ export type AdminUser = AdminPerson & {
   lock_reason: string | null;
   position: Position | null;
   department: string | null;
+  member_number?: number | null;
+  /** Missing selection metadata keeps the homepage action unavailable. */
+  featured?: boolean;
   created_at: string;
 };
 
@@ -96,6 +102,7 @@ export type UserPatch = {
   role?: Role;
   position?: Position | null;
   department?: string | null;
+  featured?: boolean;
   /** Saved in the audit log. */
   note?: string | null;
 };
@@ -117,6 +124,8 @@ export function parseAdminUser(v: unknown): AdminUser | null {
     lock_reason: locked ? text(v.lock_reason) : null,
     position: r === "member" && isPosition(v.position) ? v.position : null,
     department: text(v.department),
+    member_number: v.member_number === null ? null : typeof v.member_number === "number" && Number.isInteger(v.member_number) && v.member_number >= 0 ? v.member_number : undefined,
+    featured: v.featured === true ? true : v.featured === false && (v.status === "active" || v.status === "locked") ? false : undefined,
     created_at: created,
   };
 }
