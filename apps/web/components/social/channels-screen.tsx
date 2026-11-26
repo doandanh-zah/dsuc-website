@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { SocialChannelChip, SocialStatusBadge } from "@/components/social/social-badges";
+import { useSocialHref } from "@/components/social/social-link";
 import {
   SocialApiUnavailableState,
   SocialErrorState,
@@ -13,15 +14,38 @@ import {
 import { useSocialWorkspace } from "@/components/social/social-workspace-context";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { AlertCircleIcon, CloseIcon, LockIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, CloseIcon, InfoIcon, LockIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
+import { ApiError } from "@/lib/api/errors";
 import { API_MOCK } from "@/lib/env";
 import { SOCIAL_CHANNEL_ORDER, SOCIAL_CHANNELS_META } from "@/lib/social/nav";
 import type { SocialChannel, SocialChannelKey } from "@/lib/social/types";
 
+export function isSafeOAuthAuthorizeUrl(
+  rawUrl: string,
+  currentOrigin: string,
+  allowSameOrigin = API_MOCK,
+): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:") return true;
+    if (allowSameOrigin && parsed.origin === currentOrigin) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+type OAuthNotice = {
+  kind: "unconfigured" | "error";
+  channel: SocialChannelKey;
+  message: string;
+};
+
 /** Figma 79:1444 (Channels Desktop) + 80:5265 (Channels Load Error) + responsive mobile. */
 export function SocialChannelsScreen() {
+  const toSocial = useSocialHref();
   const {
     workspace,
     loading,
@@ -31,6 +55,7 @@ export function SocialChannelsScreen() {
     refresh,
     connectChannel,
     disconnectChannel,
+    startChannelOAuth,
   } = useSocialWorkspace();
 
   const mockState = useSocialQueryParam("state");
@@ -40,10 +65,55 @@ export function SocialChannelsScreen() {
   const [accountName, setAccountName] = useState("");
   const [disconnectTarget, setDisconnectTarget] = useState<SocialChannel | null>(null);
   const [busy, setBusy] = useState(false);
+  const [oauthBusyKey, setOauthBusyKey] = useState<SocialChannelKey | null>(null);
+  const [oauthNotice, setOauthNotice] = useState<OAuthNotice | null>(null);
 
   const openConnect = (key: SocialChannelKey, existingName?: string | null) => {
     setConnectTarget(key);
     setAccountName(existingName ?? `@dsuc_${key}`);
+  };
+
+  const handleStartOAuth = async (key: SocialChannelKey) => {
+    if (!canApprove || busy || oauthBusyKey) return;
+    setOauthNotice(null);
+    setOauthBusyKey(key);
+    try {
+      const origin = typeof window !== "undefined" ? window.location.origin : "https://social.dsuc.website";
+      const callbackPath = toSocial(`/social/channels/${encodeURIComponent(key)}/callback`);
+      const redirectUri = `${origin}${callbackPath}`;
+      const res = await startChannelOAuth(key, redirectUri);
+      if (!isSafeOAuthAuthorizeUrl(res.authorize_url, origin, API_MOCK)) {
+        setOauthNotice({
+          kind: "error",
+          channel: key,
+          message: "URL xác thực OAuth trả về từ máy chủ không hợp lệ. Vui lòng thử lại hoặc dùng kết nối nhanh.",
+        });
+        return;
+      }
+      window.location.assign(res.authorize_url);
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 503 ||
+          err.code === "oauth_not_configured" ||
+          err.code === "encryption_key_missing" ||
+          err.code === "encryption_key_invalid")
+      ) {
+        setOauthNotice({
+          kind: "unconfigured",
+          channel: key,
+          message: `Máy chủ chưa cấu hình OAuth cho ${SOCIAL_CHANNELS_META[key].fullLabel}. Bạn vẫn có thể dùng nút Kết nối nhanh trong lúc chờ Ban kỹ thuật thiết lập.`,
+        });
+      } else {
+        setOauthNotice({
+          kind: "error",
+          channel: key,
+          message: err instanceof Error ? err.message : "Không thể khởi tạo phiên OAuth. Vui lòng thử lại.",
+        });
+      }
+    } finally {
+      setOauthBusyKey(null);
+    }
   };
 
   const handleConfirmConnect = async (e: FormEvent) => {
@@ -113,6 +183,57 @@ export function SocialChannelsScreen() {
             <SocialPermissionHint text="Chỉ Chủ nhiệm, Phó Chủ nhiệm và Trưởng ban Media được kết nối, gia hạn hoặc ngắt kết nối kênh." />
           )}
 
+          {/* Inline OAuth notice (503 unconfigured or error) */}
+          {oauthNotice && (
+            <div
+              role={oauthNotice.kind === "error" ? "alert" : "status"}
+              className={`flex flex-col gap-3 rounded-lg border px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
+                oauthNotice.kind === "error"
+                  ? "border-danger/50 bg-[var(--danger-bg)]"
+                  : "border-line bg-surface-hover/70"
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                {oauthNotice.kind === "error" ? (
+                  <AlertCircleIcon size={18} className="mt-0.5 shrink-0 text-danger" />
+                ) : (
+                  <InfoIcon size={18} className="mt-0.5 shrink-0 text-accent" />
+                )}
+                <div>
+                  <p className="type-label-s font-medium text-fg">
+                    {oauthNotice.kind === "unconfigured"
+                      ? `OAuth chưa được cấu hình cho ${SOCIAL_CHANNELS_META[oauthNotice.channel].fullLabel}`
+                      : `Không thể bắt đầu OAuth cho ${SOCIAL_CHANNELS_META[oauthNotice.channel].fullLabel}`}
+                  </p>
+                  <p className="type-body-s text-soft">{oauthNotice.message}</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
+                {oauthNotice.kind === "unconfigured" && canApprove && (
+                  <Button
+                    variant="secondary"
+                    size="s"
+                    onClick={() => {
+                      const existing = workspace.channels.find((c) => c.key === oauthNotice.channel);
+                      setOauthNotice(null);
+                      openConnect(oauthNotice.channel, existing?.account_name);
+                    }}
+                  >
+                    Kết nối nhanh
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Đóng thông báo"
+                  onClick={() => setOauthNotice(null)}
+                  className="rounded-sm p-1 text-dim hover:text-fg"
+                >
+                  <CloseIcon size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Disconnected channel alert banner */}
           {disconnectedChannel && (
             <div
@@ -131,15 +252,26 @@ export function SocialChannelsScreen() {
                   </p>
                 </div>
               </div>
-              <Button
-                variant="secondary"
-                size="s"
-                disabled={!canApprove || busy}
-                onClick={() => openConnect(disconnectedChannel.key, disconnectedChannel.account_name)}
-                className="shrink-0 self-start sm:self-center"
-              >
-                Kết nối lại
-              </Button>
+              <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-center">
+                {canApprove && (
+                  <Button
+                    variant="primary"
+                    size="s"
+                    disabled={busy || oauthBusyKey !== null}
+                    onClick={() => void handleStartOAuth(disconnectedChannel.key)}
+                  >
+                    {oauthBusyKey === disconnectedChannel.key ? "Đang chuyển..." : "Kết nối OAuth"}
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  size="s"
+                  disabled={!canApprove || busy || oauthBusyKey !== null}
+                  onClick={() => openConnect(disconnectedChannel.key, disconnectedChannel.account_name)}
+                >
+                  Kết nối nhanh
+                </Button>
+              </div>
             </div>
           )}
 
@@ -188,12 +320,22 @@ export function SocialChannelsScreen() {
                       {ch.last_posted_at ?? "—"}
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <div className="inline-flex items-center justify-end gap-2">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                        {canApprove && (
+                          <Button
+                            variant={ch.status === "connected" ? "ghost" : "primary"}
+                            size="s"
+                            disabled={busy || oauthBusyKey !== null}
+                            onClick={() => void handleStartOAuth(ch.key)}
+                          >
+                            {oauthBusyKey === ch.key ? "Đang chuyển..." : "Kết nối OAuth"}
+                          </Button>
+                        )}
                         {ch.status === "expiring" && (
                           <Button
                             variant="secondary"
                             size="s"
-                            disabled={!canApprove || busy}
+                            disabled={!canApprove || busy || oauthBusyKey !== null}
                             onClick={() => openConnect(ch.key, ch.account_name)}
                           >
                             Gia hạn
@@ -203,27 +345,27 @@ export function SocialChannelsScreen() {
                           <Button
                             variant="secondary"
                             size="s"
-                            disabled={!canApprove || busy}
+                            disabled={!canApprove || busy || oauthBusyKey !== null}
                             onClick={() => openConnect(ch.key, "@dsuc.dut")}
                           >
-                            Kết nối
+                            Kết nối nhanh
                           </Button>
                         )}
                         {ch.status === "disconnected" && (
                           <Button
                             variant="secondary"
                             size="s"
-                            disabled={!canApprove || busy}
+                            disabled={!canApprove || busy || oauthBusyKey !== null}
                             onClick={() => openConnect(ch.key, ch.account_name)}
                           >
-                            Kết nối lại
+                            Kết nối nhanh
                           </Button>
                         )}
                         {(ch.status === "connected" || ch.status === "expiring") && (
                           <Button
                             variant="ghost"
                             size="s"
-                            disabled={!canApprove || busy}
+                            disabled={!canApprove || busy || oauthBusyKey !== null}
                             onClick={() => setDisconnectTarget(ch)}
                           >
                             Ngắt kết nối
@@ -261,24 +403,34 @@ export function SocialChannelsScreen() {
                   >
                     {ch.token_label}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canApprove && (
+                      <Button
+                        variant={ch.status === "connected" ? "ghost" : "primary"}
+                        size="s"
+                        disabled={busy || oauthBusyKey !== null}
+                        onClick={() => void handleStartOAuth(ch.key)}
+                      >
+                        {oauthBusyKey === ch.key ? "Đang chuyển..." : "Kết nối OAuth"}
+                      </Button>
+                    )}
                     {ch.status === "expiring" && (
-                      <Button variant="secondary" size="s" disabled={!canApprove || busy} onClick={() => openConnect(ch.key, ch.account_name)}>
+                      <Button variant="secondary" size="s" disabled={!canApprove || busy || oauthBusyKey !== null} onClick={() => openConnect(ch.key, ch.account_name)}>
                         Gia hạn
                       </Button>
                     )}
                     {ch.status === "not_connected" && (
-                      <Button variant="secondary" size="s" disabled={!canApprove || busy} onClick={() => openConnect(ch.key, "@dsuc.dut")}>
-                        Kết nối
+                      <Button variant="secondary" size="s" disabled={!canApprove || busy || oauthBusyKey !== null} onClick={() => openConnect(ch.key, "@dsuc.dut")}>
+                        Kết nối nhanh
                       </Button>
                     )}
                     {ch.status === "disconnected" && (
-                      <Button variant="secondary" size="s" disabled={!canApprove || busy} onClick={() => openConnect(ch.key, ch.account_name)}>
-                        Kết nối lại
+                      <Button variant="secondary" size="s" disabled={!canApprove || busy || oauthBusyKey !== null} onClick={() => openConnect(ch.key, ch.account_name)}>
+                        Kết nối nhanh
                       </Button>
                     )}
                     {(ch.status === "connected" || ch.status === "expiring") && (
-                      <Button variant="ghost" size="s" disabled={!canApprove || busy} onClick={() => setDisconnectTarget(ch)}>
+                      <Button variant="ghost" size="s" disabled={!canApprove || busy || oauthBusyKey !== null} onClick={() => setDisconnectTarget(ch)}>
                         Ngắt kết nối
                       </Button>
                     )}

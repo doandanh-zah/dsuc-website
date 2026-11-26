@@ -6,6 +6,8 @@ import type {
   SocialAgentConfigPatch,
   SocialAgentId,
   SocialChannelKey,
+  SocialChannelOAuthCallbackInput,
+  SocialChannelOAuthStartResult,
   SocialDraftCaptionInput,
   SocialDraftCaptionResult,
   SocialMediaAsset,
@@ -13,6 +15,9 @@ import type {
   SocialPlanInput,
   SocialPost,
   SocialPostInput,
+  SocialPublisherRunItem,
+  SocialPublisherRunOptions,
+  SocialPublisherRunReport,
   SocialSubmission,
   SocialSubmissionInput,
   SocialSuggestScheduleInput,
@@ -1622,5 +1627,275 @@ export function mockSuggestSchedule(input: SocialSuggestScheduleInput, actor: So
     rationale,
     source: "llm",
     model: scheduler.llm_model,
+  };
+}
+
+function maybeMockOAuthError() {
+  if (!hasLocalStorage()) return;
+  try {
+    const mode = window.localStorage.getItem("dsuc.mockSocialOAuthError");
+    if (mode === "503" || mode === "oauth_not_configured") {
+      throw new ApiError(
+        503,
+        "oauth_not_configured",
+        "Máy chủ chưa cấu hình OAuth cho kênh này. Bạn vẫn có thể dùng chế độ kết nối nhanh hoặc liên hệ Ban kỹ thuật.",
+      );
+    }
+    if (mode === "502" || mode === "oauth_exchange_failed") {
+      throw new ApiError(502, "oauth_exchange_failed", "Không thể đổi mã xác thực OAuth với nền tảng. Vui lòng thử kết nối lại.");
+    }
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+  }
+}
+
+export function mockStartChannelOAuth(
+  key: SocialChannelKey,
+  redirectUri?: string,
+): SocialChannelOAuthStartResult {
+  const ws = loadMockSocialWorkspace();
+  if (!ws.channels.some((c) => c.key === key)) {
+    throw new ApiError(404, "not_found", "Không tìm thấy kênh.");
+  }
+  maybeMockOAuthError();
+  const state = `mock-oauth-${key}-${Date.now()}`;
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const code = `mock-code-${key}`;
+
+  let authorizeUrl: string;
+  if (redirectUri?.trim()) {
+    try {
+      const target = new URL(redirectUri.trim());
+      target.searchParams.set("code", code);
+      target.searchParams.set("state", state);
+      authorizeUrl = target.toString();
+    } catch {
+      throw new ApiError(422, "invalid_field", "redirect_uri không hợp lệ.", "redirect_uri");
+    }
+  } else {
+    authorizeUrl = `https://social.dsuc.website/channels/${encodeURIComponent(key)}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+  }
+
+  return {
+    channel: key,
+    authorize_url: authorizeUrl,
+    state,
+    expires_at: expiresAt,
+  };
+}
+
+export function mockCompleteChannelOAuth(
+  key: SocialChannelKey,
+  payload: SocialChannelOAuthCallbackInput,
+  actor: SocialActor,
+): SocialWorkspace {
+  const ws = loadMockSocialWorkspace();
+  const idx = ws.channels.findIndex((c) => c.key === key);
+  if (idx < 0) throw new ApiError(404, "not_found", "Không tìm thấy kênh.");
+  if (!payload.code?.trim()) {
+    throw new ApiError(422, "invalid_field", "Thiếu mã xác thực OAuth (code).", "code");
+  }
+  if (!payload.state?.trim()) {
+    throw new ApiError(422, "invalid_oauth_state", "Thiếu trạng thái xác thực OAuth (state).", "state");
+  }
+  if (payload.state === "expired") {
+    throw new ApiError(422, "oauth_state_expired", "Phiên xác thực OAuth đã hết hạn. Vui lòng bắt đầu kết nối lại từ trang Kết nối kênh.", "state");
+  }
+  if (payload.state === "invalid") {
+    throw new ApiError(422, "invalid_oauth_state", "Phiên xác thực OAuth không hợp lệ hoặc không khớp tài khoản. Vui lòng bắt đầu kết nối lại.", "state");
+  }
+  maybeMockOAuthError();
+
+  const current = ws.channels[idx];
+  const meta = SOCIAL_CHANNELS_META[key];
+  const nextChannels = [...ws.channels];
+  nextChannels[idx] = {
+    ...current,
+    account_name: payload.account_name?.trim() || current.account_name || `@dsuc_${key}`,
+    account_subtitle: `OAuth bởi ${actor.name}`,
+    status: "connected",
+    token_label: key === "x" ? "OAuth mã hóa · Không hết hạn" : "Còn 60 ngày · OAuth mã hóa",
+    token_tone: "normal",
+    pending_error_post_title: null,
+    revoked_date: null,
+  };
+
+  const nextAgents = ws.agents.map((a) =>
+    a.id === "publisher" && !a.channels.includes(key) ? { ...a, channels: [...a.channels, key] } : a,
+  );
+
+  const stamp = nowShortStamp();
+  const nextPosts = ws.posts.map((p) =>
+    p.status === "failed" && p.channels.includes(key)
+      ? {
+          ...p,
+          status: "scheduled" as const,
+          error_message: null,
+          history: [
+            { id: `h-oauth-${Date.now()}-${p.id}`, kind: "agent" as const, text: `${meta.label} đã xác thực OAuth · xếp hàng đăng lại`, at: stamp },
+            ...p.history,
+          ],
+        }
+      : p,
+  );
+
+  return saveMockSocialWorkspace({ ...ws, channels: nextChannels, agents: nextAgents, posts: nextPosts });
+}
+
+export function mockRunPublisher(
+  options: SocialPublisherRunOptions = {},
+  _actor?: SocialActor,
+): SocialPublisherRunReport {
+  void _actor;
+  const forceOutsideWindow = options.force_outside_window ?? true;
+  const limit = options.limit ?? 10;
+  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 25) {
+    throw new ApiError(422, "invalid_limit", "Giới hạn số bài mỗi lượt đăng phải là số nguyên từ 1 đến 25.", "limit");
+  }
+
+  const ws = loadMockSocialWorkspace();
+  const checkedAt = new Date().toISOString();
+
+  if (ws.emergency_paused) {
+    return {
+      skipped_reason: "emergency_paused",
+      checked_at: checkedAt,
+      processed: 0,
+      published: 0,
+      failed: 0,
+      results: [],
+    };
+  }
+
+  const publisher = ws.agents.find((a) => a.id === "publisher");
+  if (publisher && !publisher.enabled && !forceOutsideWindow) {
+    return {
+      skipped_reason: "agent_disabled",
+      checked_at: checkedAt,
+      processed: 0,
+      published: 0,
+      failed: 0,
+      results: [],
+    };
+  }
+
+  const duePosts = ws.posts
+    .filter((p) => p.status === "scheduled" && p.scheduled_date <= ws.reference_date)
+    .sort((a, b) => `${a.scheduled_date} ${a.scheduled_time}`.localeCompare(`${b.scheduled_date} ${b.scheduled_time}`))
+    .slice(0, limit);
+
+  if (duePosts.length === 0) {
+    return {
+      skipped_reason: null,
+      checked_at: checkedAt,
+      processed: 0,
+      published: 0,
+      failed: 0,
+      results: [],
+    };
+  }
+
+  const channelMap = new Map(ws.channels.map((c) => [c.key, c]));
+  const dueIds = new Set(duePosts.map((p) => p.id));
+  const results: SocialPublisherRunItem[] = [];
+  const publishedChannels = new Set<SocialChannelKey>();
+  const newLogs: SocialAgent["logs"] = [];
+  const stamp = nowShortStamp();
+  let publishedCount = 0;
+  let failedCount = 0;
+
+  const postUpdates = new Map<string, Partial<SocialPost>>();
+
+  for (const post of duePosts) {
+    const externalIds: Partial<Record<SocialChannelKey, string | null>> = {};
+    const channelErrors: string[] = [];
+
+    for (const ch of post.channels) {
+      const chRow = channelMap.get(ch);
+      if (!chRow || (chRow.status !== "connected" && chRow.status !== "expiring")) {
+        channelErrors.push(`${SOCIAL_CHANNELS_META[ch].label} chưa kết nối hoặc đang bị ngắt.`);
+        continue;
+      }
+      externalIds[ch] = `mock_${ch}_${post.id.slice(0, 8)}`;
+      publishedChannels.add(ch);
+    }
+
+    if (channelErrors.length === 0) {
+      publishedCount += 1;
+      const channelList = post.channels.map((c) => SOCIAL_CHANNELS_META[c].label).join(", ");
+      postUpdates.set(post.id, {
+        status: "published",
+        error_message: null,
+        recovered_message: null,
+        history: [
+          { id: `h-pub-${Date.now()}-${post.id}`, kind: "agent", text: `Agent Đăng bài đã xuất bản lên ${channelList}`, at: stamp },
+          ...post.history,
+        ],
+      });
+      newLogs.push({
+        id: `al-pub-${Date.now()}-${post.id}`,
+        at: stamp,
+        text: `Đã đăng "${post.title}" lên ${channelList}`,
+        status: "published",
+      });
+      results.push({
+        post_id: post.id,
+        title: post.title,
+        status: "published",
+        channels: post.channels,
+        external_ids: externalIds,
+        error_message: null,
+      });
+    } else {
+      failedCount += 1;
+      const summary = channelErrors.join(" · ");
+      postUpdates.set(post.id, {
+        status: "failed",
+        error_message: summary,
+        history: [
+          { id: `h-fail-${Date.now()}-${post.id}`, kind: "error", text: `Đăng bài thất bại: ${summary}`, at: stamp },
+          ...post.history,
+        ],
+      });
+      newLogs.push({
+        id: `al-fail-${Date.now()}-${post.id}`,
+        at: stamp,
+        text: `Lỗi đăng "${post.title}": ${summary}`,
+        status: "failed",
+      });
+      results.push({
+        post_id: post.id,
+        title: post.title,
+        status: "failed",
+        channels: post.channels,
+        external_ids: externalIds,
+        error_message: summary,
+      });
+    }
+  }
+
+  const nextPosts = ws.posts.map((p) => (dueIds.has(p.id) ? { ...p, ...postUpdates.get(p.id) } : p));
+  const nextChannels = ws.channels.map((c) =>
+    publishedChannels.has(c.key) ? { ...c, last_posted_at: stamp } : c,
+  );
+  const nextAgents = ws.agents.map((a) =>
+    a.id === "publisher" ? { ...a, logs: [...newLogs, ...a.logs] } : a,
+  );
+
+  saveMockSocialWorkspace({
+    ...ws,
+    published_month_count: ws.published_month_count + publishedCount,
+    posts: nextPosts,
+    channels: nextChannels,
+    agents: nextAgents,
+  });
+
+  return {
+    skipped_reason: null,
+    checked_at: checkedAt,
+    processed: duePosts.length,
+    published: publishedCount,
+    failed: failedCount,
+    results,
   };
 }

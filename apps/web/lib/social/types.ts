@@ -291,3 +291,46 @@ export type SocialSuggestScheduleResult = {
   source: "llm" | "deterministic";
   model: string | null;
 };
+
+export type SocialChannelOAuthStartResult = {
+  channel: SocialChannelKey;
+  authorize_url: string;
+  state: string;
+  expires_at: string;
+};
+
+export type SocialChannelOAuthCallbackInput = {
+  code: string;
+  state: string;
+  account_name?: string | null;
+};
+
+export type SocialPublisherRunOptions = {
+  force_outside_window?: boolean;
+  limit?: number;
+};
+
+export type SocialPublisherSkippedReason =
+  | "locked"
+  | "emergency_paused"
+  | "agent_disabled"
+  | "outside_window"
+  | null;
+
+export type SocialPublisherRunItem = {
+  post_id: string;
+  title: string;
+  status: "published" | "failed";
+  channels: SocialChannelKey[];
+  external_ids: Partial<Record<SocialChannelKey, string | null>>;
+  error_message: string | null;
+};
+
+export type SocialPublisherRunReport = {
+  skipped_reason: SocialPublisherSkippedReason;
+  checked_at: string;
+  processed: number;
+  published: number;
+  failed: number;
+  results: SocialPublisherRunItem[];
+};

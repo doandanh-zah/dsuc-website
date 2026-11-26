@@ -3,6 +3,7 @@ import { API_MOCK } from "@/lib/env";
 import {
   loadMockSocialWorkspace,
   mockBatchApprove,
+  mockCompleteChannelOAuth,
   mockConnectOrRenewChannel,
   mockCreatePlan,
   mockCreateSubmission,
@@ -13,7 +14,9 @@ import {
   mockResumeAllAgents,
   mockReviewPlan,
   mockReviewPost,
+  mockRunPublisher,
   mockSavePost,
+  mockStartChannelOAuth,
   mockSubmitPlan,
   mockSuggestSchedule,
   mockUnschedulePost,
@@ -26,12 +29,16 @@ import type {
   SocialAgentConfigPatch,
   SocialAgentId,
   SocialChannelKey,
+  SocialChannelOAuthCallbackInput,
+  SocialChannelOAuthStartResult,
   SocialDraftCaptionInput,
   SocialDraftCaptionResult,
   SocialPlan,
   SocialPlanInput,
   SocialPost,
   SocialPostInput,
+  SocialPublisherRunOptions,
+  SocialPublisherRunReport,
   SocialSubmission,
   SocialSubmissionInput,
   SocialSuggestScheduleInput,
@@ -233,6 +240,56 @@ export async function suggestSocialSchedule(
     ...(input.title?.trim() ? { title: input.title.trim() } : {}),
   };
   return fetcher<SocialSuggestScheduleResult>("/social/agents/suggest-schedule", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function startSocialChannelOAuth(
+  key: SocialChannelKey,
+  redirectUri?: string,
+  fetcher: typeof apiFetch = apiFetch,
+  useMock = API_MOCK,
+): Promise<SocialChannelOAuthStartResult> {
+  if (useMock) return mockStartChannelOAuth(key, redirectUri);
+  const payload = redirectUri?.trim() ? { redirect_uri: redirectUri.trim() } : {};
+  return fetcher<SocialChannelOAuthStartResult>(`/social/channels/${encodeURIComponent(key)}/oauth/start`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function completeSocialChannelOAuth(
+  key: SocialChannelKey,
+  payload: SocialChannelOAuthCallbackInput,
+  actor: SocialActor,
+  fetcher: typeof apiFetch = apiFetch,
+  useMock = API_MOCK,
+): Promise<SocialWorkspace> {
+  if (useMock) return mockCompleteChannelOAuth(key, payload, actor);
+  const body: SocialChannelOAuthCallbackInput = {
+    code: payload.code,
+    state: payload.state,
+    ...(payload.account_name?.trim() ? { account_name: payload.account_name.trim() } : {}),
+  };
+  return fetcher<SocialWorkspace>(`/social/channels/${encodeURIComponent(key)}/oauth/callback`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function runSocialPublisher(
+  options: SocialPublisherRunOptions = {},
+  actor?: SocialActor,
+  fetcher: typeof apiFetch = apiFetch,
+  useMock = API_MOCK,
+): Promise<SocialPublisherRunReport> {
+  if (useMock) return mockRunPublisher(options, actor);
+  const payload = {
+    force_outside_window: options.force_outside_window ?? true,
+    limit: options.limit ?? 10,
+  };
+  return fetcher<SocialPublisherRunReport>("/social/publisher/run", {
     method: "POST",
     body: JSON.stringify(payload),
   });

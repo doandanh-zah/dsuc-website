@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { SocialStatusBadge } from "@/components/social/social-badges";
+import { SocialChannelChip, SocialStatusBadge } from "@/components/social/social-badges";
 import {
   SocialApiUnavailableState,
   SocialErrorState,
@@ -14,7 +14,7 @@ import { useSocialWorkspace } from "@/components/social/social-workspace-context
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { Field } from "@/components/ui/field";
-import { AlertCircleIcon, SparkleIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, CheckCircleIcon, InfoIcon, SparkleIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { TextareaField } from "@/components/ui/textarea-field";
@@ -28,9 +28,29 @@ import {
   TONE_OPTIONS,
   WEEKDAYS,
 } from "@/lib/social/nav";
-import type { SocialAgent, SocialAgentConfigPatch, SocialAgentId, SocialChannelKey } from "@/lib/social/types";
+import type {
+  SocialAgent,
+  SocialAgentConfigPatch,
+  SocialAgentId,
+  SocialChannelKey,
+  SocialPublisherRunReport,
+  SocialPublisherSkippedReason,
+} from "@/lib/social/types";
 
 const WINDOW_TIMES = ["06:00", "07:00", "08:00", "09:00", "12:00", "18:00", "21:00", "22:00", "22:30", "23:00"];
+
+function publisherSkipMessage(reason: Exclude<SocialPublisherSkippedReason, null>): string {
+  switch (reason) {
+    case "emergency_paused":
+      return "Bỏ qua: Đang bật tạm dừng khẩn cấp cả 3 agent.";
+    case "agent_disabled":
+      return "Bỏ qua: Agent Đăng bài đang tắt. Bật lại agent hoặc chọn 'Bỏ qua khung giờ' để chạy thủ công.";
+    case "outside_window":
+      return "Bỏ qua: Thời điểm hiện tại nằm ngoài khung giờ hoạt động của agent.";
+    case "locked":
+      return "Bỏ qua: Một lượt đăng bài khác đang được xử lý. Thử lại sau vài giây.";
+  }
+}
 
 /** Figma 79:1119 (Agents Desktop) + 80:5382 (Emergency Pause Confirm Dialog) + responsive mobile. */
 export function SocialAgentsScreen() {
@@ -44,6 +64,7 @@ export function SocialAgentsScreen() {
     updateAgent,
     emergencyPause,
     resumeAllAgents,
+    runPublisher,
   } = useSocialWorkspace();
 
   const [selectedId, setSelectedId] = useState<SocialAgentId>("publisher");
@@ -211,8 +232,12 @@ export function SocialAgentsScreen() {
               </p>
             </div>
 
-            {/* RIGHT: Agent config + Activity log */}
+            {/* RIGHT: Agent config + Manual Publisher Run + Activity log */}
             <div className="flex min-w-0 flex-col gap-5">
+              {selectedAgent.id === "publisher" && canApprove && (
+                <ManualPublisherRunCard onRun={runPublisher} />
+              )}
+
               <AgentConfigForm
                 key={`${selectedAgent.id}-${selectedAgent.updated_at}-${selectedAgent.status}`}
                 agent={selectedAgent}
@@ -595,5 +620,145 @@ function AgentConfigForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function ManualPublisherRunCard({
+  onRun,
+}: {
+  onRun: (options?: { force_outside_window?: boolean; limit?: number }) => Promise<SocialPublisherRunReport>;
+}) {
+  const [forceOutsideWindow, setForceOutsideWindow] = useState(true);
+  const [limitInput, setLimitInput] = useState("10");
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [report, setReport] = useState<SocialPublisherRunReport | null>(null);
+
+  const handleRun = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsedLimit = Number(limitInput);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 25) {
+      setRunError("Số bài tối đa phải là số nguyên từ 1 đến 25.");
+      return;
+    }
+    setRunning(true);
+    setRunError(null);
+    try {
+      const nextReport = await onRun({
+        force_outside_window: forceOutsideWindow,
+        limit: parsedLimit,
+      });
+      setReport(nextReport);
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : "Không thể chạy bộ đăng bài thủ công.");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border border-line-subtle bg-surface p-5 md:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="type-h4 text-fg">Chạy đăng bài ngay</h2>
+          <p className="type-body-s text-dim">
+            Quét các bài ở trạng thái Đã lên lịch đã đến hạn và gửi trực tiếp lên các kênh đã xác thực OAuth.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleRun} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <label className="type-body-s flex cursor-pointer items-center gap-2.5 self-start py-2 text-fg sm:self-center">
+          <input
+            type="checkbox"
+            checked={forceOutsideWindow}
+            onChange={(e) => setForceOutsideWindow(e.target.checked)}
+            disabled={running}
+            className="size-4 rounded-sm border border-line accent-[var(--accent)]"
+          />
+          <span>Bỏ qua khung giờ (force_outside_window)</span>
+        </label>
+
+        <div className="w-[150px]">
+          <Field
+            label="Số bài tối đa (1–25)"
+            type="number"
+            min={1}
+            max={25}
+            step={1}
+            value={limitInput}
+            disabled={running}
+            onChange={(e) => {
+              setLimitInput(e.target.value);
+              if (runError) setRunError(null);
+            }}
+          />
+        </div>
+
+        <Button type="submit" variant="primary" size="s" disabled={running} className="self-start sm:self-end">
+          {running ? "Đang chạy đăng bài..." : "Chạy đăng bài ngay"}
+        </Button>
+      </form>
+
+      {runError && (
+        <p role="alert" className="type-body-s rounded-md border border-danger/50 bg-[var(--danger-bg)] px-4 py-2.5 text-danger">
+          {runError}
+        </p>
+      )}
+
+      {report && (
+        <div className="flex flex-col gap-3 rounded-md border border-line-subtle bg-bg/60 p-4">
+          {report.skipped_reason ? (
+            <div role="status" className="flex items-start gap-2.5 text-soft">
+              <InfoIcon size={16} className="mt-0.5 shrink-0 text-accent" />
+              <p className="type-body-s text-fg">{publisherSkipMessage(report.skipped_reason)}</p>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="type-label-s inline-flex items-center gap-1.5 font-medium text-fg">
+                  <CheckCircleIcon size={15} className="text-success" />
+                  Đã xử lý: {report.processed}
+                </span>
+                <span className="type-body-s text-success">Thành công: {report.published}</span>
+                <span className={`type-body-s ${report.failed > 0 ? "text-danger" : "text-dim"}`}>
+                  Thất bại: {report.failed}
+                </span>
+              </div>
+              <span className="type-micro text-dim">
+                Kiểm tra lúc {new Date(report.checked_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </span>
+            </div>
+          )}
+
+          {!report.skipped_reason && report.processed === 0 && (
+            <p className="type-body-s text-dim">
+              Không có bài nào ở trạng thái Đã lên lịch đến hạn đăng tại thời điểm này.
+            </p>
+          )}
+
+          {report.results.length > 0 && (
+            <div className="divide-y divide-line-subtle border-t border-line-subtle pt-1">
+              {report.results.map((item) => (
+                <div key={item.post_id} className="flex flex-col gap-1.5 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="type-label-s font-medium text-fg">{item.title}</span>
+                    <SocialStatusBadge status={item.status} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {item.channels.map((ch) => (
+                      <SocialChannelChip key={ch} channel={ch} />
+                    ))}
+                  </div>
+                  {item.error_message && (
+                    <p className="type-body-s text-danger">{item.error_message}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
