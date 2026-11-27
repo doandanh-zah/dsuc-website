@@ -10,11 +10,12 @@ import { buttonClass } from "@/components/ui/button";
 import { ExternalLinkIcon } from "@/components/ui/icons";
 import { useMe } from "@/lib/api/use-me";
 import { useLocale } from "@/lib/i18n";
-import { getCommonCopy, getMemberNav } from "@/lib/i18n/common";
+import { getCommonCopy } from "@/lib/i18n/common";
 import { getHomeCopy } from "@/lib/i18n/home";
 import { getLandingCopy } from "@/lib/i18n/landing";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { shortGreetingName } from "@/lib/members/labels";
+import { useMemberHomeNav } from "@/components/landing/home-content";
 
 const rule = "h-px min-w-0 flex-1 bg-line";
 
@@ -22,7 +23,7 @@ const rule = "h-px min-w-0 flex-1 bg-line";
 function MemberNav({ className = "" }: { className?: string }) {
   const { locale } = useLocale();
   const common = getCommonCopy(locale);
-  const memberNav = getMemberNav(locale);
+  const memberNav = useMemberHomeNav();
   const item = "type-micro inline-flex items-center gap-1.5 transition-colors hover:text-accent";
   return (
     <div className={`flex flex-col items-start gap-4 ${className}`}>
@@ -35,6 +36,10 @@ function MemberNav({ className = "" }: { className?: string }) {
                   {link.label}
                   <ExternalLinkIcon size={12} className="text-dim" />
                   <span className="sr-only">{common.newTabSr}</span>
+                </a>
+              ) : link.href.startsWith("#") ? (
+                <a href={link.href} className={`${item} text-soft`}>
+                  {link.label}
                 </a>
               ) : (
                 <Link

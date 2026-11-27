@@ -1,4 +1,5 @@
 import type { Role } from "@/lib/api/types";
+import { getLandingCopy } from "@/lib/i18n/landing";
 import type { Locale } from "@/lib/i18n/types";
 import { ROLE_LABELS } from "@/lib/members/labels";
 
@@ -198,13 +199,16 @@ export function getCommonCopy(locale: Locale): CommonCopy {
   return locale === "en" ? EN : VI;
 }
 
-export function getMemberNav(locale: Locale) {
+export function getMemberNav(locale: Locale, sections?: { stats: boolean; partners: boolean }) {
   const c = getCommonCopy(locale).nav;
+  const optional = getLandingCopy(locale).sections;
   return [
     { href: "/", label: c.home },
     { href: "/academy", label: c.academy },
     { href: "/members", label: c.members },
     { href: "/profile", label: c.myProfile },
+    ...(sections?.stats ? [{ href: "#tac-dong", label: optional.impact }] : []),
+    ...(sections?.partners ? [{ href: "#doi-tac", label: optional.partners }] : []),
     { href: "/events", label: c.event, external: true },
     { href: "/hackathon", label: c.hackathon, external: true },
   ];
