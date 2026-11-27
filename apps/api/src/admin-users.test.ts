@@ -197,6 +197,28 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
     partner = "";
   try {
     await t.test(
+      "Admin handles are canonical, unique, audited and preserve self guards",
+      async () => {
+        const handle = `admin_${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+        const before = (await runtime!.query("SELECT member_number,handle FROM users WHERE id=$1", [actors[0]])).rows[0];
+        const updated = await patchUser(runtime!, actors[0]!, actors[0]!, { handle });
+        assert.equal(updated.handle, handle);
+        assert.equal(updated.member_number, before.member_number);
+        for (const value of [null, "ab", "Upper", "a.b", "a".repeat(21)])
+          await assert.rejects(() => patchUser(runtime!, actors[0]!, subject, { handle: value }),
+            (e: any) => e.status === 422 && e.code === "invalid_handle" && e.field === "handle");
+        await assert.rejects(() => patchUser(runtime!, actors[0]!, subject, { handle }),
+          (e: any) => e.status === 409 && e.code === "handle_taken" && e.field === "handle");
+        await assert.rejects(() => patchUser(runtime!, actors[0]!, actors[0]!, { handle: "safe_handle", role: "community" }),
+          (e: any) => e.code === "self_change");
+        assert.equal((await runtime!.query("SELECT handle FROM users WHERE id=$1", [actors[0]])).rows[0].handle, handle);
+        const audit = (await runtime!.query("SELECT after FROM audit_log WHERE record_id=$1 AND after->>'handle'=$2", [actors[0], handle])).rows;
+        assert.equal(audit.length, 1);
+        await assert.rejects(() => patchUser(runtime!, viewer, subject, { handle: "not_allowed" }), (e: any) => e.status === 403);
+        await db.query("UPDATE users SET handle=$2 WHERE id=$1", [actors[0], before.handle]);
+      },
+    );
+    await t.test(
       "every owned Admin route uses the shared bearer and member-position guard",
       async () => {
         for (const [path, method, body] of [

@@ -725,6 +725,10 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(createdUser.data.department, dept.data.key);
     assert.ok((await call(token, "list_users", { q: "agentmember" })).data.items.some((u: Json) => u.id === createdUser.data.id));
     assert.equal((await call(token, "update_user", { user_id: createdUser.data.id, featured: true })).data.featured, true);
+    const renamed = await call(token, "update_user", { user_id: createdUser.data.id, handle: "agent_member_edit" });
+    assert.equal(renamed.isError, false, JSON.stringify(renamed.data));
+    assert.equal(renamed.data.handle, "agent_member_edit");
+    assert.equal(renamed.data.featured, true);
     assert.equal((await call(token, "update_user", { user_id: createdUser.data.id, featured: false })).data.featured, false);
 
     const setLeadRes = await call(token, "update_department", { department_key: dept.data.key, lead_user_id: createdUser.data.id });
