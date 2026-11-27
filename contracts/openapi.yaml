@@ -67,7 +67,7 @@ paths:
         - "Auth"
       operationId: "upsertAuthSession"
       summary: "upsert Auth Session"
-      description: "Verify the Privy access token. First login creates role community. Creation or first pre-provisioned linking assigns a missing handle from the verified email local-part using the normalization and collision policy in ENDPOINTS.md. Existing handles, repeat sign-ins, roles and positions are preserved; wallet-only accounts retain a null handle. Ignore client identity fields."
+      description: "Verify the Privy access token and retrieve linked accounts server-side. Bootstrap creates/links the account or fills only missing display_name, avatar_url and handle on an existing active account. Profile fields use Google, GitHub, X precedence with stable subject ordering; unavailable or invalid metadata is skipped. Handle uses verified email first, otherwise provider username, with normalization, reserved-name and collision policy in ENDPOINTS.md. Existing profile values and membership data are preserved. Wallet-only users may retain missing fields and can sign in for completion. Ignore client identity fields. Me response and PATCH /me remain unchanged; there is no profile-completeness API gate."
       security:
         -
           privyBearer: []

@@ -2,6 +2,12 @@
 
 Cập nhật 2026-11-27 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Hồ sơ provider đã xác minh (issue #227) · 27/11/2026
+
+- Privy user lookup server-side chuyển tên, ảnh thực có và username từ Google/GitHub/X theo thứ tự ổn định. Dùng validation hồ sơ hiện hữu; không fetch ảnh hoặc giả lập ảnh/names từ địa chỉ ví.
+- Bootstrap tạo/link hoặc bổ sung từng trường null/blank của tài khoản active hiện có. Giữ dữ liệu User/Admin đã đặt và toàn bộ dữ liệu thành viên/featured/badges. Handle ưu tiên email như #223, fallback username provider, tránh `featured`, giữ unique-constraint retry và khoá đồng thời. Không có dữ liệu provider thì vẫn cho đăng nhập để FE hoàn thiện; không thêm field bắt buộc hoặc gate API.
+- Không migration, không chạy backfill production. Kiểm thử metadata giả và PostgreSQL không thay cho nghiệm thu OAuth X/GitHub/wallet thật; bằng chứng CI/deploy được ghi tại PR/Issue #227.
+
 ## Admin handle và handle đăng nhập đầu (issue #223) · 27/11/2026
 
 - HTTP Admin PATCH và MCP `update_user` nhận handle canonical không null, lỗi `invalid_handle`/`handle_taken` tại field handle. Cho sửa handle chính mình, giữ guard quyền và audit transaction; sửa riêng handle giữ member number/featured.

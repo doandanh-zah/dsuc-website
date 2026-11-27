@@ -38,7 +38,7 @@ test("first sign-in handles survive collisions, linking and repeated sign-in", a
     assert.match((await accounts.upsert(without)).handle!, /^[a-z0-9_]{3,20}$/);
     const wallet = await accounts.upsert({ ...identity(6), email: null });
     assert.equal(wallet.handle, null);
-    assert.equal((await accounts.upsert({ ...identity(7), did: wallet.privy_did! })).handle, null);
+    assert.match((await accounts.upsert({ ...identity(7), did: wallet.privy_did! })).handle!, /^[a-z0-9_]{3,20}$/);
   } finally { await db.end(); }
 });
 

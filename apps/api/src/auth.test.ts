@@ -189,3 +189,26 @@ test("database provisioning failure returns published 500 envelope, never 401 or
   });
   assert.equal(JSON.stringify(result.json).includes("sensitive"), false);
 });
+
+test("bootstrap forwards only verified provider metadata and rejects frozen identities before provisioning", async () => {
+  const { services } = makeServices();
+  const verified: VerifiedIdentity = {
+    did: "did:privy:provider", email: null, embeddedSolanaAddress: null, frozen: false,
+    profile: { displayName: "Verified Name", username: "verified_user", avatarUrl: "https://example.com/verified.jpg" },
+  };
+  services.identity.verify = async token => ({ ...verified, frozen: token === "frozen" });
+  let called = 0;
+  services.accounts.upsert = async incoming => {
+    called++;
+    assert.deepEqual(incoming, verified);
+    return { ...makeAccount(incoming.did), display_name: incoming.profile!.displayName };
+  };
+  const result = await send(services, "/auth/session", {
+    method: "POST", bearer: "valid",
+    body: JSON.stringify({ display_name: "Spoofed", handle: "spoofed", avatar_url: "https://evil.invalid/a", profile: { displayName: "Spoofed" } }),
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.json.user.display_name, "Verified Name");
+  assert.equal((await send(services, "/auth/session", { method: "POST", bearer: "frozen" })).status, 403);
+  assert.equal(called, 1);
+});

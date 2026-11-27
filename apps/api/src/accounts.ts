@@ -24,18 +24,33 @@ const fields = `id::text, privy_did, email, handle, display_name, avatar_url, so
 
 export function emailHandleBase(email: string): string {
   const local = email.slice(0, email.lastIndexOf("@"));
-  const normalized = local.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
-  return (normalized.length < 3 ? `user_${normalized || "mail"}` : normalized).slice(0, 20);
+  return usernameHandleBase(local, "mail");
 }
 
-async function assignFirstHandle(client: PoolClient, account: Account, email: string | null): Promise<Account> {
-  if (account.handle !== null || !email) return account;
-  const base = emailHandleBase(email);
+export function usernameHandleBase(username: string, fallback = "profile"): string {
+  const normalized = username.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+  return (normalized.length < 3 ? `user_${normalized || fallback}` : normalized).slice(0, 20);
+}
+
+async function fillMissingProfile(client: PoolClient, account: Account, identity: VerifiedIdentity): Promise<Account> {
+  if (account.status === "locked") return account;
+  const displayName = account.display_name?.trim() ? account.display_name : identity.profile?.displayName ?? account.display_name;
+  const avatarUrl = account.avatar_url?.trim() ? account.avatar_url : identity.profile?.avatarUrl ?? account.avatar_url;
+  if (displayName !== account.display_name || avatarUrl !== account.avatar_url) {
+    account = (await client.query<Account>(
+      `UPDATE users SET display_name=$2,avatar_url=$3,updated_at=now() WHERE id=$1 RETURNING ${fields}`,
+      [account.id, displayName, avatarUrl],
+    )).rows[0]!;
+  }
+  const email = identity.email?.trim().toLowerCase() || null;
+  if (account.handle?.trim() || (!email && !identity.profile?.username)) return account;
+  const base = email ? emailHandleBase(email) : usernameHandleBase(identity.profile!.username!);
   const suffix = createHash("sha256").update(account.privy_did!).digest("hex").slice(0, 8);
   for (let attempt = 0; attempt < 100; attempt++) {
     const tail = attempt === 0 ? "" : `_${suffix}${attempt === 1 ? "" : `_${attempt}`}`;
     const handle = base.slice(0, 20 - tail.length) + tail;
+    if (handle === "featured") continue;
     await client.query("SAVEPOINT first_handle");
     try {
       const updated = (await client.query<Account>(
@@ -76,7 +91,7 @@ export function createAccountStore(db: Database): AccountStore {
           [identity.did],
         )).rows[0];
         if (existing) {
-          const updated = (await client.query<Account>(
+          let updated = (await client.query<Account>(
             `UPDATE users
              SET email = $2,
                  solana_address = $3,
@@ -86,6 +101,7 @@ export function createAccountStore(db: Database): AccountStore {
             [existing.id, normalizedEmail, identity.embeddedSolanaAddress],
           )).rows[0];
           if (!updated) throw new Error("User provisioning failed");
+          updated = await fillMissingProfile(client, updated, identity);
           await client.query("COMMIT");
           return updated;
         }
@@ -107,7 +123,7 @@ export function createAccountStore(db: Database): AccountStore {
               [preprovisioned.id, identity.did, normalizedEmail, identity.embeddedSolanaAddress],
             )).rows[0];
             if (!linked) throw new Error("User provisioning failed");
-            linked = await assignFirstHandle(client, linked, normalizedEmail);
+            linked = await fillMissingProfile(client, linked, identity);
             await client.query(
               `INSERT INTO audit_log(actor_source,actor_user_id,action,table_name,record_id,before,after,created_at)
                VALUES('system',NULL,'link_privy','users',$1,$2::jsonb,$3::jsonb,clock_timestamp())`,
@@ -134,7 +150,7 @@ export function createAccountStore(db: Database): AccountStore {
         );
         let row = result.rows[0];
         if (!row) throw new Error("User provisioning failed");
-        row = await assignFirstHandle(client, row, normalizedEmail);
+        row = await fillMissingProfile(client, row, identity);
         await client.query("COMMIT");
         return row;
       } catch (error) {
