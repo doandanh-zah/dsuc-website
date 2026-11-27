@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { ForbiddenScreen } from "@/components/system/forbidden-screen";
 import { useMe } from "@/lib/api/use-me";
 import { useApiWaking } from "@/lib/api/use-api-waking";
+import { isAdmin } from "@/lib/auth/roles";
 import { useLocale } from "@/lib/i18n";
 import { getCommonCopy } from "@/lib/i18n/common";
 
 // UX only: the backend checks admin rights on every /admin/* endpoint.
 export function AdminGuard({ children }: { children: ReactNode }) {
-  const { me, isAdmin, loading, error } = useMe();
+  const { me, isAdmin: sessionIsAdmin, loading, error } = useMe();
+  const canAccessAdmin = sessionIsAdmin ?? isAdmin(me);
   const waking = useApiWaking();
   const { locale } = useLocale();
   const copy = getCommonCopy(locale);
@@ -30,7 +32,7 @@ export function AdminGuard({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!isAdmin) {
+  if (!canAccessAdmin) {
     return <ForbiddenScreen me={me} />;
   }
 
