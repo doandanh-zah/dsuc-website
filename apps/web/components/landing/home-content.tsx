@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/lib/i18n";
+import { getMemberNav } from "@/lib/i18n/common";
 import { EMPTY_HOME_CONTENT, loadHomeContent, type HomeContent } from "@/lib/landing/home-content";
 import { sectionLinks, type SectionLink } from "@/lib/landing/nav";
 
@@ -30,6 +31,13 @@ export function HomeContentProvider({ children }: { children: ReactNode }) {
 
 export function useHomeContent(): HomeContent {
   return useContext(HomeContentContext);
+}
+
+/** Member-home anchors are available only while their optional content is visible. */
+export function useMemberHomeNav() {
+  const { stats, partners } = useHomeContent();
+  const { locale } = useLocale();
+  return getMemberNav(locale, { stats: stats.length > 0, partners: partners.length > 0 });
 }
 
 /** In-page links, including "Tác động" / "Đối tác" only while those sections are shown. */

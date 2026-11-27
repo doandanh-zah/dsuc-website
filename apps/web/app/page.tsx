@@ -27,11 +27,11 @@ export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(organizationJsonLd()) }} />
-      <HomeGate
-        guest={
-          <div id={GUEST_LANDING_ID} data-guest-only className="contents" suppressHydrationWarning>
-            <script dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
-            <HomeContentProvider>
+      <HomeContentProvider>
+        <HomeGate
+          guest={
+            <div id={GUEST_LANDING_ID} data-guest-only className="contents" suppressHydrationWarning>
+              <script dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
               <Suspense fallback={null}>
                 <LoginIntent />
               </Suspense>
@@ -47,10 +47,10 @@ export default function Home() {
                 <Faq id={SECTION_IDS.faq} />
               </main>
               <SiteFooter />
-            </HomeContentProvider>
-          </div>
-        }
-      />
+            </div>
+          }
+        />
+      </HomeContentProvider>
     </>
   );
 }

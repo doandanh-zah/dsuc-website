@@ -73,6 +73,10 @@ export function SiteMenu({
                 {link.label}
                 <ExternalLinkIcon size={14} className="text-dim" />
               </a>
+            ) : link.href.startsWith("#") ? (
+              <a key={link.href} href={link.href} onClick={close} className={rowClass}>
+                {link.label}
+              </a>
             ) : (
               <Link key={link.href} href={link.href} onClick={close} className={rowClass}>
                 {link.label}

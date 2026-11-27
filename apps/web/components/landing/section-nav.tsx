@@ -71,9 +71,11 @@ export function FooterNav({ className = "", navLinks }: { className?: string; na
                 .filter((link) => !link.external)
                 .map((link) => (
                   <li key={link.href} className="flex">
-                    <Link href={link.href} className={footerItem}>
-                      {link.label}
-                    </Link>
+                    {link.href.startsWith("#") ? (
+                      <a href={link.href} className={footerItem}>{link.label}</a>
+                    ) : (
+                      <Link href={link.href} className={footerItem}>{link.label}</Link>
+                    )}
                   </li>
                 ))
             : links.map((link) => (
