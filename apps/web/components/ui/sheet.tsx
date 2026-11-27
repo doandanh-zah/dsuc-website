@@ -14,6 +14,7 @@ export function Sheet({
   variant = "right",
   fit = false,
   bottomOnMobile = false,
+  closeDisabled = false,
   children,
 }: {
   open: boolean;
@@ -25,6 +26,8 @@ export function Sheet({
   fit?: boolean;
   /** Variant "confirm" only: a bottom sheet under 768px (Figma 161:7288), the centred box above. */
   bottomOnMobile?: boolean;
+  /** Keep an in-flight form mounted until its write completes. */
+  closeDisabled?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -41,7 +44,7 @@ export function Sheet({
   }, [open]);
 
   const onBackdrop = (e: MouseEvent<HTMLDialogElement>) => {
-    if (e.target === e.currentTarget) onClose();
+    if (!closeDisabled && e.target === e.currentTarget) onClose();
   };
 
   const look =
@@ -57,7 +60,7 @@ export function Sheet({
           ? `sheet sheet-bottom${fit ? " sheet-fit" : ""}`
           : "sheet";
   return (
-    <dialog ref={ref} aria-label={label} className={look} onClose={onClose} onClick={onBackdrop}>
+    <dialog ref={ref} aria-label={label} className={look} onClose={onClose} onClick={onBackdrop} onCancel={(event) => { if (closeDisabled) event.preventDefault(); }}>
       {/* Content is mounted only while open, so every opening starts from fresh state. */}
       {open && children}
     </dialog>

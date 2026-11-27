@@ -7,12 +7,12 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { useDepartments } from "@/components/admin/admin-counts";
 import { DepartmentsPanel } from "@/components/admin/users/departments-panel";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
-import { CreateUserDrawer, DepartmentDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
+import { CreateUserDrawer, DepartmentDrawer, HandleDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
 import { Avatar } from "@/components/ui/avatar";
 import { LeadBadge, LockedBadge, PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, LockIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { personName } from "@/lib/admin/parse";
@@ -46,7 +46,7 @@ function joined(iso: string): string {
   return recent ? relativeTime(iso) : joinedText(iso);
 }
 
-type Editing = { user: AdminUser; kind: "role" | "department" | "lock" };
+type Editing = { user: AdminUser; kind: "role" | "department" | "lock" | "handle" };
 
 /** Admin positions keep their shield badge; otherwise a department lead shows "Trưởng ban". */
 function PositionCell({ user, departments }: { user: AdminUser; departments: Department[] }) {
@@ -72,7 +72,7 @@ function FeaturedBadge() {
 export function UsersAdmin() {
   const hostname = useDomainHost();
   const port = useDomainPort();
-  const { me } = useMe();
+  const { me, refresh: refreshMe } = useMe();
   const { departments, reload: reloadDepartments } = useDepartments();
   const deptLabel = (d: string | null) => departmentName(departments, d) ?? "—";
   const [query, setQuery] = useState("");
@@ -86,6 +86,8 @@ export function UsersAdmin() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [handleSaving, setHandleSaving] = useState(false);
+  const handlePending = useRef(false);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [featuredPending, setFeaturedPending] = useState<Set<string>>(new Set());
@@ -137,7 +139,7 @@ export function UsersAdmin() {
   /** After a change: other rows and the departments can change too (leads, media_lead), so refetch quietly. */
   const changed = (message: string) => {
     listRequestId.current += 1;
-    setEditing(null);
+    setEditing((current) => current?.kind === "handle" ? current : null);
     setToast(message);
     setNonce((n) => n + 1);
     reloadDepartments();
@@ -146,6 +148,25 @@ export function UsersAdmin() {
   const save = async (user: AdminUser, patch: UserPatch) => {
     const updated = await api.update(user.id, patch);
     changed(`Đã cập nhật ${personName(updated)}.`);
+  };
+
+  const closeEditing = () => { if (!handlePending.current) setEditing(null); };
+
+  const saveHandle = async (user: AdminUser, handle: string) => {
+    if (handlePending.current) return;
+    handlePending.current = true;
+    setHandleSaving(true);
+    try {
+      const updated = await api.update(user.id, { handle });
+      if (updated.id !== user.id || updated.handle !== handle) throw new Error("Không xác nhận được handle sau khi lưu.");
+      setPage((current) => current ? { ...current, items: current.items.map((row) => row.id === user.id ? updated : row) } : current);
+      setEditing(null);
+      changed(`Đã cập nhật handle của ${personName(updated)}.`);
+      if (user.id === me?.id) refreshMe?.();
+    } finally {
+      handlePending.current = false;
+      setHandleSaving(false);
+    }
   };
 
   const create = async (input: AdminUserCreate) => {
@@ -190,6 +211,7 @@ export function UsersAdmin() {
     return [
       { label: "Đổi role / position", icon: <ShieldIcon size={16} />, onSelect: () => setEditing({ user, kind: "role" }) },
       { label: "Chuyển ban", icon: <UsersIcon size={16} />, onSelect: () => setEditing({ user, kind: "department" }) },
+      { label: "Sửa handle", icon: <PencilIcon size={16} />, onSelect: () => setEditing({ user, kind: "handle" }) },
       {
         label: pending ? "Đang lưu…" : user.featured ? "Gỡ khỏi nổi bật" : "Thêm vào nổi bật",
         icon: <UserIcon size={16} />,
@@ -418,8 +440,9 @@ export function UsersAdmin() {
 
       <Sheet
         open={editing !== null && editing.kind !== "lock"}
-        onClose={() => setEditing(null)}
-        label={editing?.kind === "department" ? "Chuyển ban" : "Đổi role / position"}
+        onClose={closeEditing}
+        closeDisabled={handleSaving}
+        label={editing?.kind === "handle" ? "Sửa handle" : editing?.kind === "department" ? "Chuyển ban" : "Đổi role / position"}
         variant="responsive"
       >
         {editing?.kind === "role" && (
@@ -428,6 +451,7 @@ export function UsersAdmin() {
         {editing?.kind === "department" && (
           <DepartmentDrawer user={editing.user} meId={me?.id ?? null} onClose={() => setEditing(null)} onSave={(patch) => save(editing.user, patch)} />
         )}
+        {editing?.kind === "handle" && <HandleDrawer user={editing.user} onClose={closeEditing} onSave={(handle) => saveHandle(editing.user, handle)} />}
       </Sheet>
 
       <Sheet open={creating} onClose={() => setCreating(false)} label="Thêm thành viên" variant="responsive">

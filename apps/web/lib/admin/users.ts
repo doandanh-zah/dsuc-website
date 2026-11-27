@@ -99,6 +99,7 @@ export type AdminUserCreate = {
 };
 
 export type UserPatch = {
+  handle?: string;
   role?: Role;
   position?: Position | null;
   department?: string | null;

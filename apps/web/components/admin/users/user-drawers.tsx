@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDepartments } from "@/components/admin/admin-counts";
 import { DrawerFrame, saveErrorMessage } from "@/components/admin/content/drawer-frame";
 import { Avatar } from "@/components/ui/avatar";
@@ -33,6 +33,7 @@ import {
 } from "@/lib/admin/users";
 import type { Role } from "@/lib/api/types";
 import { departmentOptions, MEDIA_DEPARTMENT_KEY } from "@/lib/admin/departments";
+import { HANDLE_HELPER, handleSaveError, validateAdminHandle } from "@/lib/admin/user-handle";
 
 const ROLE_OPTIONS = [
   { value: "community", label: "Community" },
@@ -76,6 +77,55 @@ function useSave(onSave: (patch: UserPatch) => Promise<void>) {
     }
   };
   return { saving, error, setError, run };
+}
+
+/** Admin may set a missing handle or edit the current one, including their own. */
+export function HandleDrawer({ user, onClose, onSave }: { user: AdminUser; onClose: () => void; onSave: (handle: string) => Promise<void> }) {
+  const [value, setValue] = useState(user.handle ?? "");
+  const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const fieldRoot = useRef<HTMLDivElement>(null);
+  const [fieldError, setFieldError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | null>(null);
+  const handle = value.trim();
+  const validation = validateAdminHandle(handle);
+
+  useEffect(() => {
+    if (!saving && fieldError) fieldRoot.current?.querySelector("input")?.focus();
+  }, [fieldError, saving]);
+
+  const submit = async () => {
+    if (pending.current) return;
+    setTouched(true);
+    if (validation || fieldError || handle === user.handle) return;
+    pending.current = true;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await onSave(handle);
+    } catch (error) {
+      const message = handleSaveError(error);
+      setFieldError(message.field);
+      setFormError(message.form ?? null);
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  };
+
+  return (
+    <DrawerFrame title="Sửa handle" onClose={onClose} onSubmit={() => void submit()} saving={saving} closeDisabled={saving}
+      submitDisabled={Boolean(validation || fieldError) || handle === user.handle} submitLabel={formError ? "Thử lại" : "Lưu"} savingLabel="Đang lưu…" error={formError}>
+      <UserHeader user={user} />
+      <div ref={fieldRoot}>
+        <Field label="Handle" name="handle" required autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={20}
+          value={value} disabled={saving} helper={HANDLE_HELPER} error={fieldError ?? (touched ? validation : undefined)} data-autofocus
+          onBlur={() => setTouched(true)} onChange={(event) => { setValue(event.target.value.toLowerCase()); setFieldError(undefined); setFormError(null); }} />
+      </div>
+      {!validation && <p className="type-body-s break-all text-dim">Đường dẫn hồ sơ: /members/{handle}</p>}
+    </DrawerFrame>
+  );
 }
 
 /** "Đổi role / position": risky changes (lower role, admin rights) need a second, explicit step. */
