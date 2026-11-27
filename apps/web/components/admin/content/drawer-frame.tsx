@@ -9,6 +9,10 @@ export function DrawerFrame({
   onSubmit,
   saving,
   error,
+  submitDisabled = false,
+  submitLabel = "Lưu",
+  savingLabel = "Đang lưu",
+  closeDisabled = false,
   children,
 }: {
   title: string;
@@ -16,6 +20,10 @@ export function DrawerFrame({
   onSubmit: () => void;
   saving: boolean;
   error: string | null;
+  submitDisabled?: boolean;
+  submitLabel?: string;
+  savingLabel?: string;
+  closeDisabled?: boolean;
   children: ReactNode;
 }) {
   const submit = (e: FormEvent) => {
@@ -29,6 +37,7 @@ export function DrawerFrame({
         <button
           type="button"
           onClick={onClose}
+          disabled={closeDisabled}
           aria-label="Đóng"
           className="flex rounded-md border border-line-subtle p-2 text-soft transition-colors hover:border-line hover:text-fg"
         >
@@ -43,11 +52,11 @@ export function DrawerFrame({
         </p>
       )}
       <div className="flex justify-end gap-3">
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" onClick={onClose} disabled={closeDisabled}>
           Huỷ
         </Button>
-        <Button type="submit" disabled={saving} icon={<CheckIcon />}>
-          {saving ? "Đang lưu" : "Lưu"}
+        <Button type="submit" disabled={saving || submitDisabled} icon={<CheckIcon />}>
+          {saving ? savingLabel : submitLabel}
         </Button>
       </div>
     </form>

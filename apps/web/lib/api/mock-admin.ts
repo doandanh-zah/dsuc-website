@@ -18,6 +18,7 @@ import { ApiError } from "./errors";
 import { mockAdminTables } from "./mock-admin-tables";
 import { mockFeaturedEligibilityReason, readCuratedMockMembers, readMockFeaturedIds, setMockFeaturedId } from "./mock-admin-featured";
 import type { Me, Role } from "./types";
+import { mockHandleTaken, syncMockHandle } from "./mock-admin-handles";
 
 export const MOCK_ROLE_REQUESTS_STORAGE_KEY = "dsuc.mockRoleRequests";
 export const MOCK_ADMIN_USERS_STORAGE_KEY = "dsuc.mockAdminUsers";
@@ -463,15 +464,21 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   const input = body(init);
   if ("featured" in input && typeof input.featured !== "boolean") throw new ApiError(422, "invalid_field", "Lựa chọn nổi bật không hợp lệ.", "featured");
   const membershipFields = ["role", "position", "department", "member_number"];
-  if ("featured" in input && !membershipFields.some((key) => key in input)) {
+  if ("featured" in input && !("handle" in input) && !membershipFields.some((key) => key in input)) {
     const target = all.find((user) => user.id === userId);
     if (!target) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
     return changeFeatured(target, input.featured as boolean, noteOf(input.note), me.id);
   }
-  if (userId === me.id) throw new ApiError(403, "self_change", "Không thể tự đổi role hoặc quyền của chính mình.");
-  const before = stored.find((u) => u.id === userId);
+  if (userId === me.id && membershipFields.some((key) => key in input)) throw new ApiError(403, "self_change", "Không thể tự đổi role hoặc quyền của chính mình.");
+  const before = all.find((u) => u.id === userId);
   if (!before) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
   const after: MockAdminUser = { ...before };
+
+  if ("handle" in input) {
+    if (typeof input.handle !== "string" || !/^[a-z0-9_]{3,20}$/.test(input.handle)) throw new ApiError(422, "invalid_handle", "Handle không hợp lệ.", "handle");
+    if (mockHandleTaken(input.handle, before, all)) throw new ApiError(409, "handle_taken", "Handle này đã có người dùng.", "handle");
+    after.handle = input.handle;
+  }
 
   if ("role" in input) {
     if (input.role !== "community" && input.role !== "member" && input.role !== "mentor") throw new ApiError(400, "invalid_role", "Role không hợp lệ.");
@@ -496,15 +503,17 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   }
   if (input.featured === true && mockFeaturedEligibilityReason(after)) throw new ApiError(422, "featured_ineligible", "Người dùng chưa đủ điều kiện nổi bật.", "featured");
 
-  if (auditDiff(userSnapshot(before), userSnapshot(after)).length === 0) return typeof input.featured === "boolean" ? changeFeatured(before, input.featured, noteOf(input.note), me.id) : adminUserResult(before);
-  const [saved] = commitUser(after);
+  const snapshot = (user: MockAdminUser) => ({ ...userSnapshot(user), handle: user.handle });
+  if (auditDiff(snapshot(before), snapshot(after)).length === 0) return typeof input.featured === "boolean" ? changeFeatured(before, input.featured, noteOf(input.note), me.id) : adminUserResult(before);
+  const saved = userId === me.id ? after : commitUser(after)[0];
+  syncMockHandle(before, saved, userId === me.id);
   writeAudit({
     actor_user_id: me.id,
     action: "update",
     table_name: "users",
     record_id: before.id,
-    before: userSnapshot(before),
-    after: withNote(userSnapshot(saved), noteOf(input.note)),
+    before: snapshot(before),
+    after: withNote(snapshot(saved), noteOf(input.note)),
   });
   return typeof input.featured === "boolean" ? changeFeatured(saved, input.featured, noteOf(input.note), me.id) : adminUserResult(saved);
 }
