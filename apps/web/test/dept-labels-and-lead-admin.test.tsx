@@ -48,10 +48,17 @@ function makeMe(overrides: Partial<Me> = {}): Me {
     display_name: "Võ Khánh Linh",
     handle: "khanhlinh",
     avatar_url: null,
+    socials: null,
     role: "member",
     position: null,
     department: UUID,
     solana_address: null,
+    title: null,
+    bio: null,
+    skills: [],
+    show_wallet: false,
+    member_number: null,
+    created_at: "2026-11-20T00:00:00.000Z",
     ...overrides,
   };
 }
