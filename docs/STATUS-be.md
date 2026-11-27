@@ -2,6 +2,11 @@
 
 Cập nhật 2026-11-27 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Admin handle và handle đăng nhập đầu (issue #223) · 27/11/2026
+
+- HTTP Admin PATCH và MCP `update_user` nhận handle canonical không null, lỗi `invalid_handle`/`handle_taken` tại field handle. Cho sửa handle chính mình, giữ guard quyền và audit transaction; sửa riêng handle giữ member number/featured.
+- Tạo/link hồ sơ lần đầu sinh handle từ email đã xác thực bởi Privy, giữ handle pre-provisioned. Chuẩn hoá và suffix collision được ghi tại ENDPOINTS; unique constraint/savepoint xử lý race. Đăng nhập lặp và wallet không email không đổi handle; không backfill user cũ, không chọn featured tự động, không cần migration.
+
 ## Admin chọn thành viên nổi bật (issue #219) · 27/11/2026
 
 - Mở rộng `AdminUser` với boolean `featured` và `AdminUserPatch` với `featured?: boolean`; áp dụng cho HTTP Admin và tool `update_user` của MCP. Admin được chọn/gỡ chính mình nhưng các rào self role/position, self-lock và last-admin giữ nguyên.

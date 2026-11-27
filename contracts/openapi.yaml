@@ -67,7 +67,7 @@ paths:
         - "Auth"
       operationId: "upsertAuthSession"
       summary: "upsert Auth Session"
-      description: "Verify the Privy access token. First login creates role community; repeat login preserves member role and position. Ignore client identity fields."
+      description: "Verify the Privy access token. First login creates role community. Creation or first pre-provisioned linking assigns a missing handle from the verified email local-part using the normalization and collision policy in ENDPOINTS.md. Existing handles, repeat sign-ins, roles and positions are preserved; wallet-only accounts retain a null handle. Ignore client identity fields."
       security:
         -
           privyBearer: []
@@ -8322,6 +8322,10 @@ components:
       type: "object"
       additionalProperties: false
       properties:
+        handle:
+          type: "string"
+          pattern: "^[a-z0-9_]{3,20}$"
+          description: "Unique canonical profile handle; null is rejected. Conflict: 409 handle_taken; invalid: 422 invalid_handle; error.field is handle. Admin may edit their own handle."
         role:
           "$ref": "#/components/schemas/Role"
         position:

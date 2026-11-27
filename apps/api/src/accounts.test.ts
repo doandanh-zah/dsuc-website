@@ -2,9 +2,45 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { makePool } from "./db.ts";
-import { createAccountStore, isAdmin } from "./accounts.ts";
+import { createAccountStore, isAdmin, emailHandleBase } from "./accounts.ts";
 import { runMigrations } from "./migrate.ts";
 import { bootstrapFirstAdmin } from "./bootstrap-admin.ts";
+
+test("email handle normalization is canonical and bounded", () => {
+  for (const [email, expected] of [
+    ["abc@gmail.com", "abc"], ["Ab.C+Tag@example.com", "ab_c_tag"],
+    ["a@example.com", "user_a"], ["+++@example.com", "user_mail"],
+    ["abcdefghijklmnopqrstuvwxyz@example.com", "abcdefghijklmnopqrst"],
+  ]) assert.equal(emailHandleBase(email!), expected);
+});
+
+test("first sign-in handles survive collisions, linking and repeated sign-in", async t => {
+  if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
+  const db = makePool();
+  try {
+    await runMigrations(db);
+    const accounts = createAccountStore(db);
+    const base = `h_${randomUUID().replaceAll("-", "").slice(0, 10)}`;
+    const identity = (i: number) => ({ did: `did:privy:${randomUUID()}`, email: `${base}@domain${i}.invalid`, embeddedSolanaAddress: null, frozen: false });
+    const identities = [identity(1), identity(2), identity(3)];
+    const users = await Promise.all(identities.map(i => accounts.upsert(i)));
+    assert.equal(new Set(users.map(u => u.handle)).size, 3);
+    assert.ok(users.some(u => u.handle === base));
+    for (let i = 0; i < users.length; i++) {
+      assert.match(users[i]!.handle!, /^[a-z0-9_]{3,20}$/);
+      assert.equal((await accounts.upsert(identities[i]!)).handle, users[i]!.handle);
+    }
+    const pre = identity(4), curated = `${base}_admin`;
+    await db.query("INSERT INTO users(email,handle,role,member_number) VALUES($1,$2,'member',$3)", [pre.email, curated, Math.floor(Math.random()*1000000)+2000000]);
+    assert.equal((await accounts.upsert(pre)).handle, curated);
+    const without = identity(5);
+    await db.query("INSERT INTO users(email) VALUES($1)", [without.email]);
+    assert.match((await accounts.upsert(without)).handle!, /^[a-z0-9_]{3,20}$/);
+    const wallet = await accounts.upsert({ ...identity(6), email: null });
+    assert.equal(wallet.handle, null);
+    assert.equal((await accounts.upsert({ ...identity(7), did: wallet.privy_did! })).handle, null);
+  } finally { await db.end(); }
+});
 
 test("PostgreSQL upsert is concurrent-safe and retains privileges", async t => {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }

@@ -221,6 +221,7 @@ export const adminTools: ToolDef[] = [
     destructive: true,
     inputSchema: obj({
       user_id: uuid("Target user id."),
+      handle: { type: "string", pattern: "^[a-z0-9_]{3,20}$", description: "Unique profile handle; cannot be cleared." },
       role: roleEnum,
       position: positionEnum,
       department: { type: ["string", "null"], maxLength: 1000 },

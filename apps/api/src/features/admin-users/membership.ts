@@ -66,6 +66,7 @@ export function validateUserPatch(input: unknown) {
       "department",
       "member_number",
       "featured",
+      "handle",
       "note",
     ]),
     out: Record<string, unknown> = {};
@@ -84,6 +85,10 @@ export function validateUserPatch(input: unknown) {
     else if (key === "member_number")
       out[key] = value === null ? null : integer(value, key);
     else if (key === "featured") out[key] = bool(value, key);
+    else if (key === "handle") {
+      if (typeof value !== "string" || !handlePattern.test(value)) invalid(key, "invalid_handle");
+      out[key] = value;
+    }
     else out[key] = text(value, key, 300, true);
   }
   return out;
@@ -225,6 +230,25 @@ async function updateUserInTransaction(
   action = "update",
 ) {
   const before = await user(client, id);
+  if (Object.hasOwn(patch, "handle") && !["role", "position", "department", "member_number"].some(key => Object.hasOwn(patch, key))) {
+    let updated: Account;
+    try {
+      updated = (await client.query<Account>(
+        `UPDATE users SET handle=$2,updated_at=now() WHERE id=$1 RETURNING ${accountColumns}`,
+        [id, patch.handle],
+      )).rows[0]!;
+    } catch (error) {
+      if ((error as { constraint?: string }).constraint === "users_handle_key")
+        throw new AdminInputError(409, "handle_taken", "Handle already taken", "handle");
+      throw error;
+    }
+    if (before.handle !== updated.handle) await writeAudit(client, {
+      actorId, action, table: "users", recordId: id,
+      before: { handle: before.handle },
+      after: { handle: updated.handle, ...(patch.note ? { note: patch.note } : {}) },
+    });
+    return updated;
+  }
   const after = { ...before, ...patch } as Account;
   if (
     id === actorId &&
@@ -289,11 +313,13 @@ async function updateUserInTransaction(
   try {
     updated = (
       await client.query<Account>(
-        `UPDATE users SET role=$2,position=$3,department=$4,member_number=$5,updated_at=now() WHERE id=$1 RETURNING ${accountColumns}`,
-        [id, after.role, after.position, after.department, after.member_number],
+        `UPDATE users SET role=$2,position=$3,department=$4,member_number=$5,handle=$6,updated_at=now() WHERE id=$1 RETURNING ${accountColumns}`,
+        [id, after.role, after.position, after.department, after.member_number, after.handle],
       )
     ).rows[0]!;
   } catch (error) {
+    if ((error as { constraint?: string }).constraint === "users_handle_key")
+      throw new AdminInputError(409, "handle_taken", "Handle already taken", "handle");
     if (
       (error as { constraint?: string }).constraint ===
       "users_member_number_key"
@@ -314,9 +340,10 @@ async function updateUserInTransaction(
     action,
     table: "users",
     recordId: id,
-    before: membershipSnapshot(before),
+    before: { ...membershipSnapshot(before), handle: before.handle },
     after: {
       ...membershipSnapshot(updated),
+      handle: updated.handle,
       ...(note !== null ? { note } : {}),
     },
   });
@@ -575,6 +602,7 @@ export async function patchUser(
     );
     const changesMembership = [
       "role",
+      "handle",
       "position",
       "department",
       "member_number",

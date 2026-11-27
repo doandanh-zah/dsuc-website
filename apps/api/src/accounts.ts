@@ -1,4 +1,6 @@
 import type { Database } from "./db.ts";
+import { createHash } from "node:crypto";
+import type { PoolClient } from "pg";
 import type { VerifiedIdentity } from "./identity.ts";
 
 export type Account = {
@@ -19,6 +21,39 @@ export interface AccountStore {
 const fields = `id::text, privy_did, email, handle, display_name, avatar_url, socials,
   solana_address, role, position, department, title, bio, skills, show_wallet,
   member_number, status, lock_reason, created_at`;
+
+export function emailHandleBase(email: string): string {
+  const local = email.slice(0, email.lastIndexOf("@"));
+  const normalized = local.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+  return (normalized.length < 3 ? `user_${normalized || "mail"}` : normalized).slice(0, 20);
+}
+
+async function assignFirstHandle(client: PoolClient, account: Account, email: string | null): Promise<Account> {
+  if (account.handle !== null || !email) return account;
+  const base = emailHandleBase(email);
+  const suffix = createHash("sha256").update(account.privy_did!).digest("hex").slice(0, 8);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const tail = attempt === 0 ? "" : `_${suffix}${attempt === 1 ? "" : `_${attempt}`}`;
+    const handle = base.slice(0, 20 - tail.length) + tail;
+    await client.query("SAVEPOINT first_handle");
+    try {
+      const updated = (await client.query<Account>(
+        `UPDATE users SET handle=$2,updated_at=now() WHERE id=$1 RETURNING ${fields}`,
+        [account.id, handle],
+      )).rows[0]!;
+      await client.query("RELEASE SAVEPOINT first_handle");
+      return updated;
+    } catch (error) {
+      await client.query("ROLLBACK TO SAVEPOINT first_handle");
+      await client.query("RELEASE SAVEPOINT first_handle");
+      const pgError = error as { code?: string; constraint?: string };
+      if (pgError.code !== "23505" || pgError.constraint !== "users_handle_key") throw error;
+    }
+  }
+  // Preserve sign-in if the bounded namespace retry budget is exhausted.
+  return account;
+}
 
 export function createAccountStore(db: Database): AccountStore {
   return {
@@ -61,7 +96,7 @@ export function createAccountStore(db: Database): AccountStore {
             [normalizedEmail],
           )).rows[0];
           if (preprovisioned) {
-            const linked = (await client.query<Account>(
+            let linked = (await client.query<Account>(
               `UPDATE users
                SET privy_did = $2,
                    email = $3,
@@ -72,13 +107,14 @@ export function createAccountStore(db: Database): AccountStore {
               [preprovisioned.id, identity.did, normalizedEmail, identity.embeddedSolanaAddress],
             )).rows[0];
             if (!linked) throw new Error("User provisioning failed");
+            linked = await assignFirstHandle(client, linked, normalizedEmail);
             await client.query(
               `INSERT INTO audit_log(actor_source,actor_user_id,action,table_name,record_id,before,after,created_at)
                VALUES('system',NULL,'link_privy','users',$1,$2::jsonb,$3::jsonb,clock_timestamp())`,
               [
                 linked.id,
-                JSON.stringify({ privy_did: null, email: preprovisioned.email }),
-                JSON.stringify({ privy_did: identity.did, email: normalizedEmail, source: "privy_first_login_link" }),
+                JSON.stringify({ privy_did: null, email: preprovisioned.email, handle: preprovisioned.handle }),
+                JSON.stringify({ privy_did: identity.did, email: normalizedEmail, handle: linked.handle, source: "privy_first_login_link" }),
               ],
             );
             await client.query("COMMIT");
@@ -96,8 +132,9 @@ export function createAccountStore(db: Database): AccountStore {
            RETURNING ${fields}`,
           [identity.did, normalizedEmail, identity.embeddedSolanaAddress],
         );
-        const row = result.rows[0];
+        let row = result.rows[0];
         if (!row) throw new Error("User provisioning failed");
+        row = await assignFirstHandle(client, row, normalizedEmail);
         await client.query("COMMIT");
         return row;
       } catch (error) {
