@@ -25,7 +25,6 @@ export type HomeCopy = {
   };
   featured: {
     title: string;
-    description: string;
     loadingAria: string;
     viewAll: string;
   };
@@ -65,7 +64,6 @@ const VI: HomeCopy = {
   },
   featured: {
     title: "Member nổi bật",
-    description: "Những builder đang làm DSUC sáng lên. Thẻ trôi ngang, dừng khi rê chuột.",
     loadingAria: "Đang tải member",
     viewAll: "Xem tất cả member",
   },
@@ -105,7 +103,6 @@ const EN: HomeCopy = {
   },
   featured: {
     title: "Featured Members",
-    description: "Builders lighting up DSUC. Cards scroll horizontally and pause on hover.",
     loadingAria: "Loading members",
     viewAll: "View all members",
   },
