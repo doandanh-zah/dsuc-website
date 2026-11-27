@@ -2,6 +2,7 @@
 
 import { Children, isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { CinemaPlayer } from "@/components/academy/lesson/cinema-player";
 import { CodePanel, type CodeFocus } from "@/components/academy/lesson/code-panel";
 import { useLocale } from "@/lib/i18n";
@@ -24,7 +25,9 @@ function textOf(node: ReactNode): string {
     .join("");
 }
 
-/** Markdown elements in DSUC type styles. Raw HTML in the markdown is never rendered (react-markdown default). */
+const REMARK_PLUGINS = [remarkGfm];
+
+/** Markdown elements in DSUC type styles. Raw HTML in the markdown is never rendered (react-markdown default + skipHtml). */
 function markdownComponents(
   onLineRef: (ref: LineRef) => void,
   viewInCodeSr: string,
@@ -39,14 +42,51 @@ function markdownComponents(
     ),
     h3: ({ children }) => <h3 className="type-label-s mt-1 text-fg">{children}</h3>,
     p: ({ children }) => <p className="type-body-l text-soft">{children}</p>,
-    ul: ({ children }) => <ul className="type-body-l flex list-disc flex-col gap-1.5 pl-6 text-soft marker:text-dim">{children}</ul>,
+    ul: ({ children, className }) => {
+      const isTaskList = className?.includes("contains-task-list");
+      return (
+        <ul className={`type-body-l flex flex-col gap-1.5 text-soft ${isTaskList ? "list-none pl-1" : "list-disc pl-6 marker:text-dim"}`}>
+          {children}
+        </ul>
+      );
+    },
     ol: ({ children }) => <ol className="type-body-l flex list-decimal flex-col gap-1.5 pl-6 text-soft marker:text-dim">{children}</ol>,
     strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
+    del: ({ children }) => <del className="text-dim line-through">{children}</del>,
     blockquote: ({ children }) => (
       <blockquote className="flex flex-col gap-2 rounded-lg border border-[var(--blue-hover)]/50 bg-[var(--blue-muted)] px-4 py-3 [&_p]:text-[15px] [&_p]:text-fg">
         {children}
       </blockquote>
     ),
+    table: ({ children }) => (
+      <div className="my-5 max-w-full overflow-x-auto rounded-lg border border-line">
+        <table className="w-full border-collapse text-left type-body-s">{children}</table>
+      </div>
+    ),
+    thead: ({ children }) => <thead className="border-b border-line bg-surface-selected">{children}</thead>,
+    tbody: ({ children }) => <tbody className="divide-y divide-line-subtle">{children}</tbody>,
+    tr: ({ children }) => <tr className="transition-colors hover:bg-surface-hover/50">{children}</tr>,
+    th: ({ children, style }) => (
+      <th style={style} className="type-label-s whitespace-nowrap px-3.5 py-2.5 font-semibold text-fg">
+        {children}
+      </th>
+    ),
+    td: ({ children, style }) => (
+      <td style={style} className="px-3.5 py-2.5 align-top text-soft">
+        {children}
+      </td>
+    ),
+    input: ({ type, checked }) =>
+      type === "checkbox" ? (
+        <input
+          type="checkbox"
+          checked={Boolean(checked)}
+          disabled
+          readOnly
+          aria-label={checked ? "Đã hoàn thành" : "Chưa hoàn thành"}
+          className="mr-2 inline-block h-4 w-4 rounded-sm border border-line bg-surface align-middle accent-[var(--yellow)]"
+        />
+      ) : null,
     code: ({ children, className }) =>
       className ? (
         <code className="type-code block overflow-x-auto rounded-lg border border-line-subtle bg-[var(--code-bg)] p-4 text-fg">{children}</code>
@@ -184,7 +224,7 @@ export function ReadingArticle({
   );
   return (
     <article className={`flex min-w-0 flex-col gap-5 ${className}`}>
-      <Markdown components={components} skipHtml>
+      <Markdown remarkPlugins={REMARK_PLUGINS} components={components} skipHtml>
         {markdown}
       </Markdown>
     </article>
@@ -231,7 +271,7 @@ export function ReadingLesson({
 
   return (
     <div className="flex flex-col gap-8">
-      <div className={hasCode ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-10" : "max-w-[720px]"}>
+      <div className={hasCode ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-10" : "w-full min-w-0 max-w-[720px]"}>
         <ReadingArticle markdown={content.markdown} onLineRef={onLineRef} onMediaRef={onMediaRef} />
         {hasCode && (
           <div id="code-panel" className="min-w-0 scroll-mt-20 lg:sticky lg:top-[88px]">
