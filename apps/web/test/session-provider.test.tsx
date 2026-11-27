@@ -77,6 +77,7 @@ beforeAll(async () => { await import("@/components/auth/privy-bridge"); });
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   localStorage.clear(); setApiAuth(null); sdk.replace.mockClear(); sdk.churn = true; sdk.renders = 0;
+  localStorage.setItem("dsuc.mockMe", JSON.stringify({ display_name: "Session test member", handle: "session_test", avatar_url: "https://images.example.test/session.jpg" }));
   sdk.value = { ...sdk.value, ready: true, authenticated: true, user: { id: "did:privy:first", email: { address: "first@example.test" }, linkedAccounts: [] }, getAccessToken: async () => "first-token", login: () => {}, logout: async () => {} };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -189,9 +190,9 @@ describe("deferred login session and API stay synchronized", () => {
   it("blocks protected requests on bootstrap failure and recovers through retry", async () => {
     vi.spyOn(client, "apiFetch").mockRejectedValueOnce(new client.ApiError(503, "server_error", "Máy chủ đang bận."));
     await render("/me/projects");
-    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Máy chủ đang bận."));
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Chưa tải được hồ sơ"));
     expect(host.querySelector("[data-result]")).toBeNull();
-    await act(async () => { host.querySelector<HTMLButtonElement>('button')!.click(); });
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Thử lại")!.click(); });
     await settled("[data-user]", "did:privy:first");
     await settled("[data-result]", "loaded");
   });

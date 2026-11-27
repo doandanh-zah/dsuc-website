@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { startTransition, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { WalletProvider } from "@/components/wallet/wallet-provider";
+import { ProfileCompletionBoundary } from "@/components/profile/profile-completion-boundary";
 import { MeProvider } from "@/lib/api/use-me";
 import { setApiAuth, wakeApi, type ApiAuth } from "@/lib/api/client";
 import { SessionProvider, UnconfiguredSessionProvider, type Session } from "@/lib/auth/session";
@@ -29,13 +30,13 @@ export function Providers({ children }: { children: ReactNode }) {
 
   let content: ReactNode;
   if (TEST_AUTH && TestSessionProvider) {
-    content = <TestSessionProvider><MeProvider>{children}</MeProvider></TestSessionProvider>;
+    content = <TestSessionProvider><MeProvider><ProfileCompletionBoundary>{children}</ProfileCompletionBoundary></MeProvider></TestSessionProvider>;
   } else if (DEV_LOGIN && DevProviders) {
     content = <DevProviders>{children}</DevProviders>;
   } else if (!PRIVY_APP_ID) {
     content = (
       <UnconfiguredSessionProvider>
-        <MeProvider>{children}</MeProvider>
+        <MeProvider><ProfileCompletionBoundary>{children}</ProfileCompletionBoundary></MeProvider>
       </UnconfiguredSessionProvider>
     );
   } else {
@@ -121,7 +122,7 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
         <PathnameReporter onChange={onPathname} />
       </Suspense>
       <MeProvider>
-        <WalletProvider backend={wallet}>{children}</WalletProvider>
+        <ProfileCompletionBoundary><WalletProvider backend={wallet}>{children}</WalletProvider></ProfileCompletionBoundary>
       </MeProvider>
       {mounted && (
         <PrivyBridge onSession={onSession} onWallet={setWallet} loginRequested={loginRequested} onLoginHandled={onLoginHandled} />

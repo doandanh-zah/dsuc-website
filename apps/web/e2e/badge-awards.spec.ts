@@ -5,7 +5,7 @@ import { MEMBER_URL } from "../playwright.config";
 
 test("badge award, revoke, public profile, history and CSV", async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem("dsuc.mockMe", JSON.stringify({
-    role: "member", position: "president", display_name: "Trần Minh Khoa", handle: "minhkhoa", member_number: 2,
+    role: "member", position: "president", display_name: "Trần Minh Khoa", handle: "minhkhoa", member_number: 2, avatar_url: new URL("/images/act-08.jpg", location.origin).href,
   })));
   await page.goto(`${MEMBER_URL}/admin/badges`);
   await page.getByRole("button", { name: "Trao / thu hồi" }).click();

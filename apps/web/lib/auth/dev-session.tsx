@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { setApiAuth } from "@/lib/api/client";
 import { MOCK_WALLET_ADDRESS } from "@/lib/wallet/constants";
 import { MockWalletProvider } from "@/components/wallet/wallet-backends";
+import { ProfileCompletionBoundary } from "@/components/profile/profile-completion-boundary";
 import { MeProvider } from "@/lib/api/use-me";
 import { SessionProvider, type Session } from "./session";
 
@@ -41,5 +42,5 @@ function DevSessionProvider({ children }: { children: ReactNode }) {
 
 /** Loaded only when development mock login is explicitly enabled. */
 export default function DevProviders({ children }: { children: ReactNode }) {
-  return <DevSessionProvider><MeProvider><MockWalletProvider>{children}</MockWalletProvider></MeProvider></DevSessionProvider>;
+  return <DevSessionProvider><MeProvider><ProfileCompletionBoundary><MockWalletProvider>{children}</MockWalletProvider></ProfileCompletionBoundary></MeProvider></DevSessionProvider>;
 }

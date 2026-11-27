@@ -25,6 +25,10 @@ const server = http.createServer(async (request, response) => {
   if (request.method === "OPTIONS") { response.writeHead(204).end(); return; }
   const path = new URL(request.url, "http://127.0.0.1").pathname;
   const send = (status, value) => { response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value)); };
+  if (path === "/fixtures/avatar.jpg" && request.method === "GET") {
+    response.writeHead(200, { "Content-Type": "image/jpeg" }).end(fs.readFileSync(new URL("../public/images/act-08.jpg", import.meta.url)));
+    return;
+  }
   let raw = "";
   for await (const chunk of request) { raw += chunk; if (raw.length > 64_000) { send(413, error("too_large")); return; } }
   let body;

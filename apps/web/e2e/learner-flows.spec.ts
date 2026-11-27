@@ -3,7 +3,7 @@ import { MEMBER_URL } from "../playwright.config";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    if (!localStorage.getItem("dsuc.mockMe")) localStorage.setItem("dsuc.mockMe", JSON.stringify({ role: "member", position: null, display_name: "Trần Minh Khoa", handle: "flowtester" }));
+    if (!localStorage.getItem("dsuc.mockMe")) localStorage.setItem("dsuc.mockMe", JSON.stringify({ role: "member", position: null, display_name: "Trần Minh Khoa", handle: "flowtester", avatar_url: new URL("/images/act-08.jpg", location.origin).href }));
     if (!localStorage.getItem("dsuc.mockProjects")) localStorage.setItem("dsuc.mockProjects", "[]");
   });
 });
