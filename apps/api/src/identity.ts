@@ -1,10 +1,18 @@
 import { InvalidAuthTokenError, PrivyClient, type LinkedAccount } from "@privy-io/node";
+import { validateMePatch } from "./features/profile/validation.ts";
+
+export type VerifiedProfile = {
+  displayName: string | null;
+  avatarUrl: string | null;
+  username: string | null;
+};
 
 export type VerifiedIdentity = {
   did: string;
   email: string | null;
   embeddedSolanaAddress: string | null;
   frozen: boolean;
+  profile?: VerifiedProfile;
 };
 
 export interface IdentityVerifier {
@@ -14,8 +22,15 @@ export interface IdentityVerifier {
 export class InvalidSessionError extends Error {}
 export class IdentityServiceError extends Error {}
 
-function getEmail(accounts: LinkedAccount[]): string | null {
-  for (const account of accounts) {
+function orderedAccounts(accounts: LinkedAccount[], priority: string[]) {
+  return accounts.filter(a => priority.includes(a.type))
+    .sort((a, b) => priority.indexOf(a.type) - priority.indexOf(b.type) ||
+      String("subject" in a ? a.subject : "address" in a ? a.address : "").localeCompare(
+        String("subject" in b ? b.subject : "address" in b ? b.address : ""), "en"));
+}
+
+export function getEmail(accounts: LinkedAccount[]): string | null {
+  for (const account of orderedAccounts(accounts, ["email", "google_oauth", "github_oauth", "twitter_oauth"])) {
     if ((account.type === "email" || account.type === "google_oauth" ||
          account.type === "github_oauth" || account.type === "twitter_oauth") &&
         "email" in account && typeof account.email === "string" && account.email.length) {
@@ -26,6 +41,24 @@ function getEmail(accounts: LinkedAccount[]): string | null {
     }
   }
   return null;
+}
+
+/** Input comes exclusively from the authenticated Privy user lookup. */
+export function getVerifiedProfile(accounts: LinkedAccount[]): VerifiedProfile {
+  const providers = orderedAccounts(accounts, ["google_oauth", "github_oauth", "twitter_oauth"]);
+  const profile: VerifiedProfile = { displayName: null, avatarUrl: null, username: null };
+  for (const account of providers) {
+    const data = account as unknown as Record<string, unknown>;
+    if (!profile.displayName && typeof data.name === "string") {
+      try { profile.displayName = validateMePatch({ display_name: data.name }).display_name as string; } catch { /* Ignore unusable provider metadata. */ }
+    }
+    if (!profile.avatarUrl && typeof data.profile_picture_url === "string") {
+      try { profile.avatarUrl = validateMePatch({ avatar_url: data.profile_picture_url }).avatar_url as string; } catch { /* Ignore unusable provider metadata. */ }
+    }
+    if (!profile.username && typeof data.username === "string" && data.username.trim())
+      profile.username = data.username.trim();
+  }
+  return profile;
 }
 
 export function getEmbeddedSolanaAddress(accounts: LinkedAccount[]): string | null {
@@ -79,7 +112,8 @@ export function createPrivyIdentityVerifier(config: { appId: string; appSecret: 
           did: userId,
           email: getEmail(user.linked_accounts),
           embeddedSolanaAddress: getEmbeddedSolanaAddress(user.linked_accounts),
-          frozen: "frozen_at" in user && typeof user.frozen_at === "number" && user.frozen_at > 0
+          frozen: "frozen_at" in user && typeof user.frozen_at === "number" && user.frozen_at > 0,
+          profile: getVerifiedProfile(user.linked_accounts)
         };
       } catch {
         throw new IdentityServiceError("Identity lookup unavailable");
