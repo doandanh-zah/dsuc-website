@@ -140,6 +140,16 @@ export function parseAdminUserPage(v: unknown): AdminUserPage {
 
 /* ---------- client ---------- */
 
+/** Mutation confirmation cannot rely on defaults used for older list responses. */
+function parseUserMutation(value: unknown, expected: Readonly<Record<string, unknown>>): AdminUser {
+  const row = parseAdminUser(value);
+  if (!row || !isRecord(value) || !Object.entries(expected).every(([field, requested]) => Object.hasOwn(value, field) && value[field] === requested)
+    || (value.status !== "active" && value.status !== "locked")) {
+    throw new ApiError(502, "invalid_response", "Phản hồi từ máy chủ không hợp lệ. Tải lại danh sách để kiểm tra.");
+  }
+  return row;
+}
+
 export function adminUsersApi(fetcher: ApiFetch) {
   return {
     list: async (query: UserQuery) => parseAdminUserPage(await fetcher(ADMIN_USER_PATHS.list(query))),
@@ -149,19 +159,14 @@ export function adminUsersApi(fetcher: ApiFetch) {
       return row;
     },
     update: async (userId: string, patch: UserPatch) => {
-      const row = parseAdminUser(await fetcher(ADMIN_USER_PATHS.user(userId), { method: "PATCH", body: JSON.stringify(patch) }));
-      if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
-      return row;
+      const value = await fetcher(ADMIN_USER_PATHS.user(userId), { method: "PATCH", body: JSON.stringify(patch) });
+      return parseUserMutation(value, Object.fromEntries(Object.entries(patch).filter(([field, requested]) => field !== "note" && requested !== undefined)));
     },
     lock: async (userId: string, reason: string) => {
-      const row = parseAdminUser(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/lock`, { method: "POST", body: JSON.stringify({ reason }) }));
-      if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
-      return row;
+      return parseUserMutation(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/lock`, { method: "POST", body: JSON.stringify({ reason }) }), { status: "locked" });
     },
     unlock: async (userId: string, note: string | null) => {
-      const row = parseAdminUser(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/unlock`, { method: "POST", body: JSON.stringify({ note }) }));
-      if (!row) throw new Error("Phản hồi từ máy chủ không hợp lệ.");
-      return row;
+      return parseUserMutation(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/unlock`, { method: "POST", body: JSON.stringify({ note }) }), { status: "active" });
     },
   };
 }

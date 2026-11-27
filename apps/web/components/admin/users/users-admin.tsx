@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useDomainHost, useDomainPort } from "@/components/site/use-domain-host";
 import { publicSiteHref } from "@/lib/admin-url";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -8,12 +8,14 @@ import { useDepartments } from "@/components/admin/admin-counts";
 import { DepartmentsPanel } from "@/components/admin/users/departments-panel";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
 import { CreateUserDrawer, DepartmentDrawer, HandleDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
+import { BULK_ACTION_OPTIONS, BulkUserDrawer, type BulkActionChoice } from "@/components/admin/users/bulk-user-drawer";
 import { Avatar } from "@/components/ui/avatar";
 import { LeadBadge, LockedBadge, PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { AlertCircleIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
+import { SelectField } from "@/components/ui/select-field";
 import { Toast } from "@/components/ui/toast";
 import { personName } from "@/lib/admin/parse";
 import {
@@ -35,6 +37,7 @@ import { apiFetch } from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
 import { isAdmin } from "@/lib/auth/roles";
 import { departmentName, ledDepartment, type Department } from "@/lib/admin/departments";
+import type { BulkUserResult } from "@/lib/admin/bulk-users";
 
 const api = adminUsersApi(apiFetch);
 const SEARCH_DEBOUNCE_MS = 300;
@@ -70,10 +73,16 @@ function FeaturedBadge() {
 
 /** Admin · Người dùng & ban (Figma 73:1016 desktop, 73:1323 mobile). */
 export function UsersAdmin() {
+  const { me } = useMe();
+  const accountKey = `${me?.privy_did ?? ""}:${me?.id ?? ""}`;
+  return <AccountUsersAdmin key={accountKey} accountKey={accountKey} />;
+}
+
+function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
   const hostname = useDomainHost();
   const port = useDomainPort();
   const { me, refresh: refreshMe } = useMe();
-  const { departments, reload: reloadDepartments } = useDepartments();
+  const { departments, loading: departmentsLoading, error: departmentsError, reload: reloadDepartments } = useDepartments();
   const deptLabel = (d: string | null) => departmentName(departments, d) ?? "—";
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
@@ -94,6 +103,18 @@ export function UsersAdmin() {
   const pendingFeaturedIds = useRef(new Set<string>());
   const listRequestId = useRef(0);
   const [featuredError, setFeaturedError] = useState<{ user: AdminUser; selected: boolean; message: string } | null>(null);
+  const [selection, setSelection] = useState<{ scope: string; ids: Set<string> }>({ scope: "", ids: new Set() });
+  const [bulkEditing, setBulkEditing] = useState<{ users: AdminUser[]; action: BulkActionChoice } | null>(null);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [individualPending, setIndividualPending] = useState(0);
+  const individualPendingCount = useRef(0);
+  const bulkRunning = useRef(false);
+  const bulkFrozen = useRef(false);
+  const confirmedBulkUsers = useRef(new Map<string, AdminUser>());
+  const active = useRef(true);
+  const instanceId = useId();
+  const sessionKey = `${accountKey}:${instanceId}`;
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
 
   // Search waits for a pause in typing and starts again from the first page.
   useEffect(() => {
@@ -109,12 +130,12 @@ export function UsersAdmin() {
     const requestId = ++listRequestId.current;
     api.list({ q, filter, cursor }).then(
       (loaded) => {
-        if (!alive || requestId !== listRequestId.current) return;
+        if (!alive || bulkFrozen.current || requestId !== listRequestId.current) return;
         setPage(loaded);
         setLoadError(null);
       },
       (error: unknown) => {
-        if (!alive || requestId !== listRequestId.current) return;
+        if (!alive || bulkFrozen.current || requestId !== listRequestId.current) return;
         setPage(null);
         setLoadError(error instanceof Error ? error.message : "Lỗi không xác định.");
       },
@@ -131,6 +152,7 @@ export function UsersAdmin() {
   };
 
   const pickFilter = (next: UserFilter) => {
+    setSelection({ scope: "", ids: new Set() });
     setFilter(next);
     setCursors([null]);
     setPage(null);
@@ -146,8 +168,12 @@ export function UsersAdmin() {
   };
 
   const save = async (user: AdminUser, patch: UserPatch) => {
-    const updated = await api.update(user.id, patch);
-    changed(`Đã cập nhật ${personName(updated)}.`);
+    individualPendingCount.current += 1;
+    setIndividualPending((count) => count + 1);
+    try {
+      const updated = await api.update(user.id, patch);
+      changed(`Đã cập nhật ${personName(updated)}.`);
+    } finally { individualPendingCount.current -= 1; setIndividualPending((count) => count - 1); }
   };
 
   const closeEditing = () => { if (!handlePending.current) setEditing(null); };
@@ -195,6 +221,9 @@ export function UsersAdmin() {
   };
 
   const lockOrUnlock = async (user: AdminUser, text: string) => {
+    individualPendingCount.current += 1;
+    setIndividualPending((count) => count + 1);
+    try {
     if (user.status === "locked") {
       await api.unlock(user.id, text || null);
       changed(`Đã mở khoá ${personName(user)}.`);
@@ -202,6 +231,7 @@ export function UsersAdmin() {
       await api.lock(user.id, text);
       changed(`Đã khoá ${personName(user)}.`);
     }
+    } finally { individualPendingCount.current -= 1; setIndividualPending((count) => count - 1); }
   };
 
   const menuItems = (user: AdminUser): RowMenuItem[] => {
@@ -236,6 +266,46 @@ export function UsersAdmin() {
 
   // The server may not apply q / role / status yet: filter the loaded rows too.
   const items = page ? matchUsers(page.items, { q, filter }) : [];
+  // Intersect on every render: a quick filter change cannot submit hidden rows.
+  const selectionScope = JSON.stringify([query, q, filter, cursor]);
+  const selectedUsers = selection.scope === selectionScope ? items.filter((user) => selection.ids.has(user.id)) : [];
+  const allSelected = items.length > 0 && selectedUsers.length === items.length;
+  const singleSaving = individualPending > 0 || handleSaving || featuredPending.size > 0;
+  const toggleSelected = (id: string) => {
+    if (bulkEditing || singleSaving) return;
+    const ids = new Set(selectedUsers.map((user) => user.id));
+    if (ids.has(id)) ids.delete(id); else ids.add(id);
+    setSelection({ scope: selectionScope, ids });
+  };
+  const togglePage = () => {
+    if (bulkEditing || singleSaving) return;
+    setSelection({ scope: selectionScope, ids: new Set(allSelected ? [] : items.map((user) => user.id)) });
+  };
+  const openBulk = (action: BulkActionChoice) => {
+    if (singleSaving || individualPendingCount.current > 0 || handlePending.current || pendingFeaturedIds.current.size > 0 || bulkEditing || selectedUsers.length === 0) return;
+    bulkFrozen.current = true;
+    listRequestId.current += 1;
+    confirmedBulkUsers.current = new Map();
+    setBulkEditing({ users: selectedUsers.map((user) => ({ ...user })), action });
+  };
+  const completeBulk = (result: BulkUserResult) => {
+    if (!active.current) return;
+    for (const item of result.items) if (item.status === "success" && item.result) confirmedBulkUsers.current.set(item.user.id, item.result);
+    listRequestId.current += 1;
+    setPage((current) => current ? { ...current, items: current.items.map((user) => confirmedBulkUsers.current.get(user.id) ?? user) } : current);
+  };
+  const closeBulk = () => {
+    if (bulkRunning.current || !bulkFrozen.current) return;
+    bulkFrozen.current = false;
+    setBulkEditing(null);
+    setSelection({ scope: "", ids: new Set() });
+    const saved = confirmedBulkUsers.current;
+    if (saved.size) setToast(`Đã cập nhật ${saved.size} người dùng.`);
+    if (me && saved.has(me.id)) refreshMe?.();
+    confirmedBulkUsers.current = new Map();
+    reload();
+    reloadDepartments();
+  };
   const total = page?.total ?? null;
   const hasFilters = q.trim() !== "" || filter !== "all";
 
@@ -260,7 +330,8 @@ export function UsersAdmin() {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setSelection({ scope: "", ids: new Set() }); }}
+                disabled={bulkEditing !== null}
                 placeholder="Tìm tên, email, handle…"
                 maxLength={80}
                 className="type-body-s min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
@@ -278,6 +349,17 @@ export function UsersAdmin() {
           <div aria-live="polite" className="sr-only">
             {page ? `${items.length} người dùng${total !== null ? ` trên ${total}` : ""}` : ""}
           </div>
+
+          {selectedUsers.length > 0 && <div className="flex flex-col gap-3 rounded-lg bg-surface-selected p-4" aria-label="Thao tác với người đã chọn">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="type-body-s text-fg">Đã chọn {selectedUsers.length} người</p>
+              <Button variant="ghost" size="s" disabled={bulkSaving} onClick={() => setSelection({ scope: "", ids: new Set() })}>Bỏ chọn</Button>
+            </div>
+            <div className="flex flex-col gap-3 md:flex-row md:items-end">
+              <SelectField className="md:max-w-[260px]" label="Thao tác với người đã chọn" placeholder="Chọn thao tác…" value="" options={BULK_ACTION_OPTIONS} disabled={singleSaving || bulkEditing !== null} onChange={(event) => { if (event.target.value) openBulk(event.target.value as BulkActionChoice); }} />
+              <p className="type-body-s text-soft md:pb-2">{singleSaving ? "Đợi thao tác hiện tại lưu xong để cập nhật nhiều người." : "Chỉ áp dụng người đang hiển thị. Đổi trang hoặc bộ lọc sẽ bỏ lựa chọn."}</p>
+            </div>
+          </div>}
 
           {featuredError && (
             <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/50 bg-danger/10 p-5">
@@ -330,9 +412,11 @@ export function UsersAdmin() {
           ) : (
             <>
               {/* Mobile: one card per user (Figma 73:1323). */}
+              <div className="md:hidden"><UserSelectionCheckbox label="Chọn trang này" checked={allSelected} mixed={selectedUsers.length > 0 && !allSelected} disabled={singleSaving || bulkEditing !== null} onChange={togglePage} showLabel /></div>
               <ul className="flex flex-col gap-3 md:hidden">
                 {items.map((u) => (
-                  <li key={u.id} aria-busy={featuredPending.has(u.id) || undefined} className="flex items-center gap-3 rounded-lg border border-line-subtle bg-surface p-4">
+                  <li key={u.id} aria-busy={featuredPending.has(u.id) || undefined} className={`flex items-center gap-3 rounded-lg border border-line-subtle p-4 ${selectedUsers.some((user) => user.id === u.id) ? "bg-(--blue-muted)" : "bg-surface"}`}>
+                    <UserSelectionCheckbox label={`Chọn ${personName(u)}`} checked={selectedUsers.some((user) => user.id === u.id)} disabled={singleSaving || bulkEditing !== null} onChange={() => toggleSelected(u.id)} />
                     <Avatar name={personName(u)} src={u.avatar_url} size={48} />
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <div className="flex min-w-0 items-center gap-2">
@@ -361,6 +445,7 @@ export function UsersAdmin() {
                 <table className="w-full min-w-[720px] border-collapse text-left">
                   <thead className="bg-raised">
                     <tr className="type-micro h-11 text-dim">
+                      <th scope="col" className="w-11"><UserSelectionCheckbox label="Chọn trang này" checked={allSelected} mixed={selectedUsers.length > 0 && !allSelected} disabled={singleSaving || bulkEditing !== null} onChange={togglePage} /></th>
                       <th scope="col" className="px-4 font-medium">Người dùng</th>
                       <th scope="col" className="w-[126px] pr-4 font-medium">Role</th>
                       <th scope="col" className="w-[156px] pr-4 font-medium">Position</th>
@@ -373,7 +458,8 @@ export function UsersAdmin() {
                   </thead>
                   <tbody>
                     {items.map((u) => (
-                      <tr key={u.id} aria-busy={featuredPending.has(u.id) || undefined} className="h-[60px] border-t border-line-subtle bg-bg transition-colors hover:bg-surface">
+                      <tr key={u.id} aria-busy={featuredPending.has(u.id) || undefined} className={`h-[60px] border-t border-line-subtle transition-colors ${selectedUsers.some((user) => user.id === u.id) ? "bg-(--blue-muted)" : "bg-bg hover:bg-surface"}`}>
+                        <td><UserSelectionCheckbox label={`Chọn ${personName(u)}`} checked={selectedUsers.some((user) => user.id === u.id)} disabled={singleSaving || bulkEditing !== null} onChange={() => toggleSelected(u.id)} /></td>
                         <td className="px-4">
                           <div className="flex min-w-0 items-center gap-[10px]">
                             <Avatar name={personName(u)} src={u.avatar_url} size={32} />
@@ -415,14 +501,14 @@ export function UsersAdmin() {
               <div className="flex items-center justify-between gap-3">
                 <p className="type-micro text-dim">{rangeText(offset, items.length, total)}</p>
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="s" disabled={cursors.length === 1} onClick={() => setCursors((c) => c.slice(0, -1))}>
+                  <Button variant="secondary" size="s" disabled={cursors.length === 1 || bulkEditing !== null} onClick={() => { setSelection({ scope: "", ids: new Set() }); setCursors((c) => c.slice(0, -1)); }}>
                     Trước
                   </Button>
                   <Button
                     variant="secondary"
                     size="s"
-                    disabled={!page?.next_cursor}
-                    onClick={() => page?.next_cursor && setCursors((c) => [...c, page.next_cursor])}
+                    disabled={!page?.next_cursor || bulkEditing !== null}
+                    onClick={() => { setSelection({ scope: "", ids: new Set() }); if (page?.next_cursor) setCursors((c) => [...c, page.next_cursor]); }}
                   >
                     Sau
                   </Button>
@@ -458,7 +544,23 @@ export function UsersAdmin() {
         {creating && <CreateUserDrawer onClose={() => setCreating(false)} onCreate={create} />}
       </Sheet>
 
+      <Sheet open={bulkEditing !== null} onClose={closeBulk} closeDisabled={bulkSaving} label="Thao tác nhiều người" variant="responsive">
+        {bulkEditing && <BulkUserDrawer users={bulkEditing.users} initialAction={bulkEditing.action} meId={me?.id ?? null} departments={departments} departmentsLoading={departmentsLoading} departmentsError={departmentsError} onReloadDepartments={reloadDepartments} sessionKey={sessionKey}
+          getSessionKey={() => active.current ? sessionKey : null} onBusyChange={(busy) => { bulkRunning.current = busy; setBulkSaving(busy); }} onClose={closeBulk} onCompleted={completeBulk} />}
+      </Sheet>
+
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   );
+}
+
+function UserSelectionCheckbox({ label, checked, mixed = false, disabled, onChange, showLabel = false }: {
+  label: string; checked: boolean; mixed?: boolean; disabled: boolean; onChange: () => void; showLabel?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (input.current) input.current.indeterminate = mixed; }, [mixed]);
+  return <label className="type-body-s flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-md text-soft has-focus-visible:ring-2 has-focus-visible:ring-accent">
+    <input ref={input} type="checkbox" aria-label={label} aria-checked={mixed ? "mixed" : checked} checked={checked} disabled={disabled} onChange={onChange} className="size-4 accent-(--yellow)" />
+    {showLabel && <span>{label}</span>}
+  </label>;
 }

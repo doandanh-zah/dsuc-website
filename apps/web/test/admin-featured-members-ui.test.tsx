@@ -114,7 +114,7 @@ it("does not announce success for a malformed mutation response", async () => {
   const host = await mount();
   await openUserMenu(host);
   await act(async () => action(host, "Thêm vào nổi bật").click());
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Không xác nhận được trạng thái");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Tải lại danh sách để kiểm tra");
   expect(host.textContent).not.toContain("Đã thêm Thành viên thử vào nổi bật");
 });
 
