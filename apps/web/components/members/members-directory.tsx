@@ -21,7 +21,7 @@ import { ROLE_LABELS } from "@/lib/members/labels";
 import { useLocale } from "@/lib/i18n";
 import { getCommonCopy } from "@/lib/i18n/common";
 import { getMembersCopy, type MembersCopy } from "@/lib/i18n/members";
-import { publicDepartmentOptions, type PublicDepartment } from "@/lib/profile/public-departments";
+import { departmentNameMap, publicDepartmentOptions, type PublicDepartment } from "@/lib/profile/public-departments";
 import { usePublicDepartments } from "@/lib/profile/use-public-departments";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -86,6 +86,7 @@ export function MembersDirectory() {
   const common = getCommonCopy(locale);
   const router = useRouter();
   const departments = usePublicDepartments();
+  const departmentNames = useMemo(() => departmentNameMap(departments.departments), [departments.departments]);
   const pathname = usePathname();
   const params = useSearchParams();
   const filters = useMemo(() => filtersFromParams(new URLSearchParams(params.toString())), [params]);
@@ -225,14 +226,14 @@ export function MembersDirectory() {
           <ul className="hidden grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6 md:grid">
             {current.items.map((m) => (
               <li key={m.id} className="flex">
-                <MemberCard member={m} fluid />
+                <MemberCard member={m} fluid departmentNames={departmentNames} />
               </li>
             ))}
           </ul>
           <ul className="flex flex-col gap-[10px] md:hidden">
             {current.items.map((m) => (
               <li key={m.id}>
-                <MemberRow member={m} />
+                <MemberRow member={m} departmentNames={departmentNames} />
               </li>
             ))}
           </ul>

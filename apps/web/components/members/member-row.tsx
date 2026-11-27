@@ -8,10 +8,19 @@ import { memberNumberLabel } from "@/lib/api/home";
 import { useLocale } from "@/lib/i18n";
 import { memberPath, type MemberSummary } from "@/lib/members/directory";
 import { ROLE_LABELS, departmentLabel, displayName } from "@/lib/members/labels";
+import { usePublicDepartmentNames } from "@/lib/profile/public-departments";
 
 /** Figma "hàng member" (53:1628): the compact mobile row of the directory. */
-export function MemberRow({ member }: { member: MemberSummary }) {
+export function MemberRow({
+  member,
+  departmentNames,
+}: {
+  member: MemberSummary;
+  departmentNames?: Readonly<Record<string, string>>;
+}) {
   const { locale } = useLocale();
+  const cachedDepartmentNames = usePublicDepartmentNames(Boolean(departmentNames));
+  const resolvedDepartmentNames = departmentNames ?? cachedDepartmentNames;
   const name = displayName(member, member.handle);
   return (
     <Link
@@ -25,7 +34,7 @@ export function MemberRow({ member }: { member: MemberSummary }) {
           <RoleBadge role={member.role} />
           {member.role === "member" && member.position && <PositionBadge position={member.position} />}
         </span>
-        <span className="type-micro text-dim">{departmentLabel(member.department, locale) ?? ROLE_LABELS[member.role]}</span>
+        <span className="type-micro text-dim">{departmentLabel(member.department, locale, resolvedDepartmentNames) ?? ROLE_LABELS[member.role]}</span>
       </span>
       <span className="type-micro text-dim">{memberNumberLabel(member.member_number)}</span>
       <ChevronRightIcon className="text-soft" />

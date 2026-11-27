@@ -9,7 +9,6 @@ import { RoleBadge } from "@/components/ui/badge";
 import { ChevronDownIcon, LogOutIcon, ShieldIcon, UserIcon } from "@/components/ui/icons";
 import { WalletMenuEntry } from "@/components/wallet/wallet-menu-entry";
 import { useMe } from "@/lib/api/use-me";
-import { isAdmin } from "@/lib/auth/roles";
 import { useSession } from "@/lib/auth/session";
 import { shortAddress } from "@/lib/auth/wallet";
 import { useLocale } from "@/lib/i18n";
@@ -37,7 +36,7 @@ export function UserChip({
   const hostname = useDomainHost();
   const port = useDomainPort();
   const session = useSession();
-  const { me } = useMe();
+  const { me, isAdmin } = useMe();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -106,7 +105,7 @@ export function UserChip({
               {copy.profile}
             </Link>
           </li>
-          {isAdmin(me) && (
+          {isAdmin && (
             <li>
               <Link href={adminEntryHref(hostname)} onClick={close} className={itemClass}>
                 <ShieldIcon size={16} />

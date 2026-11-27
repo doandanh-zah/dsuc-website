@@ -29,6 +29,7 @@ import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { departmentLabel, displayName } from "@/lib/members/labels";
 import { socialUrl, type SocialKey } from "@/lib/profile/links";
 import { HANDLE_PATTERN } from "@/lib/profile/profile";
+import { usePublicDepartmentNames } from "@/lib/profile/public-departments";
 
 const SOCIALS: { key: SocialKey; label: string; Icon: ComponentType<IconProps> }[] = [
   { key: "x", label: "X", Icon: XLogoIcon },
@@ -56,6 +57,7 @@ export function ProfileView() {
   const copy = getProfileCopy(locale);
   const common = getCommonCopy(locale);
   const { me, loading, error, refresh } = useMe();
+  const departmentNames = usePublicDepartmentNames();
   const session = useSession();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -79,7 +81,7 @@ export function ProfileView() {
   const isPublic = (me.role === "member" || me.role === "mentor") &&
     HANDLE_PATTERN.test(me.handle ?? "") && me.handle !== "featured" &&
     typeof me.member_number === "number" && Number.isInteger(me.member_number) && me.member_number > 0;
-  const department = departmentLabel(me.department, locale);
+  const department = departmentLabel(me.department, locale, departmentNames);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, me.socials?.[s.key]);
     return url ? [{ ...s, url }] : [];
@@ -101,6 +103,7 @@ export function ProfileView() {
               socials: me.socials ?? null,
             }}
             href={isPublic ? `/members/${encodeURIComponent(me.handle!)}` : null}
+            departmentNames={departmentNames}
             className="shadow-glow-blue-s"
           />
         </div>

@@ -24,15 +24,24 @@ export function positionLabel(position: string | null | undefined, locale: Local
   return { badge: fallback, title: fallback };
 }
 
-/** "Technical" → "Ban Technical" (VI) / "Technical Team" (EN). */
-export function departmentLabel(department: string | null | undefined, locale: Locale = "vi"): string | null {
-  const d = department?.trim();
-  if (!d) return null;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "Technical" → "Ban Technical" (VI) / "Technical Team" (EN). Resolves opaque keys via `departmentNames` and hides raw UUIDs. */
+export function departmentLabel(
+  department: string | null | undefined,
+  locale: Locale = "vi",
+  departmentNames?: Readonly<Record<string, string>>,
+): string | null {
+  const raw = department?.trim();
+  if (!raw) return null;
+  const mapped = (department != null ? departmentNames?.[department] : undefined) ?? departmentNames?.[raw];
+  const resolved = (mapped ?? raw).trim();
+  if (!resolved || UUID_PATTERN.test(resolved)) return null;
   if (locale === "en") {
-    const clean = d.replace(/^ban\s+/i, "");
+    const clean = resolved.replace(/^ban\s+/i, "");
     return /team$/i.test(clean) ? clean : `${clean} Team`;
   }
-  return /^ban\s/i.test(d) ? d : `Ban ${d}`;
+  return /^ban\s/i.test(resolved) ? resolved : `Ban ${resolved}`;
 }
 
 /** Card colour (Figma MemberCard "Kind"): lead = member holding an admin position. */

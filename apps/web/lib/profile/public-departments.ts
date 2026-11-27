@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
 
 export type PublicDepartment = {
@@ -44,4 +47,55 @@ export function publicDepartmentOptions(departments: readonly PublicDepartment[]
   const options = (departments ?? []).map((d) => ({ value: d.key, label: d.name }));
   if (current && !options.some((o) => o.value === current)) options.unshift({ value: current, label: current });
   return options;
+}
+
+const EMPTY_DEPARTMENT_NAMES: Record<string, string> = {};
+let cachedDepartmentNames: Record<string, string> | null = null;
+let pendingDepartmentNames: Promise<Record<string, string>> | null = null;
+
+export function departmentNameMap(departments: readonly PublicDepartment[] | null | undefined): Record<string, string> {
+  if (!departments || departments.length === 0) return EMPTY_DEPARTMENT_NAMES;
+  const map: Record<string, string> = {};
+  for (const d of departments) map[d.key] = d.name;
+  return map;
+}
+
+export function clearPublicDepartmentCache(): void {
+  cachedDepartmentNames = null;
+  pendingDepartmentNames = null;
+}
+
+export function loadPublicDepartmentNames(): Promise<Record<string, string>> {
+  if (cachedDepartmentNames) return Promise.resolve(cachedDepartmentNames);
+  if (!pendingDepartmentNames) {
+    pendingDepartmentNames = fetchPublicDepartments()
+      .then((departments) => {
+        const names = departmentNameMap(departments);
+        cachedDepartmentNames = names;
+        return names;
+      })
+      .catch(() => {
+        pendingDepartmentNames = null;
+        return EMPTY_DEPARTMENT_NAMES;
+      });
+  }
+  return pendingDepartmentNames;
+}
+
+/** Shared, cached key → display name map from GET /departments. Falls back to `{}` on error. */
+export function usePublicDepartmentNames(skip = false): Record<string, string> {
+  const [names, setNames] = useState<Record<string, string>>(() => cachedDepartmentNames ?? EMPTY_DEPARTMENT_NAMES);
+
+  useEffect(() => {
+    if (skip || cachedDepartmentNames) return;
+    let cancelled = false;
+    void loadPublicDepartmentNames().then((resolved) => {
+      if (!cancelled) setNames(resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [skip]);
+
+  return skip ? EMPTY_DEPARTMENT_NAMES : (cachedDepartmentNames ?? names);
 }
