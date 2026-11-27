@@ -14,10 +14,20 @@ export function AvatarUpload({
   name,
   url,
   onChange,
+  disabled = false,
+  onBusyChange,
+  onErrorChange,
+  addPhotoLabel,
+  uploadErrorMessage,
 }: {
   name: string;
   url: string;
   onChange: (url: string) => void;
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+  onErrorChange?: (error: string | null) => void;
+  addPhotoLabel?: string;
+  uploadErrorMessage?: string;
 }) {
   const { locale } = useLocale();
   const copy = getProfileCopy(locale).avatar;
@@ -25,25 +35,43 @@ export function AvatarUpload({
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
 
   const pick = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || disabled || inFlight.current) return;
+    inFlight.current = true;
     setError(null);
+    onErrorChange?.(null);
     setPreview(URL.createObjectURL(file));
     setBusy(true);
+    onBusyChange?.(true);
     try {
       const uploaded = await uploadImage(file);
+      if (!mounted.current) return;
       onChange(uploaded.url);
     } catch (e) {
+      if (!mounted.current) return;
       setPreview(null);
-      setError(e instanceof Error ? e.message : copy.uploadFailed);
+      const message = uploadErrorMessage ?? (e instanceof Error ? e.message : copy.uploadFailed);
+      setError(message);
+      onErrorChange?.(message);
     } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
+      inFlight.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        onBusyChange?.(false);
+        if (inputRef.current) inputRef.current.value = "";
+      }
     }
   };
 
@@ -57,6 +85,7 @@ export function AvatarUpload({
           ref={inputRef}
           type="file"
           accept={ACCEPTED_TYPES}
+          disabled={disabled || busy}
           className="sr-only"
           tabIndex={-1}
           aria-hidden="true"
@@ -66,15 +95,15 @@ export function AvatarUpload({
           <Button
             variant="secondary"
             size="s"
-            disabled={busy}
+            disabled={disabled || busy}
             aria-busy={busy || undefined}
             onClick={() => inputRef.current?.click()}
             icon={<UploadIcon size={16} />}
           >
-            {busy ? copy.uploading : copy.changePhoto}
+            {busy ? copy.uploading : !url && addPhotoLabel ? addPhotoLabel : copy.changePhoto}
           </Button>
           {url && !busy && (
-            <Button variant="ghost" size="s" onClick={() => onChange("")}>
+            <Button variant="ghost" size="s" disabled={disabled} onClick={() => { setError(null); onErrorChange?.(null); onChange(""); }}>
               {copy.removePhoto}
             </Button>
           )}

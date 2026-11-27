@@ -5,7 +5,7 @@
     "email": null,
     "handle": "minhkhoa",
     "display_name": "Trần Minh Khoa",
-    "avatar_url": null,
+    "avatar_url": "http://127.0.0.1:3410/fixtures/avatar.jpg",
     "socials": null,
     "solana_address": null,
     "role": "member",

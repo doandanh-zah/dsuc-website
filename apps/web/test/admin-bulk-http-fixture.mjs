@@ -4,6 +4,7 @@ import fs from "node:fs";
 // Loopback-only data for manual browser acceptance; no remote users or credentials.
 const baseMe = JSON.parse(fs.readFileSync(new URL("../e2e/fixtures/learner.json", import.meta.url), "utf8")).me;
 const port = Number(process.env.FIXTURE_PORT || 3454);
+baseMe.avatar_url = "http://localhost:3455/images/act-08.jpg";
 const rows = [
   { id: "http-user", display_name: "Trần Minh Khoa", handle: "minhkhoa", position: "president", department: "Technical", member_number: 1 },
   { id: "member-a", display_name: "Nguyễn Ánh Dương", handle: "anhduong", position: "corelead", department: "Technical", member_number: 2 },

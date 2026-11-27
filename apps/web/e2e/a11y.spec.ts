@@ -63,7 +63,7 @@ const CONTENTEDITABLE_SCROLLER = ".cm-scroller";
 
 async function signInAsAdmin(page: Page) {
   await page.addInitScript(() => {
-    localStorage.setItem("dsuc.mockMe", JSON.stringify({ role: "member", position: "president" }));
+    localStorage.setItem("dsuc.mockMe", JSON.stringify({ role: "member", position: "president", display_name: "Trần Minh Khoa", handle: "minhkhoa", avatar_url: new URL("/images/act-08.jpg", location.origin).href }));
   });
 }
 
