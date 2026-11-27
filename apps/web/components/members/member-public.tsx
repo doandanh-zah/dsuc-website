@@ -32,6 +32,7 @@ import { ROLE_LABELS, departmentLabel, displayName } from "@/lib/members/labels"
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import type { BadgeIcon } from "@/lib/profile/badges";
 import { socialUrl, type SocialKey } from "@/lib/profile/links";
+import { usePublicDepartmentNames } from "@/lib/profile/public-departments";
 
 const SOCIALS: { key: SocialKey; label: string; Icon: ComponentType<IconProps> }[] = [
   { key: "x", label: "X", Icon: XLogoIcon },
@@ -76,19 +77,20 @@ function Profile({ m }: { m: MemberDetail }) {
   const { locale } = useLocale();
   const copy = getMembersCopy(locale);
   const common = getCommonCopy(locale);
+  const departmentNames = usePublicDepartmentNames();
   const name = displayName(m, m.handle);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, m.socials?.[s.key]);
     return url ? [{ ...s, url }] : [];
   });
   const x = socials.find((s) => s.key === "x");
-  const meta = [m.title, departmentLabel(m.department, locale)].filter(Boolean).join(" · ");
+  const meta = [m.title, departmentLabel(m.department, locale, departmentNames)].filter(Boolean).join(" · ");
 
   return (
     <>
       <section aria-labelledby="member-title" className="flex flex-col gap-8 md:flex-row md:items-center md:gap-14">
         <div className="mx-auto md:mx-0 lg:[zoom:1.15]">
-          <MemberCard member={m} href={null} className="shadow-glow-blue-s" />
+          <MemberCard member={m} href={null} departmentNames={departmentNames} className="shadow-glow-blue-s" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-4">
           <p className="type-micro text-[var(--accent-text)]">{ROLE_LABELS[m.role]}</p>

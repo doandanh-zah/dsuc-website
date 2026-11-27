@@ -46,6 +46,14 @@ describe("member labels", () => {
     expect(memberKind({ role: "mentor", position: "president" })).toBe("mentor");
     expect(departmentLabel("Ban Media")).toBe("Ban Media");
   });
+
+  it("resolves custom department UUID keys via departmentNames and hides unresolved UUIDs", () => {
+    const uuid = "df498da5-0e49-48de-b633-e3fa1ae6c94a";
+    expect(departmentLabel(uuid, "vi", { [uuid]: "Technical" })).toBe("Ban Technical");
+    expect(departmentLabel(uuid, "en", { [uuid]: "Technical" })).toBe("Technical Team");
+    expect(departmentLabel(uuid, "vi")).toBeNull();
+    expect(departmentLabel(uuid, "en", {})).toBeNull();
+  });
 });
 
 describe("MemberCard", () => {
@@ -63,6 +71,19 @@ describe("MemberCard", () => {
     const html = renderToStaticMarkup(<MemberCard member={{ ...base, role: "mentor", position: null }} />);
     expect(html).toContain("Ban Technical");
     expect(html).not.toContain("Core lead");
+  });
+
+  it("resolves custom department UUIDs via departmentNames and avoids showing raw UUIDs", () => {
+    const uuid = "df498da5-0e49-48de-b633-e3fa1ae6c94a";
+    const resolved = renderToStaticMarkup(
+      <MemberCard member={{ ...base, position: null, department: uuid }} departmentNames={{ [uuid]: "Technical" }} />,
+    );
+    expect(resolved).toContain("Ban Technical");
+    expect(resolved).not.toContain(uuid);
+
+    const unresolved = renderToStaticMarkup(<MemberCard member={{ ...base, position: null, department: uuid }} />);
+    expect(unresolved).not.toContain(uuid);
+    expect(unresolved).toContain(">Member<");
   });
 
   it("removes decorative copies from the tab order", () => {

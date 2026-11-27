@@ -19,6 +19,7 @@ import {
 } from "@/lib/members/labels";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
 import { socialUrl } from "@/lib/profile/links";
+import { usePublicDepartmentNames } from "@/lib/profile/public-departments";
 
 // Figma "MemberCard" (10:587): a trading card. Colour by kind (option B, docs/DECISIONS.md 2026-11-17):
 // member = blue, mentor = pink-violet, lead (board) = bronze gold, community = graphite. Colours are the
@@ -45,9 +46,14 @@ export type MemberCardData = Pick<
 > & { role: import("@/lib/api/types").Role; member_number?: number | null };
 
 /** Subtitle under the name: the lead's title, else the department, else the role. */
-function subtitle(m: MemberCardData, kind: MemberKind, locale: Locale): string {
+function subtitle(
+  m: MemberCardData,
+  kind: MemberKind,
+  locale: Locale,
+  departmentNames?: Readonly<Record<string, string>>,
+): string {
   if (kind === "lead") return positionLabel(m.position, locale)?.title ?? ROLE_LABELS[m.role];
-  return departmentLabel(m.department, locale) ?? ROLE_LABELS[m.role];
+  return departmentLabel(m.department, locale, departmentNames) ?? ROLE_LABELS[m.role];
 }
 
 export function MemberCard({
@@ -56,6 +62,7 @@ export function MemberCard({
   className = "",
   tabbable = true,
   fluid = false,
+  departmentNames,
 }: {
   member: MemberCardData;
   /** Null renders the card without a link (e.g. a community user's own card). */
@@ -65,9 +72,13 @@ export function MemberCard({
   tabbable?: boolean;
   /** Fill the parent's width (directory grid) instead of the fixed 260px. */
   fluid?: boolean;
+  /** Optional department key → display name map; falls back to the shared GET /departments cache. */
+  departmentNames?: Readonly<Record<string, string>>;
 }) {
   const { locale } = useLocale();
   const copy = getMembersCopy(locale);
+  const cachedDepartmentNames = usePublicDepartmentNames(Boolean(departmentNames));
+  const resolvedDepartmentNames = departmentNames ?? cachedDepartmentNames;
   const kind = memberKind(member);
   const name = displayName(member, copy.memberFallbackName);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -128,7 +139,7 @@ export function MemberCard({
             name
           )}
         </h3>
-        <p className="type-micro text-soft">{subtitle(member, kind, locale)}</p>
+        <p className="type-micro text-soft">{subtitle(member, kind, locale, resolvedDepartmentNames)}</p>
       </div>
       <div aria-hidden="true" className="mt-auto h-px bg-line" />
       <ul className="relative z-10 flex min-h-4 items-center justify-center gap-4">
