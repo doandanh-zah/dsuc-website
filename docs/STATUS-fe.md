@@ -443,4 +443,9 @@ Các đợt phát hành mới nhất đã merge lên `main` và deploy productio
 - Nghiệm thu trình duyệt desktop 1440×900 và mobile 390×844 bằng HTTP fixture nội bộ với tài khoản giả: chọn người đủ điều kiện, đang lưu/tắt thao tác/không đổi chip sớm, timeout → Thử lại, lỗi 422 tiếng Việt → Thử lại thành công, tải lại giữ lựa chọn; homepage chỉ hiện người được chọn còn đủ điều kiện. Gỡ trên mobile giữ sau tải lại và cập nhật homepage; gỡ người đã chọn nhưng đang khoá vẫn thành công. PATCH quan sát được chỉ chứa boolean `featured`. Ảnh và phạm vi kiểm chứng: `apps/web/test/evidence/admin-featured-members/`.
 - Chưa kiểm chứng: ghi lựa chọn thành viên thật trên production; chưa thay đổi tuyển chọn người dùng thật. HTTP fixture không thay thế kiểm chứng Backend production.
 
+## Home · Rút gọn khối Member nổi bật · 27/11/2026
+
+- Bỏ dòng mô tả phụ dưới tiêu đề Member nổi bật ở cả VI/EN theo yêu cầu chủ dự án. Đồng bộ Figma desktop/mobile (`45:930` / `45:1740`), bỏ hai lớp chữ mô tả; giữ tiêu đề, thẻ, nút và chuyển động hàng thẻ.
+- Kiểm tra: 30/30 test Home và song ngữ hiện có, ESLint toàn web, route typegen, TypeScript và build production Turbopack đạt (`API_MOCK=0`, API canonical). Build từ bản sao APFS đã đối chiếu SHA-256 mã nguồn/cấu hình. Trình duyệt với mock session hiện có đạt desktop 1440×900, mobile 390×844 và cả VI/EN: không còn mô tả, tiêu đề/thẻ/link còn, không tràn ngang. Ảnh: `apps/web/test/evidence/remove-featured-description/`.
+
 

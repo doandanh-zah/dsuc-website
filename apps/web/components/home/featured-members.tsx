@@ -72,7 +72,6 @@ export function FeaturedMembers({ id }: { id: string }) {
           <h2 id="home-members-title" className="type-display-l max-w-full break-words text-fg">
             {copy.title}
           </h2>
-          <p className="type-body-l max-w-[640px] px-4 text-soft md:px-0">{copy.description}</p>
         </div>
 
         {loading ? (
