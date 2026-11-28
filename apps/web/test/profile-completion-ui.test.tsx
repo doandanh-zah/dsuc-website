@@ -63,8 +63,13 @@ it("passes guests and complete accounts while keeping authenticated loading and 
   stubs.session.authenticated = false; await render(); expect(stubs.mounted).toHaveBeenCalledOnce();
   stubs.mounted.mockClear(); stubs.session.authenticated = true; stubs.state = { me: null, loading: true, error: null }; await render();
   expect(host.querySelector("[data-application]")).toBeNull(); expect(stubs.mounted).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("Hoàn thiện hồ sơ");
+  expect(host.textContent).not.toContain("Thêm tên, handle và ảnh đại diện");
+  expect(host.querySelector("form")).toBeNull();
   stubs.state = { me: null, loading: false, error: new Error("Offline") }; await render();
   expect(host.textContent).toContain("Chưa tải được hồ sơ");
+  expect(host.textContent).not.toContain("Hoàn thiện hồ sơ");
+  expect(host.textContent).not.toContain("Thêm tên, handle và ảnh đại diện");
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Thử lại")!.click());
   expect(stubs.refresh).toHaveBeenCalledOnce(); expect(stubs.mounted).not.toHaveBeenCalled();
   stubs.state = { me: completed(), loading: false, error: null }; await render();
@@ -95,8 +100,24 @@ it("accepts a server-completed provider profile before a save attempt and keeps 
   stubs.state.me = completed(); await render(); expect(stubs.mounted).toHaveBeenCalledOnce();
   stubs.state = { me: null, loading: false, error: new ApiError(403, "account_locked", "Locked") }; await render();
   expect(host.querySelector("[data-application]")).toBeNull(); expect(host.textContent).toContain("Tài khoản đã bị khoá");
+  expect(host.textContent).not.toContain("Hoàn thiện hồ sơ");
+  expect(host.textContent).not.toContain("Thêm tên, handle và ảnh đại diện");
   expect([...host.querySelectorAll("button")].some(button => button.textContent === "Thử lại")).toBe(false);
   expect(logout().disabled).toBe(false);
+});
+
+it("only shows the profile completion prompt after an incomplete profile is loaded", async () => {
+  stubs.state = { me: null, loading: true, error: null }; await render();
+  expect(host.querySelector('[role="status"]')).not.toBeNull();
+  expect(host.querySelector("form")).toBeNull();
+  expect(host.textContent).not.toContain("Hoàn thiện hồ sơ");
+  expect(host.textContent).not.toContain("Thêm tên, handle và ảnh đại diện");
+  stubs.locale = "en"; await render();
+  expect(host.textContent).not.toContain("Complete your profile");
+  stubs.locale = "vi"; stubs.state = { me: incomplete(), loading: false, error: null }; await render();
+  expect(host.textContent).toContain("Hoàn thiện hồ sơ");
+  expect(host.textContent).toContain("Thêm tên, handle và ảnh đại diện");
+  expect(host.querySelector("form")).not.toBeNull();
 });
 
 it("sends required fields once and waits for confirmed persisted data before mounting the original page", async () => {
