@@ -230,6 +230,7 @@ export function mockLessonSubtitlesWithEtag(
   lessonId: string,
   params: {
     videoAssetId?: string | null;
+    mediaId?: string | null;
     langs?: string[] | null;
     clip?: boolean;
     ifNoneMatch?: string | null;
@@ -280,7 +281,8 @@ export function mockLessonSubtitlesWithEtag(
   });
 
   const langKey = requestedLangs.length ? [...requestedLangs].sort().join(",") : "all";
-  const etag = `"mock-sub-${asset.etagSeed}-${langKey}-${clip ? `clip-${startSeconds ?? 0}-${endSeconds ?? "end"}` : "full"}"`;
+  const mediaKey = params.mediaId?.trim() || "default";
+  const etag = `"mock-sub-${asset.etagSeed}-${langKey}-${clip ? `clip-${mediaKey}-${startSeconds ?? 0}-${endSeconds ?? "end"}` : "full"}"`;
 
   if (params.ifNoneMatch && params.ifNoneMatch.trim() === etag) {
     return { status: 304, etag };

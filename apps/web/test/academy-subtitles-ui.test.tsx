@@ -243,50 +243,40 @@ describe("ReadingLesson media[] and #media:<id> anchor links", () => {
     expect(focusSpy).toHaveBeenCalled();
   });
 
-  it("deduplicates 3 embedded segments sharing the same videoAssetId into 1 HTTP fetch with isolated absolute timestamps and segment transcripts", async () => {
+  it("fetches clipped subtitles with mediaId and segmentKey per segmented ReadingMediaItem and renders isolated segment cues", async () => {
     subtitlesMod.subtitleCache.clear();
     const sharedAssetId = "d3edcb96-76dc-4fd8-92c8-ac835b4aa7f7";
-    const fullTrack: LessonSubtitleTrack = {
-      lang: "vi",
-      label: "Tiếng Việt",
-      is_default: true,
-      version: 2,
-      cue_count: 4,
-      updated_at: "2026-11-27T00:00:00.000Z",
-      cues: [
-        { start_ms: 0, end_ms: 30000, text: "Đoạn 1: Giới thiệu Solana" },
-        { start_ms: 120000, end_ms: 150000, text: "Đoạn 2: Tạo PDA trong Anchor" },
-        { start_ms: 300000, end_ms: 330000, text: "Đoạn 3: Deploy lên Devnet" },
-        { start_ms: 400000, end_ms: 420000, text: "Đoạn 4: Tổng kết khoá học" },
-      ],
+    const clippedByMediaId: Record<string, { start: number; end: number; cue: { start_ms: number; end_ms: number; text: string } }> = {
+      "seg-1": { start: 0, end: 60, cue: { start_ms: 0, end_ms: 30000, text: "Đoạn 1: Giới thiệu Solana" } },
+      "seg-2": { start: 120, end: 180, cue: { start_ms: 120000, end_ms: 150000, text: "Đoạn 2: Tạo PDA trong Anchor" } },
+      "seg-3": { start: 300, end: 360, cue: { start_ms: 300000, end_ms: 330000, text: "Đoạn 3: Deploy lên Devnet" } },
     };
 
-    const fetchSpy = vi.fn(async () => ({
-      data: {
-        video_asset_id: sharedAssetId,
-        clip: false,
-        start_seconds: null,
-        end_seconds: null,
-        tracks: [fullTrack],
-      },
-      fromCache: false,
-      etag: '"etag-v2"',
-    }));
-
-    // Use real fetchLessonSubtitles coalescing over a mocked global fetch
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      new Response(
-        JSON.stringify({
+    const fetchSpy = vi.spyOn(subtitlesMod, "fetchLessonSubtitles").mockImplementation(async (params) => {
+      const seg = params.mediaId ? clippedByMediaId[params.mediaId] : undefined;
+      expect(seg).toBeDefined();
+      return {
+        data: {
           video_asset_id: sharedAssetId,
-          clip: false,
-          start_seconds: null,
-          end_seconds: null,
-          tracks: [fullTrack],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json", ETag: '"etag-v2"' } },
-      ),
-    );
-    expect(fetchSpy).not.toHaveBeenCalled();
+          clip: Boolean(params.clip),
+          start_seconds: seg!.start,
+          end_seconds: seg!.end,
+          tracks: [
+            {
+              lang: "vi",
+              label: "Tiếng Việt",
+              is_default: true,
+              version: 2,
+              cue_count: 1,
+              updated_at: "2026-11-28T00:00:00.000Z",
+              cues: [seg!.cue],
+            },
+          ],
+        },
+        fromCache: false,
+        etag: `"etag-${params.mediaId}"`,
+      };
+    });
 
     const content: ReadingContent = {
       type: "reading",
@@ -324,22 +314,88 @@ describe("ReadingLesson media[] and #media:<id> anchor links", () => {
     };
 
     await render(<ReadingLesson content={content} lessonId="l-c4-multi" />);
-    // Flush async subtitle fetch microtasks
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    // Only 1 network request across all 3 players (or 0 if running in mock mode — check docked strips)
-    expect(globalFetchSpy.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        lessonId: "l-c4-multi",
+        videoAssetId: sharedAssetId,
+        mediaId: "seg-1",
+        clip: true,
+        segmentKey: "l-c4-multi:seg-1:0:60",
+      }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        lessonId: "l-c4-multi",
+        videoAssetId: sharedAssetId,
+        mediaId: "seg-2",
+        clip: true,
+        segmentKey: "l-c4-multi:seg-2:120:180",
+      }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        lessonId: "l-c4-multi",
+        videoAssetId: sharedAssetId,
+        mediaId: "seg-3",
+        clip: true,
+        segmentKey: "l-c4-multi:seg-3:300:360",
+      }),
+    );
+
     const dockedStrips = [...host.querySelectorAll('[data-testid="subtitle-docked"]')];
     expect(dockedStrips).toHaveLength(3);
-    // Each player starts at its own absolute start_seconds and displays its own segment cue
-    if (globalFetchSpy.mock.calls.length === 1) {
-      expect(dockedStrips[0].textContent).toContain("Đoạn 1: Giới thiệu Solana");
-      expect(dockedStrips[1].textContent).toContain("Đoạn 2: Tạo PDA trong Anchor");
-      expect(dockedStrips[2].textContent).toContain("Đoạn 3: Deploy lên Devnet");
-    }
+    expect(dockedStrips[0].textContent).toContain("Đoạn 1: Giới thiệu Solana");
+    expect(dockedStrips[1].textContent).toContain("Đoạn 2: Tạo PDA trong Anchor");
+    expect(dockedStrips[2].textContent).toContain("Đoạn 3: Deploy lên Devnet");
+    // Clipped server responses do not render an unclipped "Toàn bộ video" toggle
+    expect(host.querySelector('[data-testid="transcript-scope-all"]')).toBeNull();
+  });
+
+  it("passes clip: false and segmentKey: null when CinemaPlayer is unsegmented", async () => {
+    const fetchSpy = vi.spyOn(subtitlesMod, "fetchLessonSubtitles").mockResolvedValueOnce({
+      data: {
+        video_asset_id: MOCK_HTML5_ASSET_ID,
+        clip: false,
+        start_seconds: null,
+        end_seconds: null,
+        tracks: [SAMPLE_TRACKS[0]],
+      },
+      fromCache: false,
+      etag: '"etag-full"',
+    });
+
+    await render(
+      <CinemaPlayer
+        lessonId="l-unsegmented"
+        mediaId="full-walkthrough"
+        title="Full video"
+        videoUrl="https://www.youtube.com/watch?v=0P8JeL3TURU"
+        posterUrl={null}
+        videoAssetId={MOCK_HTML5_ASSET_ID}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lessonId: "l-unsegmented",
+        mediaId: "full-walkthrough",
+        videoAssetId: MOCK_HTML5_ASSET_ID,
+        clip: false,
+        segmentKey: null,
+      }),
+    );
   });
 });
 

@@ -35,6 +35,7 @@ export type Html5DisplayMode = "overlay" | "docked";
 
 export type CinemaPlayerProps = {
   lessonId?: string;
+  mediaId?: string | null;
   title: string;
   videoUrl: string;
   posterUrl: string | null;
@@ -115,6 +116,7 @@ type SubtitleErrorInfo = {
 
 export function CinemaPlayer({
   lessonId,
+  mediaId = null,
   title,
   videoUrl,
   posterUrl,
@@ -192,7 +194,8 @@ export function CinemaPlayer({
   const [transcriptQuery, setTranscriptQuery] = useState("");
   const [showFullTranscript, setShowFullTranscript] = useState(false);
 
-  const identityKey = `${lessonId ?? ""}::${videoAssetId ?? ""}::${startSeconds ?? ""}::${endSeconds ?? ""}`;
+  const identityKey = `${lessonId ?? ""}::${mediaId ?? ""}::${videoAssetId ?? ""}::${startSeconds ?? ""}::${endSeconds ?? ""}`;
+  const shouldClip = startSeconds != null || endSeconds != null;
   const [prevIdentityKey, setPrevIdentityKey] = useState(identityKey);
   if (prevIdentityKey !== identityKey) {
     setPrevIdentityKey(identityKey);
@@ -220,11 +223,16 @@ export function CinemaPlayer({
     if (!shouldFetchSubtitles || !lessonId) return;
 
     const ac = new AbortController();
+    const segmentKey = shouldClip
+      ? `${lessonId}:${mediaId ?? ""}:${startSeconds ?? ""}:${endSeconds ?? ""}`
+      : null;
 
     fetchLessonSubtitles({
       lessonId,
       videoAssetId,
-      clip: false,
+      mediaId,
+      clip: shouldClip,
+      segmentKey,
       expectedTracks: stableSummaries,
       forceRefresh: fetchAttempt > 0,
       signal: ac.signal,
@@ -247,7 +255,11 @@ export function CinemaPlayer({
   }, [
     shouldFetchSubtitles,
     lessonId,
+    mediaId,
     videoAssetId,
+    shouldClip,
+    startSeconds,
+    endSeconds,
     stableSummaries,
     fetchAttempt,
     activeRequestKey,
