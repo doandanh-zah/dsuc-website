@@ -310,7 +310,7 @@ export function ReadingLesson({
                     )}
                   </div>
                   <CinemaPlayer
-                    key={`${lessonId ?? ""}:${item.id}:${item.video_url}`}
+                    key={`${lessonId ?? ""}:${item.id}:${item.video_url}:${item.video_asset_id ?? ""}`}
                     lessonId={lessonId}
                     title={item.title}
                     videoUrl={item.video_url}

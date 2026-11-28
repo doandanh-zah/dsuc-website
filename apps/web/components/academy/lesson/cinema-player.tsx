@@ -25,6 +25,7 @@ import {
   YouTubeAdapter,
   type PlayerAdapter,
 } from "@/lib/academy/player-sync";
+import { ApiError } from "@/lib/api/errors";
 import { useLocale } from "@/lib/i18n";
 import { getAcademyCopy } from "@/lib/i18n/academy";
 import { EXTERNAL_LINK_PROPS } from "@/lib/links";
@@ -78,6 +79,40 @@ function normalizeSearch(s: string): string {
     .trim();
 }
 
+function buildInitialSubtitles(
+  initialTracks: LessonSubtitleTrack[] | undefined,
+  videoAssetId: string | null,
+  startSeconds: number | null,
+  endSeconds: number | null,
+): LessonSubtitlesResponse | null {
+  if (!initialTracks || initialTracks.length === 0) return null;
+  return {
+    video_asset_id: videoAssetId ?? "initial",
+    clip: false,
+    start_seconds: startSeconds,
+    end_seconds: endSeconds,
+    tracks: initialTracks,
+  };
+}
+
+function resolveEffectiveLangMode(
+  requested: SubtitleLangMode,
+  tracks: readonly LessonSubtitleTrack[],
+): SubtitleLangMode {
+  if (requested === "off" || tracks.length === 0) return requested;
+  if (tracks.length === 1) return tracks[0].lang;
+  if (requested === "bilingual") return "bilingual";
+  if (tracks.some((t) => t.lang.toLowerCase() === requested.toLowerCase())) {
+    return requested;
+  }
+  return "bilingual";
+}
+
+type SubtitleErrorInfo = {
+  code: string;
+  message: string;
+};
+
 export function CinemaPlayer({
   lessonId,
   title,
@@ -101,26 +136,45 @@ export function CinemaPlayer({
   const [playing, setPlaying] = useState(Boolean(testAdapter));
   const pendingSeekRef = useRef<number | null>(null);
 
-  // Subtitle tracks state
+  // Subtitle tracks state (scoped to requestKey so lesson/segment/revision/retry transitions reset cleanly without setState-in-effect)
+  const initialSubtitles = useMemo(
+    () => buildInitialSubtitles(initialTracks, videoAssetId, startSeconds, endSeconds),
+    [initialTracks, videoAssetId, startSeconds, endSeconds],
+  );
   const hasSubtitleSource = Boolean(
-    (initialTracks && initialTracks.length > 0) ||
+    initialSubtitles ||
     (subtitleSummaries && subtitleSummaries.length > 0) ||
     videoAssetId,
   );
-  const [subtitlesData, setSubtitlesData] = useState<LessonSubtitlesResponse | null>(() =>
-    initialTracks && initialTracks.length > 0
-      ? {
-          video_asset_id: videoAssetId ?? "initial",
-          clip: false,
-          start_seconds: startSeconds,
-          end_seconds: endSeconds,
-          tracks: initialTracks,
-        }
-      : null,
+  const serializedSummaries = useMemo(
+    () =>
+      subtitleSummaries
+        ? JSON.stringify(
+            [...subtitleSummaries]
+              .map((s) => ({
+                lang: s.lang,
+                label: s.label,
+                is_default: s.is_default,
+                version: s.version,
+                cue_count: s.cue_count,
+                updated_at: s.updated_at,
+              }))
+              .sort((a, b) => a.lang.localeCompare(b.lang)),
+          )
+        : null,
+    [subtitleSummaries],
   );
-  const [subtitlesError, setSubtitlesError] = useState(false);
+  const stableSummaries = useMemo<SubtitleTrackSummary[] | undefined>(
+    () => (serializedSummaries ? (JSON.parse(serializedSummaries) as SubtitleTrackSummary[]) : undefined),
+    [serializedSummaries],
+  );
+
   const [fetchAttempt, setFetchAttempt] = useState(0);
-  const subtitlesLoading = hasSubtitleSource && !subtitlesData && !subtitlesError;
+  const [fetchState, setFetchState] = useState<{
+    key: string;
+    data: LessonSubtitlesResponse | null;
+    error: SubtitleErrorInfo | null;
+  } | null>(null);
 
   // User subtitle preferences
   const [langMode, setLangMode] = useState<SubtitleLangMode>("bilingual");
@@ -130,10 +184,31 @@ export function CinemaPlayer({
   const effectiveDisplayMode: Html5DisplayMode = isYouTube ? "docked" : html5Mode;
 
   // Sync engine & playback state
-  const [currentTimeMs, setCurrentTimeMs] = useState(() => (startSeconds != null && startSeconds > 0 ? startSeconds * 1000 : 0));
+  const [currentTimeMs, setCurrentTimeMs] = useState(() =>
+    startSeconds != null && startSeconds > 0 ? startSeconds * 1000 : 0,
+  );
   const [segmentEnded, setSegmentEnded] = useState(false);
   const [transcriptOpen, setTranscriptOpen] = useState(defaultTranscriptOpen);
   const [transcriptQuery, setTranscriptQuery] = useState("");
+  const [showFullTranscript, setShowFullTranscript] = useState(false);
+
+  const identityKey = `${lessonId ?? ""}::${videoAssetId ?? ""}::${startSeconds ?? ""}::${endSeconds ?? ""}`;
+  const [prevIdentityKey, setPrevIdentityKey] = useState(identityKey);
+  if (prevIdentityKey !== identityKey) {
+    setPrevIdentityKey(identityKey);
+    setCurrentTimeMs(startSeconds != null && startSeconds > 0 ? startSeconds * 1000 : 0);
+    setSegmentEnded(false);
+    setTranscriptQuery("");
+    setShowFullTranscript(false);
+    setFetchAttempt(0);
+  }
+
+  const activeRequestKey = `${identityKey}::${serializedSummaries ?? ""}::${fetchAttempt}`;
+  const shouldFetchSubtitles = !initialSubtitles && Boolean(lessonId && hasSubtitleSource);
+  const currentFetch = fetchState?.key === activeRequestKey ? fetchState : null;
+  const subtitlesData = initialSubtitles ?? currentFetch?.data ?? null;
+  const subtitlesError = initialSubtitles ? null : (currentFetch?.error ?? null);
+  const subtitlesLoading = shouldFetchSubtitles && currentFetch === null;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -142,8 +217,7 @@ export function CinemaPlayer({
 
   // Fetch published subtitles when available
   useEffect(() => {
-    if (initialTracks && initialTracks.length > 0) return;
-    if (!lessonId || !hasSubtitleSource) return;
+    if (!shouldFetchSubtitles || !lessonId) return;
 
     const ac = new AbortController();
 
@@ -151,22 +225,34 @@ export function CinemaPlayer({
       lessonId,
       videoAssetId,
       clip: false,
+      expectedTracks: stableSummaries,
+      forceRefresh: fetchAttempt > 0,
       signal: ac.signal,
     })
       .then((res) => {
         if (ac.signal.aborted) return;
-        setSubtitlesError(false);
-        setSubtitlesData(res.data);
-        if (res.data.tracks.length === 1) {
-          setLangMode(res.data.tracks[0].lang);
-        }
+        setFetchState({ key: activeRequestKey, data: res.data, error: null });
+        setLangMode((prev) => resolveEffectiveLangMode(prev, res.data.tracks));
       })
-      .catch(() => {
-        if (!ac.signal.aborted) setSubtitlesError(true);
+      .catch((err: unknown) => {
+        if (ac.signal.aborted) return;
+        const info: SubtitleErrorInfo =
+          err instanceof ApiError
+            ? { code: err.code, message: err.message }
+            : { code: "unknown", message: copy.subtitleError };
+        setFetchState({ key: activeRequestKey, data: null, error: info });
       });
 
     return () => ac.abort();
-  }, [lessonId, videoAssetId, hasSubtitleSource, initialTracks, fetchAttempt]);
+  }, [
+    shouldFetchSubtitles,
+    lessonId,
+    videoAssetId,
+    stableSummaries,
+    fetchAttempt,
+    activeRequestKey,
+    copy.subtitleError,
+  ]);
 
   const effectiveStartSeconds = startSeconds ?? subtitlesData?.start_seconds ?? null;
   const effectiveEndSeconds = endSeconds ?? subtitlesData?.end_seconds ?? null;
@@ -283,9 +369,13 @@ export function CinemaPlayer({
   }, [playing, isYouTube, testAdapter, attachSyncEngine]);
 
   const tracks = useMemo(() => subtitlesData?.tracks ?? [], [subtitlesData]);
+  const effectiveLangMode = useMemo(
+    () => resolveEffectiveLangMode(langMode, tracks),
+    [langMode, tracks],
+  );
   const { primary: primaryTrack, secondary: secondaryTrack } = useMemo(
-    () => selectDisplayTracks(tracks, langMode),
-    [tracks, langMode],
+    () => selectDisplayTracks(tracks, effectiveLangMode),
+    [tracks, effectiveLangMode],
   );
 
   const primaryCueIdx = useMemo(
@@ -305,24 +395,57 @@ export function CinemaPlayer({
   const transcriptSecondaryTrack =
     secondaryTrack ?? (tracks.length > 1 ? tracks.find((t) => t !== transcriptBaseTrack) ?? null : null);
 
+  const hasSegmentBounds =
+    !subtitlesData?.clip && (effectiveStartSeconds != null || effectiveEndSeconds != null);
+
+  const segmentCueCount = useMemo(() => {
+    if (!transcriptBaseTrack || !hasSegmentBounds) return transcriptBaseTrack?.cues.length ?? 0;
+    let count = 0;
+    for (const cue of transcriptBaseTrack.cues) {
+      if (!isCueOutsideSegment(cue, effectiveStartSeconds, effectiveEndSeconds)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [transcriptBaseTrack, hasSegmentBounds, effectiveStartSeconds, effectiveEndSeconds]);
+
+  const totalCueCount = transcriptBaseTrack?.cues.length ?? 0;
+
   const filteredTranscriptCues = useMemo(() => {
     if (!transcriptBaseTrack) return [];
     const q = normalizeSearch(transcriptQuery);
-    return transcriptBaseTrack.cues
-      .map((cue, index) => {
-        const secCue = transcriptSecondaryTrack
-          ? transcriptSecondaryTrack.cues[findActiveCueIndex(transcriptSecondaryTrack.cues, cue.start_ms + 10)] ?? null
-          : null;
-        return { cue, index, secondaryText: secCue?.text ?? null };
-      })
-      .filter((row) => {
-        if (!q) return true;
-        return (
-          normalizeSearch(row.cue.text).includes(q) ||
-          (row.secondaryText ? normalizeSearch(row.secondaryText).includes(q) : false)
-        );
-      });
-  }, [transcriptBaseTrack, transcriptSecondaryTrack, transcriptQuery]);
+    const restrictToSegment = hasSegmentBounds && !showFullTranscript;
+    const rows: Array<{ cue: SubtitleCue; index: number; secondaryText: string | null; outsideSegment: boolean }> = [];
+
+    for (let index = 0; index < transcriptBaseTrack.cues.length; index++) {
+      const cue = transcriptBaseTrack.cues[index];
+      const outsideSegment =
+        hasSegmentBounds && isCueOutsideSegment(cue, effectiveStartSeconds, effectiveEndSeconds);
+      if (restrictToSegment && outsideSegment) continue;
+
+      const secCue = transcriptSecondaryTrack
+        ? transcriptSecondaryTrack.cues[findActiveCueIndex(transcriptSecondaryTrack.cues, cue.start_ms + 10)] ?? null
+        : null;
+      const secondaryText = secCue?.text ?? null;
+
+      if (q) {
+        const matchesPrimary = normalizeSearch(cue.text).includes(q);
+        const matchesSecondary = secondaryText ? normalizeSearch(secondaryText).includes(q) : false;
+        if (!matchesPrimary && !matchesSecondary) continue;
+      }
+
+      rows.push({ cue, index, secondaryText, outsideSegment });
+    }
+    return rows;
+  }, [
+    transcriptBaseTrack,
+    transcriptSecondaryTrack,
+    transcriptQuery,
+    hasSegmentBounds,
+    showFullTranscript,
+    effectiveStartSeconds,
+    effectiveEndSeconds,
+  ]);
 
   const activeTranscriptIdx = useMemo(
     () => (transcriptBaseTrack ? findActiveCueIndex(transcriptBaseTrack.cues, currentTimeMs) : -1),
@@ -344,6 +467,10 @@ export function CinemaPlayer({
     },
     [playing],
   );
+
+  const handleRetrySubtitles = useCallback(() => {
+    setFetchAttempt((n) => n + 1);
+  }, []);
 
   const handleReplaySegment = useCallback(() => {
     setSegmentEnded(false);
@@ -370,8 +497,19 @@ export function CinemaPlayer({
   }
 
   const showSubtitleUi = hasSubtitleSource && (isYouTube || isHtml5);
-  const showOverlayOnHtml5 = showSubtitleUi && isHtml5 && effectiveDisplayMode === "overlay" && langMode !== "off";
-  const showDockedStrip = showSubtitleUi && effectiveDisplayMode === "docked" && langMode !== "off";
+  const showOverlayOnHtml5 = showSubtitleUi && isHtml5 && effectiveDisplayMode === "overlay" && effectiveLangMode !== "off";
+  const showDockedStrip = showSubtitleUi && effectiveDisplayMode === "docked" && effectiveLangMode !== "off";
+
+  // Distinct 4+1 UI states: loading | error | unavailable | active | empty
+  const subtitleUiState: "loading" | "error" | "unavailable" | "active" | "empty" = subtitlesLoading
+    ? "loading"
+    : subtitlesError
+      ? "error"
+      : subtitlesData && (tracks.length === 0 || !primaryTrack)
+        ? "unavailable"
+        : primaryCue || secondaryCue
+          ? "active"
+          : "empty";
 
   const hasVi = tracks.some((t) => t.lang.toLowerCase() === "vi");
   const hasEn = tracks.some((t) => t.lang.toLowerCase() === "en");
@@ -450,22 +588,45 @@ export function CinemaPlayer({
           )}
 
           {/* Direct Cinema Overlay — ONLY for HTML5 <video> when in overlay mode; NEVER rendered for YouTube */}
-          {showOverlayOnHtml5 && (primaryCue || secondaryCue) && (
+          {showOverlayOnHtml5 && subtitleUiState !== "empty" && (
             <div
               data-testid="subtitle-overlay"
+              data-subtitle-state={subtitleUiState}
               aria-live="polite"
-              className="pointer-events-none absolute inset-x-3 bottom-12 z-10 flex justify-center md:inset-x-6 md:bottom-14"
+              className={`${
+                subtitleUiState === "error" ? "pointer-events-auto" : "pointer-events-none"
+              } absolute inset-x-3 bottom-12 z-10 flex justify-center md:inset-x-6 md:bottom-14`}
             >
               <div className="max-w-[90%] rounded-lg bg-black/75 px-4 py-2 text-center shadow-lg backdrop-blur-[2px]">
-                {primaryCue && (
-                  <p className={`font-semibold text-white drop-shadow ${FONT_PRIMARY[fontSize]}`}>
-                    {primaryCue.text}
-                  </p>
-                )}
-                {secondaryCue && (
-                  <p className={`mt-1 text-[var(--yellow)] drop-shadow ${FONT_SECONDARY[fontSize]}`}>
-                    {secondaryCue.text}
-                  </p>
+                {subtitleUiState === "loading" ? (
+                  <p className="type-body-s text-dim">{copy.subtitleLoading}</p>
+                ) : subtitleUiState === "error" ? (
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <p className="type-body-s text-soft">{subtitlesError?.message || copy.subtitleError}</p>
+                    <button
+                      type="button"
+                      data-testid="subtitle-retry-btn"
+                      onClick={handleRetrySubtitles}
+                      className="type-micro rounded border border-line bg-surface px-2.5 py-1 text-fg hover:bg-surface-hover"
+                    >
+                      {copy.subtitleRetry}
+                    </button>
+                  </div>
+                ) : subtitleUiState === "unavailable" ? (
+                  <p className="type-body-s text-dim">{copy.subtitleUnavailable}</p>
+                ) : (
+                  <>
+                    {primaryCue && (
+                      <p className={`font-semibold text-white drop-shadow ${FONT_PRIMARY[fontSize]}`}>
+                        {primaryCue.text}
+                      </p>
+                    )}
+                    {secondaryCue && (
+                      <p className={`mt-1 text-[var(--yellow)] drop-shadow ${FONT_SECONDARY[fontSize]}`}>
+                        {secondaryCue.text}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -476,26 +637,27 @@ export function CinemaPlayer({
         {showDockedStrip && (
           <div
             data-testid="subtitle-docked"
+            data-subtitle-state={subtitleUiState}
             aria-live="polite"
             className="flex min-h-[76px] flex-col items-center justify-center border-t border-white/10 bg-[#05070E] px-4 py-3 text-center md:min-h-[84px] md:px-8"
           >
-            {subtitlesLoading ? (
+            {subtitleUiState === "loading" ? (
               <p className="type-body-s text-dim">{copy.subtitleLoading}</p>
-            ) : subtitlesError ? (
-              <div className="flex items-center gap-3">
-                <p className="type-body-s text-soft">{copy.subtitleError}</p>
+            ) : subtitleUiState === "error" ? (
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <p className="type-body-s text-soft">{subtitlesError?.message || copy.subtitleError}</p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSubtitlesError(false);
-                    setFetchAttempt((n) => n + 1);
-                  }}
+                  data-testid="subtitle-retry-btn"
+                  onClick={handleRetrySubtitles}
                   className="type-micro rounded border border-line px-2.5 py-1 text-fg hover:bg-surface-hover"
                 >
                   {copy.subtitleRetry}
                 </button>
               </div>
-            ) : primaryCue || secondaryCue ? (
+            ) : subtitleUiState === "unavailable" ? (
+              <p className="type-body-s text-dim">{copy.subtitleUnavailable}</p>
+            ) : subtitleUiState === "active" ? (
               <>
                 {primaryCue && (
                   <p className={`max-w-[78ch] font-semibold text-white ${FONT_PRIMARY[fontSize]}`}>
@@ -558,7 +720,7 @@ export function CinemaPlayer({
             {/* Language switcher */}
             <div className="flex flex-wrap items-center gap-1" role="group" aria-label={copy.subtitleControlsAria}>
               {langOptions.map((opt) => {
-                const active = langMode === opt.key;
+                const active = effectiveLangMode === opt.key;
                 return (
                   <button
                     key={opt.key}
@@ -671,7 +833,39 @@ export function CinemaPlayer({
           className="flex flex-col gap-3 rounded-xl border border-line-subtle bg-surface p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="type-label-s text-fg">{copy.transcriptHeading}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="type-label-s text-fg">{copy.transcriptHeading}</h2>
+              {hasSegmentBounds && totalCueCount > segmentCueCount && (
+                <div
+                  role="group"
+                  aria-label={copy.transcriptScopeAria}
+                  className="inline-flex overflow-hidden rounded-md border border-line-subtle bg-bg"
+                >
+                  <button
+                    type="button"
+                    data-testid="transcript-scope-segment"
+                    aria-pressed={!showFullTranscript}
+                    onClick={() => setShowFullTranscript(false)}
+                    className={`type-micro px-2.5 py-1 transition-colors ${
+                      !showFullTranscript ? "bg-surface-selected text-fg" : "text-dim hover:text-fg"
+                    }`}
+                  >
+                    {copy.transcriptScopeSegment(segmentCueCount)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="transcript-scope-all"
+                    aria-pressed={showFullTranscript}
+                    onClick={() => setShowFullTranscript(true)}
+                    className={`type-micro px-2.5 py-1 transition-colors ${
+                      showFullTranscript ? "bg-surface-selected text-fg" : "text-dim hover:text-fg"
+                    }`}
+                  >
+                    {copy.transcriptScopeAll(totalCueCount)}
+                  </button>
+                </div>
+              )}
+            </div>
             <input
               type="search"
               value={transcriptQuery}
@@ -686,17 +880,14 @@ export function CinemaPlayer({
             <p className="type-body-s py-4 text-center text-dim">{copy.transcriptNoMatch}</p>
           ) : (
             <ul className="flex max-h-[300px] flex-col gap-1.5 overflow-y-auto pr-1">
-              {filteredTranscriptCues.map(({ cue, index, secondaryText }) => {
+              {filteredTranscriptCues.map(({ cue, index, secondaryText, outsideSegment }) => {
                 const isActive = index === activeTranscriptIdx;
-                const outsideSegment =
-                  !subtitlesData?.clip &&
-                  (effectiveStartSeconds != null || effectiveEndSeconds != null) &&
-                  isCueOutsideSegment(cue, effectiveStartSeconds, effectiveEndSeconds);
 
                 return (
                   <li key={`${cue.start_ms}-${index}`}>
                     <button
                       type="button"
+                      data-testid="transcript-cue"
                       onClick={() => handleSeekToCue(cue.start_ms)}
                       aria-current={isActive ? "true" : undefined}
                       data-out-of-segment={outsideSegment ? "true" : undefined}
@@ -716,7 +907,7 @@ export function CinemaPlayer({
                             <span className="sr-only">{copy.transcriptOutOfSegmentSr}</span>
                           )}
                         </span>
-                        {secondaryText && langMode === "bilingual" && (
+                        {secondaryText && effectiveLangMode === "bilingual" && (
                           <span className="text-xs text-[var(--yellow)]/90">{secondaryText}</span>
                         )}
                       </span>

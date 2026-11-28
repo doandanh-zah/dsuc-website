@@ -66,7 +66,7 @@ export function VideoLesson({
   return (
     <div className="flex flex-col gap-6 md:gap-8">
       <VideoPlayer
-        key={`${lessonId ?? ""}:${content.video_url}:${content.video_asset_id ?? ""}`}
+        key={`${lessonId ?? ""}:${content.video_url}:${content.video_asset_id ?? ""}:${content.start_seconds ?? ""}:${content.end_seconds ?? ""}`}
         content={content}
         title={title}
         lessonId={lessonId}
