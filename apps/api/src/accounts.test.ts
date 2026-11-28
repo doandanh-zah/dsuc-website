@@ -127,3 +127,30 @@ test("POST /auth/session upsert atomically links a pre-provisioned user by email
     assert.equal(audits.rows[0]?.actor_user_id, null);
   } finally { await db.end(); }
 });
+
+test("account store resolves department lead status for isAdmin", async t => {
+  if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
+  const db = makePool();
+  try {
+    await runMigrations(db);
+    const accounts = createAccountStore(db);
+    const suffix = randomUUID().slice(0, 8);
+    const did = `did:privy:deptlead-${suffix}`;
+    const deptKey = `dept_${suffix}`;
+    const created = await accounts.upsert({ did, email: null, embeddedSolanaAddress: null, frozen: false });
+    await db.query("INSERT INTO departments(key,name) VALUES($1,$2)", [deptKey, `Dept ${suffix}`]);
+    await db.query("UPDATE users SET role='member',department=$2 WHERE id=$1", [created.id, deptKey]);
+    assert.equal(isAdmin((await accounts.find(did))!), false);
+    await db.query("UPDATE departments SET lead_user_id=$1 WHERE key=$2", [created.id, deptKey]);
+    const asLead = await accounts.find(did);
+    assert.equal(asLead?.is_department_lead, true);
+    assert.equal(isAdmin(asLead!), true);
+    const upsertedLead = await accounts.upsert({ did, email: null, embeddedSolanaAddress: null, frozen: false });
+    assert.equal(upsertedLead.is_department_lead, true);
+    assert.equal(isAdmin(upsertedLead), true);
+    await db.query("UPDATE departments SET lead_user_id=NULL WHERE key=$1", [deptKey]);
+    assert.equal(isAdmin((await accounts.find(did))!), false);
+    await db.query("UPDATE users SET department=NULL WHERE id=$1", [created.id]);
+    await db.query("DELETE FROM departments WHERE key=$1", [deptKey]);
+  } finally { await db.end(); }
+});

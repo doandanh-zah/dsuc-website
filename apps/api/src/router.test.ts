@@ -163,16 +163,17 @@ test("missing, invalid, frozen, uninitialized and locked identities never invoke
 });
 
 test("HTTP admin guard runs before any module, including a permissive earlier module", async () => {
-  for (const [role, position, permitted] of [
-    ["member", "president", true], ["member", "vice_president", true], ["member", "corelead", true],
-    ["member", null, false], ["member", "media_lead", false],
-    ["community", "president", false], ["mentor", "president", false]
+  for (const [role, position, isDepartmentLead, permitted] of [
+    ["member", "president", false, true], ["member", "vice_president", false, true], ["member", "corelead", false, true],
+    ["member", "media_lead", false, true], ["member", null, true, true],
+    ["member", null, false, false],
+    ["community", "president", false, false], ["mentor", "president", false, false], ["mentor", null, true, false]
   ] as const) {
     let calls = 0;
     const profile: RouteHandler = async (ctx) => { calls++; ctx.empty(204); return true; };
     for (const path of ["/admin/users", "/ad%6Din/users", "/admin%2Fusers"]) {
-      const result = await request(app(services(account(role, position)), { profile }), path, { bearer: "verified" });
-      assert.equal(result.status, permitted ? 204 : 403, role + " " + position + " " + path);
+      const result = await request(app(services({ ...account(role, position), is_department_lead: isDepartmentLead }), { profile }), path, { bearer: "verified" });
+      assert.equal(result.status, permitted ? 204 : 403, role + " " + position + " lead=" + isDepartmentLead + " " + path);
     }
     assert.equal(calls, permitted ? 3 : 0);
   }

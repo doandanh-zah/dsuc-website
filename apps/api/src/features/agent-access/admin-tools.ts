@@ -178,7 +178,7 @@ export const adminTools: ToolDef[] = [
     inputSchema: obj({
       q: { type: "string", maxLength: 200, description: "Search by display_name, email, or handle." },
       role: roleEnum,
-      admin: { type: "boolean", description: "Filter by admin status (member with president/vice_president/corelead)." },
+      admin: { type: "boolean", description: "Filter by admin status (member with president/vice_president/corelead/media_lead or department lead)." },
       status: { type: "string", enum: ["active", "locked"] },
       department: { type: "string", maxLength: 1000, description: "Exact department key." },
       cursor: { type: "string", maxLength: 8192 },

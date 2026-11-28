@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import { isAdmin, type Account } from "../../accounts.ts";
+import { isAdmin, isCoreAdminPosition, type Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import {
   accountColumns,
+  accountSelectColumns,
   toAdminUser,
   withAdminTransaction,
   writeAudit,
@@ -52,7 +53,7 @@ async function user(
 ): Promise<Account> {
   const row = (
     await client.query<Account>(
-      `SELECT ${accountColumns} FROM users WHERE id=$1${lock ? " FOR UPDATE" : ""}`,
+      `SELECT ${accountSelectColumns} FROM users WHERE id=$1${lock ? " FOR UPDATE" : ""}`,
       [id],
     )
   ).rows[0];
@@ -106,7 +107,10 @@ async function protectLastAdmin(
   ) {
     const n = (
       await client.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM users WHERE status='active' AND privy_did IS NOT NULL AND role='member' AND position IN ('president','vice_president','corelead')",
+        `SELECT count(*)::int AS n FROM users
+         WHERE status='active' AND privy_did IS NOT NULL AND role='member'
+           AND (position IN ('president','vice_president','corelead','media_lead')
+                OR EXISTS (SELECT 1 FROM departments d WHERE d.lead_user_id = users.id))`,
       )
     ).rows[0]!.n;
     if (n <= 1)
@@ -166,7 +170,7 @@ async function setLead(
         "Lead must be an active member of this department",
         "lead_user_id",
       );
-    if (key === MEDIA_KEY && isAdmin(leader))
+    if (key === MEDIA_KEY && isCoreAdminPosition(leader.position))
       throw new AdminInputError(
         409,
         "lead_has_admin_position",
@@ -302,12 +306,15 @@ async function updateUserInTransaction(
       );
     after.member_number = n;
   }
-  await protectLastAdmin(client, before, after);
-  if (
+  const clearsLead =
     before.department !== after.department ||
     after.role !== "member" ||
-    (before.position === "media_lead" && after.position !== "media_lead")
-  )
+    (before.position === "media_lead" && after.position !== "media_lead");
+  await protectLastAdmin(client, before, {
+    ...after,
+    is_department_lead: clearsLead ? false : Boolean(before.is_department_lead),
+  });
+  if (clearsLead)
     await clearLedDepartments(client, actorId, id);
   let updated: Account;
   try {

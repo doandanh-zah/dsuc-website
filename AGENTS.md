@@ -16,7 +16,7 @@ dsuc.website: portfolio của DUT Superteam University Club + nơi để tài li
 ## Vai trò và quyền
 
 - Role: `community` (mặc định) · `member` · `mentor`. Member/mentor do Ban điều hành duyệt tay.
-- Admin = `role = member` VÀ `position ∈ {president, vice_president, corelead}`. Backend kiểm tra ở mọi endpoint `/admin/*`; ẩn nút ở frontend chỉ là UX.
+- Admin = `status = active` VÀ `role = member` VÀ (`position ∈ {president, vice_president, corelead, media_lead}` HOẶC là Trưởng ban trong `dsuc.departments.lead_user_id`). Backend kiểm tra ở mọi endpoint `/admin/*` và trả `isAdmin` ở `POST /auth/session`; ẩn nút ở frontend chỉ là UX. Riêng duyệt/thu hồi bài code (`/admin/exercise-approvals`) giữ nguyên chỉ `president` / `vice_president`.
 - Khách chưa đăng nhập chỉ thấy landing + nút Ứng tuyển (Google Form). Academy, Members, Profile, Admin cần đăng nhập.
 - Event = link Luma, Hackathon = link superteam.fun/earn: link ngoài, không build.
 - Không làm: feed/bình luận/chat, leaderboard, quỹ CLB, form ứng tuyển tự build.

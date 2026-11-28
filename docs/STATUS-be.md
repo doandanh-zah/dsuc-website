@@ -1,6 +1,11 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-27 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-28 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## Mở quyền Admin cho Trưởng các ban (issue #232) · 28/11/2026
+
+- Mở rộng `isAdmin` trên server (`POST /auth/session`, middleware `/admin/*`, `withAdminTransaction`, `GET /admin/users?admin=true`, OAuth MCP `/oauth/requests/*` & `authenticateAccessToken`): `status = 'active'` VÀ `role = 'member'` VÀ (`position ∈ {president, vice_president, corelead, media_lead}` HOẶC `EXISTS (SELECT 1 FROM departments WHERE lead_user_id = user.id)`).
+- Giữ nguyên duyệt/thu hồi bài code (`/admin/exercise-approvals`) chỉ cho `president` / `vice_president`; cập nhật `lead_has_admin_position` chỉ chặn core admin (`president`/`vice_president`/`corelead`) khi gán Media lead và đồng bộ `protectLastAdmin`.
 
 ## Hồ sơ provider đã xác minh (issue #227) · 27/11/2026
 
