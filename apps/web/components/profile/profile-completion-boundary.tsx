@@ -66,7 +66,17 @@ function CompletionSession({ did, state, children }: { did: string | null; state
   );
 }
 
-function CompletionFrame({ children, busy = false, onLogoutBusyChange }: { children: ReactNode; busy?: boolean; onLogoutBusyChange?: (busy: boolean) => void }) {
+function AccountGateFrame({
+  children,
+  heading,
+  busy = false,
+  onLogoutBusyChange,
+}: {
+  children: ReactNode;
+  heading?: ReactNode;
+  busy?: boolean;
+  onLogoutBusyChange?: (busy: boolean) => void;
+}) {
   const { locale } = useLocale();
   const copy = getProfileCompletionCopy(locale);
   const { logout } = useSession();
@@ -95,8 +105,7 @@ function CompletionFrame({ children, busy = false, onLogoutBusyChange }: { child
           </Button>
         </header>
         <main className="flex min-w-0 flex-col gap-6 md:gap-8">
-          <h1 className="font-display text-[28px] leading-[1.18] font-bold text-fg md:text-[40px]">{copy.title}</h1>
-          <p className="type-body-s text-soft">{copy.intro}</p>
+          {heading}
           {logoutError && <p role="alert" className="type-body-s text-danger">{copy.logoutError}</p>}
           {children}
         </main>
@@ -108,23 +117,26 @@ function CompletionFrame({ children, busy = false, onLogoutBusyChange }: { child
 function ProfileLoadState({ state }: { state: MeState }) {
   const { locale } = useLocale();
   const copy = getProfileCompletionCopy(locale);
+  if (state.loading) {
+    return (
+      <div aria-busy="true" className="flex min-h-dvh flex-1 flex-col items-center justify-center gap-4 bg-bg px-4">
+        <span className="inline-flex shrink-0 items-center gap-2 opacity-80">
+          <Image src="/dsuc-mark.png" alt="" width={26} height={26} className="size-[26px] object-contain" />
+          <span className="font-brand text-[19px] leading-none font-bold tracking-[0.04em] text-fg">DSUC</span>
+        </span>
+        <div className="h-1 w-24 rounded-full bg-skeleton motion-safe:animate-pulse" />
+        <p role="status" className="sr-only">{copy.loading}</p>
+      </div>
+    );
+  }
   const locked = state.error instanceof ApiError && state.error.status === 403;
   return (
-    <CompletionFrame>
-      {state.loading ? (
-        <div aria-busy="true" className="flex flex-col gap-6 rounded-xl border border-line-subtle bg-surface p-5 md:p-7">
-          <p role="status" className="type-body-s text-soft">{copy.loading}</p>
-          <div className="size-24 rounded-full bg-skeleton motion-safe:animate-pulse" />
-          <div className="h-[46px] rounded-md bg-skeleton motion-safe:animate-pulse" />
-          <div className="h-[46px] rounded-md bg-skeleton motion-safe:animate-pulse" />
-        </div>
-      ) : (
-        <div role="alert" className="flex flex-col items-start gap-4 rounded-xl border border-line-subtle bg-surface p-5 md:p-7">
-          <p className="type-body-s text-soft">{locked ? copy.locked : copy.loadError}</p>
-          {!locked && <Button variant="secondary" onClick={state.refresh}>{copy.retry}</Button>}
-        </div>
-      )}
-    </CompletionFrame>
+    <AccountGateFrame>
+      <div role="alert" className="flex flex-col items-start gap-4 rounded-xl border border-line-subtle bg-surface p-5 md:p-7">
+        <p className="type-body-s text-soft">{locked ? copy.locked : copy.loadError}</p>
+        {!locked && <Button variant="secondary" onClick={state.refresh}>{copy.retry}</Button>}
+      </div>
+    </AccountGateFrame>
   );
 }
 
@@ -214,7 +226,16 @@ function CompletionEditor({ flow, state, onStart, onFailure, onVerify }: {
   const status = uploading ? copy.uploading : flow.phase === "saving" ? copy.saving : state.loading ? copy.verifying : null;
   const avatarError = fieldError("avatar_url");
   return (
-    <CompletionFrame busy={busy} onLogoutBusyChange={(value) => { logoutPending.current = value; setLoggingOut(value); }}>
+    <AccountGateFrame
+      busy={busy}
+      onLogoutBusyChange={(value) => { logoutPending.current = value; setLoggingOut(value); }}
+      heading={(
+        <>
+          <h1 className="font-display text-[28px] leading-[1.18] font-bold text-fg md:text-[40px]">{copy.title}</h1>
+          <p className="type-body-s text-soft">{copy.intro}</p>
+        </>
+      )}
+    >
       <form ref={formRef} noValidate onSubmit={(event) => void submit(event)} className="flex min-w-0 flex-col gap-6 md:gap-8">
         <section aria-label={copy.title} className="flex min-w-0 flex-col gap-6 rounded-xl border border-line-subtle bg-surface p-5 md:p-7">
           <fieldset className="flex min-w-0 flex-col gap-6" tabIndex={-1} aria-invalid={avatarError ? true : undefined} aria-describedby={avatarError ? avatarErrorId : undefined}>
@@ -241,6 +262,6 @@ function CompletionEditor({ flow, state, onStart, onFailure, onVerify }: {
           {flow.phase === "saving" ? copy.saving : state.loading && flow.phase === "verifying" ? copy.verifying : retryRead ? copy.checkAgain : saveError ? copy.retry : copy.save}
         </Button>
       </form>
-    </CompletionFrame>
+    </AccountGateFrame>
   );
 }
