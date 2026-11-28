@@ -136,6 +136,7 @@ export type AcademyCopy = {
     subtitleFontSizeAria: string;
     subtitleLoading: string;
     subtitleError: string;
+    subtitleUnavailable: string;
     subtitleRetry: string;
     subtitleEmptyCue: string;
     segmentRangeBadge: (start: string, end: string) => string;
@@ -146,6 +147,9 @@ export type AcademyCopy = {
     transcriptHeading: string;
     transcriptToggleShow: string;
     transcriptToggleHide: string;
+    transcriptScopeAria: string;
+    transcriptScopeSegment: (count: number) => string;
+    transcriptScopeAll: (count: number) => string;
     transcriptSearchPlaceholder: string;
     transcriptSearchAria: string;
     transcriptNoMatch: string;
@@ -515,6 +519,7 @@ const VI: AcademyCopy = {
     subtitleFontSizeAria: "Cỡ chữ phụ đề",
     subtitleLoading: "Đang tải phụ đề…",
     subtitleError: "Không tải được phụ đề.",
+    subtitleUnavailable: "Chưa có phụ đề cho ngôn ngữ này.",
     subtitleRetry: "Thử lại",
     subtitleEmptyCue: "Phụ đề sẽ hiện tại đây khi video phát.",
     segmentRangeBadge: (start, end) => `Đoạn bài học ${start} – ${end}`,
@@ -525,6 +530,9 @@ const VI: AcademyCopy = {
     transcriptHeading: "Transcript",
     transcriptToggleShow: "Hiện Transcript",
     transcriptToggleHide: "Ẩn Transcript",
+    transcriptScopeAria: "Phạm vi hiển thị transcript",
+    transcriptScopeSegment: (count) => `Chỉ đoạn này (${count.toLocaleString("vi-VN")} câu)`,
+    transcriptScopeAll: (count) => `Toàn bộ video (${count.toLocaleString("vi-VN")} câu)`,
     transcriptSearchPlaceholder: "Tìm trong transcript…",
     transcriptSearchAria: "Tìm kiếm trong transcript",
     transcriptNoMatch: "Không có câu phụ đề nào khớp từ khoá.",
@@ -901,6 +909,7 @@ const EN: AcademyCopy = {
     subtitleFontSizeAria: "Subtitle font size",
     subtitleLoading: "Loading subtitles…",
     subtitleError: "Could not load subtitles.",
+    subtitleUnavailable: "No subtitle track available.",
     subtitleRetry: "Retry",
     subtitleEmptyCue: "Subtitles will appear here while playing.",
     segmentRangeBadge: (start, end) => `Lesson segment ${start} – ${end}`,
@@ -911,6 +920,9 @@ const EN: AcademyCopy = {
     transcriptHeading: "Transcript",
     transcriptToggleShow: "Show transcript",
     transcriptToggleHide: "Hide transcript",
+    transcriptScopeAria: "Transcript scope",
+    transcriptScopeSegment: (count) => `This segment (${count.toLocaleString("en-US")})`,
+    transcriptScopeAll: (count) => `Full video (${count.toLocaleString("en-US")})`,
     transcriptSearchPlaceholder: "Search transcript…",
     transcriptSearchAria: "Search transcript",
     transcriptNoMatch: "No subtitle cues match your search.",

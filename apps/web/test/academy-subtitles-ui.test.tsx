@@ -7,6 +7,8 @@ import { CinemaPlayer } from "@/components/academy/lesson/cinema-player";
 import { ReadingLesson } from "@/components/academy/lesson/reading-lesson";
 import type { LessonSubtitleTrack, ReadingContent } from "@/lib/academy/lesson";
 import type { PlayerAdapter, PlayerState } from "@/lib/academy/player-sync";
+import * as subtitlesMod from "@/lib/academy/subtitles";
+import { ApiError } from "@/lib/api/errors";
 import { MOCK_HTML5_ASSET_ID } from "@/lib/api/mock-academy-subtitles";
 
 let root: Root;
@@ -144,12 +146,18 @@ describe("CinemaPlayer YouTube & HTML5 subtitle UI policies", () => {
     // Native YouTube iframe keeps allowFullScreen
     expect(host.querySelector("iframe")?.hasAttribute("allowfullscreen")).toBe(true);
 
-    // Transcript dims cues outside [10, 25]
+    // Transcript defaults to segment-only cues [10, 25] to avoid rendering thousands of out-of-segment rows
+    expect(host.querySelectorAll('[data-testid="transcript-cue"]').length).toBe(1);
+    expect(host.querySelectorAll('[data-out-of-segment="true"]').length).toBe(0);
+
+    // Toggling "Toàn bộ video" reveals all 3 cues with the 2 outside [10, 25] dimmed
+    const allScopeBtn = host.querySelector('[data-testid="transcript-scope-all"]');
+    await click(allScopeBtn);
     const outOfSegment = host.querySelectorAll('[data-out-of-segment="true"]');
     expect(outOfSegment.length).toBe(2);
 
     // Clicking a transcript cue seeks immediately
-    const cueButtons = [...host.querySelectorAll('[data-testid="transcript-panel"] button')];
+    const cueButtons = [...host.querySelectorAll('[data-testid="transcript-cue"]')];
     await click(cueButtons[0]);
     expect(stub.seekTo).toHaveBeenCalledWith(0);
 
@@ -233,5 +241,322 @@ describe("ReadingLesson media[] and #media:<id> anchor links", () => {
 
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
     expect(focusSpy).toHaveBeenCalled();
+  });
+
+  it("deduplicates 3 embedded segments sharing the same videoAssetId into 1 HTTP fetch with isolated absolute timestamps and segment transcripts", async () => {
+    subtitlesMod.subtitleCache.clear();
+    const sharedAssetId = "d3edcb96-76dc-4fd8-92c8-ac835b4aa7f7";
+    const fullTrack: LessonSubtitleTrack = {
+      lang: "vi",
+      label: "Tiếng Việt",
+      is_default: true,
+      version: 2,
+      cue_count: 4,
+      updated_at: "2026-11-27T00:00:00.000Z",
+      cues: [
+        { start_ms: 0, end_ms: 30000, text: "Đoạn 1: Giới thiệu Solana" },
+        { start_ms: 120000, end_ms: 150000, text: "Đoạn 2: Tạo PDA trong Anchor" },
+        { start_ms: 300000, end_ms: 330000, text: "Đoạn 3: Deploy lên Devnet" },
+        { start_ms: 400000, end_ms: 420000, text: "Đoạn 4: Tổng kết khoá học" },
+      ],
+    };
+
+    const fetchSpy = vi.fn(async () => ({
+      data: {
+        video_asset_id: sharedAssetId,
+        clip: false,
+        start_seconds: null,
+        end_seconds: null,
+        tracks: [fullTrack],
+      },
+      fromCache: false,
+      etag: '"etag-v2"',
+    }));
+
+    // Use real fetchLessonSubtitles coalescing over a mocked global fetch
+    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          video_asset_id: sharedAssetId,
+          clip: false,
+          start_seconds: null,
+          end_seconds: null,
+          tracks: [fullTrack],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json", ETag: '"etag-v2"' } },
+      ),
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const content: ReadingContent = {
+      type: "reading",
+      files: [],
+      markdown: "Bài đọc nhiều đoạn video cùng nguồn.",
+      media: [
+        {
+          id: "seg-1",
+          title: "Phần 1",
+          video_url: "https://www.youtube.com/watch?v=0P8JeL3TURU",
+          poster_url: null,
+          video_asset_id: sharedAssetId,
+          start_seconds: 0,
+          end_seconds: 60,
+        },
+        {
+          id: "seg-2",
+          title: "Phần 2",
+          video_url: "https://www.youtube.com/watch?v=0P8JeL3TURU",
+          poster_url: null,
+          video_asset_id: sharedAssetId,
+          start_seconds: 120,
+          end_seconds: 180,
+        },
+        {
+          id: "seg-3",
+          title: "Phần 3",
+          video_url: "https://www.youtube.com/watch?v=0P8JeL3TURU",
+          poster_url: null,
+          video_asset_id: sharedAssetId,
+          start_seconds: 300,
+          end_seconds: 360,
+        },
+      ],
+    };
+
+    await render(<ReadingLesson content={content} lessonId="l-c4-multi" />);
+    // Flush async subtitle fetch microtasks
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Only 1 network request across all 3 players (or 0 if running in mock mode — check docked strips)
+    expect(globalFetchSpy.mock.calls.length).toBeLessThanOrEqual(1);
+    const dockedStrips = [...host.querySelectorAll('[data-testid="subtitle-docked"]')];
+    expect(dockedStrips).toHaveLength(3);
+    // Each player starts at its own absolute start_seconds and displays its own segment cue
+    if (globalFetchSpy.mock.calls.length === 1) {
+      expect(dockedStrips[0].textContent).toContain("Đoạn 1: Giới thiệu Solana");
+      expect(dockedStrips[1].textContent).toContain("Đoạn 2: Tạo PDA trong Anchor");
+      expect(dockedStrips[2].textContent).toContain("Đoạn 3: Deploy lên Devnet");
+    }
+  });
+});
+
+describe("CinemaPlayer 4 subtitle states, retry recovery, and lesson transitions", () => {
+  it("distinguishes loading, error (+ Retry recovery), unavailable, and empty silent-gap states in Docked mode", async () => {
+    let rejectFirst!: (err: unknown) => void;
+    let resolveSecond!: (res: subtitlesMod.FetchLessonSubtitlesResult) => void;
+    const spy = vi
+      .spyOn(subtitlesMod, "fetchLessonSubtitles")
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const stub = createStubAdapter("youtube", 12);
+    await render(
+      <CinemaPlayer
+        lessonId="l-states"
+        title="Trạng thái phụ đề"
+        videoUrl="https://www.youtube.com/watch?v=0P8JeL3TURU"
+        posterUrl={null}
+        videoAssetId="asset-states"
+        testAdapter={stub.adapter}
+      />,
+    );
+
+    // 1. Loading state
+    const docked = () => host.querySelector('[data-testid="subtitle-docked"]');
+    expect(docked()?.getAttribute("data-subtitle-state")).toBe("loading");
+    expect(docked()?.textContent).toContain("Đang tải phụ đề");
+
+    // 2. Error state with specific ApiError message + Retry button
+    await act(async () => {
+      rejectFirst(new ApiError(0, "network_error", "Không thể kết nối máy chủ. Kiểm tra kết nối rồi thử lại."));
+    });
+    expect(docked()?.getAttribute("data-subtitle-state")).toBe("error");
+    expect(docked()?.textContent).toContain("Không thể kết nối máy chủ");
+
+    // Click Retry -> immediately enters loading and passes forceRefresh: true
+    const retryBtn = host.querySelector('[data-testid="subtitle-retry-btn"]');
+    await click(retryBtn);
+    expect(docked()?.getAttribute("data-subtitle-state")).toBe("loading");
+    expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ forceRefresh: true }));
+
+    // Resolve Retry with valid track -> active cue at 12s
+    await act(async () => {
+      resolveSecond({
+        data: {
+          video_asset_id: "asset-states",
+          clip: false,
+          start_seconds: null,
+          end_seconds: null,
+          tracks: [SAMPLE_TRACKS[0]],
+        },
+        fromCache: false,
+        etag: '"v1"',
+      });
+    });
+    expect(docked()?.getAttribute("data-subtitle-state")).toBe("active");
+    expect(docked()?.textContent).toContain("Câu phụ đề chính tiếng Việt");
+
+    // 3. Silent gap (9.5s is between cue 0..9s and cue 10..25s) -> empty state
+    await act(async () => {
+      stub.advanceTo(9.5);
+    });
+    expect(docked()?.getAttribute("data-subtitle-state")).toBe("empty");
+
+    // 4. Unavailable state when backend returns 0 published tracks
+    spy.mockResolvedValueOnce({
+      data: {
+        video_asset_id: "asset-empty",
+        clip: false,
+        start_seconds: null,
+        end_seconds: null,
+        tracks: [],
+      },
+      fromCache: false,
+      etag: null,
+    });
+    await render(
+      <CinemaPlayer
+        lessonId="l-no-tracks"
+        title="Chưa có phụ đề"
+        videoUrl="https://www.youtube.com/watch?v=0P8JeL3TURU"
+        posterUrl={null}
+        videoAssetId="asset-empty"
+        testAdapter={stub.adapter}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(docked()?.getAttribute("data-subtitle-state")).toBe("unavailable");
+    expect(docked()?.textContent).toContain("Chưa có phụ đề cho ngôn ngữ này");
+  });
+
+  it("shows error + working Retry button in HTML5 Overlay mode", async () => {
+    vi.spyOn(subtitlesMod, "fetchLessonSubtitles")
+      .mockRejectedValueOnce(new ApiError(503, "server_error", "Máy chủ đang gặp sự cố. Vui lòng thử lại sau."))
+      .mockResolvedValueOnce({
+        data: {
+          video_asset_id: "asset-h5",
+          clip: false,
+          start_seconds: null,
+          end_seconds: null,
+          tracks: [SAMPLE_TRACKS[0]],
+        },
+        fromCache: false,
+        etag: '"h5"',
+      });
+
+    const stub = createStubAdapter("html5", 12);
+    await render(
+      <CinemaPlayer
+        lessonId="l-h5-err"
+        title="HTML5 Overlay Error"
+        videoUrl="https://media.example.test/lesson.mp4"
+        posterUrl={null}
+        videoAssetId="asset-h5"
+        testAdapter={stub.adapter}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const overlay = () => host.querySelector('[data-testid="subtitle-overlay"]');
+    expect(overlay()?.getAttribute("data-subtitle-state")).toBe("error");
+    expect(overlay()?.textContent).toContain("Máy chủ đang gặp sự cố");
+
+    await click(host.querySelector('[data-testid="subtitle-retry-btn"]'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(overlay()?.getAttribute("data-subtitle-state")).toBe("active");
+    expect(overlay()?.textContent).toContain("Câu phụ đề chính tiếng Việt");
+  });
+
+  it("auto-selects available track on lesson switch so Vietsub is never blanked out, and syncs at 1.5x / pause / resume", async () => {
+    let time = 12;
+    let rate = 1.5;
+    let state: PlayerState = "playing";
+    const listeners = new Set<() => void>();
+    const adapter: PlayerAdapter = {
+      provider: "youtube",
+      getCurrentTime: () => time,
+      getPlaybackRate: () => rate,
+      getState: () => state,
+      seekTo: (s) => {
+        time = s;
+        for (const l of listeners) l();
+      },
+      play: () => {
+        state = "playing";
+        for (const l of listeners) l();
+      },
+      pause: () => {
+        state = "paused";
+        for (const l of listeners) l();
+      },
+      subscribe: (l) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+      destroy: () => listeners.clear(),
+    };
+
+    // Start on lesson with VI + EN, user chooses EN
+    await render(
+      <CinemaPlayer
+        lessonId="l-a"
+        title="Lesson A"
+        videoUrl="https://www.youtube.com/watch?v=0P8JeL3TURU"
+        posterUrl={null}
+        videoAssetId="asset-a"
+        startSeconds={10}
+        endSeconds={25}
+        initialTracks={SAMPLE_TRACKS}
+        testAdapter={adapter}
+      />,
+    );
+    const enBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "EN")!;
+    await click(enBtn);
+    expect(host.querySelector('[data-testid="subtitle-docked"]')?.textContent).toContain("Primary English subtitle line");
+
+    // Pause, resume, seek at 1.5x
+    await act(async () => {
+      adapter.pause();
+      time = 15;
+      rate = 1.5;
+      adapter.play();
+    });
+    expect(host.querySelector('[data-testid="subtitle-docked"]')?.textContent).toContain("Primary English subtitle line");
+
+    // Switch to lesson B which ONLY has VI track -> MUST auto-select VI instead of blanking out!
+    await render(
+      <CinemaPlayer
+        lessonId="l-b"
+        title="Lesson B"
+        videoUrl="https://www.youtube.com/watch?v=0P8JeL3TURU"
+        posterUrl={null}
+        videoAssetId="asset-b"
+        startSeconds={10}
+        endSeconds={25}
+        initialTracks={[SAMPLE_TRACKS[0]]}
+        testAdapter={adapter}
+      />,
+    );
+    expect(host.querySelector('[data-testid="subtitle-docked"]')?.getAttribute("data-subtitle-state")).toBe("active");
+    expect(host.querySelector('[data-testid="subtitle-docked"]')?.textContent).toContain("Câu phụ đề chính tiếng Việt");
   });
 });

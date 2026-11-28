@@ -281,6 +281,30 @@ export async function currentAccessToken(): Promise<string | null> {
   return currentAuth ? currentAuth.getAccessToken() : null;
 }
 
+let activeTokenRefresh: Promise<string | null> | null = null;
+
+/** Refreshes the current access token (deduped) for requests outside apiFetch (e.g. subtitles). */
+export async function refreshAccessToken(): Promise<string | null> {
+  if (!currentAuth) return null;
+  if (!activeTokenRefresh) {
+    const auth = currentAuth;
+    activeTokenRefresh = Promise.resolve()
+      .then(() => auth.getAccessToken())
+      .catch(() => null)
+      .finally(() => {
+        activeTokenRefresh = null;
+      });
+  }
+  return activeTokenRefresh;
+}
+
+/** Notifies the registered auth provider that a request remained 401 after token refresh. */
+export async function notifySessionExpired(): Promise<void> {
+  if (currentAuth) {
+    await currentAuth.onSessionExpired();
+  }
+}
+
 /** Cold-start state of the app-wide client; read by useApiWaking(). */
 export const apiWarmth = createApiWarmth();
 

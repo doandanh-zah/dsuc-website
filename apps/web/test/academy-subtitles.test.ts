@@ -12,10 +12,13 @@ import {
 } from "@/lib/academy/player-sync";
 import {
   fetchLessonSubtitles,
+  parseLessonSubtitlesResponse,
   selectDisplayTracks,
   SubtitleCache,
   subtitleCacheKey,
+  tracksMatchExpected,
 } from "@/lib/academy/subtitles";
+import { createApiWarmth, ApiError } from "@/lib/api/client";
 import {
   parseLessonDetail,
   parseMediaRef,
@@ -365,6 +368,343 @@ describe("ETag / 304 subtitle cache and cross-lesson reuse", () => {
     expect(selectDisplayTracks(tracks, "bilingual").secondary?.lang).toBe("en");
     expect(selectDisplayTracks(tracks, "en")).toEqual({ primary: tracks[1], secondary: null });
     expect(selectDisplayTracks(tracks, "off")).toEqual({ primary: null, secondary: null });
+  });
+
+  it("coalesces 6 simultaneous requests sharing videoAssetId into 1 HTTP fetch even when one caller aborts", async () => {
+    const cache = new SubtitleCache();
+    const sharedAssetId = "d3edcb96-76dc-4fd8-92c8-ac835b4aa7f7";
+    let resolveFetch!: (res: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const payload = {
+      video_asset_id: sharedAssetId,
+      clip: false,
+      start_seconds: null,
+      end_seconds: null,
+      tracks: [
+        {
+          lang: "vi",
+          label: "Tiếng Việt",
+          is_default: true,
+          version: 2,
+          cue_count: 1,
+          updated_at: "2026-11-27T10:00:00.000Z",
+          cues: [{ start_ms: 0, end_ms: 4000, text: "Xin chào Bootcamp 2026" }],
+        },
+      ],
+    };
+
+    const abortedController = new AbortController();
+    const promises = Array.from({ length: 6 }, (_, i) =>
+      fetchLessonSubtitles({
+        lessonId: "l-c2-reading",
+        videoAssetId: sharedAssetId,
+        clip: false,
+        signal: i === 0 ? abortedController.signal : undefined,
+        mock: false,
+        baseUrl: "https://api.dsuc.website",
+        fetchImpl: fetchMock as unknown as typeof fetch,
+        getToken: async () => "token-1",
+        warmth: createApiWarmth(),
+        cache,
+      }),
+    );
+
+    // Wait a microtask so the single fetch is dispatched
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Abort caller #0 mid-flight (simulating React StrictMode unmount or single player unmount)
+    abortedController.abort();
+    await expect(promises[0]).rejects.toThrow();
+
+    // Shared fetch still completes and resolves callers #1..#5
+    resolveFetch(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"etag-v2"' },
+      }),
+    );
+
+    const results = await Promise.all(promises.slice(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (const r of results) {
+      expect(r.data.video_asset_id).toBe(sharedAssetId);
+      expect(r.data.tracks[0].version).toBe(2);
+    }
+
+    // Subsequent call within the SAME lesson with matching expectedTracks uses cache with 0 HTTP requests
+    const cachedHit = await fetchLessonSubtitles({
+      lessonId: "l-c2-reading",
+      videoAssetId: sharedAssetId,
+      clip: false,
+      expectedTracks: [
+        {
+          lang: "vi",
+          label: "Tiếng Việt",
+          is_default: true,
+          version: 2,
+          cue_count: 1,
+          updated_at: "2026-11-27T10:00:00.000Z",
+        },
+      ],
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "token-1",
+      warmth: createApiWarmth(),
+      cache,
+    });
+    expect(cachedHit.fromCache).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates stale cache when expectedTracks bumps v1 -> v2 and isolates clipped cache keys by segmentKey", async () => {
+    const cache = new SubtitleCache();
+    const assetId = "d3edcb96-76dc-4fd8-92c8-ac835b4aa7f7";
+    const v1Payload = {
+      video_asset_id: assetId,
+      clip: false,
+      start_seconds: null,
+      end_seconds: null,
+      tracks: [
+        {
+          lang: "vi",
+          label: "Tiếng Việt",
+          is_default: true,
+          version: 1,
+          cue_count: 1,
+          updated_at: "2026-11-20T00:00:00.000Z",
+          cues: [{ start_ms: 0, end_ms: 2000, text: "Phiên bản v1" }],
+        },
+      ],
+    };
+    const v2Payload = {
+      ...v1Payload,
+      tracks: [
+        {
+          ...v1Payload.tracks[0],
+          version: 2,
+          updated_at: "2026-11-27T00:00:00.000Z",
+          cues: [{ start_ms: 0, end_ms: 2000, text: "Phiên bản v2 mới nhất" }],
+        },
+      ],
+    };
+
+    const seenInm: Array<string | null> = [];
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const inm = headers.get("If-None-Match");
+      seenInm.push(inm);
+      if (seenInm.length === 1) {
+        return new Response(JSON.stringify(v1Payload), {
+          status: 200,
+          headers: { "Content-Type": "application/json", ETag: '"etag-v1"' },
+        });
+      }
+      // If a stale If-None-Match were sent, simulate a bad 304; unconditional returns v2.
+      if (inm === '"etag-v1"') {
+        return new Response(null, { status: 304, headers: { ETag: '"etag-v1"' } });
+      }
+      return new Response(JSON.stringify(v2Payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"etag-v2"' },
+      });
+    });
+
+    const warmth = createApiWarmth();
+    warmth.markAwake();
+
+    const first = await fetchLessonSubtitles({
+      lessonId: "l-1",
+      videoAssetId: assetId,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "t1",
+      warmth,
+      cache,
+    });
+    expect(first.data.tracks[0].version).toBe(1);
+
+    // expectedTracks indicates v2 is published -> MUST NOT send stale If-None-Match!
+    const second = await fetchLessonSubtitles({
+      lessonId: "l-1",
+      videoAssetId: assetId,
+      expectedTracks: [
+        {
+          lang: "vi",
+          label: "Tiếng Việt",
+          is_default: true,
+          version: 2,
+          cue_count: 1,
+          updated_at: "2026-11-27T00:00:00.000Z",
+        },
+      ],
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "t1",
+      warmth,
+      cache,
+    });
+    expect(seenInm).toEqual([null, null]);
+    expect(second.fromCache).toBe(false);
+    expect(second.data.tracks[0].version).toBe(2);
+    expect(second.data.tracks[0].cues[0].text).toBe("Phiên bản v2 mới nhất");
+    expect(tracksMatchExpected(second.data.tracks, [
+      { lang: "vi", label: "Tiếng Việt", is_default: true, version: 2, cue_count: 1, updated_at: "2026-11-27T00:00:00.000Z" },
+    ])).toBe(true);
+
+    // Segment isolation when clip === true
+    expect(subtitleCacheKey(assetId, ["vi"], true, "media-1")).not.toBe(
+      subtitleCacheKey(assetId, ["vi"], true, "media-2"),
+    );
+    expect(subtitleCacheKey(assetId, ["vi"], false, "media-1")).toBe(
+      subtitleCacheKey(assetId, ["vi"], false, "media-2"),
+    );
+
+    // Parser accepts undefined start_seconds / end_seconds as null
+    const parsedUndef = parseLessonSubtitlesResponse({
+      video_asset_id: assetId,
+      clip: false,
+      tracks: [],
+    });
+    expect(parsedUndef).toEqual({
+      video_asset_id: assetId,
+      clip: false,
+      start_seconds: null,
+      end_seconds: null,
+      tracks: [],
+    });
+  });
+
+  it("retries transient network errors and 503 cold starts, and refreshes token once on 401", async () => {
+    const cache = new SubtitleCache();
+    const assetId = MOCK_HTML5_ASSET_ID;
+    const payload = {
+      video_asset_id: assetId,
+      clip: false,
+      start_seconds: null,
+      end_seconds: null,
+      tracks: [
+        {
+          lang: "vi",
+          label: "Tiếng Việt",
+          is_default: true,
+          version: 1,
+          cue_count: 1,
+          updated_at: "2026-11-24T09:00:00.000Z",
+          cues: [{ start_ms: 0, end_ms: 2000, text: "Khôi phục thành công" }],
+        },
+      ],
+    };
+
+    // 1) Network error -> 503 cold start -> 200 OK
+    const warmth = createApiWarmth();
+    expect(warmth.isCold()).toBe(true);
+    let callCount = 0;
+    const retryFetch = vi.fn(async () => {
+      callCount += 1;
+      if (callCount === 1) throw new TypeError("Failed to fetch");
+      if (callCount === 2) return new Response(null, { status: 503 });
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"etag-ok"' },
+      });
+    });
+
+    const recovered = await fetchLessonSubtitles({
+      lessonId: "l-cold",
+      videoAssetId: assetId,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: retryFetch as unknown as typeof fetch,
+      getToken: async () => "token-ok",
+      warmth,
+      retryDelayBaseMs: 1,
+      cache,
+    });
+    expect(callCount).toBe(3);
+    expect(warmth.isCold()).toBe(false);
+    expect(recovered.data.tracks[0].cues[0].text).toBe("Khôi phục thành công");
+
+    // 2) HTTP 401 -> refreshToken -> retry with fresh token -> 200 OK
+    const seenAuth: Array<string | null> = [];
+    const authFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get("Authorization");
+      seenAuth.push(auth);
+      if (auth === "Bearer stale-token") {
+        return new Response(JSON.stringify({ error: { code: "unauthorized" } }), { status: 401 });
+      }
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"etag-auth"' },
+      });
+    });
+    const refreshToken = vi.fn(async () => "fresh-token");
+
+    const authed = await fetchLessonSubtitles({
+      lessonId: "l-auth",
+      videoAssetId: assetId,
+      forceRefresh: true,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: authFetch as unknown as typeof fetch,
+      getToken: async () => "stale-token",
+      refreshToken,
+      warmth,
+      retryDelayBaseMs: 1,
+      cache: new SubtitleCache(),
+    });
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+    expect(seenAuth).toEqual(["Bearer stale-token", "Bearer fresh-token"]);
+    expect(authed.data.tracks[0].cues[0].text).toBe("Khôi phục thành công");
+
+    // 3) Persistent 401 -> throws session_expired ApiError
+    const always401 = vi.fn(async () => new Response(null, { status: 401 }));
+    await expect(
+      fetchLessonSubtitles({
+        lessonId: "l-401",
+        videoAssetId: assetId,
+        mock: false,
+        baseUrl: "https://api.dsuc.website",
+        fetchImpl: always401 as unknown as typeof fetch,
+        getToken: async () => "bad-1",
+        refreshToken: async () => "bad-2",
+        warmth,
+        retryDelayBaseMs: 1,
+        cache: new SubtitleCache(),
+      }),
+    ).rejects.toMatchObject({ status: 401, code: "session_expired" });
+
+    // 4) Per-attempt timeout throws timeout ApiError
+    const hangingFetch = vi.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+    );
+    await expect(
+      fetchLessonSubtitles({
+        lessonId: "l-timeout",
+        videoAssetId: assetId,
+        mock: false,
+        baseUrl: "https://api.dsuc.website",
+        fetchImpl: hangingFetch as unknown as typeof fetch,
+        getToken: async () => "t",
+        warmth,
+        timeoutMs: 15,
+        maxRetries: 0,
+        retryDelayBaseMs: 1,
+        cache: new SubtitleCache(),
+      }),
+    ).rejects.toSatisfy((e: unknown) => e instanceof ApiError && e.code === "timeout");
   });
 });
 
