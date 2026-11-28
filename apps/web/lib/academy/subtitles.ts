@@ -128,17 +128,20 @@ export function subtitleCacheKey(
   return `${videoAssetId.trim()}::${normLangs}::${clip ? "1" : "0"}${normSeg}`;
 }
 
-/** Coalescing key scoped to `(lessonId, videoAssetId, langs, clip, segmentKey)`. */
+/** Coalescing key scoped to `(lessonId, videoAssetId, mediaId, langs, clip, segmentKey)`. */
 export function subtitleInFlightKey(
   lessonId: string,
   videoAssetId?: string | null,
   langs?: string[] | null,
   clip = false,
   segmentKey?: string | null,
+  mediaId?: string | null,
 ): string {
   const normLangs = normalizeLangList(langs)?.join(",") ?? "*";
+  const normAsset = (videoAssetId ?? "").trim();
+  const normMedia = (clip || !normAsset) && mediaId && mediaId.trim() !== "" ? mediaId.trim() : "";
   const normSeg = clip && segmentKey && segmentKey.trim() !== "" ? segmentKey.trim() : "";
-  return `${lessonId.trim()}::${(videoAssetId ?? "").trim()}::${normLangs}::${clip ? "1" : "0"}::${normSeg}`;
+  return `${lessonId.trim()}::${normAsset}::${normMedia}::${normLangs}::${clip ? "1" : "0"}::${normSeg}`;
 }
 
 /** Verifies whether cached tracks match the latest published metadata from `GET /lessons/{id}`. */
@@ -223,6 +226,8 @@ export const subtitleCache = new SubtitleCache();
 export type FetchLessonSubtitlesParams = {
   lessonId: string;
   videoAssetId?: string | null;
+  /** Optional ReadingMediaItem.id slug for reading lessons to disambiguate clipped segments. */
+  mediaId?: string | null;
   langs?: string[];
   clip?: boolean;
   /** Optional segment discriminator used to isolate cache entries when `clip === true`. */
@@ -311,6 +316,7 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
   const {
     lessonId,
     videoAssetId = null,
+    mediaId = null,
     langs,
     clip = false,
     segmentKey = null,
@@ -334,7 +340,12 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
   }
 
   const normalizedLangs = normalizeLangList(langs);
-  const cached = videoAssetId ? cache.get(videoAssetId, normalizedLangs, clip, segmentKey) : undefined;
+  const normalizedMediaId = text(mediaId);
+  const normalizedSegmentKey = text(segmentKey);
+  const effectiveSegmentKey = clip
+    ? `${lessonId.trim()}::${normalizedMediaId ?? ""}::${normalizedSegmentKey ?? ""}`
+    : null;
+  const cached = videoAssetId ? cache.get(videoAssetId, normalizedLangs, clip, effectiveSegmentKey) : undefined;
   const revisionMatches = cached
     ? expectedTracks === undefined || tracksMatchExpected(cached.response.tracks, expectedTracks, normalizedLangs)
     : false;
@@ -344,7 +355,14 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
     return { data: cached.response, fromCache: true, etag: cached.etag };
   }
 
-  const inFlightKey = subtitleInFlightKey(lessonId, videoAssetId, normalizedLangs, clip, segmentKey);
+  const inFlightKey = subtitleInFlightKey(
+    lessonId,
+    videoAssetId,
+    normalizedLangs,
+    clip,
+    effectiveSegmentKey,
+    normalizedMediaId,
+  );
   if (!forceRefresh) {
     const existing = cache.getInFlight(inFlightKey);
     if (existing) {
@@ -366,9 +384,9 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
       updatedAt: Date.now(),
       verifiedLessons: new Set([lessonId]),
     };
-    cache.set(parsed.video_asset_id, normalizedLangs, clip, entry, segmentKey);
+    cache.set(parsed.video_asset_id, normalizedLangs, clip, entry, effectiveSegmentKey);
     if (videoAssetId && videoAssetId !== parsed.video_asset_id) {
-      cache.set(videoAssetId, normalizedLangs, clip, entry, segmentKey);
+      cache.set(videoAssetId, normalizedLangs, clip, entry, effectiveSegmentKey);
     }
     return { data: parsed, fromCache: false, etag };
   };
@@ -379,6 +397,7 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
         const { mockLessonSubtitlesWithEtag } = await import("@/lib/api/mock-academy-subtitles");
         let res = mockLessonSubtitlesWithEtag(lessonId, {
           videoAssetId,
+          mediaId: normalizedMediaId,
           langs: normalizedLangs,
           clip,
           ifNoneMatch,
@@ -391,6 +410,7 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
           }
           res = mockLessonSubtitlesWithEtag(lessonId, {
             videoAssetId,
+            mediaId: normalizedMediaId,
             langs: normalizedLangs,
             clip,
             ifNoneMatch: null,
@@ -405,6 +425,7 @@ export async function fetchLessonSubtitles(params: FetchLessonSubtitlesParams): 
 
     const path = LESSON_PATHS.subtitles(lessonId, {
       videoAssetId,
+      mediaId: normalizedMediaId,
       langs: normalizedLangs,
       clip,
     });

@@ -14,9 +14,13 @@ export const LESSON_PATHS = {
   lesson: (id: string) => `/lessons/${encodeURIComponent(id)}`,
   complete: (id: string) => `/lessons/${encodeURIComponent(id)}/complete`,
   answers: (id: string) => `/lessons/${encodeURIComponent(id)}/answers`,
-  subtitles: (id: string, params?: { videoAssetId?: string | null; langs?: string[]; clip?: boolean }) => {
+  subtitles: (
+    id: string,
+    params?: { videoAssetId?: string | null; mediaId?: string | null; langs?: string[]; clip?: boolean },
+  ) => {
     const query = new URLSearchParams();
     if (params?.videoAssetId) query.set("video_asset_id", params.videoAssetId);
+    if (params?.mediaId && params.mediaId.trim() !== "") query.set("media_id", params.mediaId.trim());
     if (params?.langs && params.langs.length > 0) query.set("langs", params.langs.join(","));
     if (params?.clip) query.set("clip", "true");
     const qs = query.toString();

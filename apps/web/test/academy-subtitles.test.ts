@@ -16,10 +16,12 @@ import {
   selectDisplayTracks,
   SubtitleCache,
   subtitleCacheKey,
+  subtitleInFlightKey,
   tracksMatchExpected,
 } from "@/lib/academy/subtitles";
 import { createApiWarmth, ApiError } from "@/lib/api/client";
 import {
+  LESSON_PATHS,
   parseLessonDetail,
   parseMediaRef,
   type SubtitleCue,
@@ -705,6 +707,202 @@ describe("ETag / 304 subtitle cache and cross-lesson reuse", () => {
         cache: new SubtitleCache(),
       }),
     ).rejects.toSatisfy((e: unknown) => e instanceof ApiError && e.code === "timeout");
+  });
+
+  it("builds LESSON_PATHS.subtitles with media_id and clip=true, and omits blank mediaId", () => {
+    expect(
+      LESSON_PATHS.subtitles("l-2-2", {
+        videoAssetId: MOCK_YOUTUBE_ASSET_ID,
+        mediaId: "seg-1",
+        langs: ["vi", "en"],
+        clip: true,
+      }),
+    ).toBe(`/lessons/l-2-2/subtitles?video_asset_id=${MOCK_YOUTUBE_ASSET_ID}&media_id=seg-1&langs=vi%2Cen&clip=true`);
+
+    expect(
+      LESSON_PATHS.subtitles("l-2-2", {
+        videoAssetId: MOCK_YOUTUBE_ASSET_ID,
+        mediaId: "   ",
+        clip: false,
+      }),
+    ).toBe(`/lessons/l-2-2/subtitles?video_asset_id=${MOCK_YOUTUBE_ASSET_ID}`);
+  });
+
+  it("sends clip=true&media_id=..., isolates cache and ETag per (lessonId, mediaId, segment), and preserves dedupe for identical clipped requests", async () => {
+    const cache = new SubtitleCache();
+    const sharedAssetId = MOCK_YOUTUBE_ASSET_ID;
+    const warmth = createApiWarmth();
+    warmth.markAwake();
+
+    const makeClippedPayload = (start: number, end: number, label: string) => ({
+      video_asset_id: sharedAssetId,
+      clip: true,
+      start_seconds: start,
+      end_seconds: end,
+      tracks: [
+        {
+          lang: "vi",
+          label: "Tiếng Việt",
+          is_default: true,
+          version: 1,
+          cue_count: 1,
+          updated_at: "2026-11-28T00:00:00.000Z",
+          cues: [{ start_ms: start * 1000, end_ms: end * 1000, text: label }],
+        },
+      ],
+    });
+
+    const requests: Array<{ url: string; inm: string | null }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const inm = new Headers(init?.headers).get("If-None-Match");
+      requests.push({ url, inm });
+
+      const parsedUrl = new URL(url);
+      const mediaId = parsedUrl.searchParams.get("media_id");
+      const isLessonB = parsedUrl.pathname.includes("/l-clip-b/");
+
+      if (isLessonB && mediaId === "seg-1") {
+        return new Response(JSON.stringify(makeClippedPayload(200, 260, "Lesson B seg-1")), {
+          status: 200,
+          headers: { "Content-Type": "application/json", ETag: '"etag-b-seg1"' },
+        });
+      }
+      if (mediaId === "seg-2") {
+        return new Response(JSON.stringify(makeClippedPayload(120, 180, "Lesson A seg-2")), {
+          status: 200,
+          headers: { "Content-Type": "application/json", ETag: '"etag-a-seg2"' },
+        });
+      }
+      return new Response(JSON.stringify(makeClippedPayload(0, 60, "Lesson A seg-1")), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"etag-a-seg1"' },
+      });
+    });
+
+    // 1) Lesson A, seg-1 (segmentKey omitted -> defaults cleanly using lessonId + mediaId)
+    const a1 = await fetchLessonSubtitles({
+      lessonId: "l-clip-a",
+      videoAssetId: sharedAssetId,
+      mediaId: "seg-1",
+      clip: true,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "token",
+      warmth,
+      cache,
+    });
+    expect(a1.fromCache).toBe(false);
+    expect(a1.data.clip).toBe(true);
+    expect(a1.data.tracks[0].cues[0].text).toBe("Lesson A seg-1");
+    expect(requests[0].url).toContain("clip=true");
+    expect(requests[0].url).toContain("media_id=seg-1");
+    expect(requests[0].inm).toBeNull();
+
+    // 2) Lesson A, seg-2 sharing the same videoAssetId -> MUST NOT reuse seg-1 cache or send seg-1 ETag
+    const a2 = await fetchLessonSubtitles({
+      lessonId: "l-clip-a",
+      videoAssetId: sharedAssetId,
+      mediaId: "seg-2",
+      clip: true,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "token",
+      warmth,
+      cache,
+    });
+    expect(a2.fromCache).toBe(false);
+    expect(a2.data.tracks[0].cues[0].text).toBe("Lesson A seg-2");
+    expect(requests[1].url).toContain("media_id=seg-2");
+    expect(requests[1].inm).toBeNull();
+
+    // 3) Lesson B, seg-1 sharing same videoAssetId AND mediaId -> MUST NOT collide with Lesson A cache/ETag
+    const b1 = await fetchLessonSubtitles({
+      lessonId: "l-clip-b",
+      videoAssetId: sharedAssetId,
+      mediaId: "seg-1",
+      clip: true,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "token",
+      warmth,
+      cache,
+    });
+    expect(b1.fromCache).toBe(false);
+    expect(b1.data.tracks[0].cues[0].text).toBe("Lesson B seg-1");
+    expect(requests[2].inm).toBeNull();
+
+    // 4) Re-fetching Lesson A seg-1 hits local cache (0 extra requests)
+    const a1Cached = await fetchLessonSubtitles({
+      lessonId: "l-clip-a",
+      videoAssetId: sharedAssetId,
+      mediaId: "seg-1",
+      clip: true,
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      getToken: async () => "token",
+      warmth,
+      cache,
+    });
+    expect(a1Cached.fromCache).toBe(true);
+    expect(a1Cached.data.tracks[0].cues[0].text).toBe("Lesson A seg-1");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // 5) In-flight dedupe preserved for identical (lessonId, videoAssetId, mediaId, clip, segmentKey)
+    let resolvePending!: (res: Response) => void;
+    const dedupeFetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolvePending = resolve;
+        }),
+    );
+    const dedupeCache = new SubtitleCache();
+    const p1 = fetchLessonSubtitles({
+      lessonId: "l-dedupe",
+      videoAssetId: sharedAssetId,
+      mediaId: "seg-1",
+      clip: true,
+      segmentKey: "l-dedupe:seg-1:0:60",
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: dedupeFetch as unknown as typeof fetch,
+      getToken: async () => "token",
+      warmth,
+      cache: dedupeCache,
+    });
+    const p2 = fetchLessonSubtitles({
+      lessonId: "l-dedupe",
+      videoAssetId: sharedAssetId,
+      mediaId: "seg-1",
+      clip: true,
+      segmentKey: "l-dedupe:seg-1:0:60",
+      mock: false,
+      baseUrl: "https://api.dsuc.website",
+      fetchImpl: dedupeFetch as unknown as typeof fetch,
+      getToken: async () => "token",
+      warmth,
+      cache: dedupeCache,
+    });
+    await Promise.resolve();
+    expect(dedupeFetch).toHaveBeenCalledTimes(1);
+    resolvePending(
+      new Response(JSON.stringify(makeClippedPayload(0, 60, "Deduped seg-1")), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"etag-dedupe"' },
+      }),
+    );
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.data.tracks[0].cues[0].text).toBe("Deduped seg-1");
+    expect(r2.data.tracks[0].cues[0].text).toBe("Deduped seg-1");
+
+    // In-flight key distinguishes different mediaIds when clip === true
+    expect(subtitleInFlightKey("l-1", sharedAssetId, ["vi"], true, "seg", "media-1")).not.toBe(
+      subtitleInFlightKey("l-1", sharedAssetId, ["vi"], true, "seg", "media-2"),
+    );
   });
 });
 

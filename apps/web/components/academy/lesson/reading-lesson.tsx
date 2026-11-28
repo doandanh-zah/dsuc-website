@@ -312,6 +312,7 @@ export function ReadingLesson({
                   <CinemaPlayer
                     key={`${lessonId ?? ""}:${item.id}:${item.video_url}:${item.video_asset_id ?? ""}`}
                     lessonId={lessonId}
+                    mediaId={item.id}
                     title={item.title}
                     videoUrl={item.video_url}
                     posterUrl={item.poster_url}

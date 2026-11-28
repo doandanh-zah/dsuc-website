@@ -771,6 +771,7 @@ function academyRoute(method: string, pathname: string, search: URLSearchParams,
       const clip = search.get("clip") === "true" || search.get("clip") === "1";
       const res = mockLessonSubtitlesWithEtag(lessonId, {
         videoAssetId: search.get("video_asset_id"),
+        mediaId: search.get("media_id"),
         langs,
         clip,
       });
