@@ -150,6 +150,7 @@ test("account store resolves department lead status for isAdmin", async t => {
     assert.equal(isAdmin(upsertedLead), true);
     await db.query("UPDATE departments SET lead_user_id=NULL WHERE key=$1", [deptKey]);
     assert.equal(isAdmin((await accounts.find(did))!), false);
+    await db.query("UPDATE users SET department=NULL WHERE id=$1", [created.id]);
     await db.query("DELETE FROM departments WHERE key=$1", [deptKey]);
   } finally { await db.end(); }
 });
