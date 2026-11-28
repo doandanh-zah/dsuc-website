@@ -1427,6 +1427,7 @@ export async function loadPublishedSubtitleSummaries(
 
 export interface LearnerSubtitleTarget {
   video_asset_id: string;
+  media_id?: string | null;
   start_seconds: number | null;
   end_seconds: number | null;
 }
@@ -1461,6 +1462,7 @@ export async function fetchPublishedSubtitlesForTarget(
 
   const etagSource = JSON.stringify({
     v: target.video_asset_id,
+    m: target.media_id ?? null,
     clip,
     s: clip ? target.start_seconds : null,
     e: clip ? target.end_seconds : null,

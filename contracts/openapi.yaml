@@ -4582,10 +4582,17 @@ paths:
         - name: "video_asset_id"
           in: "query"
           required: false
-          description: "Optional for video lessons (defaults to lesson video_asset_id); required for reading lessons with media[]."
+          description: "Optional for video lessons (defaults to lesson video_asset_id); required (or supply media_id) for reading lessons with media[]."
           schema:
             type: "string"
             format: "uuid"
+        - name: "media_id"
+          in: "query"
+          required: false
+          description: "Optional ReadingMediaItem.id slug for reading lessons to disambiguate multiple media[] segments sharing the same video_asset_id when clip=true."
+          schema:
+            type: "string"
+            pattern: "^[a-z0-9][a-z0-9_-]{0,63}$"
         - name: "langs"
           in: "query"
           required: false

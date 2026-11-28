@@ -2,9 +2,10 @@
 
 Cập nhật 2026-11-28 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
-## Mở quyền Admin cho Trưởng các ban (issue #232) · 28/11/2026
+## Mở quyền Admin cho Trưởng các ban (issue #232) & `media_id` subtitle (issue #234) · 28/11/2026
 
-- Mở rộng `isAdmin` trên server (`POST /auth/session`, middleware `/admin/*`, `withAdminTransaction`, `GET /admin/users?admin=true`, OAuth MCP `/oauth/requests/*` & `authenticateAccessToken`): `status = 'active'` VÀ `role = 'member'` VÀ (`position ∈ {president, vice_president, corelead, media_lead}` HOẶC `EXISTS (SELECT 1 FROM departments WHERE lead_user_id = user.id)`).
+- **Issue #234**: bổ sung query param tuỳ chọn `media_id` (slug của `ReadingMediaItem.id`) trên `GET /lessons/{id}/subtitles` để phân biệt chính xác nhiều đoạn `media[]` dùng chung một `video_asset_id` khi `clip=true`, đưa `(media_id, start_seconds, end_seconds)` vào `ETag`, giữ tương thích ngược 100% khi không truyền `media_id`.
+- **Issue #232** (`e6cd11a`, `dpl_nL2TB5NqExjiV3usg7HVQ9hzEUrx`): mở rộng `isAdmin` trên server (`POST /auth/session`, middleware `/admin/*`, `withAdminTransaction`, `GET /admin/users?admin=true`, OAuth MCP `/oauth/requests/*` & `authenticateAccessToken`): `status = 'active'` VÀ `role = 'member'` VÀ (`position ∈ {president, vice_president, corelead, media_lead}` HOẶC `EXISTS (SELECT 1 FROM departments WHERE lead_user_id = user.id)`).
 - Giữ nguyên duyệt/thu hồi bài code (`/admin/exercise-approvals`) chỉ cho `president` / `vice_president`; cập nhật `lead_has_admin_position` chỉ chặn core admin (`president`/`vice_president`/`corelead`) khi gán Media lead và đồng bộ `protectLastAdmin`.
 
 ## Hồ sơ provider đã xác minh (issue #227) · 27/11/2026
