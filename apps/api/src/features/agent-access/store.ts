@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { isAdmin, type Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
-import { accountColumns, withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
+import { accountSelectColumns, withAdminTransaction, writeAudit } from "../admin-users/audit.ts";
 import { AdminInputError, uuidPattern } from "../admin-users/common.ts";
 import { type AgentAccessConfig, type AgentScope } from "./config.ts";
 
@@ -153,7 +153,7 @@ async function issueTokens(client: PoolClient, config: AgentAccessConfig, grantI
 }
 
 async function liveAdmin(client: Pick<PoolClient, "query">, userId: string): Promise<boolean> {
-  const user = (await client.query<Account>(`SELECT ${accountColumns} FROM users WHERE id=$1`, [userId])).rows[0];
+  const user = (await client.query<Account>(`SELECT ${accountSelectColumns} FROM users WHERE id=$1`, [userId])).rows[0];
   return !!user && user.status === "active" && isAdmin(user);
 }
 
@@ -262,7 +262,7 @@ export async function authenticateAccessToken(db: RouteDatabase, config: AgentAc
      WHERE t.token_hash=$1 AND t.kind='access' AND t.expires_at>$2 AND g.revoked_at IS NULL AND g.created_at>$3`,
     [sha256(token), now, new Date(now.getTime() - config.grantMaxAgeMs)])).rows[0];
   if (!row) return null;
-  const account = (await db.query<Account>(`SELECT ${accountColumns} FROM users WHERE id=$1`, [row.user_id])).rows[0];
+  const account = (await db.query<Account>(`SELECT ${accountSelectColumns} FROM users WHERE id=$1`, [row.user_id])).rows[0];
   if (!account || account.status !== "active" || !isAdmin(account)) {
     await transaction(db, (c) => revokeGrant(c, row.grant_id, "account_inactive", now));
     return null;

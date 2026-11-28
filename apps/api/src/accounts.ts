@@ -11,6 +11,7 @@ export type Account = {
   title: string | null; bio: string | null; skills: string[];
   show_wallet: boolean; member_number: number | null;
   status: string; lock_reason: string | null; created_at: Date | string;
+  is_department_lead?: boolean;
 };
 
 export interface AccountStore {
@@ -21,6 +22,15 @@ export interface AccountStore {
 const fields = `id::text, privy_did, email, handle, display_name, avatar_url, socials,
   solana_address, role, position, department, title, bio, skills, show_wallet,
   member_number, status, lock_reason, created_at`;
+const selectFields = `${fields}, EXISTS (SELECT 1 FROM departments d WHERE d.lead_user_id = users.id) AS is_department_lead`;
+
+async function attachDepartmentLead(client: PoolClient, account: Account): Promise<Account> {
+  const row = (await client.query<{ is_department_lead: boolean }>(
+    "SELECT EXISTS (SELECT 1 FROM departments WHERE lead_user_id = $1) AS is_department_lead",
+    [account.id],
+  )).rows[0];
+  return { ...account, is_department_lead: Boolean(row?.is_department_lead) };
+}
 
 export function emailHandleBase(email: string): string {
   const local = email.slice(0, email.lastIndexOf("@"));
@@ -102,6 +112,7 @@ export function createAccountStore(db: Database): AccountStore {
           )).rows[0];
           if (!updated) throw new Error("User provisioning failed");
           updated = await fillMissingProfile(client, updated, identity);
+          updated = await attachDepartmentLead(client, updated);
           await client.query("COMMIT");
           return updated;
         }
@@ -124,6 +135,7 @@ export function createAccountStore(db: Database): AccountStore {
             )).rows[0];
             if (!linked) throw new Error("User provisioning failed");
             linked = await fillMissingProfile(client, linked, identity);
+            linked = await attachDepartmentLead(client, linked);
             await client.query(
               `INSERT INTO audit_log(actor_source,actor_user_id,action,table_name,record_id,before,after,created_at)
                VALUES('system',NULL,'link_privy','users',$1,$2::jsonb,$3::jsonb,clock_timestamp())`,
@@ -151,6 +163,7 @@ export function createAccountStore(db: Database): AccountStore {
         let row = result.rows[0];
         if (!row) throw new Error("User provisioning failed");
         row = await fillMissingProfile(client, row, identity);
+        row = await attachDepartmentLead(client, row);
         await client.query("COMMIT");
         return row;
       } catch (error) {
@@ -161,15 +174,26 @@ export function createAccountStore(db: Database): AccountStore {
       }
     },
     async find(did) {
-      const result = await db.query<Account>(`SELECT ${fields} FROM users WHERE privy_did=$1`, [did]);
+      const result = await db.query<Account>(`SELECT ${selectFields} FROM users WHERE privy_did=$1`, [did]);
       return result.rows[0] ?? null;
     }
   };
 }
 
-const ADMIN_POSITIONS = new Set(["president", "vice_president", "corelead"]);
-export function isAdmin(account: Pick<Account, "role" | "position">): boolean {
-  return account.role === "member" && ADMIN_POSITIONS.has(account.position ?? "");
+export const CORE_ADMIN_POSITIONS = new Set(["president", "vice_president", "corelead"]);
+export const ADMIN_POSITIONS = new Set(["president", "vice_president", "corelead", "media_lead"]);
+
+export function isCoreAdminPosition(position: string | null | undefined): boolean {
+  return CORE_ADMIN_POSITIONS.has(position ?? "");
+}
+
+export function isAdmin(
+  account: Pick<Account, "role" | "position" | "is_department_lead"> & { status?: string },
+): boolean {
+  if (account.status !== undefined && account.status !== "active") return false;
+  return account.role === "member" && (
+    ADMIN_POSITIONS.has(account.position ?? "") || Boolean(account.is_department_lead)
+  );
 }
 
 export function toMe(account: Account) {

@@ -275,12 +275,39 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         );
         assert.equal(
           (await request("/admin/users", "GET", undefined, viewer)).status,
+          200,
+        );
+        const leadSession = await request("/auth/session", "POST", undefined, viewer);
+        assert.equal(leadSession.status, 200);
+        assert.equal(leadSession.body.isAdmin, true);
+        // Custom department lead (non-media, position=NULL) also gets Admin access
+        const customDeptKey = `lead_dept_${randomUUID().slice(0, 8)}`;
+        await db.query(
+          "INSERT INTO departments(key,name,lead_user_id) VALUES($1,'Lead Dept',NULL)",
+          [customDeptKey],
+        );
+        await db.query(
+          "UPDATE users SET role='member',position=NULL,department=$2 WHERE id=$1",
+          [viewer, customDeptKey],
+        );
+        assert.equal(
+          (await request("/admin/users", "GET", undefined, viewer)).status,
           403,
         );
         await db.query(
-          "UPDATE users SET role='community',position=NULL WHERE id=$1",
-          [viewer],
+          "UPDATE departments SET lead_user_id=$1 WHERE key=$2",
+          [viewer, customDeptKey],
         );
+        assert.equal(
+          (await request("/admin/users", "GET", undefined, viewer)).status,
+          200,
+        );
+        const deptLeadSession = await request("/auth/session", "POST", undefined, viewer);
+        assert.equal(deptLeadSession.status, 200);
+        assert.equal(deptLeadSession.body.isAdmin, true);
+        await db.query("UPDATE departments SET lead_user_id=NULL WHERE key=$1", [customDeptKey]);
+        await db.query("UPDATE users SET role='community',position=NULL,department=NULL WHERE id=$1", [viewer]);
+        await db.query("DELETE FROM departments WHERE key=$1", [customDeptKey]);
       },
     );
     await t.test(
@@ -630,6 +657,15 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
           (await db.query("SELECT position FROM users WHERE id=$1", [second]))
             .rows[0].position,
           "media_lead",
+        );
+        // Re-saving the current media_lead as Media lead must not trip lead_has_admin_position
+        assert.equal(
+          (
+            await request(`/admin/departments/${media}`, "PATCH", {
+              lead_user_id: second,
+            })
+          ).status,
+          200,
         );
         assert.equal(
           (

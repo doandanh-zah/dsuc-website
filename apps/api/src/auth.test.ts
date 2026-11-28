@@ -130,17 +130,28 @@ test("401 invalid/missing tokens, 500 identity outage, 403 frozen and locked acc
   assert.equal(anyProtected.json.error.code, "account_locked");
 });
 
-test("admin guard always checks both role and position", async () => {
-  for (const [role,position,authorized] of [
-    ["member","president",true],["member","vice_president",true],["member","corelead",true],
-    ["community",null,false],["member",null,false],["member","media_lead",false],
-    ["mentor","president",false],["mentor",null,false],["mystery","president",false]
+test("admin guard always checks role, position, department lead, and active status", async () => {
+  for (const [role, position, isDepartmentLead, status, authorized] of [
+    ["member", "president", false, "active", true],
+    ["member", "vice_president", false, "active", true],
+    ["member", "corelead", false, "active", true],
+    ["member", "media_lead", false, "active", true],
+    ["member", null, true, "active", true],
+    ["member", null, true, "locked", false],
+    ["member", "media_lead", false, "locked", false],
+    ["community", null, false, "active", false],
+    ["community", null, true, "active", false],
+    ["member", null, false, "active", false],
+    ["mentor", "president", false, "active", false],
+    ["mentor", null, true, "active", false],
+    ["mentor", null, false, "active", false],
+    ["mystery", "president", false, "active", false],
   ] as const) {
-    const account = makeAccount("did:privy:rolecheck", role, position);
+    const account = { ...makeAccount("did:privy:rolecheck", role, position), status, is_department_lead: isDepartmentLead };
     assert.equal(isAdmin(account), authorized);
-    const {services}=makeServices(account);
-    const r=await send(services,"/admin/users",{bearer:"rolecheck"});
-    assert.equal(r.status,authorized?404:403,role+" "+position);
+    const { services } = makeServices(account);
+    const r = await send(services, "/admin/users", { bearer: "rolecheck" });
+    assert.equal(r.status, status === "locked" ? 403 : authorized ? 404 : 403, `${role} ${position} lead=${isDepartmentLead} ${status}`);
   }
 });
 

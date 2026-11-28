@@ -48,7 +48,7 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     ]),
     cursor = decodeCursor(params.get("cursor"), scope);
   const where = `($1::text='' OR strpos(lower(coalesce(display_name,'')),lower($1))>0 OR strpos(lower(coalesce(email,'')),lower($1))>0 OR strpos(lower(coalesce(handle,'')),lower($1))>0)
-    AND ($2::text IS NULL OR role=$2) AND ($3::boolean IS NULL OR (role='member' AND coalesce(position IN ('president','vice_president','corelead'),false))=$3)
+    AND ($2::text IS NULL OR role=$2) AND ($3::boolean IS NULL OR (role='member' AND (coalesce(position IN ('president','vice_president','corelead','media_lead'),false) OR EXISTS (SELECT 1 FROM departments d WHERE d.lead_user_id=users.id)))=$3)
     AND ($4::text IS NULL OR status=$4) AND ($5::text IS NULL OR department=$5)`;
   const values = [
     q,

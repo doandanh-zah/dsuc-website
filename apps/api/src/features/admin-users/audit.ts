@@ -7,6 +7,7 @@ import { AdminInputError } from "./common.ts";
 
 export const accountColumns = `id::text,privy_did,email,handle,display_name,avatar_url,socials,solana_address,
  role,position,department,title,bio,skills,show_wallet,member_number,status,lock_reason,created_at`;
+export const accountSelectColumns = `${accountColumns},EXISTS(SELECT 1 FROM departments d WHERE d.lead_user_id=users.id) AS is_department_lead`;
 export const toAdminUser = (account: Account, featured: boolean) => ({
   ...toMe(account),
   featured,
@@ -61,7 +62,7 @@ export async function withAdminTransaction<T>(
     );
     const actor = (
       await client.query<Account>(
-        `SELECT ${accountColumns} FROM users WHERE id=$1 FOR UPDATE`,
+        `SELECT ${accountSelectColumns} FROM users WHERE id=$1 FOR UPDATE`,
         [actorId],
       )
     ).rows[0];
