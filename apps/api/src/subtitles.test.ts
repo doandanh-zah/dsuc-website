@@ -375,15 +375,26 @@ test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import,
         type: "reading",
         markdown: "Xem [demo](#media:intro-clip)",
         files: [],
-        media: [{
-          id: "intro-clip",
-          title: "Clip mở đầu",
-          video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-          poster_url: null,
-          video_asset_id: videoId,
-          start_seconds: 0,
-          end_seconds: 30,
-        }],
+        media: [
+          {
+            id: "intro-clip",
+            title: "Clip mở đầu",
+            video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            poster_url: null,
+            video_asset_id: videoId,
+            start_seconds: 0,
+            end_seconds: 30,
+          },
+          {
+            id: "later-clip",
+            title: "Đoạn sau",
+            video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            poster_url: null,
+            video_asset_id: videoId,
+            start_seconds: 100,
+            end_seconds: 180,
+          },
+        ],
       })],
     );
 
@@ -405,8 +416,9 @@ test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import,
     // Learner GET /lessons/{readingLessonId} includes media[].subtitles
     const rLesson = await req(learnerId, "GET", `/lessons/${readingLessonId}`);
     assert.equal(rLesson.status, 200);
-    assert.equal(rLesson.body.content.media.length, 1);
+    assert.equal(rLesson.body.content.media.length, 2);
     assert.equal(rLesson.body.content.media[0].subtitles.length, 2);
+    assert.equal(rLesson.body.content.media[1].subtitles.length, 2);
 
     // Learner GET /lessons/{videoLessonId}/subtitles with ETag + 304 + CORS expose header
     const subFull = await req(
@@ -438,11 +450,42 @@ test("Academy multi-language subtitle system: DB, API, ETag/clip, staged import,
     assert.equal(subClip.body.clip, true);
     assert.ok(subClip.body.tracks[0].cues.length < fullCount);
 
-    // Reading lesson requires video_asset_id
+    // Reading lesson requires video_asset_id or media_id
     const rMissing = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles`);
     assert.equal(rMissing.status, 422);
     const rOk = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?video_asset_id=${videoId}&langs=en`);
     assert.equal(rOk.status, 200);
+
+    // Multi-segment disambiguation via media_id + clip=true + distinct ETag
+    const segA = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?media_id=intro-clip&clip=true&langs=vi`);
+    assert.equal(segA.status, 200);
+    assert.equal(segA.body.start_seconds, 0);
+    assert.equal(segA.body.end_seconds, 30);
+    assert.ok(segA.body.tracks[0].cues.every((c: { start_ms: number }) => c.start_ms < 30_000));
+    const etagA = segA.headers.get("etag");
+    assert.ok(etagA);
+
+    const segB = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?video_asset_id=${videoId}&media_id=later-clip&clip=true&langs=vi`);
+    assert.equal(segB.status, 200);
+    assert.equal(segB.body.start_seconds, 100);
+    assert.equal(segB.body.end_seconds, 180);
+    assert.equal(segB.body.tracks[0].cues.length, 1);
+    assert.ok(segB.body.tracks[0].cues[0].start_ms >= 100_000);
+    const etagB = segB.headers.get("etag");
+    assert.ok(etagB);
+    assert.notEqual(etagA, etagB);
+
+    // ETag 304 matches segA but not segB
+    const segA304 = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?media_id=intro-clip&clip=true&langs=vi`, undefined, { "if-none-match": etagA! });
+    assert.equal(segA304.status, 304);
+    const segBNot304 = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?media_id=later-clip&clip=true&langs=vi`, undefined, { "if-none-match": etagA! });
+    assert.equal(segBNot304.status, 200);
+
+    // Unknown media_id or mismatched video_asset_id returns 404
+    const badMedia = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?media_id=does-not-exist&clip=true`);
+    assert.equal(badMedia.status, 404);
+    const mismatchVideo = await req(learnerId, "GET", `/lessons/${readingLessonId}/subtitles?media_id=later-clip&video_asset_id=${randomUUID()}`);
+    assert.equal(mismatchVideo.status, 404);
     assert.equal(rOk.body.tracks[0].lang, "en");
   });
 

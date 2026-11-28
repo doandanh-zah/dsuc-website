@@ -245,7 +245,7 @@ Tài nguyên video dùng chung (`video_assets`) và phụ đề nhiều ngôn ng
 
 | Method | Path | Access | Ghi chú |
 |---|---|---|---|
-| GET | `/lessons/{id}/subtitles` | Learner | Query `video_asset_id?`, `langs?`, `clip?` (`false` mặc định). Hỗ trợ `ETag`/`If-None-Match` (`304`). |
+| GET | `/lessons/{id}/subtitles` | Learner | Query `video_asset_id?`, `media_id?` (slug của `ReadingMediaItem.id` để phân biệt nhiều đoạn `media[]` dùng chung 1 `video_asset_id`), `langs?`, `clip?` (`false` mặc định). Hỗ trợ `ETag`/`If-None-Match` (`304`, tính theo `media_id` + `[start_seconds, end_seconds]`). |
 | GET / POST | `/admin/videos` | Admin | Danh sách / tạo hoặc resolve theo `(provider, external_id)`. |
 | GET / PATCH / DELETE | `/admin/videos/{id}` | Admin | Chi tiết (kèm tracks & `usages[]`), sửa metadata, xoá (`409 record_in_use` nếu còn tham chiếu). |
 | GET / PUT / PATCH / DELETE | `/admin/videos/{id}/subtitles/{lang}` | Admin | Đọc (lọc/phân trang cue), ghi đè draft (tối đa 2 MB, hỗ trợ `cues[]` hoặc `raw_content` + `format`, `split_options`, `align_with_lang`), sửa cục bộ / `shift_ms`, xoá track. |

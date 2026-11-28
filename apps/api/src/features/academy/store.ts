@@ -560,6 +560,7 @@ export async function getLessonSubtitles(
     const c = body.content as Record<string, unknown>;
 
     const requestedVideoId = params.get("video_asset_id")?.trim() || null;
+    const requestedMediaId = params.get("media_id")?.trim() || null;
     const clipParam = params.get("clip")?.trim().toLowerCase();
     const clip = clipParam === "true" || clipParam === "1";
     const langsParam = params.get("langs")?.trim() ?? "";
@@ -580,19 +581,40 @@ export async function getLessonSubtitles(
         end_seconds: typeof c.end_seconds === "number" ? c.end_seconds : null,
       };
     } else if (item.lesson.kind === "reading") {
-      if (!requestedVideoId) {
-        throw new AcademyError(422, "invalid_field", "video_asset_id is required for reading lessons", "video_asset_id");
+      if (!requestedVideoId && !requestedMediaId) {
+        throw new AcademyError(422, "invalid_field", "video_asset_id or media_id is required for reading lessons", "video_asset_id");
       }
       const media = Array.isArray(c.media) ? (c.media as Record<string, unknown>[]) : [];
-      const found = media.find((m) => m.video_asset_id === requestedVideoId);
-      if (!found) {
-        throw new AcademyError(404, "not_found", "video_asset_id does not belong to this lesson");
+      let found: Record<string, unknown> | undefined;
+      if (requestedMediaId) {
+        found = media.find((m) => m.id === requestedMediaId);
+        if (!found) {
+          throw new AcademyError(404, "not_found", "media_id does not belong to this lesson");
+        }
+        const foundVideoId = typeof found.video_asset_id === "string" ? found.video_asset_id : null;
+        if (!foundVideoId) {
+          throw new AcademyError(404, "not_found", "Media item has no linked video asset");
+        }
+        if (requestedVideoId && requestedVideoId !== foundVideoId) {
+          throw new AcademyError(404, "not_found", "video_asset_id does not match media_id");
+        }
+        target = {
+          video_asset_id: foundVideoId,
+          media_id: requestedMediaId,
+          start_seconds: typeof found.start_seconds === "number" ? found.start_seconds : null,
+          end_seconds: typeof found.end_seconds === "number" ? found.end_seconds : null,
+        };
+      } else {
+        found = media.find((m) => m.video_asset_id === requestedVideoId);
+        if (!found) {
+          throw new AcademyError(404, "not_found", "video_asset_id does not belong to this lesson");
+        }
+        target = {
+          video_asset_id: requestedVideoId!,
+          start_seconds: typeof found.start_seconds === "number" ? found.start_seconds : null,
+          end_seconds: typeof found.end_seconds === "number" ? found.end_seconds : null,
+        };
       }
-      target = {
-        video_asset_id: requestedVideoId,
-        start_seconds: typeof found.start_seconds === "number" ? found.start_seconds : null,
-        end_seconds: typeof found.end_seconds === "number" ? found.end_seconds : null,
-      };
     } else {
       throw new AcademyError(404, "not_found", "Lesson does not support subtitles");
     }
