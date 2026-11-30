@@ -1394,50 +1394,50 @@ test("Admin operations persist with real PostgreSQL authorization, transactions 
         // Set deterministic last_seen_at values and test throttling + sort=last_seen_desc
         await db.query(
           "UPDATE users SET last_seen_at = now() - interval '10 minutes' WHERE id = $1",
-          [actors[0]],
+          [actors[1]],
         );
         const beforeTouch = (
           await db.query<{ last_seen_at: Date }>(
             "SELECT last_seen_at FROM users WHERE id = $1",
-            [actors[0]],
+            [actors[1]],
           )
         ).rows[0]!.last_seen_at;
 
-        // Authenticated call by actors[0] refreshes last_seen_at (>5 min old)
+        // Authenticated call by actors[1] refreshes last_seen_at (>5 min old)
         const listRes = await request(
           "/admin/users?sort=last_seen_desc&limit=20",
           "GET",
           undefined,
-          actors[0],
+          actors[1],
         );
         assert.equal(listRes.status, 200);
         const afterTouch = (
           await db.query<{ last_seen_at: Date }>(
             "SELECT last_seen_at FROM users WHERE id = $1",
-            [actors[0]],
+            [actors[1]],
           )
         ).rows[0]!.last_seen_at;
         assert.ok(afterTouch.getTime() > beforeTouch.getTime());
 
         // Immediate repeat call within 5 minutes is throttled (timestamp unchanged)
-        await request("/admin/users?limit=1", "GET", undefined, actors[0]);
+        await request("/admin/users?limit=1", "GET", undefined, actors[1]);
         const throttled = (
           await db.query<{ last_seen_at: Date }>(
             "SELECT last_seen_at FROM users WHERE id = $1",
-            [actors[0]],
+            [actors[1]],
           )
         ).rows[0]!.last_seen_at;
         assert.equal(throttled.getTime(), afterTouch.getTime());
 
-        // sort=last_seen_desc places recently seen actors[0] before never-seen pre-provisioned user
-        const idxSeen = listRes.body.items.findIndex((u: { id: string }) => u.id === actors[0]);
+        // sort=last_seen_desc places recently seen actors[1] before never-seen pre-provisioned user
+        const idxSeen = listRes.body.items.findIndex((u: { id: string }) => u.id === actors[1]);
         const idxNull = listRes.body.items.findIndex((u: { id: string }) => u.id === pre.body.id);
         assert.ok(idxSeen >= 0 && idxNull > idxSeen);
         assert.equal(listRes.body.items[idxNull].last_seen_at, null);
 
         // Invalid sort value rejected with 400
         assert.equal(
-          (await request("/admin/users?sort=invalid", "GET", undefined, actors[0])).status,
+          (await request("/admin/users?sort=invalid", "GET", undefined, actors[1])).status,
           400,
         );
       },
