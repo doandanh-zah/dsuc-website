@@ -534,8 +534,9 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
       assert.equal(afterPub.body.visibility, "member_only");
       assert.equal(afterPub.body.access_locked, true);
       assert.ok(afterPub.body.chapters.every((ch: { status: string }) => ch.status === "locked"));
+      const firstLessonId = afterPub.body.chapters[0].lessons[0].id;
       assert.equal(
-        (await call(`/lessons/${lesson1}`, "GET", undefined, viewer)).body.error.code,
+        (await call(`/lessons/${firstLessonId}`, "GET", undefined, viewer)).body.error.code,
         "members_only",
       );
       assert.equal(
