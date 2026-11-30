@@ -506,22 +506,36 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
   await t.test(
     "draft visibility and membership settings take effect only at publication; unpublish retains history",
     async () => {
-      let r = await call(`/admin/courses/${courseId}`, "PATCH", {
+      // Conflicting visibility and members_only is rejected with 422
+      const badVis = await call(`/admin/courses/${courseId}`, "PATCH", {
         base_updated_at: current.updated_at,
+        visibility: "public",
         members_only: true,
       });
+      assert.equal(badVis.status, 422);
+
+      let r = await call(`/admin/courses/${courseId}`, "PATCH", {
+        base_updated_at: current.updated_at,
+        visibility: "member_only",
+      });
       assert.equal(r.status, 200);
+      assert.equal(r.body.draft.members_only, true);
+      assert.equal(r.body.draft.visibility, "member_only");
       current = r.body;
-      assert.equal(
-        (await call("/courses/rust-course", "GET", undefined, viewer)).status,
-        200,
-      );
+      const beforePub = await call("/courses/rust-course", "GET", undefined, viewer);
+      assert.equal(beforePub.status, 200);
+      assert.equal(beforePub.body.visibility, "public");
+      assert.equal(beforePub.body.access_locked, false);
       r = await call(`/admin/courses/${courseId}/publish`, "POST");
       assert.equal(r.status, 200);
       current = r.body;
+      const afterPub = await call("/courses/rust-course", "GET", undefined, viewer);
+      assert.equal(afterPub.status, 200);
+      assert.equal(afterPub.body.visibility, "member_only");
+      assert.equal(afterPub.body.access_locked, true);
+      assert.ok(afterPub.body.chapters.every((ch: { status: string }) => ch.status === "locked"));
       assert.equal(
-        (await call("/courses/rust-course", "GET", undefined, viewer)).body
-          .error.code,
+        (await call(`/lessons/${lesson1}`, "GET", undefined, viewer)).body.error.code,
         "members_only",
       );
       assert.equal(

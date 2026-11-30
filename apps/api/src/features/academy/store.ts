@@ -118,12 +118,6 @@ function enforce(course: Course, user: User) {
       "This course is for members and mentors",
     );
 }
-async function bySlug(db: Query, user: User, slug: string) {
-  const course = (await courses(db)).find((c) => c.published.slug === slug);
-  if (!course) missing();
-  enforce(course, user);
-  return course;
-}
 async function byLesson(db: Query, user: User, id: string, test?: boolean) {
   if (!uuid.test(id)) missing();
   for (const course of await courses(db)) {
@@ -257,16 +251,29 @@ function base(course: Course) {
     level: course.published._academy.level,
   };
 }
-function summary(course: Course, s: State) {
+const EMPTY_STATE: State = {
+  completed: new Map(),
+  answers: new Map(),
+  attempts: [],
+  certificate: null,
+};
+function visibilityOf(course: Course): "public" | "member_only" {
+  return course.published.members_only ? "member_only" : "public";
+}
+function summary(course: Course, s: State, user: User) {
+  const accessLocked = !allowed(course, user);
   return {
     ...base(course),
     track_key: course.published.track_key,
     description: course.published.description,
-    progress: percent(course, s),
+    visibility: visibilityOf(course),
+    access_locked: accessLocked,
+    progress: accessLocked ? null : percent(course, s),
   };
 }
 async function courseDetail(db: Query, user: User, course: Course, s: State) {
-  const catalog = (await courses(db)).filter((c) => allowed(c, user));
+  const accessLocked = !allowed(course, user);
+  const catalog = await courses(db);
   const track = catalog.filter(
     (c) => c.published.track_key === course.published.track_key,
   );
@@ -277,11 +284,14 @@ async function courseDetail(db: Query, user: User, course: Course, s: State) {
     prerequisites.push({
       slug,
       title: pre.published.title,
-      completed: percent(pre, await state(db, user.id, pre)) === 100,
+      completed:
+        !accessLocked && allowed(pre, user)
+          ? percent(pre, await state(db, user.id, pre)) === 100
+          : false,
     });
   }
   return {
-    ...summary(course, s),
+    ...summary(course, s, user),
     mentor: course.published._academy.mentor
       ? {
           handle: course.published._academy.mentor.handle,
@@ -303,6 +313,7 @@ async function courseDetail(db: Query, user: User, course: Course, s: State) {
         ? "Complete every published lesson and pass the final test."
         : "Khoá này không cấp chứng chỉ.",
       earned_at:
+        !accessLocked &&
         course.published.certificate &&
         s.certificate &&
         !s.certificate.revoked_at
@@ -313,19 +324,23 @@ async function courseDetail(db: Query, user: User, course: Course, s: State) {
       const items = visibleLessons(course).filter(
         (i) => i.chapter.id === chapter.id,
       );
-      const isLocked = locked(course, s, index);
-      const finished = items.filter((i) => done(s, i, course)).length;
+      const isLocked = accessLocked || locked(course, s, index);
+      const finished = accessLocked
+        ? 0
+        : items.filter((i) => done(s, i, course)).length;
       const chapterTests = items
         .filter((i) => i.lesson.kind === "test")
         .map((i) => i.lesson.id);
-      const last = s.attempts
-        .filter(
-          (a) =>
-            chapterTests.includes(a.test_id) &&
-            a.submitted_at &&
-            isObject(a.result),
-        )
-        .at(-1);
+      const last = accessLocked
+        ? undefined
+        : s.attempts
+            .filter(
+              (a) =>
+                chapterTests.includes(a.test_id) &&
+                a.submitted_at &&
+                isObject(a.result),
+            )
+            .at(-1);
       return {
         id: chapter.id,
         number: index + 1,
@@ -337,9 +352,11 @@ async function courseDetail(db: Query, user: User, course: Course, s: State) {
             : finished > 0
               ? "in_progress"
               : "not_started",
-        lock_reason: isLocked
-          ? "Complete the preceding chapter tests first"
-          : null,
+        lock_reason: accessLocked
+          ? "Khoá học dành riêng cho Member và Mentor DSUC."
+          : isLocked
+            ? "Complete the preceding chapter tests first"
+            : null,
         test_result:
           !isLocked && last && isObject(last.result)
             ? {
@@ -398,12 +415,9 @@ export async function listCourses(
   return userTransaction(db, user.id, async (client, actual) => {
     const out = [];
     for (const c of await courses(client)) {
-      if (
-        !allowed(c, actual) ||
-        (track !== null && c.published.track_key !== track)
-      )
-        continue;
-      const item = summary(c, await state(client, user.id, c));
+      if (track !== null && c.published.track_key !== track) continue;
+      const s = allowed(c, actual) ? await state(client, user.id, c) : EMPTY_STATE;
+      const item = summary(c, s, actual);
       if (
         (status === "completed" && item.progress !== 100) ||
         (status === "in_progress" &&
@@ -422,13 +436,10 @@ export async function getCourse(
   slug: string,
 ) {
   return userTransaction(db, user.id, async (client, actual) => {
-    const course = await bySlug(client, actual, slug);
-    return courseDetail(
-      client,
-      actual,
-      course,
-      await state(client, user.id, course),
-    );
+    const course = (await courses(client)).find((c) => c.published.slug === slug);
+    if (!course) missing();
+    const s = allowed(course, actual) ? await state(client, user.id, course) : EMPTY_STATE;
+    return courseDetail(client, actual, course, s);
   });
 }
 async function acceptedCode(

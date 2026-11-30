@@ -1,6 +1,11 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-28 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-11-30 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## Phân quyền khoá học Academy `public` vs `member_only` (issue #241) · 30/11/2026
+
+- Hỗ trợ `visibility: "public" | "member_only"` (mặc định `"public"`, đồng bộ 2 chiều với `members_only` theo quy trình `draft → publish`, ghi audit log) trên `POST /admin/courses`, `PATCH /admin/courses/{id}`, `AdminCourse`/`CourseDraft` và MCP `create_course`/`update_course`.
+- `GET /courses` trả toàn bộ khoá `published` kèm `visibility` và `access_locked`; `GET /courses/{slug}` trả syllabus với mọi chương `status: "locked"` (không lộ nội dung) cho `community` trên khoá `member_only`; mọi endpoint bài học/subtitle/test/exercise đều chặn `403 members_only`.
 
 ## Mở quyền Admin cho Trưởng các ban (issue #232) & `media_id` subtitle (issue #234) · 28/11/2026
 

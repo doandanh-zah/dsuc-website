@@ -255,7 +255,7 @@ export async function createCourse(
     input,
     generic
       ? [...infoFields, "base_updated_at"]
-      : ["title", "slug", "track_key"],
+      : ["title", "slug", "track_key", "visibility", "members_only"],
     ["title", "slug", "track_key"],
   );
   if (generic && v.base_updated_at !== undefined && v.base_updated_at !== null)
@@ -265,6 +265,12 @@ export async function createCourse(
       "New courses have no draft timestamp",
       "base_updated_at",
     );
+  const accessPatch = draftPatch({
+    ...(Object.hasOwn(v, "visibility") ? { visibility: v.visibility } : {}),
+    ...(Object.hasOwn(v, "members_only") ? { members_only: v.members_only } : {}),
+    base_updated_at: null,
+  }).patch;
+  const membersOnly = accessPatch.members_only ?? false;
   const d: CourseDraft = {
     title: text(v.title, "title", 120, false, true)!,
     slug: slug(v.slug),
@@ -273,7 +279,8 @@ export async function createCourse(
     cover_url: null,
     certificate: true,
     sequential: true,
-    members_only: false,
+    members_only: membersOnly,
+    visibility: membersOnly ? "member_only" : "public",
     chapters: [],
     ...(generic ? draftPatch({ ...v, base_updated_at: null }).patch : {}),
   };
