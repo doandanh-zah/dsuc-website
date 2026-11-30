@@ -9,6 +9,7 @@ import { LessonQuestions } from "@/components/academy/lesson/lesson-questions";
 import { ReadingLesson, ReadingToc } from "@/components/academy/lesson/reading-lesson";
 import { SlideLesson } from "@/components/academy/lesson/slide-lesson";
 import { VideoLesson } from "@/components/academy/lesson/video-lesson";
+import { ApplyButton } from "@/components/site/apply-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, CheckIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
@@ -148,13 +149,14 @@ function NavBar({
   );
 }
 
-function Message({ title, text, courseSlug, retry, locked, copy }: { title: string; text: string; courseSlug: string | null; retry?: () => void; locked?: boolean; copy: AcademyCopy["lesson"] }) {
+function Message({ title, text, courseSlug, retry, locked, apply, copy }: { title: string; text: string; courseSlug: string | null; retry?: () => void; locked?: boolean; apply?: boolean; copy: AcademyCopy["lesson"] }) {
   return (
     <div className="mx-auto mt-12 flex max-w-[640px] flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
-      {locked && <LockIcon size={22} className="text-dim" />}
+      {locked && <LockIcon size={22} className={apply ? "text-[var(--warning)]" : "text-dim"} />}
       <h1 className="type-h4 text-fg">{title}</h1>
       <p className="type-body-s text-soft">{text}</p>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {apply && <ApplyButton fullLabel size="s" />}
         {retry && (
           <Button variant="secondary" size="s" onClick={retry}>
             {copy.retry}
@@ -210,6 +212,9 @@ export function LessonView() {
 
   const err = lessonData.error;
   if (err instanceof ApiError && err.status === 403) {
+    if (err.code === "members_only") {
+      return <Message locked apply title={copy.memberOnlyTitle} text={copy.memberOnlyBody} courseSlug={courseSlug} copy={copy} />;
+    }
     return <Message locked title={copy.lockedTitle} text={err.message || copy.lockedFallback} courseSlug={courseSlug} copy={copy} />;
   }
   if (err instanceof ApiError && err.status === 404) {

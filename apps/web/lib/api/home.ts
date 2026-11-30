@@ -21,7 +21,12 @@ export type FeaturedMember = Contract.FeaturedMember;
 
 export type CourseLevel = Contract.Course["level"];
 
-export type Course = Contract.Course;
+export type CourseVisibility = "public" | "member_only";
+
+export type Course = Contract.Course & {
+  visibility?: CourseVisibility;
+  access_locked?: boolean;
+};
 
 export type LessonRef = Contract.HomeLessonRef;
 
@@ -37,6 +42,7 @@ const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(
 
 const ROLES = ["member", "mentor"] as const;
 const LEVELS: readonly CourseLevel[] = ["beginner", "intermediate", "advanced"];
+const VISIBILITIES: readonly CourseVisibility[] = ["public", "member_only"];
 
 function parseSocials(v: unknown): SocialLinks | null {
   if (!isRecord(v)) return null;
@@ -77,6 +83,8 @@ export function parseCourse(v: unknown): Course | null {
     lesson_count: count(v.lesson_count),
     duration_minutes: count(v.duration_minutes),
     level: LEVELS.find((l) => l === v.level) ?? "beginner",
+    visibility: VISIBILITIES.find((vis) => vis === v.visibility) ?? "public",
+    access_locked: v.access_locked === true,
   };
 }
 

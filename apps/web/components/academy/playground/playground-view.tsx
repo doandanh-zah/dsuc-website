@@ -3,6 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+import { ApplyButton } from "@/components/site/apply-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/errors";
 import { useApiData } from "@/lib/api/use-api-data";
@@ -31,6 +32,9 @@ export function PlaygroundView() {
     return <Message title={p.notFoundTitle} body={p.notFoundBody} />;
   }
   if (error instanceof ApiError && error.status === 403) {
+    if (error.code === "members_only") {
+      return <Message title={p.memberOnlyTitle} body={p.memberOnlyBody} action={<ApplyButton fullLabel size="s" />} />;
+    }
     return <Message title={p.lockedTitle} body={error.message || p.lockedFallback} />;
   }
   if (error || !data) {

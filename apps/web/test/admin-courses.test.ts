@@ -30,6 +30,7 @@ const draft = (over: Partial<CourseDraft> = {}): CourseDraft => ({
   certificate: true,
   sequential: true,
   members_only: false,
+  visibility: "public",
   chapters: [
     {
       id: "ch1",
@@ -226,14 +227,33 @@ describe("mock /admin/courses shares the catalog with /academy", () => {
     await expect(api.save("c-2", { chapters, base_updated_at: course.updated_at })).rejects.toMatchObject({ status: 409 });
   });
 
-  it("keeps members-only courses from community accounts", async () => {
+  it("marks member-only courses as locked for community accounts while keeping syllabus previewable", async () => {
     const course = await api.get("c-6");
-    await api.save("c-6", { members_only: true, base_updated_at: course.updated_at });
+    const saved = await api.save("c-6", { visibility: "member_only", members_only: false, base_updated_at: course.updated_at });
+    expect(saved.draft.visibility).toBe("member_only");
+    expect(saved.draft.members_only).toBe(true);
     await api.publish("c-6");
-    expect((await learnerCourses()).some((c) => c.slug === "nghien-cuu-nguoi-dung")).toBe(true);
+    const asMember = (await learnerCourses()).find((c) => c.slug === "nghien-cuu-nguoi-dung");
+    expect(asMember).toMatchObject({ visibility: "member_only", access_locked: false });
     setMe({ role: "community" });
-    expect((await learnerCourses()).some((c) => c.slug === "nghien-cuu-nguoi-dung")).toBe(false);
-    await expect(fetcher("/courses/nghien-cuu-nguoi-dung")).rejects.toMatchObject({ status: 403, code: "members_only" });
+    const asCommunity = (await learnerCourses()).find((c) => c.slug === "nghien-cuu-nguoi-dung");
+    expect(asCommunity).toMatchObject({ visibility: "member_only", access_locked: true, progress: null });
+    const detail = parseCourseDetail(await fetcher("/courses/nghien-cuu-nguoi-dung"))!;
+    expect(detail.visibility).toBe("member_only");
+    expect(detail.access_locked).toBe(true);
+    expect(detail.progress).toBeNull();
+    expect(detail.chapters.length).toBeGreaterThan(0);
+    expect(detail.chapters.every((ch) => ch.status === "locked")).toBe(true);
+    const firstLesson = detail.chapters[0].lessons[0];
+    await expect(fetcher(`/lessons/${firstLesson.id}`)).rejects.toMatchObject({ status: 403, code: "members_only" });
+  });
+
+  it("creates a course with member_only visibility", async () => {
+    const created = await api.create({ title: "Khoá nội bộ", slug: "khoa-noi-bo", track_key: "product", visibility: "member_only" });
+    expect(created.draft.visibility).toBe("member_only");
+    expect(created.draft.members_only).toBe(true);
+    const rows = await api.list();
+    expect(rows.find((r) => r.id === created.id)?.visibility).toBe("member_only");
   });
 
   it("drops the certificate and the chapter locks when switched off", async () => {

@@ -4,7 +4,7 @@ import { AdminLink as Link, useAdminHref } from "@/components/admin/admin-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChapterEditor } from "@/components/admin/courses/chapter-editor";
-import { StatusBadge } from "@/components/admin/courses/course-badges";
+import { AccessBadge, StatusBadge } from "@/components/admin/courses/course-badges";
 import { RowMenu } from "@/components/admin/users/row-menu";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -15,6 +15,8 @@ import { TextareaField } from "@/components/ui/textarea-field";
 import { Toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import {
+  COURSE_VISIBILITIES,
+  COURSE_VISIBILITY_LABELS,
   MAX_DESCRIPTION_LENGTH,
   adminCoursesApi,
   countChanges,
@@ -26,6 +28,7 @@ import {
   type AdminCourse,
   type AdminTrack,
   type CourseDraft,
+  type CourseVisibility,
 } from "@/lib/admin/courses";
 import { invalidLessonId, lessonEditPath } from "@/lib/admin/lesson-content";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -249,12 +252,22 @@ export function CourseEditor() {
         label="Bắt buộc học theo thứ tự"
         help="Chương sau mở khi đạt bài test của chương trước."
       />
-      <SettingToggle
-        checked={draft.members_only}
-        onChange={(members_only) => update({ members_only })}
-        label="Chỉ thành viên (member) xem được"
-        help={draft.members_only ? "Chỉ member và mentor học được." : "Tắt: mọi tài khoản đã đăng nhập đều học được."}
-      />
+      <div className="flex flex-col gap-1.5">
+        <SelectField
+          label="Quyền truy cập"
+          value={draft.visibility}
+          onChange={(e) => {
+            const visibility = (e.target.value === "member_only" ? "member_only" : "public") as CourseVisibility;
+            update({ visibility, members_only: visibility === "member_only" });
+          }}
+          options={COURSE_VISIBILITIES.map((v) => ({ value: v, label: COURSE_VISIBILITY_LABELS[v] }))}
+        />
+        <p className="type-body-s text-dim">
+          {draft.visibility === "member_only"
+            ? "Chỉ Member và Mentor DSUC học được. Tài khoản community chỉ xem trước giáo trình bị khoá."
+            : "Mọi tài khoản đã đăng nhập đều học được khoá này."}
+        </p>
+      </div>
     </div>
   );
 
@@ -281,6 +294,7 @@ export function CourseEditor() {
           <h1 className="type-h2 break-words text-fg">{draft.title || "Khoá chưa có tên"}</h1>
           <p className="type-micro flex flex-wrap items-center gap-2 text-dim" aria-live="polite">
             <StatusBadge status={course.status} />
+            <AccessBadge visibility={draft.visibility} />
             {statusLine}
           </p>
         </div>

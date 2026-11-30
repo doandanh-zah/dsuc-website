@@ -8,7 +8,9 @@ import type { Locale } from "@/lib/i18n/types";
 //   GET /courses         → CourseSummary[]  (published courses + the caller's progress)
 //   GET /courses/:slug   → CourseDetail     (chapters, lessons, lock state, progress); 404 when missing
 
-import { clampProgress, parseCourse } from "@/lib/api/home";
+import { clampProgress, parseCourse, type CourseVisibility } from "@/lib/api/home";
+
+export type { CourseVisibility };
 
 export const ACADEMY_PATHS = {
   tracks: "/tracks",

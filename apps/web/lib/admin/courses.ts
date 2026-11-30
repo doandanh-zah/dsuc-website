@@ -23,10 +23,12 @@
 // and never a draft. Lesson numbers are not stored: they follow the order (chapter.index).
 // Lesson and chapter ids are created by the browser (UUID) so a new lesson can be edited before it is saved.
 
-import { LESSON_KINDS, type LessonKind } from "@/lib/academy/catalog";
+import { LESSON_KINDS, type CourseVisibility, type LessonKind } from "@/lib/academy/catalog";
 import { slugify } from "@/lib/academy/lesson";
 import type { ApiFetch } from "@/lib/api/client";
 import { id, isRecord, parseList, text, timestamp } from "./parse";
+
+export type { CourseVisibility };
 
 export const ADMIN_COURSE_PATHS = {
   tracks: "/admin/tracks",
@@ -48,6 +50,13 @@ export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   hidden: "Đang ẩn",
 };
 
+export const COURSE_VISIBILITIES: readonly CourseVisibility[] = ["public", "member_only"];
+
+export const COURSE_VISIBILITY_LABELS: Record<CourseVisibility, string> = {
+  public: "Public — mọi tài khoản đã đăng nhập",
+  member_only: "Chỉ Member & Mentor",
+};
+
 export type AdminTrack = { key: string; title: string; description: string | null; course_count: number };
 
 export type AdminCourseRow = {
@@ -56,6 +65,7 @@ export type AdminCourseRow = {
   title: string;
   track_key: string | null;
   status: CourseStatus;
+  visibility?: CourseVisibility;
   chapter_count: number;
   lesson_count: number;
   learner_count: number;
@@ -87,6 +97,8 @@ export type CourseDraft = {
   sequential: boolean;
   /** On = only members and mentors can learn it; off = every signed-in account. */
   members_only: boolean;
+  /** Synced with members_only: "public" (all signed-in users) or "member_only" (members & mentors). */
+  visibility: CourseVisibility;
   chapters: DraftChapter[];
 };
 
@@ -104,7 +116,7 @@ export type AdminCourse = {
 };
 
 export type CourseDraftPatch = Partial<CourseDraft> & { base_updated_at: string | null };
-export type CreateCourseInput = { title: string; slug: string; track_key: string };
+export type CreateCourseInput = { title: string; slug: string; track_key: string; visibility?: CourseVisibility };
 export type TrackInput = { title: string; description: string | null };
 
 /* ---------- parsing ---------- */
@@ -112,6 +124,8 @@ export type TrackInput = { title: string; description: string | null };
 const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const positiveOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : null);
 const status = (v: unknown): CourseStatus => COURSE_STATUSES.find((s) => s === v) ?? "draft";
+const visibilityOf = (v: Record<string, unknown>): CourseVisibility =>
+  COURSE_VISIBILITIES.find((vis) => vis === v.visibility) ?? (v.members_only === true ? "member_only" : "public");
 
 export function parseAdminTrack(v: unknown): AdminTrack | null {
   if (!isRecord(v)) return null;
@@ -128,12 +142,16 @@ export function parseAdminCourseRow(v: unknown): AdminCourseRow | null {
   const slug = text(v.slug);
   const title = text(v.title);
   if (!courseId || !slug || !title) return null;
+  const visibility =
+    COURSE_VISIBILITIES.find((vis) => vis === v.visibility) ??
+    (typeof v.members_only === "boolean" ? (v.members_only ? "member_only" : "public") : undefined);
   return {
     id: courseId,
     slug,
     title,
     track_key: text(v.track_key),
     status: status(v.status),
+    ...(visibility ? { visibility } : {}),
     chapter_count: count(v.chapter_count),
     lesson_count: count(v.lesson_count),
     learner_count: count(v.learner_count),
@@ -170,6 +188,7 @@ export function parseCourseDraft(v: unknown): CourseDraft | null {
   if (!isRecord(v)) return null;
   const slug = text(v.slug);
   if (!slug) return null;
+  const visibility = visibilityOf(v);
   return {
     slug,
     title: typeof v.title === "string" ? v.title : "",
@@ -178,7 +197,8 @@ export function parseCourseDraft(v: unknown): CourseDraft | null {
     cover_url: text(v.cover_url),
     certificate: v.certificate !== false,
     sequential: v.sequential !== false,
-    members_only: v.members_only === true,
+    members_only: visibility === "member_only",
+    visibility,
     chapters: parseList(v.chapters, parseDraftChapter),
   };
 }
@@ -224,7 +244,11 @@ export function adminCoursesApi(fetcher: ApiFetch) {
     list: async (trackKey?: string | null) => parseAdminCourseRows(await fetcher(ADMIN_COURSE_PATHS.courses(trackKey))),
     get: (courseId: string) => course(fetcher(ADMIN_COURSE_PATHS.course(courseId))),
     create: (input: CreateCourseInput) => course(fetcher(ADMIN_COURSE_PATHS.courses(), json("POST", input))),
-    save: (courseId: string, patch: CourseDraftPatch) => course(fetcher(ADMIN_COURSE_PATHS.course(courseId), json("PATCH", patch))),
+    save: (courseId: string, patch: CourseDraftPatch) => {
+      const payload: CourseDraftPatch = { ...patch };
+      if (payload.visibility !== undefined) delete payload.members_only;
+      return course(fetcher(ADMIN_COURSE_PATHS.course(courseId), json("PATCH", payload)));
+    },
     publish: (courseId: string) => course(fetcher(ADMIN_COURSE_PATHS.publish(courseId), { method: "POST" })),
     unpublish: (courseId: string) => course(fetcher(ADMIN_COURSE_PATHS.unpublish(courseId), { method: "POST" })),
     remove: (courseId: string) => fetcher(ADMIN_COURSE_PATHS.course(courseId), { method: "DELETE" }).then(() => undefined),
@@ -287,7 +311,7 @@ export function lessonNumbers(chapters: DraftChapter[], onlyVisible = false): Ma
   return out;
 }
 
-const INFO_FIELDS = ["title", "slug", "track_key", "description", "cover_url", "certificate", "sequential", "members_only"] as const;
+const INFO_FIELDS = ["title", "slug", "track_key", "description", "cover_url", "certificate", "sequential", "visibility"] as const;
 
 /** Length of the longest common subsequence of two id lists. */
 function lcs(a: string[], b: string[]): number {

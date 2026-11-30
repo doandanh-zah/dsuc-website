@@ -60,7 +60,8 @@ function draftOf(seed: CourseSeed): CourseDraft {
     cover_url: seed.cover_url,
     certificate: true,
     sequential: true,
-    members_only: false,
+    members_only: Boolean(seed.members_only),
+    visibility: seed.members_only ? "member_only" : "public",
     chapters: seed.chapters.map(
       (ch, i): DraftChapter => ({
         id: ch.id ?? `${seed.id}-ch${i + 1}`,
@@ -129,6 +130,7 @@ function seedCatalog(): MockCatalog {
       certificate: false,
       sequential: false,
       members_only: true,
+      visibility: "member_only",
       chapters: [
         {
           id: "c-7-ch1",

@@ -34,11 +34,16 @@ export type AcademyCopy = {
     notStarted: string;
     inProgress: string;
     completed: string;
+    viewSyllabus: string;
+    memberOnlyBadge: string;
     lessonCount: (n: number) => string;
   };
   course: {
     breadcrumbAria: string;
     courseInTrack: (index: number, total: number) => string;
+    memberOnlyBadge: string;
+    lockedBannerTitle: string;
+    lockedBannerBody: string;
     mentorLabel: string;
     progressLabel: string;
     viewCertificate: string;
@@ -105,6 +110,8 @@ export type AcademyCopy = {
     wrongCourseBody: string;
     lockedTitle: string;
     lockedFallback: string;
+    memberOnlyTitle: string;
+    memberOnlyBody: string;
     loadErrorTitle: string;
     loadErrorBody: string;
     markError: string;
@@ -212,6 +219,8 @@ export type AcademyCopy = {
     startAttempt: string;
     lockedTitle: string;
     lockedFallback: string;
+    memberOnlyTitle: string;
+    memberOnlyBody: string;
     notFoundTitle: string;
     notFoundBody: string;
     wrongCourseBody: string;
@@ -304,6 +313,8 @@ export type AcademyCopy = {
     notFoundBody: string;
     lockedTitle: string;
     lockedFallback: string;
+    memberOnlyTitle: string;
+    memberOnlyBody: string;
     loadErrorTitle: string;
     invalidDataBody: string;
     notReadyTitle: string;
@@ -417,11 +428,16 @@ const VI: AcademyCopy = {
     notStarted: "Bắt đầu học",
     inProgress: "Học tiếp",
     completed: "Xem chứng chỉ",
+    viewSyllabus: "Xem giáo trình",
+    memberOnlyBadge: "Chỉ Member & Mentor",
     lessonCount: (n) => `${n} bài`,
   },
   course: {
     breadcrumbAria: "Vị trí",
     courseInTrack: (index, total) => `Khoá ${index}/${total}`,
+    memberOnlyBadge: "Chỉ Member & Mentor",
+    lockedBannerTitle: "Khoá học dành riêng cho Member và Mentor DSUC",
+    lockedBannerBody: "Bạn có thể xem trước giáo trình bên dưới. Ứng tuyển trở thành thành viên DSUC để mở khoá toàn bộ bài học, bài test và chứng chỉ.",
     mentorLabel: "Mentor:",
     progressLabel: "Tiến độ",
     viewCertificate: "Xem chứng chỉ",
@@ -488,6 +504,8 @@ const VI: AcademyCopy = {
     wrongCourseBody: "Bài học này không thuộc khoá đang mở.",
     lockedTitle: "Bài này chưa mở",
     lockedFallback: "Hoàn thành chương trước để mở bài này.",
+    memberOnlyTitle: "Khoá học dành riêng cho Member và Mentor",
+    memberOnlyBody: "Bài học này thuộc khoá học dành riêng cho Member và Mentor DSUC. Ứng tuyển trở thành thành viên CLB để mở khoá nội dung.",
     loadErrorTitle: "Không tải được bài học",
     loadErrorBody: "Kiểm tra kết nối rồi thử lại.",
     markError: "Chưa lưu được. Thử lại sau.",
@@ -600,6 +618,8 @@ const VI: AcademyCopy = {
     startAttempt: "Bắt đầu làm bài",
     lockedTitle: "Bài test chưa mở",
     lockedFallback: "Hoàn thành chương trước để mở bài test.",
+    memberOnlyTitle: "Bài test dành riêng cho Member và Mentor",
+    memberOnlyBody: "Bài test này thuộc khoá học dành riêng cho Member và Mentor DSUC. Ứng tuyển trở thành thành viên CLB để mở khoá.",
     notFoundTitle: "Không tìm thấy bài test",
     notFoundBody: "Bài test này không tồn tại hoặc đã bị gỡ.",
     wrongCourseBody: "Bài test này không thuộc khoá đang mở.",
@@ -694,6 +714,8 @@ const VI: AcademyCopy = {
     notFoundBody: "Bài tập này không tồn tại hoặc đã bị gỡ.",
     lockedTitle: "Bài tập chưa mở",
     lockedFallback: "Hoàn thành các bài trước để mở bài tập này.",
+    memberOnlyTitle: "Bài tập dành riêng cho Member và Mentor",
+    memberOnlyBody: "Bài tập này thuộc khoá học dành riêng cho Member và Mentor DSUC. Ứng tuyển trở thành thành viên CLB để mở khoá.",
     loadErrorTitle: "Không tải được bài tập",
     invalidDataBody: "Dữ liệu bài tập không hợp lệ.",
     notReadyTitle: "Playground chưa sẵn sàng",
@@ -807,11 +829,16 @@ const EN: AcademyCopy = {
     notStarted: "Start learning",
     inProgress: "Continue",
     completed: "View certificate",
+    viewSyllabus: "View syllabus",
+    memberOnlyBadge: "Member & Mentor only",
     lessonCount: (n) => (n === 1 ? "1 lesson" : `${n} lessons`),
   },
   course: {
     breadcrumbAria: "Breadcrumb",
     courseInTrack: (index, total) => `Course ${index}/${total}`,
+    memberOnlyBadge: "Member & Mentor only",
+    lockedBannerTitle: "Exclusive to DSUC Members & Mentors",
+    lockedBannerBody: "You can preview the syllabus below. Apply to become a DSUC member to unlock all lessons, tests, and certificates.",
     mentorLabel: "Mentor:",
     progressLabel: "Progress",
     viewCertificate: "View certificate",
@@ -878,6 +905,8 @@ const EN: AcademyCopy = {
     wrongCourseBody: "This lesson does not belong to the active course.",
     lockedTitle: "Lesson locked",
     lockedFallback: "Complete the previous chapter to unlock this lesson.",
+    memberOnlyTitle: "Member & Mentor only course",
+    memberOnlyBody: "This lesson belongs to a course exclusive to DSUC Members & Mentors. Apply to join the club to unlock access.",
     loadErrorTitle: "Could not load lesson",
     loadErrorBody: "Check your connection and try again.",
     markError: "Could not save progress. Please try again later.",
@@ -990,6 +1019,8 @@ const EN: AcademyCopy = {
     startAttempt: "Start test",
     lockedTitle: "Test locked",
     lockedFallback: "Complete the previous chapter to unlock this test.",
+    memberOnlyTitle: "Member & Mentor only test",
+    memberOnlyBody: "This test belongs to a course exclusive to DSUC Members & Mentors. Apply to join the club to unlock access.",
     notFoundTitle: "Test not found",
     notFoundBody: "This test does not exist or has been removed.",
     wrongCourseBody: "This test does not belong to the active course.",
@@ -1084,6 +1115,8 @@ const EN: AcademyCopy = {
     notFoundBody: "This exercise does not exist or has been removed.",
     lockedTitle: "Exercise locked",
     lockedFallback: "Complete previous lessons to unlock this exercise.",
+    memberOnlyTitle: "Member & Mentor only exercise",
+    memberOnlyBody: "This exercise belongs to a course exclusive to DSUC Members & Mentors. Apply to join the club to unlock access.",
     loadErrorTitle: "Could not load exercise",
     invalidDataBody: "Invalid exercise data.",
     notReadyTitle: "Playground not ready",

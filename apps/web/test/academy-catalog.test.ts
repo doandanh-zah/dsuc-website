@@ -39,6 +39,22 @@ describe("catalog parsers", () => {
     expect(rows[1].track_key).toBe("developer");
   });
 
+  it("parses visibility and access_locked with safe defaults", () => {
+    const rows = parseCourseSummaries([
+      { ...base, id: "c-pub", progress: null },
+      { ...base, id: "c-mem", visibility: "member_only", access_locked: true, progress: null },
+      { ...base, id: "c-bad", visibility: "secret", access_locked: "yes", progress: 20 },
+    ]);
+    expect(rows.map((r) => [r.id, r.visibility, r.access_locked])).toEqual([
+      ["c-pub", "public", false],
+      ["c-mem", "member_only", true],
+      ["c-bad", "public", false],
+    ]);
+    const detail = parseCourseDetail({ ...base, visibility: "member_only", access_locked: true, chapters: [] });
+    expect(detail?.visibility).toBe("member_only");
+    expect(detail?.access_locked).toBe(true);
+  });
+
   it("drops unknown lesson kinds and keeps lock reasons only on locked chapters", () => {
     const d = parseCourseDetail({
       ...base,
