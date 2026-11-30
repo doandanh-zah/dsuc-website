@@ -11,17 +11,19 @@ export type Account = {
   title: string | null; bio: string | null; skills: string[];
   show_wallet: boolean; member_number: number | null;
   status: string; lock_reason: string | null; created_at: Date | string;
+  last_seen_at?: Date | string | null;
   is_department_lead?: boolean;
 };
 
 export interface AccountStore {
   upsert(identity: VerifiedIdentity): Promise<Account>;
   find(did: string): Promise<Account | null>;
+  touchLastSeen?(userId: string): Promise<void>;
 }
 
 const fields = `id::text, privy_did, email, handle, display_name, avatar_url, socials,
   solana_address, role, position, department, title, bio, skills, show_wallet,
-  member_number, status, lock_reason, created_at`;
+  member_number, status, lock_reason, created_at, last_seen_at`;
 const selectFields = `${fields}, EXISTS (SELECT 1 FROM departments d WHERE d.lead_user_id = users.id) AS is_department_lead`;
 
 async function attachDepartmentLead(client: PoolClient, account: Account): Promise<Account> {
@@ -105,6 +107,7 @@ export function createAccountStore(db: Database): AccountStore {
             `UPDATE users
              SET email = $2,
                  solana_address = $3,
+                 last_seen_at = CASE WHEN status = 'locked' THEN last_seen_at ELSE now() END,
                  updated_at = now()
              WHERE id = $1
              RETURNING ${fields}`,
@@ -128,6 +131,7 @@ export function createAccountStore(db: Database): AccountStore {
                SET privy_did = $2,
                    email = $3,
                    solana_address = $4,
+                   last_seen_at = CASE WHEN status = 'locked' THEN last_seen_at ELSE now() END,
                    updated_at = now()
                WHERE id = $1 AND privy_did IS NULL
                RETURNING ${fields}`,
@@ -151,11 +155,12 @@ export function createAccountStore(db: Database): AccountStore {
         }
 
         const result = await client.query<Account>(
-          `INSERT INTO users (privy_did,email,solana_address)
-           VALUES ($1,$2,$3)
+          `INSERT INTO users (privy_did,email,solana_address,last_seen_at)
+           VALUES ($1,$2,$3,now())
            ON CONFLICT (privy_did) DO UPDATE
              SET email = EXCLUDED.email,
                  solana_address = EXCLUDED.solana_address,
+                 last_seen_at = CASE WHEN users.status = 'locked' THEN users.last_seen_at ELSE now() END,
                  updated_at = now()
            RETURNING ${fields}`,
           [identity.did, normalizedEmail, identity.embeddedSolanaAddress],
@@ -176,6 +181,16 @@ export function createAccountStore(db: Database): AccountStore {
     async find(did) {
       const result = await db.query<Account>(`SELECT ${selectFields} FROM users WHERE privy_did=$1`, [did]);
       return result.rows[0] ?? null;
+    },
+    async touchLastSeen(userId) {
+      await db.query(
+        `UPDATE users
+         SET last_seen_at = now()
+         WHERE id = $1
+           AND status = 'active'
+           AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')`,
+        [userId],
+      );
     }
   };
 }

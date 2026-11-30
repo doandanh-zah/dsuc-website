@@ -1087,7 +1087,17 @@ paths:
         - "Admin"
       operationId: "adminListUsers"
       summary: "admin List Users"
-      description: "Contract response matches frontend use. Authorization is enforced on the server."
+      description: "Contract response matches frontend use. Authorization is enforced on the server. Supports optional query params: q, role, admin, status, department, sort (created_desc | last_seen_desc), cursor, limit."
+      parameters:
+        - name: "sort"
+          in: "query"
+          required: false
+          description: "Sort order: created_desc (default) or last_seen_desc (most recently seen first, nulls last)."
+          schema:
+            type: "string"
+            enum:
+              - "created_desc"
+              - "last_seen_desc"
       security:
         -
           privyBearer: []
@@ -5935,6 +5945,14 @@ components:
               type: "string"
             -
               type: "null"
+        last_seen_at:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+          description: "Most recent authenticated Privy request timestamp (UTC ISO 8601, throttled ~5 minutes); null if never signed in. Admin-only; never exposed on public /members endpoints."
       required:
         - "id"
         - "privy_did"

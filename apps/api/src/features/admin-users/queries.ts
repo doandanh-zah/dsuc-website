@@ -20,6 +20,7 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     "admin",
     "status",
     "department",
+    "sort",
     "cursor",
     "limit",
   ]);
@@ -27,7 +28,8 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     role = params.get("role"),
     admin = params.get("admin"),
     status = params.get("status"),
-    department = params.get("department");
+    department = params.get("department"),
+    sort = params.get("sort") ?? "created_desc";
   if (q.length > 200) invalid("q", "invalid_query", 400);
   if (role !== null && !["community", "member", "mentor"].includes(role))
     invalid("role", "invalid_query", 400);
@@ -37,6 +39,8 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     invalid("status", "invalid_query", 400);
   if (department !== null && department.length > 1000)
     invalid("department", "invalid_query", 400);
+  if (!["created_desc", "last_seen_desc"].includes(sort))
+    invalid("sort", "invalid_query", 400);
   const limit = pageLimit(params),
     scope = cursorScope([
       "users",
@@ -45,6 +49,7 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
       admin,
       status,
       department,
+      sort,
     ]),
     cursor = decodeCursor(params.get("cursor"), scope);
   const where = `($1::text='' OR strpos(lower(coalesce(display_name,'')),lower($1))>0 OR strpos(lower(coalesce(email,'')),lower($1))>0 OR strpos(lower(coalesce(handle,'')),lower($1))>0)
@@ -57,6 +62,14 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     status,
     department,
   ];
+  const sortExpr =
+    sort === "last_seen_desc"
+      ? "coalesce(last_seen_at, '1970-01-01T00:00:00Z'::timestamptz)"
+      : "created_at";
+  const orderSql =
+    sort === "last_seen_desc"
+      ? "ORDER BY last_seen_at DESC NULLS LAST, id DESC"
+      : "ORDER BY created_at DESC, id DESC";
   const c = await db.connect();
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -69,8 +82,8 @@ export async function listUsers(db: RouteDatabase, params: URLSearchParams) {
     const rows = (
       await c.query<Account & { cursor_at: string; featured: boolean }>(
         `SELECT ${accountColumns},EXISTS(SELECT 1 FROM featured_members f WHERE f.user_id=users.id) AS featured,
-        ${cursorTime("created_at")} AS cursor_at FROM users WHERE ${where}
-      AND ($6::timestamptz IS NULL OR (created_at,id)<($6,$7::uuid)) ORDER BY created_at DESC,id DESC LIMIT $8`,
+        ${cursorTime(sortExpr)} AS cursor_at FROM users WHERE ${where}
+      AND ($6::timestamptz IS NULL OR (${sortExpr},id)<($6,$7::uuid)) ${orderSql} LIMIT $8`,
         [...values, cursor?.at ?? null, cursor?.id ?? null, limit + 1],
       )
     ).rows;
