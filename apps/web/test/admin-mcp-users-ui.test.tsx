@@ -189,6 +189,7 @@ describe("UsersAdmin pre-provisioned badge & CreateUserDrawer", () => {
         position: null,
         department: "Technical",
         created_at: "2026-11-20T00:00:00Z",
+        last_seen_at: null,
       },
       {
         id: "u-signed",
@@ -203,6 +204,7 @@ describe("UsersAdmin pre-provisioned badge & CreateUserDrawer", () => {
         position: "president",
         department: "Technical",
         created_at: "2026-11-19T00:00:00Z",
+        last_seen_at: "2026-11-20T01:00:00Z",
       },
     ];
     state.apiFetch.mockResolvedValueOnce({ items: rows, next_cursor: null });

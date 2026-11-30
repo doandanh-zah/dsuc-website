@@ -18,7 +18,7 @@ import type { AdminUser } from "@/lib/admin/users";
 const baseUser: AdminUser = {
   id: "admin", privy_did: null, display_name: "Thành viên thử", handle: null, email: "member@example.test",
   avatar_url: null, role: "member", position: "president", department: null, status: "active", lock_reason: null,
-  member_number: 7, featured: false, created_at: "2026-11-01T00:00:00Z",
+  member_number: 7, featured: false, created_at: "2026-11-01T00:00:00Z", last_seen_at: null,
 };
 let serverUser: AdminUser;
 let host: HTMLDivElement;

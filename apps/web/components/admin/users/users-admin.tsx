@@ -13,7 +13,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { LeadBadge, LockedBadge, PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, ChevronDownIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { SelectField } from "@/components/ui/select-field";
 import { Toast } from "@/components/ui/toast";
@@ -24,14 +24,16 @@ import {
   matchUsers,
   rangeText,
   USER_FILTERS,
+  USER_SORTS,
   USERS_PAGE_SIZE,
   type AdminUser,
   type AdminUserCreate,
   type AdminUserPage,
   type UserFilter,
   type UserPatch,
+  type UserSort,
 } from "@/lib/admin/users";
-import { relativeTime } from "@/lib/admin/format";
+import { formatDateTime, formatLastSeen, isRecentlyOnline, relativeTime } from "@/lib/admin/format";
 import { featuredActionDisabledReason, featuredSaveError } from "@/lib/admin/featured-members";
 import { apiFetch } from "@/lib/api/client";
 import { useMe } from "@/lib/api/use-me";
@@ -71,6 +73,27 @@ function FeaturedBadge() {
   return <span className="type-micro inline-flex shrink-0 items-center rounded-sm border border-line bg-raised px-2 py-0.5 whitespace-nowrap text-fg">Nổi bật</span>;
 }
 
+function LastSeenCell({ iso }: { iso: string | null }) {
+  if (!iso) {
+    return (
+      <span title="Chưa từng đăng nhập" className="type-body-s whitespace-nowrap text-dim">
+        Chưa từng đăng nhập
+      </span>
+    );
+  }
+  const online = isRecentlyOnline(iso);
+  return (
+    <time
+      dateTime={iso}
+      title={formatDateTime(iso)}
+      className="type-body-s inline-flex items-center gap-1.5 whitespace-nowrap text-soft"
+    >
+      {online && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-emerald-400" />}
+      <span>{formatLastSeen(iso)}</span>
+    </time>
+  );
+}
+
 /** Admin · Người dùng & ban (Figma 73:1016 desktop, 73:1323 mobile). */
 export function UsersAdmin() {
   const { me } = useMe();
@@ -87,6 +110,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<UserFilter>("all");
+  const [sort, setSort] = useState<UserSort>("created_desc");
   // Cursor pagination: the cursor of each page seen so far, so "Trước" can go back.
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors[cursors.length - 1];
@@ -128,7 +152,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
   useEffect(() => {
     let alive = true;
     const requestId = ++listRequestId.current;
-    api.list({ q, filter, cursor }).then(
+    api.list({ q, filter, sort: sort === "created_desc" ? undefined : sort, cursor }).then(
       (loaded) => {
         if (!alive || bulkFrozen.current || requestId !== listRequestId.current) return;
         setPage(loaded);
@@ -143,7 +167,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
     return () => {
       alive = false;
     };
-  }, [q, filter, cursor, nonce]);
+  }, [q, filter, sort, cursor, nonce]);
 
   const reload = () => {
     setPage(null);
@@ -154,6 +178,13 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
   const pickFilter = (next: UserFilter) => {
     setSelection({ scope: "", ids: new Set() });
     setFilter(next);
+    setCursors([null]);
+    setPage(null);
+  };
+
+  const pickSort = (next: UserSort) => {
+    setSelection({ scope: "", ids: new Set() });
+    setSort(next);
     setCursors([null]);
     setPage(null);
   };
@@ -267,7 +298,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
   // The server may not apply q / role / status yet: filter the loaded rows too.
   const items = page ? matchUsers(page.items, { q, filter }) : [];
   // Intersect on every render: a quick filter change cannot submit hidden rows.
-  const selectionScope = JSON.stringify([query, q, filter, cursor]);
+  const selectionScope = JSON.stringify([query, q, filter, sort, cursor]);
   const selectedUsers = selection.scope === selectionScope ? items.filter((user) => selection.ids.has(user.id)) : [];
   const allSelected = items.length > 0 && selectedUsers.length === items.length;
   const singleSaving = individualPending > 0 || handleSaving || featuredPending.size > 0;
@@ -323,7 +354,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
 
       <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-[10px]">
+          <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-[10px]">
             <label className="flex h-[46px] items-center gap-[10px] rounded-md border border-line bg-raised px-[14px] focus-within:border-accent focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] md:h-10 md:w-[220px] md:shrink-0">
               <SearchIcon size={16} className="text-soft" />
               <span className="sr-only">Tìm người dùng</span>
@@ -337,13 +368,30 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
                 className="type-body-s min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
               />
             </label>
-            <div role="group" aria-label="Lọc theo role" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
+            <div role="group" aria-label="Lọc theo role" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-1 md:px-0 md:pb-0">
               {USER_FILTERS.map((f) => (
                 <FilterChip key={f.value} selected={filter === f.value} onClick={() => pickFilter(f.value)}>
                   {f.label}
                 </FilterChip>
               ))}
             </div>
+            <label className="relative flex h-[46px] shrink-0 items-center md:h-10">
+              <span className="sr-only">Sắp xếp theo</span>
+              <select
+                aria-label="Sắp xếp theo"
+                value={sort}
+                disabled={bulkEditing !== null}
+                onChange={(e) => pickSort(e.target.value as UserSort)}
+                className="type-body-s h-full w-full appearance-none rounded-md border border-line bg-raised pr-9 pl-3 text-fg outline-none focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] md:w-auto"
+              >
+                {USER_SORTS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    Sắp xếp: {s.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDownIcon size={16} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-soft" />
+            </label>
           </div>
 
           <div aria-live="polite" className="sr-only">
@@ -434,6 +482,17 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
                         Ban {deptLabel(u.department)}
                         {` · ${u.handle ? `@${u.handle}` : (u.email ?? "")}`}
                       </p>
+                      <p className="type-micro flex items-center gap-1.5 truncate text-dim">
+                        <span>Online:</span>
+                        {u.last_seen_at ? (
+                          <time dateTime={u.last_seen_at} title={formatDateTime(u.last_seen_at)} className="inline-flex items-center gap-1.5 text-soft">
+                            {isRecentlyOnline(u.last_seen_at) && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-emerald-400" />}
+                            <span>{formatLastSeen(u.last_seen_at)}</span>
+                          </time>
+                        ) : (
+                          <span title="Chưa từng đăng nhập">Chưa từng đăng nhập</span>
+                        )}
+                      </p>
                     </div>
                     <RowMenu label={`Thao tác cho ${personName(u)}`} items={menuItems(u)} />
                   </li>
@@ -442,7 +501,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
 
               {/* Desktop table, scrolling sideways inside its own frame when narrow. */}
               <div className="hidden overflow-x-auto rounded-lg border border-line-subtle md:block" tabIndex={0} aria-label="Bảng người dùng">
-                <table className="w-full min-w-[720px] border-collapse text-left">
+                <table className="w-full min-w-[840px] border-collapse text-left">
                   <thead className="bg-raised">
                     <tr className="type-micro h-11 text-dim">
                       <th scope="col" className="w-11"><UserSelectionCheckbox label="Chọn trang này" checked={allSelected} mixed={selectedUsers.length > 0 && !allSelected} disabled={singleSaving || bulkEditing !== null} onChange={togglePage} /></th>
@@ -451,6 +510,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
                       <th scope="col" className="w-[156px] pr-4 font-medium">Position</th>
                       <th scope="col" className="w-[106px] pr-4 font-medium">Ban</th>
                       <th scope="col" className="w-[106px] pr-4 font-medium">Tham gia</th>
+                      <th scope="col" className="w-[148px] pr-4 font-medium">Online gần nhất</th>
                       <th scope="col" className="w-[56px] pr-4 font-medium">
                         <span className="sr-only">Thao tác</span>
                       </th>
@@ -488,6 +548,9 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
                         <td className="type-body-s pr-4 text-soft">{deptLabel(u.department)}</td>
                         <td className="type-body-s pr-4 whitespace-nowrap text-soft">
                           <time dateTime={u.created_at}>{joined(u.created_at)}</time>
+                        </td>
+                        <td className="pr-4">
+                          <LastSeenCell iso={u.last_seen_at} />
                         </td>
                         <td className="pr-4">
                           <RowMenu label={`Thao tác cho ${personName(u)}`} items={menuItems(u)} />

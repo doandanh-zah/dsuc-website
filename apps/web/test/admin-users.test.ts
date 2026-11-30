@@ -23,6 +23,7 @@ import { MOCK_ME_STORAGE_KEY, mockFetch, type MockIdentity } from "@/lib/api/moc
 import { departmentsApi, validateDepartmentName, type Department } from "@/lib/admin/departments";
 import { readMockAdminUsers, readMockAudit, readMockDepartments } from "@/lib/api/mock-admin";
 import { auditDiff } from "@/lib/admin/audit";
+import { formatLastSeen, isRecentlyOnline } from "@/lib/admin/format";
 
 const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   id: "u-1",
@@ -37,6 +38,7 @@ const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   position: null,
   department: "Business",
   created_at: "2026-03-03T00:00:00Z",
+  last_seen_at: null,
   ...over,
 });
 
@@ -48,13 +50,18 @@ describe("admin users contract", () => {
     );
     expect(ADMIN_USER_PATHS.list({ q: "", filter: "mentor", department: "Media" })).toBe("/admin/users?limit=20&role=mentor&department=Media");
     expect(ADMIN_USER_PATHS.list({ q: "", filter: "locked" })).toBe("/admin/users?limit=20&status=locked");
+    expect(ADMIN_USER_PATHS.list({ q: "", filter: "all", sort: "last_seen_desc" })).toBe("/admin/users?limit=20&sort=last_seen_desc");
     expect(ADMIN_USER_PATHS.user("a/b")).toBe("/admin/users/a%2Fb");
   });
 
-  it("parses users: drops bad rows, a position on a non-member is ignored, preserves privy_did null", () => {
+  it("parses users: drops bad rows, a position on a non-member is ignored, preserves privy_did null and last_seen_at", () => {
     expect(parseAdminUser({ id: "x", role: "mentor", position: "president", created_at: "2026-01-01T00:00:00Z" })?.position).toBeNull();
     expect(parseAdminUser({ id: "x", privy_did: null, role: "member", created_at: "2026-01-01T00:00:00Z" })?.privy_did).toBeNull();
     expect(parseAdminUser({ id: "x", privy_did: "did:privy:123", role: "member", created_at: "2026-01-01T00:00:00Z" })?.privy_did).toBe("did:privy:123");
+    expect(parseAdminUser({ id: "x", role: "member", created_at: "2026-01-01T00:00:00Z", last_seen_at: "2026-11-30T15:00:00Z" })?.last_seen_at).toBe("2026-11-30T15:00:00Z");
+    expect(parseAdminUser({ id: "x", role: "member", created_at: "2026-01-01T00:00:00Z", last_seen_at: null })?.last_seen_at).toBeNull();
+    expect(parseAdminUser({ id: "x", role: "member", created_at: "2026-01-01T00:00:00Z" })?.last_seen_at).toBeNull();
+    expect(parseAdminUser({ id: "x", role: "member", created_at: "2026-01-01T00:00:00Z", last_seen_at: "not-a-date" })?.last_seen_at).toBeNull();
     expect(parseAdminUser({ id: "x", role: "king", created_at: "2026-01-01T00:00:00Z" })).toBeNull();
     expect(parseAdminUser({ id: "x", role: "member" })).toBeNull();
     // contracts/openapi.yaml: { items, next_cursor }; a total is optional.
@@ -63,6 +70,28 @@ describe("admin users contract", () => {
     expect(page.items).toHaveLength(1);
     expect(parseAdminUserPage({ items: [], next_cursor: null, total: 48 }).total).toBe(48);
     expect(parseAdminUserPage(null)).toEqual({ items: [], next_cursor: null, total: null });
+  });
+
+  it("formats last_seen_at relative labels and online indicator", () => {
+    const now = new Date("2026-11-30T12:00:00Z");
+    expect(formatLastSeen(null, now)).toBe("Chưa từng đăng nhập");
+    expect(formatLastSeen(undefined, now)).toBe("Chưa từng đăng nhập");
+    expect(formatLastSeen("invalid", now)).toBe("Chưa từng đăng nhập");
+    expect(formatLastSeen("2026-11-30T11:57:00Z", now)).toBe("Vừa xong");
+    expect(formatLastSeen("2026-11-30T11:45:00Z", now)).toBe("15 phút trước");
+    expect(formatLastSeen("2026-11-30T09:00:00Z", now)).toBe("3 giờ trước");
+    expect(formatLastSeen("2026-11-25T12:00:00Z", now)).toBe("5 ngày trước");
+    expect(formatLastSeen("2026-10-01T12:00:00Z", now)).toBe("01/10/2026");
+
+    expect(isRecentlyOnline("2026-11-30T11:55:00Z", now)).toBe(true);
+    expect(isRecentlyOnline("2026-11-30T11:49:00Z", now)).toBe(false);
+    expect(isRecentlyOnline(null, now)).toBe(false);
+  });
+
+  it("sends sort=last_seen_desc via adminUsersApi.list", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ items: [], next_cursor: null });
+    await adminUsersApi(fetcher as unknown as ApiFetch).list({ q: "", filter: "all", sort: "last_seen_desc" });
+    expect(fetcher).toHaveBeenCalledWith("/admin/users?limit=20&sort=last_seen_desc");
   });
 
   it("formats the range like the design", () => {
@@ -130,6 +159,15 @@ describe("mock /admin/users", () => {
     const second = await api().list({ q: "", filter: "all", cursor: first.next_cursor });
     expect(second.next_cursor).toBeNull();
     expect(new Set([...first.items, ...second.items].map((u) => u.id)).size).toBe(first.items.length + second.items.length);
+
+    const byLastSeen = await api().list({ q: "", filter: "all", sort: "last_seen_desc", limit: 100 });
+    const firstNullIndex = byLastSeen.items.findIndex((u) => u.last_seen_at === null);
+    expect(firstNullIndex).toBeGreaterThan(0);
+    expect(byLastSeen.items.slice(firstNullIndex).every((u) => u.last_seen_at === null)).toBe(true);
+    const nonNullTimes = byLastSeen.items.slice(0, firstNullIndex).map((u) => Date.parse(u.last_seen_at!));
+    for (let i = 1; i < nonNullTimes.length; i += 1) {
+      expect(nonNullTimes[i - 1]).toBeGreaterThanOrEqual(nonNullTimes[i]);
+    }
   });
 
   it("updates a user and writes one audit row with the changes", async () => {
