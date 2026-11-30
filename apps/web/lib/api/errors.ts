@@ -17,7 +17,7 @@ const MESSAGES: Record<string, string> = {
   session_expired: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
   account_locked: "Tài khoản đã bị khoá. Vui lòng liên hệ Ban điều hành.",
   lesson_locked: "Hoàn thành chương trước để mở bài này.",
-  members_only: "Khoá học này chỉ dành cho thành viên CLB.",
+  members_only: "Khoá học này chỉ dành cho Member và Mentor DSUC.",
   handle_taken: "Handle này đã có người dùng. Thử một handle khác.",
   invalid_handle: "Handle cần 3–20 ký tự: chữ thường không dấu, số hoặc dấu gạch dưới.",
   invalid_display_name: "Họ và tên không hợp lệ. Vui lòng kiểm tra lại.",

@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChapterList } from "@/components/academy/chapter-list";
 import { CourseCover, CourseMeta } from "@/components/academy/course-card";
+import { ApplyButton } from "@/components/site/apply-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Tag } from "@/components/ui/chip";
-import { ArrowRightIcon, AwardIcon, CheckCircleIcon, ChevronRightIcon, UserIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, AwardIcon, CheckCircleIcon, ChevronRightIcon, LockIcon, UserIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { ACADEMY_PATHS, lessonHref, nextLesson, openLessons, parseCourseDetail, type CourseDetail } from "@/lib/academy/catalog";
 import { MY_CERTIFICATES_PATH, certificateFor, parseMyCertificates, verifyHref } from "@/lib/academy/certificate";
@@ -196,11 +197,13 @@ export function CourseDetailView() {
   }
 
   const course = data;
+  const locked = course.access_locked === true;
+  const memberOnly = course.visibility === "member_only" || locked;
   const track = trackLabel(course.track, locale);
   const eyebrow = [track, course.track_position && copy.courseInTrack(course.track_position.index, course.track_position.total)]
     .filter(Boolean)
     .join(" · ");
-  const current = nextLesson(course);
+  const current = locked ? null : nextLesson(course);
 
   return (
     <div className="flex flex-col gap-10 md:gap-12">
@@ -227,7 +230,23 @@ export function CourseDetailView() {
           <CourseCover src={course.cover_url} className="aspect-[16/9] w-full rounded-xl shadow-glow-blue-m lg:aspect-[520/320]" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-4 md:gap-5">
-          {eyebrow && <p className="type-micro text-[var(--accent-text)]">{eyebrow}</p>}
+          {(eyebrow || memberOnly) && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {eyebrow && <p className="type-micro text-[var(--accent-text)]">{eyebrow}</p>}
+              {memberOnly && (
+                <span
+                  className={`type-micro inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 ${
+                    locked
+                      ? "border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                      : "border-line bg-[var(--blue-muted)] text-[var(--role-member)]"
+                  }`}
+                >
+                  <LockIcon size={12} />
+                  {copy.memberOnlyBadge}
+                </span>
+              )}
+            </div>
+          )}
           <h1 className="type-display-m text-fg">{course.title}</h1>
           {course.description && <p className="type-body-l text-soft">{course.description}</p>}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -246,8 +265,24 @@ export function CourseDetailView() {
               </p>
             )}
           </div>
-          <ProgressBar value={course.progress ?? 0} label={copy.progressLabel} className="w-full" />
-          <Cta course={course} certCode={certCode} copy={copy} />
+          {locked ? (
+            <div
+              role="status"
+              className="flex w-full flex-col items-start gap-3 rounded-xl border border-[var(--warning)]/40 bg-[var(--warning-bg)] p-4 md:p-5"
+            >
+              <div className="flex items-center gap-2 text-[var(--warning)]">
+                <LockIcon size={18} className="shrink-0" />
+                <p className="type-label-m font-semibold">{copy.lockedBannerTitle}</p>
+              </div>
+              <p className="type-body-s text-soft">{copy.lockedBannerBody}</p>
+              <ApplyButton fullLabel size="s" />
+            </div>
+          ) : (
+            <>
+              <ProgressBar value={course.progress ?? 0} label={copy.progressLabel} className="w-full" />
+              <Cta course={course} certCode={certCode} copy={copy} />
+            </>
+          )}
         </div>
       </header>
 

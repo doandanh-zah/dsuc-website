@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { DrawerFrame, saveErrorMessage } from "@/components/admin/content/drawer-frame";
-import { StatusBadge, TrackBadge } from "@/components/admin/courses/course-badges";
+import { AccessBadge, StatusBadge, TrackBadge } from "@/components/admin/courses/course-badges";
 import { TrackPanel } from "@/components/admin/courses/track-panel";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -17,6 +17,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { slugify } from "@/lib/academy/lesson";
 import {
+  COURSE_VISIBILITIES,
+  COURSE_VISIBILITY_LABELS,
   adminCoursesApi,
   contentLine,
   slugError,
@@ -24,6 +26,7 @@ import {
   titleError,
   type AdminCourseRow,
   type AdminTrack,
+  type CourseVisibility,
   type CreateCourseInput,
 } from "@/lib/admin/courses";
 import { apiFetch } from "@/lib/api/client";
@@ -217,7 +220,10 @@ export function CoursesAdmin() {
                         <td className="type-body-s px-4 py-3 text-soft">{contentLine(c.chapter_count, c.lesson_count)}</td>
                         <td className="type-body-s px-4 py-3 font-mono text-soft">{c.learner_count}</td>
                         <td className="px-4 py-3">
-                          <StatusBadge status={c.status} />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={c.status} />
+                            <AccessBadge visibility={c.visibility} />
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-1">
@@ -246,6 +252,7 @@ export function CoursesAdmin() {
                     <div className="flex flex-wrap gap-2">
                       <TrackBadge title={trackTitle(c.track_key)} />
                       <StatusBadge status={c.status} />
+                      <AccessBadge visibility={c.visibility} />
                     </div>
                     <p className="type-micro text-dim">
                       {c.chapter_count} chương · {c.lesson_count} bài · {c.learner_count} học viên
@@ -353,6 +360,7 @@ function CreateCourseDrawer({
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [track, setTrack] = useState(tracks.some((t) => t.key === defaultTrack) ? (defaultTrack ?? "") : (tracks[0]?.key ?? ""));
+  const [visibility, setVisibility] = useState<CourseVisibility>("public");
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -366,7 +374,7 @@ function CreateCourseDrawer({
     setSaving(true);
     setError(null);
     try {
-      await onCreate({ title: title.trim(), slug: finalSlug, track_key: track });
+      await onCreate({ title: title.trim(), slug: finalSlug, track_key: track, visibility });
     } catch (e) {
       setError(saveErrorMessage(e));
       setSaving(false);
@@ -385,6 +393,19 @@ function CreateCourseDrawer({
         placeholder="Chọn track"
         error={touched ? (errors.track ?? undefined) : undefined}
       />
+      <div className="flex flex-col gap-1.5">
+        <SelectField
+          label="Quyền truy cập"
+          value={visibility}
+          onChange={(e) => setVisibility(e.target.value === "member_only" ? "member_only" : "public")}
+          options={COURSE_VISIBILITIES.map((v) => ({ value: v, label: COURSE_VISIBILITY_LABELS[v] }))}
+        />
+        <p className="type-body-s text-dim">
+          {visibility === "member_only"
+            ? "Chỉ Member và Mentor DSUC học được."
+            : "Mọi tài khoản đã đăng nhập đều học được."}
+        </p>
+      </div>
       <Field
         label="Đường dẫn"
         value={finalSlug}

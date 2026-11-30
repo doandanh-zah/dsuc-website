@@ -5,6 +5,7 @@
 import { LESSON_KINDS } from "@/lib/academy/catalog";
 import type { AuditChange } from "@/lib/admin/audit";
 import {
+  COURSE_VISIBILITIES,
   countChanges,
   parseCourseDraft,
   publishProblems,
@@ -15,6 +16,7 @@ import {
   type AdminCourseRow,
   type AdminTrack,
   type CourseDraft,
+  type CourseVisibility,
   type DraftChapter,
 } from "@/lib/admin/courses";
 import { contentProblems, isContentKind, parseContentDraft } from "@/lib/admin/lesson-content";
@@ -38,6 +40,31 @@ function body(init: RequestInit | undefined): Record<string, unknown> {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const lessonTotal = (d: CourseDraft) => d.chapters.reduce((n, c) => n + c.lessons.length, 0);
 
+function resolveVisibility(input: Record<string, unknown>, fallback: CourseVisibility): CourseVisibility {
+  const hasVis = "visibility" in input && input.visibility !== undefined;
+  const hasMembers = "members_only" in input && input.members_only !== undefined;
+  let vis: CourseVisibility | undefined;
+  if (hasVis) {
+    if (typeof input.visibility !== "string" || !COURSE_VISIBILITIES.includes(input.visibility as CourseVisibility)) {
+      throw new ApiError(400, "invalid_visibility", "Quyền truy cập không hợp lệ.");
+    }
+    vis = input.visibility as CourseVisibility;
+  }
+  let membersOnly: boolean | undefined;
+  if (hasMembers) {
+    if (typeof input.members_only !== "boolean") {
+      throw new ApiError(400, "invalid_members_only", "Trường members_only không hợp lệ.");
+    }
+    membersOnly = input.members_only;
+  }
+  if (vis !== undefined && membersOnly !== undefined && (vis === "member_only") !== membersOnly) {
+    throw new ApiError(400, "invalid_visibility", "visibility và members_only xung đột.");
+  }
+  if (vis !== undefined) return vis;
+  if (membersOnly !== undefined) return membersOnly ? "member_only" : "public";
+  return fallback;
+}
+
 function trackRows(catalog: MockCatalog): AdminTrack[] {
   return catalog.tracks.map((t) => ({
     ...t,
@@ -58,6 +85,7 @@ function row(c: StoredCourse): AdminCourseRow {
     title: c.draft.title,
     track_key: c.draft.track_key,
     status: courseStatus(c),
+    visibility: c.draft.visibility,
     chapter_count: c.draft.chapters.length,
     lesson_count: lessonTotal(c.draft),
     learner_count: c.learner_count,
@@ -102,7 +130,7 @@ function draftChanges(catalog: MockCatalog, before: CourseDraft, after: CourseDr
     ["Ảnh bìa", (d) => d.cover_url],
     ["Chứng chỉ", (d) => onOff(d.certificate)],
     ["Học theo thứ tự", (d) => onOff(d.sequential)],
-    ["Chỉ member xem", (d) => onOff(d.members_only)],
+    ["Quyền truy cập", (d) => (d.visibility === "member_only" ? "Chỉ Member & Mentor" : "Public")],
   ];
   const out = fields.map(([field, get]) => ({ field, before: get(before), after: get(after) })).filter((c) => c.before !== c.after);
   if (JSON.stringify(before.chapters) !== JSON.stringify(after.chapters)) {
@@ -226,6 +254,7 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
     if (err) throw new ApiError(400, "invalid_course", err);
     if (!catalog.tracks.some((t) => t.key === trackKey)) throw new ApiError(400, "invalid_track", "Chọn track.");
     if (slugTaken(catalog, slug, null)) throw new ApiError(409, "slug_taken", "Đường dẫn này đã có khoá khác dùng.");
+    const vis = resolveVisibility(input, "public");
     const course: StoredCourse = {
       id: `c-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)}`,
       created_at: now,
@@ -238,7 +267,18 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
       tags: [],
       prerequisites: [],
       published: null,
-      draft: { slug, title, track_key: trackKey, description: "", cover_url: null, certificate: true, sequential: true, members_only: false, chapters: [] },
+      draft: {
+        slug,
+        title,
+        track_key: trackKey,
+        description: "",
+        cover_url: null,
+        certificate: true,
+        sequential: true,
+        members_only: vis === "member_only",
+        visibility: vis,
+        chapters: [],
+      },
     };
     catalog.courses.push(course);
     writeCatalog(catalog);
@@ -275,8 +315,13 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
     }
     if ("description" in input) next.description = str(input.description).slice(0, 300);
     if ("cover_url" in input) next.cover_url = str(input.cover_url) || null;
-    for (const flag of ["certificate", "sequential", "members_only"] as const) {
+    for (const flag of ["certificate", "sequential"] as const) {
       if (typeof input[flag] === "boolean") next[flag] = input[flag];
+    }
+    if ("visibility" in input || "members_only" in input) {
+      const vis = resolveVisibility(input, next.visibility);
+      next.visibility = vis;
+      next.members_only = vis === "member_only";
     }
     if ("chapters" in input) next.chapters = checkChapters(input.chapters, catalog, course.id);
     const changes = draftChanges(catalog, course.draft, next);

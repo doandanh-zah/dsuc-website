@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { TestIntro } from "@/components/academy/test/test-intro";
 import { TestResultView } from "@/components/academy/test/test-result";
 import { TestRunner } from "@/components/academy/test/test-runner";
+import { ApplyButton } from "@/components/site/apply-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { LockIcon } from "@/components/ui/icons";
 import { TEST_PATHS, parseAttempt, parseTestInfo, parseTestResult, type Attempt, type TestResult } from "@/lib/academy/test";
@@ -14,16 +15,17 @@ import { getAcademyCopy, useLocale } from "@/lib/i18n";
 
 type Phase = { kind: "intro" } | { kind: "running"; attempt: Attempt } | { kind: "result"; result: TestResult };
 
-function Message({ title, text, courseSlug, retry, locked }: { title: string; text: string; courseSlug: string; retry?: () => void; locked?: boolean }) {
+function Message({ title, text, courseSlug, retry, locked, apply }: { title: string; text: string; courseSlug: string; retry?: () => void; locked?: boolean; apply?: boolean }) {
   const { locale } = useLocale();
   const copy = getAcademyCopy(locale);
 
   return (
     <div className="mx-auto flex max-w-[640px] flex-col items-start gap-3 rounded-xl border border-line-subtle bg-surface p-6 md:p-8">
-      {locked && <LockIcon size={22} className="text-dim" />}
+      {locked && <LockIcon size={22} className={apply ? "text-[var(--warning)]" : "text-dim"} />}
       <h1 className="type-h4 text-fg">{title}</h1>
       <p className="type-body-s text-soft">{text}</p>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {apply && <ApplyButton fullLabel size="s" />}
         {retry && (
           <Button variant="secondary" size="s" onClick={retry}>
             {copy.lesson.retry}
@@ -94,6 +96,9 @@ export function TestView({ courseSlug, testId }: { courseSlug: string; testId: s
   );
 
   if (error instanceof ApiError && error.status === 403) {
+    if (error.code === "members_only") {
+      return <Message locked apply title={t.memberOnlyTitle} text={t.memberOnlyBody} courseSlug={courseSlug} />;
+    }
     return <Message locked title={t.lockedTitle} text={error.message || t.lockedFallback} courseSlug={courseSlug} />;
   }
   if (error instanceof ApiError && error.status === 404) {

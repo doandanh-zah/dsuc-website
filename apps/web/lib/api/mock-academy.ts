@@ -39,8 +39,12 @@ export function withViewer<T>(role: Role, run: () => T): T {
   }
 }
 
-/** Published courses the current viewer can open. */
-const courses = (): CourseSeed[] => liveCourses(viewer);
+const MEMBER_ONLY_LOCK_REASON = "Khoá học dành riêng cho Member và Mentor DSUC.";
+
+const canAccess = (seed: CourseSeed): boolean => !seed.members_only || viewer === "member" || viewer === "mentor";
+
+/** Published courses in catalog order (community accounts still see member_only courses as locked). */
+const courses = (): CourseSeed[] => liveCourses(null);
 
 /** Seed progress: Solana basics and the content course done, Rust & Anchor halfway through chapter 2. */
 const SEED_STATE: MockAcademyState = {
@@ -132,6 +136,7 @@ function trackTitle(key: string): string {
 }
 
 function chaptersOf(seed: CourseSeed, state: MockAcademyState): Chapter[] {
+  const accessLocked = !canAccess(seed);
   let previousTestPassed = true;
   return seed.chapters.map((ch, i) => {
     const lessons = ch.lessons.map((l, li) => ({
@@ -141,8 +146,19 @@ function chaptersOf(seed: CourseSeed, state: MockAcademyState): Chapter[] {
       kind: l.kind,
       duration_minutes: l.minutes ?? null,
       question_count: l.questions ?? null,
-      completed: l.id in state.completed,
+      completed: !accessLocked && l.id in state.completed,
     }));
+    if (accessLocked) {
+      return {
+        id: ch.id ?? `${seed.id}-ch${i + 1}`,
+        number: i + 1,
+        title: ch.title,
+        status: "locked",
+        lock_reason: MEMBER_ONLY_LOCK_REASON,
+        test_result: null,
+        lessons,
+      } satisfies Chapter;
+    }
     const test = ch.lessons.find((l) => l.kind === "test");
     const attempts = test ? (state.tests[test.id] ?? []) : [];
     const best = attempts.reduce<MockTestResult | null>((b, a) => (!b || a.score > b.score ? a : b), null);
@@ -168,6 +184,7 @@ function progressOf(seed: CourseSeed, state: MockAcademyState): number | null {
 }
 
 function summaryOf(seed: CourseSeed, state: MockAcademyState): CourseSummary {
+  const locked = !canAccess(seed);
   return {
     id: seed.id,
     slug: seed.slug,
@@ -179,7 +196,9 @@ function summaryOf(seed: CourseSeed, state: MockAcademyState): CourseSummary {
     lesson_count: lessonCount(seed),
     duration_minutes: minutesOf(seed),
     level: seed.level,
-    progress: progressOf(seed, state),
+    visibility: seed.members_only ? "member_only" : "public",
+    access_locked: locked,
+    progress: locked ? null : progressOf(seed, state),
   };
 }
 
@@ -324,10 +343,13 @@ function bodyBody(init: RequestInit | undefined): Record<string, unknown> {
   throw new ApiError(400, "bad_request", "Body không hợp lệ (mock).");
 }
 
-/** Looks the lesson up and refuses it while its chapter is locked, like the server does. */
+/** Looks the lesson up and refuses it while its course or chapter is locked, like the server does. */
 function openLesson(lessonId: string, state: MockAcademyState) {
   const found = findLesson(lessonId);
   if (!found) throw new ApiError(404, "not_found", "Không tìm thấy bài học (mock).");
+  if (!canAccess(found.seed)) {
+    throw new ApiError(403, "members_only", MEMBER_ONLY_LOCK_REASON);
+  }
   const chapter = chaptersOf(found.seed, state)[found.ci];
   if (chapter.status === "locked") {
     throw new ApiError(403, "lesson_locked", chapter.lock_reason ?? "Chương này chưa mở.");
@@ -790,9 +812,6 @@ function academyRoute(method: string, pathname: string, search: URLSearchParams,
   if (method === "GET" && pathname.startsWith("/courses/")) {
     const slug = decodeURIComponent(pathname.slice("/courses/".length));
     const detail = mockCourseDetail(slug);
-    if (!detail && liveCourses(null).some((c) => c.slug === slug)) {
-      throw new ApiError(403, "members_only", "Khoá này chỉ dành cho thành viên CLB.");
-    }
     if (!detail) throw new ApiError(404, "not_found", "Không tìm thấy khoá học (mock).");
     return detail;
   }

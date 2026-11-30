@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
-import { ArrowRightIcon, AwardIcon, BookOpenIcon, ClockIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, AwardIcon, BookOpenIcon, ClockIcon, LockIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { formatDuration, levelLabel, trackLabel } from "@/lib/academy/format";
 import { courseHref, type Course } from "@/lib/api/home";
@@ -63,24 +63,43 @@ export function CourseCard({
 }) {
   const { locale } = useLocale();
   const copy = getAcademyCopy(locale).card;
-  const status = courseStatus(progress);
-  const action =
-    status === "not_started"
+  const locked = course.access_locked === true;
+  const memberOnly = course.visibility === "member_only" || locked;
+  const status = locked ? "not_started" : courseStatus(progress);
+  const action = locked
+    ? { label: copy.viewSyllabus, variant: "ghost" as const }
+    : status === "not_started"
       ? { label: copy.notStarted, variant: "secondary" as const }
       : status === "in_progress"
         ? { label: copy.inProgress, variant: "secondary" as const }
         : { label: copy.completed, variant: "ghost" as const };
   const track = trackLabel(course.track, locale);
-  const href = status === "completed" ? `${courseHref(course)}#chung-chi` : courseHref(course);
+  const href = !locked && status === "completed" ? `${courseHref(course)}#chung-chi` : courseHref(course);
 
   return (
     <article className={`flex flex-col overflow-hidden rounded-xl border border-line-subtle bg-surface ${className}`}>
       <CourseCover src={course.cover_url} className="h-[170px] shrink-0" />
       <div className="flex flex-1 flex-col items-start gap-3 p-5">
-        {track && <p className="type-micro text-[var(--accent-text)]">{track}</p>}
+        {(track || memberOnly) && (
+          <div className="flex w-full flex-wrap items-center gap-2">
+            {track && <p className="type-micro text-[var(--accent-text)]">{track}</p>}
+            {memberOnly && (
+              <span
+                className={`type-micro inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 ${
+                  locked
+                    ? "border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                    : "border-line bg-[var(--blue-muted)] text-[var(--role-member)]"
+                }`}
+              >
+                <LockIcon size={12} />
+                {copy.memberOnlyBadge}
+              </span>
+            )}
+          </div>
+        )}
         <h3 className="type-h4 text-fg">{course.title}</h3>
         <CourseMeta course={course} />
-        {status !== "not_started" && <ProgressBar value={progress ?? 0} className="w-full" />}
+        {!locked && status !== "not_started" && <ProgressBar value={progress ?? 0} className="w-full" />}
         <Link
           href={href}
           className={buttonClass(action.variant, "s")}

@@ -1,6 +1,6 @@
-import { BookOpenIcon, CodeIcon, FileTextIcon, FlagIcon, PlayIcon, SlidesIcon, type IconProps } from "@/components/ui/icons";
+import { BookOpenIcon, CodeIcon, FileTextIcon, FlagIcon, LockIcon, PlayIcon, SlidesIcon, type IconProps } from "@/components/ui/icons";
 import type { LessonKind } from "@/lib/academy/catalog";
-import { COURSE_STATUS_LABELS, type CourseStatus } from "@/lib/admin/courses";
+import { COURSE_STATUS_LABELS, type CourseStatus, type CourseVisibility } from "@/lib/admin/courses";
 
 // Figma 98:3862 / 98:4196: status pill (green published, grey draft, amber hidden), blue track tag,
 // kind tag and icon per lesson.
@@ -52,6 +52,19 @@ export function KindTag({ kind }: { kind: LessonKind }) {
   return (
     <span className="type-micro inline-flex shrink-0 items-center rounded-sm bg-(--blue-muted) px-2 py-1 text-(--role-member)">
       {KIND_TAGS[kind]}
+    </span>
+  );
+}
+
+/** Subtle badge shown on member-only courses in Admin. */
+export function AccessBadge({ visibility, className = "" }: { visibility?: CourseVisibility; className?: string }) {
+  if (visibility !== "member_only") return null;
+  return (
+    <span
+      className={`type-micro inline-flex shrink-0 items-center gap-1 rounded-sm bg-(--warning-bg) px-2 py-1 whitespace-nowrap text-(--warning) ${className}`}
+    >
+      <LockIcon size={12} />
+      Member &amp; Mentor
     </span>
   );
 }
