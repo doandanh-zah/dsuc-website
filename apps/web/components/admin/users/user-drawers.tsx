@@ -10,6 +10,7 @@ import { AlertCircleIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { TextareaField } from "@/components/ui/textarea-field";
 import { personContact, personName } from "@/lib/admin/parse";
+import { formatDateTime, formatLastSeen } from "@/lib/admin/format";
 import { POSITION_HELPER, POSITION_OPTIONS } from "@/lib/admin/positions";
 import {
   createUserPayload,
@@ -57,6 +58,9 @@ function UserHeader({ user }: { user: AdminUser }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{personName(user)}</p>
         {contact && <p className="type-code truncate text-soft">{contact}</p>}
+        <p className="type-micro truncate text-dim" title={user.last_seen_at ? formatDateTime(user.last_seen_at) : "Chưa từng đăng nhập"}>
+          Online gần nhất: {formatLastSeen(user.last_seen_at)}
+        </p>
       </div>
     </div>
   );

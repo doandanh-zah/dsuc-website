@@ -12,7 +12,7 @@ const user = (id: string, patch: Partial<AdminUser> = {}): AdminUser => ({
   id, privy_did: `did:privy:${id}`, display_name: `Thành viên ${id}`, handle: `member_${id}`,
   email: null, avatar_url: null, role: "member", position: null, department: "Media",
   status: "active", lock_reason: null, featured: false, member_number: 10,
-  created_at: "2026-11-27T00:00:00Z", ...patch,
+  created_at: "2026-11-27T00:00:00Z", last_seen_at: null, ...patch,
 });
 const departments: Department[] = [
   { key: "Media", name: "Media", lead_user_id: "lead", lead: null, member_count: 4 },

@@ -47,12 +47,26 @@ export const USER_FILTERS = [
 
 export type UserFilter = (typeof USER_FILTERS)[number]["value"];
 
+export const USER_SORTS = [
+  { value: "created_desc", label: "Mới tạo" },
+  { value: "last_seen_desc", label: "Online gần nhất" },
+] as const;
+
+export type UserSort = (typeof USER_SORTS)[number]["value"];
+
 export const USERS_PAGE_SIZE = 20;
 
-export type UserQuery = { q: string; filter: UserFilter; cursor?: string | null; limit?: number; department?: string | null };
+export type UserQuery = {
+  q: string;
+  filter: UserFilter;
+  sort?: UserSort;
+  cursor?: string | null;
+  limit?: number;
+  department?: string | null;
+};
 
 export const ADMIN_USER_PATHS = {
-  list: ({ q, filter, cursor, limit = USERS_PAGE_SIZE, department }: UserQuery) => {
+  list: ({ q, filter, sort, cursor, limit = USERS_PAGE_SIZE, department }: UserQuery) => {
     const params = new URLSearchParams();
     if (cursor) params.set("cursor", cursor);
     params.set("limit", String(limit));
@@ -61,6 +75,7 @@ export const ADMIN_USER_PATHS = {
     if (filter === "admin") params.set("admin", "true");
     if (filter === "locked") params.set("status", "locked");
     if (department) params.set("department", department);
+    if (sort) params.set("sort", sort);
     return `/admin/users?${params}`;
   },
   user: (userId: string) => `/admin/users/${encodeURIComponent(userId)}`,
@@ -81,6 +96,8 @@ export type AdminUser = AdminPerson & {
   /** Missing selection metadata keeps the homepage action unavailable. */
   featured?: boolean;
   created_at: string;
+  /** ISO 8601 UTC timestamp of the user's most recent authenticated activity; null if never signed in. */
+  last_seen_at: string | null;
 };
 
 export type AdminUserPage = { items: AdminUser[]; next_cursor: string | null; total: number | null };
@@ -128,6 +145,7 @@ export function parseAdminUser(v: unknown): AdminUser | null {
     member_number: v.member_number === null ? null : typeof v.member_number === "number" && Number.isInteger(v.member_number) && v.member_number >= 0 ? v.member_number : undefined,
     featured: v.featured === true ? true : v.featured === false && (v.status === "active" || v.status === "locked") ? false : undefined,
     created_at: created,
+    last_seen_at: timestamp(v.last_seen_at),
   };
 }
 

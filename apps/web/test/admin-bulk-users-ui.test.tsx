@@ -17,7 +17,7 @@ import { UsersAdmin } from "@/components/admin/users/users-admin";
 const user = (id: string, patch: Partial<AdminUser> = {}): AdminUser => ({
   id, privy_did: `did:privy:${id}`, display_name: `Người ${id}`, handle: `member_${id}`, email: null, avatar_url: null,
   role: "member", position: null, department: "Media", status: "active", lock_reason: null, member_number: 10, featured: false,
-  created_at: "2026-11-27T00:00:00Z", ...patch,
+  created_at: "2026-11-27T00:00:00Z", last_seen_at: null, ...patch,
 });
 let rows: AdminUser[];
 let host: HTMLDivElement;

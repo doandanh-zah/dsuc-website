@@ -36,3 +36,38 @@ export function formatDateTime(iso: string): string {
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date(iso));
 }
+
+export const RECENTLY_ONLINE_MS = 10 * 60_000;
+
+/**
+ * Relative label for `AdminUser.last_seen_at`:
+ * - null / invalid -> "Chưa từng đăng nhập"
+ * - < 5 minutes    -> "Vừa xong"
+ * - < 60 minutes   -> "X phút trước"
+ * - < 24 hours     -> "X giờ trước"
+ * - < 30 days      -> "X ngày trước"
+ * - >= 30 days     -> dd/MM/yyyy
+ */
+export function formatLastSeen(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "Chưa từng đăng nhập";
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "Chưa từng đăng nhập";
+  const ms = now.getTime() - then;
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 5) return "Vừa xong";
+  if (minutes < 60) return `${minutes} phút trước`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} ngày trước`;
+  return formatDate(iso);
+}
+
+/** True when `last_seen_at` is within the last 10 minutes (allowing 1 minute of clock skew). */
+export function isRecentlyOnline(iso: string | null | undefined, now: Date = new Date()): boolean {
+  if (!iso) return false;
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return false;
+  const ms = now.getTime() - then;
+  return ms >= -60_000 && ms < RECENTLY_ONLINE_MS;
+}

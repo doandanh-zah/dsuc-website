@@ -35,6 +35,7 @@ export type MockAdminUser = AdminPerson & {
   title?: string | null;
   bio?: string | null;
   created_at: string;
+  last_seen_at?: string | null;
   status?: "active" | "locked";
   lock_reason?: string | null;
 };
@@ -75,23 +76,36 @@ function seedUsers(): MockAdminUser[] {
     position: string | null,
     days: number,
     privy_did: string | null = `did:privy:mock-${uid}`,
-  ): MockAdminUser => ({ id: uid, privy_did, display_name, handle, email, avatar_url: null, role, department, position, created_at: ago(days * 24) });
+    lastSeenHours: number | null = privy_did ? days * 12 : null,
+  ): MockAdminUser => ({
+    id: uid,
+    privy_did,
+    display_name,
+    handle,
+    email,
+    avatar_url: null,
+    role,
+    department,
+    position,
+    created_at: ago(days * 24),
+    last_seen_at: lastSeenHours === null ? null : ago(lastSeenHours),
+  });
   return [
-    { ...u("u-khanh", "Nguyễn Gia Khánh", "giakhanh", "khanh.nguyen@dut.udn.vn", "member", "Technical", null, 0.5, null), member_number: 42, title: "Solana Builder" },
-    u("u-khoa", "Trần Minh Khoa", "minhkhoa", "khoa.tran@dut.udn.vn", "member", "Technical", "president", 400),
-    u("u-ha", "Nguyễn Thu Hà", "thuha", "ha.nguyen@dut.udn.vn", "member", "Business", "vice_president", 380),
-    u("u-duong", "Nguyễn Ánh Dương", "anhduong", "duong.nguyen@gmail.com", "member", "Technical", "corelead", 300),
-    u("u-quan", "Phạm Minh Quân", "minhquan", "quan.pham@gmail.com", "member", "Media", null, 250),
-    u("u-linh", "Võ Khánh Linh", "khanhlinh", "linh.vo@dut.udn.vn", "member", "Technical", null, 120),
-    u("u-son", "Đặng Hoài Sơn", "hoaison", "son.dang@gmail.com", "mentor", null, null, 200),
-    u("u-phuc", "Lê Hoàng Phúc", null, "phuc.le@dut.udn.vn", "community", null, null, 2),
-    u("u-loc", "Huỳnh Tấn Lộc", "tanloc", null, "community", null, null, 3),
-    u("u-mai", "Bùi Ngọc Mai", null, "mai.bui@gmail.com", "community", null, null, 5),
-    u("u-tri", "Lương Minh Trí", "minhtri", "tri.luong@gmail.com", "member", "Business", null, 10),
-    u("u-vy", "Trịnh Tường Vy", null, "vy.trinh@gmail.com", "community", null, null, 9),
-    u("u-bao", "Võ Gia Bảo", "giabao", "bao.vo@gmail.com", "member", "Business", null, 260),
-    u("u-qanh", "Đặng Quỳnh Anh", "quynhanh", "anh.dang@gmail.com", "member", "Media", "media_lead", 255),
-    u("u-nam", "Trương Văn Nam", null, "nam.truong@gmail.com", "community", null, null, 1),
+    { ...u("u-khanh", "Nguyễn Gia Khánh", "giakhanh", "khanh.nguyen@dut.udn.vn", "member", "Technical", null, 0.5, null, null), member_number: 42, title: "Solana Builder" },
+    u("u-khoa", "Trần Minh Khoa", "minhkhoa", "khoa.tran@dut.udn.vn", "member", "Technical", "president", 400, undefined, 2 / 60),
+    u("u-ha", "Nguyễn Thu Hà", "thuha", "ha.nguyen@dut.udn.vn", "member", "Business", "vice_president", 380, undefined, 0.5),
+    u("u-duong", "Nguyễn Ánh Dương", "anhduong", "duong.nguyen@gmail.com", "member", "Technical", "corelead", 300, undefined, 3),
+    u("u-quan", "Phạm Minh Quân", "minhquan", "quan.pham@gmail.com", "member", "Media", null, 250, undefined, 26),
+    u("u-linh", "Võ Khánh Linh", "khanhlinh", "linh.vo@dut.udn.vn", "member", "Technical", null, 120, undefined, 45 * 24),
+    u("u-son", "Đặng Hoài Sơn", "hoaison", "son.dang@gmail.com", "mentor", null, null, 200, undefined, 12),
+    u("u-phuc", "Lê Hoàng Phúc", null, "phuc.le@dut.udn.vn", "community", null, null, 2, undefined, 1),
+    u("u-loc", "Huỳnh Tấn Lộc", "tanloc", null, "community", null, null, 3, undefined, 18),
+    u("u-mai", "Bùi Ngọc Mai", null, "mai.bui@gmail.com", "community", null, null, 5, undefined, 72),
+    u("u-tri", "Lương Minh Trí", "minhtri", "tri.luong@gmail.com", "member", "Business", null, 10, undefined, 5),
+    u("u-vy", "Trịnh Tường Vy", null, "vy.trinh@gmail.com", "community", null, null, 9, undefined, null),
+    u("u-bao", "Võ Gia Bảo", "giabao", "bao.vo@gmail.com", "member", "Business", null, 260, undefined, 8),
+    u("u-qanh", "Đặng Quỳnh Anh", "quynhanh", "anh.dang@gmail.com", "member", "Media", "media_lead", 255, undefined, 4),
+    u("u-nam", "Trương Văn Nam", null, "nam.truong@gmail.com", "community", null, null, 1, undefined, 6),
     ...[
       "Hồ Minh Tâm", "Lý Thanh Hương", "Phan Đức Huy", "Mai Phương Thảo", "Cao Bá Long", "Đỗ Ngọc Hân",
       "Tạ Quốc Việt", "Kiều Bảo Ngọc", "Lâm Gia Huy", "Vũ Hải Yến", "Dương Minh Nhật", "Châu Kim Ngân",
@@ -307,11 +321,18 @@ function selfRow(me: Me): MockAdminUser {
     position: me.position ?? null,
     member_number: me.member_number,
     created_at: me.created_at,
+    last_seen_at: new Date().toISOString(),
   };
 }
 
 function adminUserResult(user: MockAdminUser) {
-  return { ...user, status: user.status ?? "active", member_number: user.member_number ?? null, featured: readMockFeaturedIds()?.includes(user.id) ?? false };
+  return {
+    ...user,
+    status: user.status ?? "active",
+    member_number: user.member_number ?? null,
+    last_seen_at: user.last_seen_at ?? null,
+    featured: readMockFeaturedIds()?.includes(user.id) ?? false,
+  };
 }
 
 export function readCuratedMockFeaturedMembers(me: Me) {
@@ -343,6 +364,7 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   if (pathname === "/admin/users" && method === "GET") {
     const q = fold(params.get("q") ?? "").trim();
     const role = params.get("role");
+    const sort = params.get("sort");
     const rows = all
       .filter((u) => {
         if (params.get("admin") === "true" && !isAdmin(u)) return false;
@@ -352,7 +374,17 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
         if (!q) return true;
         return fold([u.display_name, u.email, u.handle].filter(Boolean).join(" ")).includes(q);
       })
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      .sort((a, b) => {
+        if (sort === "last_seen_desc") {
+          const aSeen = a.last_seen_at ? Date.parse(a.last_seen_at) : Number.NaN;
+          const bSeen = b.last_seen_at ? Date.parse(b.last_seen_at) : Number.NaN;
+          const aValid = !Number.isNaN(aSeen);
+          const bValid = !Number.isNaN(bSeen);
+          if (aValid && bValid && bSeen !== aSeen) return bSeen - aSeen;
+          if (aValid !== bValid) return aValid ? -1 : 1;
+        }
+        return b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
+      });
     // Cursor = offset as text, like the other mock lists. Shape as in contracts/openapi.yaml.
     const offset = Math.max(0, Number(params.get("cursor")) || 0);
     const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
@@ -428,6 +460,7 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
       status: "active",
       lock_reason: null,
       created_at: new Date().toISOString(),
+      last_seen_at: null,
     };
     writeMockAdminUsers([created, ...stored]);
     if (created.position === "media_lead") {
