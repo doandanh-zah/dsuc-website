@@ -305,6 +305,13 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         json(res, 200, { user: toMe(account), isAdmin: isAdmin(account) });
         return;
       }
+      if (services.accounts.touchLastSeen) {
+        const lastSeenMs = account.last_seen_at ? new Date(account.last_seen_at).getTime() : NaN;
+        if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs >= 5 * 60 * 1000) {
+          await services.accounts.touchLastSeen(account.id).catch(() => undefined);
+          if (!active()) return;
+        }
+      }
       if (adminPath && !isAdmin(account)) {
         error(res, 403, "forbidden", "Admin access required");
         return;

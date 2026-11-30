@@ -6,11 +6,12 @@ import type { RouteDatabase } from "../../routes/types.ts";
 import { AdminInputError } from "./common.ts";
 
 export const accountColumns = `id::text,privy_did,email,handle,display_name,avatar_url,socials,solana_address,
- role,position,department,title,bio,skills,show_wallet,member_number,status,lock_reason,created_at`;
+ role,position,department,title,bio,skills,show_wallet,member_number,status,lock_reason,created_at,last_seen_at`;
 export const accountSelectColumns = `${accountColumns},EXISTS(SELECT 1 FROM departments d WHERE d.lead_user_id=users.id) AS is_department_lead`;
 export const toAdminUser = (account: Account, featured: boolean) => ({
   ...toMe(account),
   featured,
+  last_seen_at: account.last_seen_at ? new Date(account.last_seen_at).toISOString() : null,
 });
 export interface AuditEvent {
   actorId: string;
