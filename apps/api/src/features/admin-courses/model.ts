@@ -12,6 +12,8 @@ import {
 
 export const kinds = ["video", "reading", "slide", "quiz", "test"] as const;
 export type LessonKind = (typeof kinds)[number];
+export const visibilities = ["public", "member_only"] as const;
+export type CourseVisibility = (typeof visibilities)[number];
 export interface DraftLesson {
   id: string;
   title: string;
@@ -34,6 +36,7 @@ export interface CourseDraft {
   certificate: boolean;
   sequential: boolean;
   members_only: boolean;
+  visibility?: CourseVisibility;
   chapters: DraftChapter[];
 }
 export const infoFields = [
@@ -45,6 +48,7 @@ export const infoFields = [
   "certificate",
   "sequential",
   "members_only",
+  "visibility",
   "chapters",
 ] as const;
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -152,13 +156,31 @@ export function draftPatch(input: unknown): {
         break;
       case "certificate":
       case "sequential":
-      case "members_only":
         patch[key] = bool(v[key], key);
         break;
+      case "members_only":
+        patch.members_only = bool(v.members_only, "members_only");
+        break;
+      case "visibility": {
+        if (typeof v.visibility !== "string" || !visibilities.includes(v.visibility as CourseVisibility)) {
+          invalid("visibility");
+        }
+        patch.visibility = v.visibility as CourseVisibility;
+        break;
+      }
       case "chapters":
         patch.chapters = structure(v.chapters);
         break;
     }
+  }
+  if (patch.visibility !== undefined && patch.members_only !== undefined) {
+    if ((patch.visibility === "member_only") !== patch.members_only) {
+      invalid("visibility");
+    }
+  } else if (patch.visibility !== undefined) {
+    patch.members_only = patch.visibility === "member_only";
+  } else if (patch.members_only !== undefined) {
+    patch.visibility = patch.members_only ? "member_only" : "public";
   }
   return { patch, base };
 }
@@ -175,6 +197,7 @@ export function projectDraft(value: unknown): CourseDraft {
       "Course draft requires operator repair",
     );
   const v = value as CourseDraft;
+  const membersOnly = Boolean(v.members_only);
   return {
     slug: v.slug,
     title: v.title,
@@ -183,7 +206,8 @@ export function projectDraft(value: unknown): CourseDraft {
     cover_url: v.cover_url,
     certificate: v.certificate,
     sequential: v.sequential,
-    members_only: v.members_only,
+    members_only: membersOnly,
+    visibility: membersOnly ? "member_only" : "public",
     chapters: v.chapters.map((c) => ({
       id: c.id,
       title: c.title,

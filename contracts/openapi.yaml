@@ -6617,6 +6617,15 @@ components:
               type: "string"
             -
               type: "null"
+        visibility:
+          type: "string"
+          enum:
+            - "public"
+            - "member_only"
+          description: "Course access level: public (all signed-in users) or member_only (member and mentor only)."
+        access_locked:
+          type: "boolean"
+          description: "True when visibility is member_only and the current user is not an active member or mentor."
         progress:
           anyOf:
             -
@@ -6883,6 +6892,15 @@ components:
               type: "string"
             -
               type: "null"
+        visibility:
+          type: "string"
+          enum:
+            - "public"
+            - "member_only"
+          description: "Course access level: public (all signed-in users) or member_only (member and mentor only)."
+        access_locked:
+          type: "boolean"
+          description: "True when visibility is member_only and the current user is not an active member or mentor."
         progress:
           anyOf:
             -
@@ -9725,6 +9743,12 @@ components:
           type: "boolean"
         members_only:
           type: "boolean"
+        visibility:
+          type: "string"
+          enum:
+            - "public"
+            - "member_only"
+          description: "Synced with members_only (public <-> false, member_only <-> true). Follows the course draft -> publish workflow."
         chapters:
           type: "array"
           items:
@@ -9806,6 +9830,13 @@ components:
           type: "string"
         track_key:
           type: "string"
+        visibility:
+          type: "string"
+          enum:
+            - "public"
+            - "member_only"
+        members_only:
+          type: "boolean"
       required:
         - "title"
         - "slug"
@@ -9838,6 +9869,12 @@ components:
           type: "boolean"
         members_only:
           type: "boolean"
+        visibility:
+          type: "string"
+          enum:
+            - "public"
+            - "member_only"
+          description: "Synced with members_only (public <-> false, member_only <-> true). Follows the course draft -> publish workflow."
         chapters:
           type: "array"
           items:

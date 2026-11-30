@@ -85,6 +85,7 @@ const infoProps: Record<string, JsonSchema> = {
   certificate: { type: "boolean", description: "true requires exactly one visible test lesson with is_final = true at publish." },
   sequential: { type: "boolean" },
   members_only: { type: "boolean" },
+  visibility: { type: "string", enum: ["public", "member_only"], description: "Course access level: public (all signed-in users) or member_only (member & mentor only). Synced with members_only." },
   chapters: {
     type: "array", maxItems: 100,
     description: "REPLACES the whole structure. Chapter and lesson ids are client-generated UUIDs, unique within the course (one shared id space).",
@@ -258,7 +259,7 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
   },
   {
     name: "create_course", readOnly: false,
-    inputSchema: obj({ title: infoProps.title!, slug: infoProps.slug!, track_key: infoProps.track_key! }, ["title", "slug", "track_key"]),
+    inputSchema: obj({ title: infoProps.title!, slug: infoProps.slug!, track_key: infoProps.track_key!, visibility: infoProps.visibility!, members_only: infoProps.members_only! }, ["title", "slug", "track_key"]),
     description: "Create an empty draft course. Then call update_course (structure) and set_lesson_content / create_question for each lesson. Slug conflicts return slug_taken.",
     run: (ctx, a) => createCourse(ctx.db, ctx.actor, a),
   },

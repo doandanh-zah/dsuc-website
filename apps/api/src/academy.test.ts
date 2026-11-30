@@ -1057,17 +1057,24 @@ test("members-only, hidden courses, direct ID paths and account locks cannot byp
   fixture(
     t,
     async (f) => {
+      const detailLocked = await f.request(`/courses/${f.slug}`);
+      assert.equal(detailLocked.status, 200);
+      assert.equal(detailLocked.body.visibility, "member_only");
+      assert.equal(detailLocked.body.access_locked, true);
+      assert.equal(detailLocked.body.progress, null);
+      assert.ok(detailLocked.body.chapters.every((ch: { status: string }) => ch.status === "locked"));
+      const catalog = await f.request(`/courses?track=${encodeURIComponent(f.track)}`);
+      assert.equal(catalog.status, 200);
+      assert.equal(catalog.body.length, 1);
+      assert.equal(catalog.body[0].visibility, "member_only");
+      assert.equal(catalog.body[0].access_locked, true);
+      assert.equal(catalog.body[0].progress, null);
       assert.equal(
-        (await f.request(`/courses/${f.slug}`)).body.error.code,
+        (await f.request(`/lessons/${f.l1}`)).body.error.code,
         "members_only",
       );
       assert.equal(
-        (await f.request(`/courses?track=${encodeURIComponent(f.track)}`)).body
-          .length,
-        0,
-      );
-      assert.equal(
-        (await f.request(`/lessons/${f.l1}`)).body.error.code,
+        (await f.request(`/lessons/${f.l1}/complete`, "POST")).body.error.code,
         "members_only",
       );
       assert.equal(
@@ -1077,7 +1084,12 @@ test("members-only, hidden courses, direct ID paths and account locks cannot byp
       await f.pool.query("UPDATE users SET role='mentor' WHERE id=$1", [
         f.user,
       ]);
-      assert.equal((await f.request(`/courses/${f.slug}`)).status, 200);
+      const detailUnlocked = await f.request(`/courses/${f.slug}`);
+      assert.equal(detailUnlocked.status, 200);
+      assert.equal(detailUnlocked.body.visibility, "member_only");
+      assert.equal(detailUnlocked.body.access_locked, false);
+      assert.equal(detailUnlocked.body.chapters[0].status, "not_started");
+      assert.equal((await f.request(`/lessons/${f.l1}`)).status, 200);
       await f.pool.query("UPDATE courses SET status='hidden' WHERE id=$1", [
         f.course,
       ]);

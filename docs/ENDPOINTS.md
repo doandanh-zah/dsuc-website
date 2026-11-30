@@ -63,9 +63,9 @@ The directory contains only approved `member`/`mentor` profiles. Featured member
 | Method | Path | Access | Request | Response |
 |---|---|---|---|---|
 | GET | `/tracks` | Signed in | — | 200 `Track[]` |
-| GET | `/courses?limit=&status=&track=` | Signed in | Optional limit/status/track | 200 `CourseSummary[]` (superset of HOME `Course`) |
-| GET | `/courses/{slug}` | Signed in | Slug | 200 `CourseDetail`: chapters, lessons, lock state, prerequisites, certificate |
-| GET | `/lessons/{id}` | Signed in, unlocked | Lesson ID | 200 `LessonDetail`; 403 `lesson_locked` |
+| GET | `/courses?limit=&status=&track=` | Signed in | Optional limit/status/track | 200 `CourseSummary[]` (gồm cả `public` và `member_only` kèm `visibility`, `access_locked`) |
+| GET | `/courses/{slug}` | Signed in | Slug | 200 `CourseDetail`: chapters, lessons, lock state, `visibility`, `access_locked` (với `community` trên khoá `member_only`, mọi chương `status="locked"`, không lộ nội dung bài học) |
+| GET | `/lessons/{id}` | Signed in, unlocked | Lesson ID | 200 `LessonDetail`; 403 `members_only` / `lesson_locked` |
 | POST | `/lessons/{id}/answers` | Signed in, unlocked | `{question_id, answer}` | 200 `AnswerResult` (server-graded) |
 | POST | `/lessons/{id}/complete` | Signed in, unlocked | No body | 200 `{completed, course_progress}`; idempotent |
 | GET | `/tests/{id}` | Signed in, unlocked | Test ID | 200 `TestInfo`; no answers |
