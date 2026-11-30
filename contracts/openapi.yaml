@@ -1088,16 +1088,6 @@ paths:
       operationId: "adminListUsers"
       summary: "admin List Users"
       description: "Contract response matches frontend use. Authorization is enforced on the server. Supports optional query params: q, role, admin, status, department, sort (created_desc | last_seen_desc), cursor, limit."
-      parameters:
-        - name: "sort"
-          in: "query"
-          required: false
-          description: "Sort order: created_desc (default) or last_seen_desc (most recently seen first, nulls last)."
-          schema:
-            type: "string"
-            enum:
-              - "created_desc"
-              - "last_seen_desc"
       security:
         -
           privyBearer: []
@@ -1178,6 +1168,16 @@ paths:
           in: "query"
           schema:
             type: "string"
+        -
+          name: "sort"
+          in: "query"
+          required: false
+          description: "Sort order: created_desc (default) or last_seen_desc (most recently seen first, nulls last)."
+          schema:
+            type: "string"
+            enum:
+              - "created_desc"
+              - "last_seen_desc"
     post:
       tags:
         - "Admin"
