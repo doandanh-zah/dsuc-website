@@ -99,12 +99,12 @@ test("Admin email broadcasts and course-publish notifications work end-to-end on
   );
   assert.equal(migration.status, 0, `${migration.stdout}\n${migration.stderr}`);
 
-  const runtimePassword = `pw_${randomUUID().replaceAll("-", "")}`;
-  await db.query(`ALTER ROLE dsuc_api LOGIN PASSWORD '${runtimePassword}'`);
-  const runtimeUrl = new URL(url.toString());
-  runtimeUrl.username = "dsuc_api";
-  runtimeUrl.password = runtimePassword;
-  runtime = makePool(runtimeUrl.toString());
+  runtime = new pg.Pool({
+    connectionString: url.toString(),
+    options: "-c role=dsuc_api -c search_path=dsuc,pg_catalog,pg_temp",
+    max: 10,
+    connectionTimeoutMillis: 5000,
+  });
 
   const deptKey = "tech";
   await db.query("INSERT INTO departments(key, name) VALUES($1, 'Technical') ON CONFLICT DO NOTHING", [deptKey]);
