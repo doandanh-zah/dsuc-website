@@ -11,6 +11,7 @@ import {
   BookOpenIcon,
   CodeIcon,
   FileTextIcon,
+  MailIcon,
   ShieldIcon,
   SparkleIcon,
   UsersIcon,
@@ -33,6 +34,7 @@ const ICONS: Record<AdminNavItem["icon"], (props: IconProps) => React.ReactNode>
   video: VideoIcon,
   award: AwardIcon,
   sparkle: SparkleIcon,
+  mail: MailIcon,
   zap: ZapIcon,
 };
 

@@ -26,6 +26,7 @@
 import { LESSON_KINDS, type CourseVisibility, type LessonKind } from "@/lib/academy/catalog";
 import { slugify } from "@/lib/academy/lesson";
 import type { ApiFetch } from "@/lib/api/client";
+import { parsePublishEmailNotification, type CoursePublishEmailNotification } from "./emails";
 import { id, isRecord, parseList, text, timestamp } from "./parse";
 
 export type { CourseVisibility };
@@ -113,6 +114,8 @@ export type AdminCourse = {
   draft: CourseDraft;
   /** What learners see now; null while never published. */
   published: CourseDraft | null;
+  /** Optional email delivery summary returned by POST /admin/courses/:id/publish. */
+  email_notification?: CoursePublishEmailNotification;
 };
 
 export type CourseDraftPatch = Partial<CourseDraft> & { base_updated_at: string | null };
@@ -208,6 +211,7 @@ export function parseAdminCourse(v: unknown): AdminCourse | null {
   const courseId = id(v.id);
   const draft = parseCourseDraft(v.draft);
   if (!courseId || !draft) return null;
+  const emailNotification = v.email_notification == null ? null : parsePublishEmailNotification(v.email_notification);
   return {
     id: courseId,
     status: status(v.status),
@@ -218,6 +222,7 @@ export function parseAdminCourse(v: unknown): AdminCourse | null {
     pending_changes: count(v.pending_changes),
     draft,
     published: v.published == null ? null : parseCourseDraft(v.published),
+    ...(emailNotification ? { email_notification: emailNotification } : {}),
   };
 }
 
@@ -249,7 +254,15 @@ export function adminCoursesApi(fetcher: ApiFetch) {
       if (payload.visibility !== undefined) delete payload.members_only;
       return course(fetcher(ADMIN_COURSE_PATHS.course(courseId), json("PATCH", payload)));
     },
-    publish: (courseId: string) => course(fetcher(ADMIN_COURSE_PATHS.publish(courseId), { method: "POST" })),
+    publish: (courseId: string, options?: { notify_learners?: boolean }) =>
+      course(
+        fetcher(
+          ADMIN_COURSE_PATHS.publish(courseId),
+          options?.notify_learners !== undefined
+            ? json("POST", { notify_learners: options.notify_learners })
+            : { method: "POST" },
+        ),
+      ),
     unpublish: (courseId: string) => course(fetcher(ADMIN_COURSE_PATHS.unpublish(courseId), { method: "POST" })),
     remove: (courseId: string) => fetcher(ADMIN_COURSE_PATHS.course(courseId), { method: "DELETE" }).then(() => undefined),
   };

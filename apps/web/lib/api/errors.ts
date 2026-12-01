@@ -57,6 +57,11 @@ const MESSAGES: Record<string, string> = {
   invalid_cues: "Dữ liệu phụ đề không hợp lệ. Vui lòng kiểm tra mốc thời gian và nội dung cue.",
   invalid_shift: "Không thể dịch mốc thời gian vì sẽ tạo ra thời điểm âm (< 00:00).",
   reference_track_not_found: "Không tìm thấy track ngôn ngữ tham chiếu để căn mốc thời gian.",
+  email_not_configured: "Chưa cấu hình Resend trên server.",
+  admin_email_missing: "Tài khoản Admin hiện tại chưa có email để nhận mail thử.",
+  no_recipients: "Không có người nhận hợp lệ trong nhóm đã chọn.",
+  rate_limited: "Bạn vừa gửi email, vui lòng đợi một lát trước khi gửi lại.",
+  email_delivery_failed: "Không thể gửi email qua Resend. Vui lòng thử lại sau.",
 };
 
 /** Unrecognised server prose never leaks into the UI. */

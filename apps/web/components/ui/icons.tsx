@@ -488,3 +488,12 @@ export function VideoIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function MailIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2.25" y="3.75" width="13.5" height="10.5" rx="1.5" />
+      <path d="M2.75 5.25L9 9.75L15.25 5.25" />
+    </Icon>
+  );
+}

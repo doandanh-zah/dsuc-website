@@ -30,6 +30,7 @@ import {
   type CourseDraft,
   type CourseVisibility,
 } from "@/lib/admin/courses";
+import { formatPublishEmailNotice } from "@/lib/admin/emails";
 import { invalidLessonId, lessonEditPath } from "@/lib/admin/lesson-content";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { uploadImage } from "@/lib/api/upload";
@@ -71,6 +72,7 @@ export function CourseEditor() {
   const [busy, setBusy] = useState<"save" | "publish" | null>(null);
   const [confirm, setConfirm] = useState<"delete" | "unpublish" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [notifyLearners, setNotifyLearners] = useState(true);
   const [tab, setTab] = useState<Tab>("content");
   const [touched, setTouched] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -83,6 +85,7 @@ export function CourseEditor() {
         if (!alive) return;
         setCourse(c);
         setDraft(c.draft);
+        setNotifyLearners(!c.published_at);
         setTracks(t);
         setLoadError(null);
       },
@@ -147,10 +150,11 @@ export function CourseEditor() {
     try {
       const saved = await saveDraft();
       if (!saved) return;
-      const published = await api.publish(saved.id);
+      const published = await api.publish(saved.id, { notify_learners: notifyLearners });
       setCourse(published);
       setDraft(published.draft);
-      setToast("Đã xuất bản. Học viên thấy bản mới ngay.");
+      setNotifyLearners(false);
+      setToast(formatPublishEmailNotice(published.email_notification));
     } catch (e) {
       const bad = e instanceof ApiError ? invalidLessonId(e) : null;
       const lesson = bad ? draft.chapters.flatMap((c) => c.lessons).find((l) => l.id === bad) : undefined;
@@ -315,6 +319,26 @@ export function CourseEditor() {
             ]}
           />
         </div>
+      </div>
+
+      <div className="rounded-lg border border-line-subtle bg-raised px-4 py-3">
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={notifyLearners}
+            onChange={(e) => setNotifyLearners(e.target.checked)}
+            disabled={busy !== null}
+            className="mt-1 size-4 shrink-0 cursor-pointer accent-accent"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="type-label-s text-fg">Gửi email thông báo cho học viên</span>
+            <span className="type-body-s text-dim">
+              {draft.visibility === "member_only"
+                ? "Chỉ gửi tới Member & Mentor đang hoạt động có email."
+                : "Gửi tới toàn bộ tài khoản đang hoạt động có email."}
+            </span>
+          </span>
+        </label>
       </div>
 
       {problems.length > 0 && (

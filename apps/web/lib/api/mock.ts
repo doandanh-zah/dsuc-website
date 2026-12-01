@@ -28,6 +28,7 @@ import { fold } from "@/lib/members/directory";
 import { mockAdminFetch, readCuratedMockFeaturedMembers } from "./mock-admin";
 import { mockAgentConnectionsFetch, mockOAuthFetch, mockOAuthMetadataFetch } from "./mock-agent-access";
 import { mockAdminCoursesFetch } from "./mock-admin-courses";
+import { mockAdminEmailsFetch } from "./mock-admin-emails";
 import { mockExerciseApprovalsFetch } from "./mock-admin-exercise-approvals";
 import { mockAdminSubtitlesFetch } from "./mock-admin-subtitles";
 import {
@@ -391,6 +392,11 @@ async function mockFetchRaw(
     }
     if (pathname === "/admin/videos" || pathname.startsWith("/admin/videos/")) {
       return mockAdminSubtitlesFetch(method, pathname, params, init, me);
+    }
+    if (pathname === "/admin/emails" || pathname.startsWith("/admin/emails/")) {
+      const emails = mockAdminEmailsFetch(method, pathname, params, init, me);
+      if (emails === undefined) throw new ApiError(405, "method_not_allowed", "Không hỗ trợ (mock).");
+      return emails;
     }
     const awards = mockBadgeAwardsFetch(method, pathname, params, init, me);
     if (awards !== undefined || pathname.startsWith("/admin/badge-awards")) return awards;

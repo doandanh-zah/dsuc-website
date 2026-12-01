@@ -22,6 +22,7 @@ import {
 import { contentProblems, isContentKind, parseContentDraft } from "@/lib/admin/lesson-content";
 import { ApiError } from "./errors";
 import { writeAudit } from "./mock-admin";
+import { mockNotifyCoursePublished } from "./mock-admin-emails";
 import { mockLessonBody } from "./mock-academy-content";
 import { checkPublishQuestions, mockAdminQuestionTables, publishedExerciseIds } from "./mock-admin-questions";
 import { courseStatus, readCatalog, writeCatalog, type MockCatalog, type StoredCourse } from "./mock-academy-store";
@@ -370,7 +371,18 @@ function courses(method: string, pathname: string, params: URLSearchParams, init
       before: { status: courseStatus(course), ...(course.published ? draftSnapshot(course.published) : {}) },
       after: { status: "published", ...draftSnapshot(course.draft) },
     });
-    return full(published);
+    const publishInput = body(init);
+    const notifyLearners = publishInput.notify_learners === true;
+    const emailNotification = notifyLearners
+      ? mockNotifyCoursePublished(me, {
+          id: published.id,
+          slug: published.draft.slug,
+          title: published.draft.title,
+          description: published.draft.description,
+          members_only: published.draft.visibility === "member_only" || published.draft.members_only,
+        })
+      : undefined;
+    return emailNotification ? { ...full(published), email_notification: emailNotification } : full(published);
   }
 
   if (m[2] === "/unpublish" && method === "POST") {
