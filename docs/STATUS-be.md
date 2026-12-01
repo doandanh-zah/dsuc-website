@@ -1,6 +1,12 @@
 # STATUS — Backend
 
-Cập nhật 2026-11-30 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+Cập nhật 2026-12-01 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
+
+## Hệ thống gửi email qua Resend (issue #249) · 01/12/2026
+
+- Migration `20261201160000_email_broadcasts.sql` bổ sung bảng `dsuc.email_broadcasts` (49 bảng, 50 RLS policies, append-only `SELECT, INSERT` cho `dsuc_api`).
+- **Tự động khi xuất bản khoá học**: `POST /admin/courses/{id}/publish` nhận body optional `{ notify_learners?: boolean }`, gửi batch qua Resend (`/emails/batch`, 100 mail/lô) theo `visibility` (`public` → `all`, `member_only` → `members_and_mentors`) sau khi transaction publish đã commit (lỗi Resend không làm fail publish), lưu lịch sử `kind='course_published'` + trả `email_notification`.
+- **Thủ công trong Admin**: `GET /admin/emails`, `POST /admin/emails/preview`, `POST /admin/emails/send` (hỗ trợ `test_only`, 4 nhóm `audience`, template HTML DSUC escape XSS an toàn, ghi `audit_log`, rate limit nhóm `expensive`).
 
 ## Phân quyền khoá học Academy `public` vs `member_only` (issue #241) · 30/11/2026
 

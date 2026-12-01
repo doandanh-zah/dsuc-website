@@ -3183,10 +3183,20 @@ paths:
         - "Admin"
       operationId: "adminPublishCourse"
       summary: "adminPublishCourse"
-      description: "Publish immutable snapshot after validation; 422 invalid_course carries field `lessons.{lessonId}` when a visible lesson body, question, test policy or code exercise is invalid. Learners see only published, visible lessons; enforce members_only and sequential."
+      description: "Publish immutable snapshot after validation; 422 invalid_course carries field `lessons.{lessonId}` when a visible lesson body, question, test policy or code exercise is invalid. Learners see only published, visible lessons; enforce members_only and sequential. Optional body `{ notify_learners?: boolean }` sends a Resend email announcement after publish commits (delivery errors never fail publish) and attaches `email_notification`."
       security:
         -
           privyBearer: []
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                notify_learners:
+                  type: "boolean"
       responses:
         "200":
           description: "Success"
@@ -4636,6 +4646,199 @@ paths:
           "$ref": "#/components/responses/NotFound"
         "422":
           "$ref": "#/components/responses/Unprocessable"
+  "/admin/emails":
+    get:
+      tags:
+        - "Admin"
+      operationId: "adminListEmails"
+      summary: "List sent email broadcasts (manual and course_published) and Resend configuration status"
+      parameters:
+        -
+          "$ref": "#/components/parameters/Cursor"
+        -
+          "$ref": "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: "Paginated email broadcast history"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "configured"
+                  - "from_email"
+                  - "items"
+                  - "next_cursor"
+                properties:
+                  configured:
+                    type: "boolean"
+                  from_email:
+                    type: "string"
+                  items:
+                    type: "array"
+                    items:
+                      type: "object"
+                      additionalProperties: true
+                  next_cursor:
+                    type:
+                      - "string"
+                      - "null"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/emails/preview":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminPreviewEmailAudience"
+      summary: "Preview recipient count for a target email audience"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "audience"
+              properties:
+                audience:
+                  type: "string"
+                  enum:
+                    - "all"
+                    - "members_and_mentors"
+                    - "community"
+                    - "department"
+                department_key:
+                  type:
+                    - "string"
+                    - "null"
+      responses:
+        "200":
+          description: "Audience recipient estimate"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "recipient_count"
+                  - "configured"
+                properties:
+                  recipient_count:
+                    type: "integer"
+                    minimum: 0
+                  configured:
+                    type: "boolean"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/emails/send":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminSendEmailBroadcast"
+      summary: "Send a test email to current admin or a manual Resend batch broadcast"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "subject"
+                - "body_markdown"
+                - "audience"
+              properties:
+                subject:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 200
+                body_markdown:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 20000
+                cta_label:
+                  type:
+                    - "string"
+                    - "null"
+                  maxLength: 80
+                cta_url:
+                  type:
+                    - "string"
+                    - "null"
+                  format: "uri"
+                  maxLength: 2048
+                audience:
+                  type: "string"
+                  enum:
+                    - "all"
+                    - "members_and_mentors"
+                    - "community"
+                    - "department"
+                department_key:
+                  type:
+                    - "string"
+                    - "null"
+                test_only:
+                  type: "boolean"
+      responses:
+        "200":
+          description: "Delivery result and created broadcast record (null when test_only=true)"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "test_only"
+                  - "sent_to"
+                  - "broadcast"
+                properties:
+                  test_only:
+                    type: "boolean"
+                  sent_to:
+                    type:
+                      - "string"
+                      - "null"
+                  broadcast:
+                    type:
+                      - "object"
+                      - "null"
+                    additionalProperties: true
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "502":
+          description: "Resend rejected test email delivery"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: "RESEND_API_KEY not configured on server (code: email_not_configured)"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/admin/videos":
     get:
       tags:
@@ -9828,6 +10031,10 @@ components:
               "$ref": "#/components/schemas/CourseDraft"
             -
               type: "null"
+        email_notification:
+          type: "object"
+          additionalProperties: true
+          description: "Present on POST /admin/courses/{id}/publish when notify_learners=true."
       required:
         - "id"
         - "status"

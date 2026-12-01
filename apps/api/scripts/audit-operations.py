@@ -148,6 +148,9 @@ IMPLEMENTED = {
     "adminPutSubtitleImportChunk": ("apps/api/src/routes/subtitles.ts", "apps/api/src/subtitles.test.ts"),
     "adminCommitSubtitleImport": ("apps/api/src/routes/subtitles.ts", "apps/api/src/subtitles.test.ts"),
     "adminAbortSubtitleImport": ("apps/api/src/routes/subtitles.ts", "apps/api/src/subtitles.test.ts"),
+    "adminListEmails": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
+    "adminPreviewEmailAudience": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
+    "adminSendEmailBroadcast": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
 }
 
 
