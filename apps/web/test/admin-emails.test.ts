@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { adminCoursesApi, parseAdminCourse } from "@/lib/admin/courses";
+import type { ApiFetch } from "@/lib/api/client";
 import {
   ADMIN_EMAIL_PATHS,
   adminEmailsApi,
@@ -134,7 +135,7 @@ describe("admin emails parsers", () => {
 describe("adminEmailsApi paths and payloads", () => {
   it("builds list, preview, and send requests properly", async () => {
     const calls: { path: string; init?: RequestInit }[] = [];
-    const fetcher = vi.fn(async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    const fetcher: ApiFetch = async <T,>(path: string, init?: RequestInit): Promise<T> => {
       calls.push({ path, init });
       if (path.startsWith("/admin/emails?")) {
         return { configured: true, from_email: "DSUC <no-reply@dsuc.website>", items: [sampleBroadcast], next_cursor: null } as T;
@@ -146,7 +147,7 @@ describe("adminEmailsApi paths and payloads", () => {
         return { test_only: true, sent_to: "admin@dsuc.website", broadcast: null } as T;
       }
       throw new Error(`Unexpected ${path}`);
-    });
+    };
 
     const api = adminEmailsApi(fetcher);
     const list = await api.list({ cursor: "abc", limit: 10 });
@@ -179,7 +180,7 @@ describe("adminEmailsApi paths and payloads", () => {
 describe("adminCoursesApi publish with notify_learners", () => {
   it("sends notify_learners when provided and preserves email_notification on response", async () => {
     const calls: { path: string; init?: RequestInit }[] = [];
-    const fetcher = vi.fn(async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    const fetcher: ApiFetch = async <T,>(path: string, init?: RequestInit): Promise<T> => {
       calls.push({ path, init });
       return {
         id: "c-1",
@@ -213,7 +214,7 @@ describe("adminCoursesApi publish with notify_learners", () => {
           error: null,
         },
       } as T;
-    });
+    };
 
     const api = adminCoursesApi(fetcher);
     const res = await api.publish("c-1", { notify_learners: true });
