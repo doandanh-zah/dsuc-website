@@ -172,6 +172,7 @@ export function EmailsAdmin() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // Compose form state
   const [subject, setSubject] = useState("");
@@ -184,75 +185,82 @@ export function EmailsAdmin() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Audience preview state
-  const [previewCount, setPreviewCount] = useState<number | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
+  // Audience preview state keyed by request target so loading is derived without synchronous setState in useEffect
+  const [previewState, setPreviewState] = useState<{
+    key: string;
+    count: number | null;
+    error: string | null;
+  } | null>(null);
 
   // Submission & confirmation state
   const [busy, setBusy] = useState<"test" | "broadcast" | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const loadInitial = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [page, depts] = await Promise.all([
-        emailsApi.list({ signal }),
-        deptsApi.list(signal).catch(() => [] as Department[]),
-      ]);
-      if (signal?.aborted) return;
-      setConfigured(page.configured);
-      setFromEmail(page.from_email);
-      setItems(page.items);
-      setNextCursor(page.next_cursor);
-      setDepartments(depts);
-    } catch (err) {
-      if (signal?.aborted) return;
-      setLoadError(emailErrorMessage(err));
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     const controller = new AbortController();
-    void loadInitial(controller.signal);
+    Promise.all([
+      emailsApi.list({ signal: controller.signal }),
+      deptsApi.list(controller.signal).catch(() => [] as Department[]),
+    ]).then(
+      ([page, depts]) => {
+        if (controller.signal.aborted) return;
+        setConfigured(page.configured);
+        setFromEmail(page.from_email);
+        setItems(page.items);
+        setNextCursor(page.next_cursor);
+        setDepartments(depts);
+        setLoadError(null);
+        setLoading(false);
+      },
+      (err: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(emailErrorMessage(err));
+        setLoading(false);
+      },
+    );
     return () => controller.abort();
-  }, [loadInitial]);
+  }, [reloadNonce]);
+
+  const onRetryLoad = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  const previewKey =
+    audience === "department"
+      ? departmentKey
+        ? `department:${departmentKey}`
+        : null
+      : audience;
 
   // Refresh audience recipient count whenever audience or department_key changes
   useEffect(() => {
-    if (audience === "department" && !departmentKey) {
-      setPreviewCount(null);
-      setPreviewLoading(false);
-      setPreviewError(null);
-      return;
-    }
+    if (!previewKey) return;
     const controller = new AbortController();
-    setPreviewLoading(true);
-    setPreviewError(null);
     emailsApi
       .preview(
         { audience, department_key: audience === "department" ? departmentKey : null },
         controller.signal,
       )
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setPreviewCount(res.recipient_count);
-        setConfigured(res.configured);
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        setPreviewCount(null);
-        setPreviewError(emailErrorMessage(err));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setPreviewLoading(false);
-      });
+      .then(
+        (res) => {
+          if (controller.signal.aborted) return;
+          setPreviewState({ key: previewKey, count: res.recipient_count, error: null });
+          setConfigured(res.configured);
+        },
+        (err: unknown) => {
+          if (controller.signal.aborted) return;
+          setPreviewState({ key: previewKey, count: null, error: emailErrorMessage(err) });
+        },
+      );
     return () => controller.abort();
-  }, [audience, departmentKey]);
+  }, [previewKey, audience, departmentKey]);
+
+  const previewLoading = previewKey !== null && previewState?.key !== previewKey;
+  const previewCount = previewKey !== null && previewState?.key === previewKey ? previewState.count : null;
+  const previewError = previewKey !== null && previewState?.key === previewKey ? previewState.error : null;
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -607,7 +615,7 @@ export function EmailsAdmin() {
             <AlertCircleIcon size={24} className="text-danger" />
             <p className="type-body-m font-semibold text-fg">Không tải được lịch sử gửi email</p>
             <p className="type-body-s max-w-[460px] text-soft">{loadError}</p>
-            <Button variant="secondary" size="s" onClick={() => void loadInitial()}>
+            <Button variant="secondary" size="s" onClick={onRetryLoad}>
               Thử lại
             </Button>
           </div>
