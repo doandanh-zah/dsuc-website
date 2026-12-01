@@ -597,8 +597,12 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
       assert.equal((await call("/admin/courses?track=a&track=b")).status, 400);
       assert.equal((await call("/admin/courses?arbitrary=1")).status, 400);
       assert.equal(
-        (await call(`/admin/courses/${courseId}/publish`, "POST", {})).status,
+        (await call(`/admin/courses/${courseId}/unpublish`, "POST", {})).status,
         400,
+      );
+      assert.equal(
+        (await call(`/admin/courses/${courseId}/publish`, "POST", { arbitrary: 1 })).status,
+        422,
       );
       assert.equal(
         (

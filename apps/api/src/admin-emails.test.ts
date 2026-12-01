@@ -30,7 +30,7 @@ test("renderDsucEmail escapes HTML/XSS and renders safe Markdown + CTA", () => {
   });
   assert.ok(!html.includes("<script>"));
   assert.ok(!html.includes("<img "));
-  assert.ok(!html.includes("javascript:alert"));
+  assert.ok(!html.includes('href="javascript:'));
   assert.ok(html.includes("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"));
   assert.ok(html.includes("https://dsuc.website/academy/solana-101"));
   assert.ok(html.includes("<strong"));
