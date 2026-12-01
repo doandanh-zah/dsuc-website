@@ -105,6 +105,9 @@ Empty arrays are valid; Frontend hides empty landing sections. Never insert gues
 | PATCH | `/admin/tables/{table}/{id}` | Admin | Table-validated partial record | 200 `AdminRecord` + audit |
 | DELETE | `/admin/tables/{table}/{id}` | Admin | — | 204 + audit |
 | GET | `/admin/audit-log` | Admin | `cursor, limit, via_agent?, actor_user_id?, table_name?, action?, since?, until?` | 200 `AdminAuditPage` |
+| GET | `/admin/emails` | Admin | `cursor?, limit?` | 200 `{configured, from_email, items: EmailBroadcast[], next_cursor}` (lịch sử cả `manual` và `course_published`) |
+| POST | `/admin/emails/preview` | Admin | `{audience: "all"\|"members_and_mentors"\|"community"\|"department", department_key?}` | 200 `{recipient_count, configured}` |
+| POST | `/admin/emails/send` | Admin | `{subject, body_markdown, cta_label?, cta_url?, audience, department_key?, test_only?}` | 200 `{test_only, sent_to, broadcast}` (503 `email_not_configured` nếu thiếu `RESEND_API_KEY`; giới hạn rate nhóm expensive) |
 | GET / POST | `/admin/site_stats` | Admin | List / `SiteStatInput` | 200 `SiteStat[]` / 201 `SiteStat` |
 | PATCH / DELETE | `/admin/site_stats/{id}` | Admin | `SiteStatPatch` / — | 200 `SiteStat` / 204 |
 | GET / POST | `/admin/partners` | Admin | List / `PartnerInput` | 200 `Partner[]` / 201 `Partner` |

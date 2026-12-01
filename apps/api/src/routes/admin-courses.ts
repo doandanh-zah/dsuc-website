@@ -1,7 +1,10 @@
 import { isAdmin } from "../accounts.ts";
+import { notifyCoursePublished } from "../features/admin-emails/service.ts";
 import type { RouteHandler } from "./types.ts";
 import {
   AdminInputError,
+  bool,
+  object,
   opaque,
   queryFields,
   readAdminJson,
@@ -58,11 +61,15 @@ export const handleAdminCourses: RouteHandler = async (ctx) => {
     const actor = ctx.account.id;
     if (ctx.path !== "/admin/courses" || ctx.method !== "GET")
       queryFields(ctx.url.searchParams, []);
+    const isPublish = Boolean(course?.[2] === "publish");
+    const hasBody = Boolean(
+      ctx.req.headers["transfer-encoding"] ||
+        Number(ctx.req.headers["content-length"] ?? 0) > 0,
+    );
     if (
       ["DELETE", "POST"].includes(ctx.method) &&
-      (ctx.method === "DELETE" || course?.[2]) &&
-      (ctx.req.headers["transfer-encoding"] ||
-        Number(ctx.req.headers["content-length"] ?? 0) > 0)
+      (ctx.method === "DELETE" || (course?.[2] && !isPublish)) &&
+      hasBody
     )
       throw new AdminInputError(
         400,
@@ -133,13 +140,33 @@ export const handleAdminCourses: RouteHandler = async (ctx) => {
         );
     } else if (course) {
       const id = decodeURIComponent(course[1]!);
-      if (course[2])
-        ctx.send(
-          200,
-          course[2] === "publish"
-            ? await publishCourse(ctx.db, actor, id)
-            : await unpublishCourse(ctx.db, actor, id),
-        );
+      if (course[2]) {
+        if (course[2] === "publish") {
+          let notifyLearners = false;
+          if (hasBody) {
+            const raw = await readAdminJson(ctx.req);
+            const parsed = object(raw, ["notify_learners"]);
+            if (Object.hasOwn(parsed, "notify_learners")) {
+              notifyLearners = bool(parsed.notify_learners, "notify_learners");
+            }
+          }
+          const published = await publishCourse(ctx.db, actor, id);
+          if (notifyLearners && published.published) {
+            const emailNotification = await notifyCoursePublished(ctx.db, actor, {
+              id: published.id,
+              slug: published.published.slug,
+              title: published.published.title,
+              description: published.published.description,
+              members_only: published.published.members_only,
+            });
+            ctx.send(200, { ...published, email_notification: emailNotification });
+          } else {
+            ctx.send(200, published);
+          }
+        } else {
+          ctx.send(200, await unpublishCourse(ctx.db, actor, id));
+        }
+      }
       else if (ctx.method === "GET")
         ctx.send(200, await getCourse(ctx.db, actor, id));
       else if (ctx.method === "PATCH")
