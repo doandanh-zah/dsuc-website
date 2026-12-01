@@ -12,7 +12,7 @@ async function rejectsSql(client: pg.PoolClient, sql: string, values: unknown[] 
   await client.query("ROLLBACK TO SAVEPOINT expected_failure");
 }
 
-test("canonical CLI history is current; all 48 tables are private and RLS protected", async t => {
+test("canonical CLI history is current; all 49 tables are private and RLS protected", async t => {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
   const pool = makePool();
   try {
