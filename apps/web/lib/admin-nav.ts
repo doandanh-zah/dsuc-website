@@ -3,7 +3,7 @@ import { adminInternalPath } from "@/lib/admin-url";
 export type AdminNavItem = {
   href: string;
   label: string;
-  icon: "shield" | "users" | "file" | "book" | "code" | "video" | "award" | "sparkle" | "zap";
+  icon: "shield" | "users" | "file" | "book" | "code" | "video" | "award" | "sparkle" | "mail" | "zap";
   /** False while the screen is only a "Sắp có" placeholder. */
   ready: boolean;
 };
@@ -17,6 +17,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/videos", label: "Video & Phụ đề", icon: "video", ready: true },
   { href: "/admin/badges", label: "Huy hiệu", icon: "award", ready: true },
   { href: "/admin/content", label: "Nội dung trang chủ", icon: "sparkle", ready: true },
+  { href: "/admin/emails", label: "Gửi email", icon: "mail", ready: true },
   { href: "/admin/audit", label: "Audit log", icon: "file", ready: false },
   { href: "/admin/agents", label: "Kết nối agent", icon: "zap", ready: true },
 ];
