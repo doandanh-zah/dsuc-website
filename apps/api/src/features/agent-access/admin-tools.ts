@@ -24,6 +24,11 @@ import {
   saveBadge,
 } from "../admin-badges/service.ts";
 import { deleteCourse, mutateTrack, reorderTracks } from "../admin-courses/store.ts";
+import {
+  listEmailBroadcasts,
+  previewEmailAudience,
+  sendManualEmailBroadcast,
+} from "../admin-emails/service.ts";
 import { approveExercise, listExerciseApprovals, revokeExerciseApproval } from "../playground/approvals.ts";
 import { ADMIN_SCOPE } from "./config.ts";
 import type { JsonSchema } from "./schema.ts";
@@ -685,5 +690,73 @@ export const adminTools: ToolDef[] = [
       await revokeConnectionByAdmin(ctx.db, ctx.config, ctx.actor, idOf(a, "connection_id"));
       return { revoked: true };
     },
+  },
+
+  // ---------- Resend Email Broadcasts ----------
+  {
+    name: "list_email_broadcasts",
+    scope: ADMIN_SCOPE,
+    readOnly: true,
+    inputSchema: obj({
+      cursor: { type: "string", maxLength: 8192 },
+      limit: { type: "integer", minimum: 1, maximum: 50 },
+    }, []),
+    description: "List DSUC email broadcast history (both manual and course_published) along with Resend configuration status (configured, from_email) and cursor pagination.",
+    run: (ctx, a) =>
+      listEmailBroadcasts(
+        ctx.db,
+        buildParams([
+          ["cursor", a.cursor as string | undefined],
+          ["limit", a.limit as number | undefined],
+        ]),
+      ),
+  },
+  {
+    name: "preview_email_audience",
+    scope: ADMIN_SCOPE,
+    readOnly: true,
+    inputSchema: obj({
+      audience: {
+        type: "string",
+        enum: ["all", "members_and_mentors", "community", "department"],
+        description: "Target audience group of active users with valid email addresses.",
+      },
+      department_key: {
+        type: ["string", "null"],
+        maxLength: 60,
+        description: "Required when audience='department' (see list_departments).",
+      },
+    }, ["audience"]),
+    description: "Preview how many active users with valid email addresses match an audience before sending a broadcast.",
+    run: (ctx, a) => previewEmailAudience(ctx.db, ctx.actor, a),
+  },
+  {
+    name: "send_email_broadcast",
+    scope: ADMIN_SCOPE,
+    readOnly: false,
+    destructive: true,
+    expensive: true,
+    inputSchema: obj({
+      subject: { type: "string", minLength: 1, maxLength: 160, description: "Email subject line." },
+      body_markdown: { type: "string", minLength: 1, maxLength: 20000, description: "Email body in safe Markdown (paragraphs, bold/italic, lists, https links)." },
+      cta_label: { type: ["string", "null"], minLength: 1, maxLength: 60, description: "Optional button label (must be paired with cta_url)." },
+      cta_url: { type: ["string", "null"], minLength: 1, maxLength: 2048, description: "Optional https CTA button URL (must be paired with cta_label)." },
+      audience: {
+        type: "string",
+        enum: ["all", "members_and_mentors", "community", "department"],
+        description: "Target audience group of active users with valid email addresses.",
+      },
+      department_key: {
+        type: ["string", "null"],
+        maxLength: 60,
+        description: "Required when audience='department'.",
+      },
+      test_only: {
+        type: "boolean",
+        description: "When true, sends a single [TEST] email only to the granting admin's email address without logging a broadcast. Defaults to false.",
+      },
+    }, ["subject", "body_markdown", "audience"]),
+    description: "Send a DSUC email broadcast via Resend to active users matching the chosen audience (or test_only=true to send only to the granting admin). Run preview_email_audience first; rate-limited under the expensive budget and audited with via_agent.",
+    run: (ctx, a) => sendManualEmailBroadcast(ctx.db, ctx.account, a),
   },
 ];

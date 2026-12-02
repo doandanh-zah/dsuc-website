@@ -14,6 +14,7 @@ import { createRouteRegistry } from "./routes/index.ts";
 import { agentAccessConfig } from "./features/agent-access/config.ts";
 import { createAgentAccess } from "./features/agent-access/index.ts";
 import { academyTools, tools } from "./features/agent-access/tools.ts";
+import { setResendSender, type ResendEmailMessage } from "./features/admin-emails/resend.ts";
 import type { SharedRateGate } from "./shared-rate-limit.ts";
 
 const ADMIN_ORIGIN = "https://admin.dsuc.website";
@@ -703,7 +704,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
     assert.equal(list.body.result.tools.length, tools.length);
-    assert.equal(tools.length, 80);
+    assert.equal(tools.length, 83);
 
     // 1. Departments
     const dept = await call(token, "create_department", { name: "Builder" });
@@ -813,6 +814,76 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const revokedConn = await call(token, "revoke_agent_connection", { connection_id: coreleadConn.id });
     assert.equal(revokedConn.isError, false, JSON.stringify(revokedConn.data));
     assert.equal((await rpc(coreleadToken, "tools/list")).status, 401, "revoked grant dies immediately");
+
+    // 9. Resend email broadcasts via MCP (admin:write allowed, academy:write denied, audited with via_agent)
+    const academyOnly = await connect(clientId, users.admin, "academy:write");
+    const deniedEmail = await call(academyOnly.tokens.body.access_token as string, "send_email_broadcast", {
+      subject: "Denied",
+      body_markdown: "Should fail scope",
+      audience: "all",
+    });
+    assert.equal(deniedEmail.isError, true);
+    assert.equal(deniedEmail.data.error.code, "insufficient_scope");
+
+    const prevKey = process.env.RESEND_API_KEY;
+    const prevFrom = process.env.RESEND_FROM_EMAIL;
+    const sentBatches: ResendEmailMessage[][] = [];
+    try {
+      await admin.query("UPDATE users SET email='pres@dsuc.website' WHERE id=$1", [users.admin]);
+      process.env.RESEND_API_KEY = "re_mcp_test_key";
+      process.env.RESEND_FROM_EMAIL = "DSUC <noreply@dsuc.website>";
+      setResendSender(async (messages) => {
+        sentBatches.push(messages);
+        return { sent: messages.length, failed: 0 };
+      });
+
+      const preview = await call(token, "preview_email_audience", { audience: "department", department_key: dept.data.key });
+      assert.equal(preview.isError, false, JSON.stringify(preview.data));
+      assert.equal(preview.data.recipient_count, 1);
+      assert.equal(preview.data.configured, true);
+
+      const testMail = await call(token, "send_email_broadcast", {
+        subject: "MCP Test Notice",
+        body_markdown: "Hello **DSUC** from MCP",
+        audience: "all",
+        test_only: true,
+      });
+      assert.equal(testMail.isError, false, JSON.stringify(testMail.data));
+      assert.equal(testMail.data.test_only, true);
+      assert.equal(testMail.data.sent_to, "pres@dsuc.website");
+      assert.equal(sentBatches.length, 1);
+      assert.equal(sentBatches[0]![0]!.subject, "[TEST] MCP Test Notice");
+
+      sentBatches.length = 0;
+      const realMail = await call(token, "send_email_broadcast", {
+        subject: "MCP Broadcast",
+        body_markdown: "Update for Builder dept",
+        cta_label: "Open DSUC",
+        cta_url: "https://dsuc.website",
+        audience: "department",
+        department_key: dept.data.key,
+      });
+      assert.equal(realMail.isError, false, JSON.stringify(realMail.data));
+      assert.equal(realMail.data.test_only, false);
+      assert.equal(realMail.data.broadcast.status, "sent");
+      assert.equal(realMail.data.broadcast.recipient_count, 1);
+      assert.equal(sentBatches[0]!.length, 1);
+      assert.deepEqual(sentBatches[0]![0]!.to, ["agentmember@dsuc.club"]);
+
+      const history = await call(token, "list_email_broadcasts", { limit: 10 });
+      assert.equal(history.isError, false, JSON.stringify(history.data));
+      assert.equal(history.data.configured, true);
+      assert.ok(history.data.items.some((b: Json) => b.id === realMail.data.broadcast.id));
+
+      const emailAudit = await call(token, "list_audit_log", { table_name: "email_broadcasts", limit: 5 });
+      assert.ok(emailAudit.data.items.some((e: Json) => e.record_id === realMail.data.broadcast.id && e.via_agent?.client_id === clientId));
+    } finally {
+      setResendSender(null);
+      if (prevKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevKey;
+      if (prevFrom === undefined) delete process.env.RESEND_FROM_EMAIL;
+      else process.env.RESEND_FROM_EMAIL = prevFrom;
+    }
 
     // Cleanup department (clear user department first, then delete)
     assert.equal((await call(token, "update_user", { user_id: createdUser.data.id, department: null })).isError, false);

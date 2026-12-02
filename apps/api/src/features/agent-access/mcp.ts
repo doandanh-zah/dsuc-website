@@ -17,7 +17,8 @@ const academyInstructions =
 const adminInstructions =
   "Full DSUC Website Admin MCP server. You can manage everything an Admin can: Academy courses/tracks/questions/exercises/approvals, " +
   "users & pre-provisioned members (create_user by email auto-links on first Privy sign-in), role requests, departments, badges & awards, " +
-  "landing site_stats & partners, allowlisted CRUD tables, audit log, and agent connections. " +
+  "landing site_stats & partners, Resend email broadcasts (list_email_broadcasts, preview_email_audience, send_email_broadcast), " +
+  "allowlisted CRUD tables, audit log, and agent connections. " +
   "Every write enforces the granting administrator's live role/position and is audited with your client name.";
 
 function instructionsFor(scope: AgentScope): string {

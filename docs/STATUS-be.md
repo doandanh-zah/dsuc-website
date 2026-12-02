@@ -7,6 +7,7 @@ Cập nhật 2026-12-01 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHES
 - Migration `20261201160000_email_broadcasts.sql` bổ sung bảng `dsuc.email_broadcasts` (49 bảng, 50 RLS policies, append-only `SELECT, INSERT` cho `dsuc_api`).
 - **Tự động khi xuất bản khoá học**: `POST /admin/courses/{id}/publish` nhận body optional `{ notify_learners?: boolean }`, gửi batch qua Resend (`/emails/batch`, 100 mail/lô) theo `visibility` (`public` → `all`, `member_only` → `members_and_mentors`) sau khi transaction publish đã commit (lỗi Resend không làm fail publish), lưu lịch sử `kind='course_published'` + trả `email_notification`.
 - **Thủ công trong Admin**: `GET /admin/emails`, `POST /admin/emails/preview`, `POST /admin/emails/send` (hỗ trợ `test_only`, 4 nhóm `audience`, template HTML DSUC escape XSS an toàn, ghi `audit_log`, rate limit nhóm `expensive`).
+- **Remote MCP (`admin:write` / `academy:write`)**: bổ sung 3 tool Admin `list_email_broadcasts`, `preview_email_audience`, `send_email_broadcast` (ghi `audit_log` kèm `via_agent`, áp rate-limit `expensive`) và tham số tuỳ chọn `notify_learners` trên `publish_course`.
 
 ## Phân quyền khoá học Academy `public` vs `member_only` (issue #241) · 30/11/2026
 
