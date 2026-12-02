@@ -1,5 +1,5 @@
 const RESEND_BATCH_URL = "https://api.resend.com/emails/batch";
-const DEFAULT_FROM_EMAIL = "DSUC <noreply@dsuc.website>";
+const DEFAULT_FROM_EMAIL = "DUT Superteam University Club <noreply@dsuc.website>";
 const BATCH_SIZE = 100;
 const REQUEST_TIMEOUT_MS = 20_000;
 
@@ -39,7 +39,7 @@ export function escapeHtml(input: string): string {
     .replaceAll("'", "&#39;");
 }
 
-const DSUC_MARK_URL = "https://dsuc.website/dsuc-mark.png";
+const DSUC_FAVICON_URL = "https://dsuc.website/icon.png";
 const FONT_DISPLAY =
   "'Unbounded','Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const FONT_BRAND =
@@ -249,11 +249,11 @@ export function renderDsucEmail(input: {
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
                         <td valign="middle" style="padding-right:12px;">
-                          <img src="${DSUC_MARK_URL}" width="34" height="34" alt="DSUC" style="display:block;width:34px;height:34px;border-radius:6px;border:1px solid #262b38;" />
+                          <img src="${DSUC_FAVICON_URL}" width="36" height="36" alt="DUT Superteam University Club" style="display:block;width:36px;height:36px;border-radius:8px;border:1px solid #262b38;" />
                         </td>
                         <td valign="middle">
-                          <div style="font-family:${FONT_BRAND};font-size:17px;line-height:1.1;font-weight:700;letter-spacing:0.08em;color:#ffffff;">DSUC</div>
-                          <div style="margin-top:3px;font-family:${FONT_MONO};font-size:10px;line-height:1.2;letter-spacing:0.12em;text-transform:uppercase;color:#9aa3c7;">DUT SUPERTEAM UNIVERSITY CLUB</div>
+                          <div style="font-family:${FONT_BRAND};font-size:15px;line-height:1.2;font-weight:700;letter-spacing:0.02em;color:#ffffff;">DUT Superteam University Club</div>
+                          <div style="margin-top:3px;font-family:${FONT_MONO};font-size:10px;line-height:1.2;letter-spacing:0.1em;text-transform:uppercase;color:#9aa3c7;">dsuc.website</div>
                         </td>
                       </tr>
                     </table>
@@ -305,7 +305,7 @@ export function renderDsucEmail(input: {
   if (hasCta) {
     textParts.push("", `${input.ctaLabel}: ${input.ctaUrl}`);
   }
-  textParts.push("", "---", "DSUC · DUT Superteam University Club (https://dsuc.website)");
+  textParts.push("", "---", "DUT Superteam University Club (https://dsuc.website)");
 
   return { html, text: textParts.join("\n") };
 }

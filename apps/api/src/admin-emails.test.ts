@@ -35,7 +35,8 @@ test("renderDsucEmail escapes HTML/XSS and renders DSUC design system + safe Mar
   assert.ok(!html.includes('href="javascript:'));
   assert.ok(html.includes("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"));
   assert.ok(html.includes("https://dsuc.website/academy/solana-101"));
-  assert.ok(html.includes("https://dsuc.website/dsuc-mark.png"));
+  assert.ok(html.includes("https://dsuc.website/icon.png"));
+  assert.ok(html.includes("DUT Superteam University Club"));
   assert.ok(html.includes('content="light dark"'));
   assert.ok(html.includes("@media (prefers-color-scheme: dark)"));
   assert.ok(html.includes("#07090c"));
