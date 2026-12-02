@@ -53,19 +53,19 @@ function renderInlineMarkdown(escaped: string): string {
   // Safe [label](https://...) links only
   let out = escaped.replace(
     /\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,
-    '<a href="$2" style="color:#8a9bff;text-decoration:underline;text-underline-offset:3px;" target="_blank" rel="noopener noreferrer">$1</a>',
+    '<a class="dsuc-link" href="$2" style="color:#011de4;text-decoration:underline;text-underline-offset:3px;" target="_blank" rel="noopener noreferrer">$1</a>',
   );
-  // Inline code (--code-bg #0a0d12, --yellow #f9fe4d)
+  // Inline code
   out = out.replace(
     /`([^`]+)`/g,
-    `<code style="background-color:#0a0d12;border:1px solid #262b38;color:#f9fe4d;padding:2px 6px;border-radius:4px;font-family:${FONT_MONO};font-size:13px;">$1</code>`,
+    `<code class="dsuc-code" style="background-color:#f1f5f9;border:1px solid #dbe2ee;color:#0f172a;padding:2px 6px;border-radius:4px;font-family:${FONT_MONO};font-size:13px;">$1</code>`,
   );
   // Bold then italic
   out = out.replace(
     /\*\*([^*]+)\*\*/g,
-    '<strong style="color:#ffffff;font-weight:600;">$1</strong>',
+    '<strong class="dsuc-strong" style="color:#0f172a;font-weight:600;">$1</strong>',
   );
-  out = out.replace(/\*([^*]+)\*/g, '<em style="color:#dce2f8;">$1</em>');
+  out = out.replace(/\*([^*]+)\*/g, '<em class="dsuc-em" style="color:#334155;">$1</em>');
   return out;
 }
 
@@ -90,7 +90,7 @@ export function markdownToSafeHtml(markdown: string): string {
 
     if (lines.length === 1 && /^-{3,}$/.test(lines[0]!.trim())) {
       rendered.push(
-        '<hr style="border:none;border-top:1px solid #1e2330;margin:22px 0;" />',
+        '<hr class="dsuc-hr" style="border:none;border-top:1px solid #e2e8f0;margin:22px 0;" />',
       );
       continue;
     }
@@ -102,11 +102,11 @@ export function markdownToSafeHtml(markdown: string): string {
           const content = renderInlineMarkdown(
             escapeHtml(l.trim().replace(/^[-*]\s+/, "")),
           );
-          return `<li style="margin:0 0 8px 0;line-height:1.68;color:#c3cae6;">${content}</li>`;
+          return `<li class="dsuc-text" style="margin:0 0 8px 0;line-height:1.68;color:#334155;">${content}</li>`;
         })
         .join("");
       rendered.push(
-        `<ul style="margin:0 0 18px 0;padding-left:20px;color:#c3cae6;">${items}</ul>`,
+        `<ul class="dsuc-text" style="margin:0 0 18px 0;padding-left:20px;color:#334155;">${items}</ul>`,
       );
       continue;
     }
@@ -118,11 +118,11 @@ export function markdownToSafeHtml(markdown: string): string {
           const content = renderInlineMarkdown(
             escapeHtml(l.trim().replace(/^\d+\.\s+/, "")),
           );
-          return `<li style="margin:0 0 8px 0;line-height:1.68;color:#c3cae6;">${content}</li>`;
+          return `<li class="dsuc-text" style="margin:0 0 8px 0;line-height:1.68;color:#334155;">${content}</li>`;
         })
         .join("");
       rendered.push(
-        `<ol style="margin:0 0 18px 0;padding-left:22px;color:#c3cae6;">${items}</ol>`,
+        `<ol class="dsuc-text" style="margin:0 0 18px 0;padding-left:22px;color:#334155;">${items}</ol>`,
       );
       continue;
     }
@@ -135,7 +135,7 @@ export function markdownToSafeHtml(markdown: string): string {
         )
         .join("<br />");
       rendered.push(
-        `<div style="margin:0 0 18px 0;padding:12px 16px;background-color:#14171d;border-left:3px solid #f9fe4d;border-radius:0 8px 8px 0;color:#c3cae6;line-height:1.65;">${quoteHtml}</div>`,
+        `<div class="dsuc-quote" style="margin:0 0 18px 0;padding:12px 16px;background-color:#f8fafc;border-left:3px solid #011de4;border-radius:0 8px 8px 0;color:#334155;line-height:1.65;">${quoteHtml}</div>`,
       );
       continue;
     }
@@ -145,7 +145,7 @@ export function markdownToSafeHtml(markdown: string): string {
         escapeHtml(lines[0]!.trim().replace(/^#{1,3}\s+/, "")),
       );
       rendered.push(
-        `<h2 style="margin:22px 0 10px 0;font-family:${FONT_BRAND};font-size:18px;line-height:1.3;color:#ffffff;font-weight:700;letter-spacing:0.01em;">${heading}</h2>`,
+        `<h2 class="dsuc-h2" style="margin:22px 0 10px 0;font-family:${FONT_BRAND};font-size:18px;line-height:1.3;color:#0f172a;font-weight:700;letter-spacing:0.01em;">${heading}</h2>`,
       );
       continue;
     }
@@ -154,7 +154,7 @@ export function markdownToSafeHtml(markdown: string): string {
       .map((l) => renderInlineMarkdown(escapeHtml(l)))
       .join("<br />");
     rendered.push(
-      `<p style="margin:0 0 16px 0;line-height:1.7;color:#c3cae6;">${htmlLines}</p>`,
+      `<p class="dsuc-text" style="margin:0 0 16px 0;line-height:1.7;color:#334155;">${htmlLines}</p>`,
     );
   }
 
@@ -176,9 +176,9 @@ export function renderDsucEmail(input: {
   const ctaBlock = hasCta
     ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:26px 0 6px 0;">
          <tr>
-           <td align="left" bgcolor="#f9fe4d" style="border-radius:6px;background-color:#f9fe4d;">
-             <a href="${escapeHtml(input.ctaUrl!)}" target="_blank" rel="noopener noreferrer"
-                style="display:inline-block;padding:13px 26px;font-family:${FONT_MONO};font-size:13px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#000000;text-decoration:none;border-radius:6px;">
+           <td class="dsuc-cta-td" align="left" bgcolor="#07090c" style="border-radius:6px;background-color:#07090c;">
+             <a class="dsuc-cta-a" href="${escapeHtml(input.ctaUrl!)}" target="_blank" rel="noopener noreferrer"
+                style="display:inline-block;padding:13px 26px;font-family:${FONT_MONO};font-size:13px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#f9fe4d;text-decoration:none;border-radius:6px;">
                ${escapeHtml(input.ctaLabel!)} &rarr;
              </a>
            </td>
@@ -191,25 +191,58 @@ export function renderDsucEmail(input: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
-  <meta name="supported-color-schemes" content="dark" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
   <title>${safeSubject}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;500;700&family=Unbounded:wght@700&display=swap" />
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    @media (prefers-color-scheme: dark) {
+      .dsuc-bg { background-color: #07090c !important; }
+      .dsuc-card { background-color: #0e1116 !important; border-color: #262b38 !important; }
+      .dsuc-body { background-color: #0e1116 !important; color: #c3cae6 !important; }
+      .dsuc-text { color: #c3cae6 !important; }
+      .dsuc-strong, .dsuc-h2 { color: #ffffff !important; }
+      .dsuc-em { color: #dce2f8 !important; }
+      .dsuc-link { color: #8a9bff !important; }
+      .dsuc-code { background-color: #0a0d12 !important; border-color: #262b38 !important; color: #f9fe4d !important; }
+      .dsuc-quote { background-color: #14171d !important; border-left-color: #f9fe4d !important; color: #c3cae6 !important; }
+      .dsuc-hr { border-top-color: #1e2330 !important; }
+      .dsuc-cta-td { background-color: #f9fe4d !important; }
+      .dsuc-cta-a { color: #000000 !important; }
+      .dsuc-footer { background-color: #0a0d12 !important; border-top-color: #1e2330 !important; }
+      .dsuc-footer-brand { color: #ffffff !important; }
+      .dsuc-footer-link { color: #8a9bff !important; }
+      .dsuc-footer-note { color: #8790b8 !important; }
+    }
+    [data-ogsc] .dsuc-bg { background-color: #07090c !important; }
+    [data-ogsc] .dsuc-card { background-color: #0e1116 !important; border-color: #262b38 !important; }
+    [data-ogsc] .dsuc-body, [data-ogsc] .dsuc-text { color: #c3cae6 !important; }
+    [data-ogsc] .dsuc-strong, [data-ogsc] .dsuc-h2 { color: #ffffff !important; }
+    [data-ogsc] .dsuc-link { color: #8a9bff !important; }
+    [data-ogsc] .dsuc-quote { background-color: #14171d !important; border-left-color: #f9fe4d !important; color: #c3cae6 !important; }
+    [data-ogsc] .dsuc-cta-td { background-color: #f9fe4d !important; }
+    [data-ogsc] .dsuc-cta-a { color: #000000 !important; }
+    [data-ogsc] .dsuc-footer { background-color: #0a0d12 !important; border-top-color: #1e2330 !important; }
+    [data-ogsc] .dsuc-footer-brand { color: #ffffff !important; }
+    [data-ogsc] .dsuc-footer-link { color: #8a9bff !important; }
+    [data-ogsc] .dsuc-footer-note { color: #8790b8 !important; }
+  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#07090c;font-family:${FONT_SANS};color:#c3cae6;-webkit-font-smoothing:antialiased;">
+<body class="dsuc-bg" style="margin:0;padding:0;background-color:#f4f6fb;font-family:${FONT_SANS};color:#334155;-webkit-font-smoothing:antialiased;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${safePreheader}</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#07090c" style="background-color:#07090c;padding:32px 12px;">
+  <table class="dsuc-bg" role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f6fb" style="background-color:#f4f6fb;padding:32px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0e1116" style="max-width:600px;background-color:#0e1116;border:1px solid #262b38;border-radius:12px;overflow:hidden;">
+        <table class="dsuc-card" role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;border:1px solid #e2e6f0;border-radius:12px;overflow:hidden;">
           <!-- Signature DSUC gradient accent stripe (--blue -> --violet -> --yellow) -->
           <tr>
-            <td height="3" style="height:3px;line-height:3px;font-size:0;background-color:#f9fe4d;background:linear-gradient(90deg,#011de4 0%,#4b3fd1 52%,#f9fe4d 100%);">&nbsp;</td>
+            <td height="3" style="height:3px;line-height:3px;font-size:0;background-color:#011de4;background:linear-gradient(90deg,#011de4 0%,#4b3fd1 55%,#f9fe4d 100%);">&nbsp;</td>
           </tr>
-          <!-- Editorial Header -->
+          <!-- DSUC Editorial Header -->
           <tr>
-            <td style="padding:26px 32px 24px 32px;border-bottom:1px solid #1e2330;background-color:#0e1116;background:linear-gradient(145deg,#101736 0%,#0e1116 58%,#0e1116 100%);">
+            <td bgcolor="#0b0e14" style="padding:26px 32px 24px 32px;background-color:#0b0e14;background-image:linear-gradient(145deg,#101736 0%,#0b0e14 60%,#0b0e14 100%);">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="left" valign="middle">
@@ -220,13 +253,13 @@ export function renderDsucEmail(input: {
                         </td>
                         <td valign="middle">
                           <div style="font-family:${FONT_BRAND};font-size:17px;line-height:1.1;font-weight:700;letter-spacing:0.08em;color:#ffffff;">DSUC</div>
-                          <div style="margin-top:3px;font-family:${FONT_MONO};font-size:10px;line-height:1.2;letter-spacing:0.12em;text-transform:uppercase;color:#8790b8;">DUT SUPERTEAM UNIVERSITY CLUB</div>
+                          <div style="margin-top:3px;font-family:${FONT_MONO};font-size:10px;line-height:1.2;letter-spacing:0.12em;text-transform:uppercase;color:#9aa3c7;">DUT SUPERTEAM UNIVERSITY CLUB</div>
                         </td>
                       </tr>
                     </table>
                   </td>
                   <td align="right" valign="middle">
-                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid rgba(249,254,77,0.45);background-color:rgba(249,254,77,0.08);font-family:${FONT_MONO};font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#f9fe4d;white-space:nowrap;">${safeBadge}</span>
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid rgba(249,254,77,0.5);background-color:rgba(249,254,77,0.1);font-family:${FONT_MONO};font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#f9fe4d;white-space:nowrap;">${safeBadge}</span>
                   </td>
                 </tr>
               </table>
@@ -235,26 +268,26 @@ export function renderDsucEmail(input: {
           </tr>
           <!-- Body -->
           <tr>
-            <td style="padding:28px 32px 30px 32px;font-family:${FONT_SANS};font-size:15px;color:#c3cae6;">
+            <td class="dsuc-body" bgcolor="#ffffff" style="padding:28px 32px 30px 32px;background-color:#ffffff;font-family:${FONT_SANS};font-size:15px;color:#334155;">
               ${bodyHtml}
               ${ctaBlock}
             </td>
           </tr>
           <!-- Footer -->
           <tr>
-            <td bgcolor="#0a0d12" style="padding:20px 32px;border-top:1px solid #1e2330;background-color:#0a0d12;">
+            <td class="dsuc-footer" bgcolor="#f8fafc" style="padding:20px 32px;border-top:1px solid #e2e6f0;background-color:#f8fafc;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td align="left" style="font-family:${FONT_MONO};font-size:11px;line-height:1.6;letter-spacing:0.04em;color:#8790b8;">
-                    <a href="https://dsuc.website" style="color:#ffffff;text-decoration:none;font-weight:700;">DSUC.WEBSITE</a>
+                  <td align="left" style="font-family:${FONT_MONO};font-size:11px;line-height:1.6;letter-spacing:0.04em;color:#64748b;">
+                    <a class="dsuc-footer-brand" href="https://dsuc.website" style="color:#0f172a;text-decoration:none;font-weight:700;">DSUC.WEBSITE</a>
                     &nbsp;&middot;&nbsp;
-                    <a href="https://dsuc.website/academy" style="color:#8a9bff;text-decoration:none;">Academy</a>
+                    <a class="dsuc-footer-link" href="https://dsuc.website/academy" style="color:#011de4;text-decoration:none;">Academy</a>
                     &nbsp;&middot;&nbsp;
-                    <a href="https://dsuc.website/members" style="color:#8a9bff;text-decoration:none;">Members</a>
+                    <a class="dsuc-footer-link" href="https://dsuc.website/members" style="color:#011de4;text-decoration:none;">Members</a>
                   </td>
                 </tr>
                 <tr>
-                  <td align="left" style="padding-top:8px;font-family:${FONT_SANS};font-size:12px;line-height:1.5;color:#667096;">
+                  <td class="dsuc-footer-note" align="left" style="padding-top:8px;font-family:${FONT_SANS};font-size:12px;line-height:1.5;color:#64748b;">
                     DUT Superteam University Club &middot; Trường ĐH Bách Khoa – ĐH Đà Nẵng.
                   </td>
                 </tr>
