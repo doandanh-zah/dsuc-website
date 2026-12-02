@@ -7,6 +7,7 @@ import { academyContentAdapters } from "../admin-courses/table-adapter.ts";
 import {
   createCourse, getCourse, listCourses, listTracks, mutateTrack, publishCourse, saveCourse, unpublishCourse,
 } from "../admin-courses/store.ts";
+import { notifyCoursePublished } from "../admin-emails/service.ts";
 import { approvalHint, exerciseApprovalState } from "../playground/approvals.ts";
 import { ACADEMY_SCOPE, scopeAllows, type AgentAccessConfig, type AgentScope } from "./config.ts";
 import { adminTools } from "./admin-tools.ts";
@@ -377,9 +378,29 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
     },
   },
   {
-    name: "publish_course", readOnly: false, expensive: true, inputSchema: obj({ course_id: uuid("Course id.") }, ["course_id"]),
-    description: "Publish the course: validates the draft and snapshots it for learners. Fails with invalid_course (+ field) if validation fails; run validate_course first.",
-    run: (ctx, a) => publishCourse(ctx.db, ctx.actor, idOf(a, "course_id")),
+    name: "publish_course", readOnly: false, expensive: true,
+    inputSchema: obj({
+      course_id: uuid("Course id."),
+      notify_learners: {
+        type: "boolean",
+        description: "When true, sends a course-published announcement email via Resend to eligible active learners (all for public, member/mentor for member_only). Defaults to false.",
+      },
+    }, ["course_id"]),
+    description: "Publish the course: validates the draft and snapshots it for learners. Fails with invalid_course (+ field) if validation fails; run validate_course first. Optionally set notify_learners=true to email eligible active learners.",
+    run: async (ctx, a) => {
+      const published = await publishCourse(ctx.db, ctx.actor, idOf(a, "course_id"));
+      if (a.notify_learners === true && published.published) {
+        const email_notification = await notifyCoursePublished(ctx.db, ctx.actor, {
+          id: published.id,
+          slug: published.published.slug,
+          title: published.published.title,
+          description: published.published.description,
+          members_only: published.published.members_only,
+        });
+        return { ...published, email_notification };
+      }
+      return published;
+    },
   },
   {
     name: "unpublish_course", readOnly: false, inputSchema: obj({ course_id: uuid("Course id.") }, ["course_id"]),
