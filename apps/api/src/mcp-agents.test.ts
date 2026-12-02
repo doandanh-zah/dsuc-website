@@ -868,7 +868,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
       assert.equal(realMail.data.broadcast.status, "sent");
       assert.equal(realMail.data.broadcast.recipient_count, 1);
       assert.equal(sentBatches[0]!.length, 1);
-      assert.equal(sentBatches[0]![0]!.to, "agentmember@dsuc.club");
+      assert.deepEqual(sentBatches[0]![0]!.to, ["agentmember@dsuc.club"]);
 
       const history = await call(token, "list_email_broadcasts", { limit: 10 });
       assert.equal(history.isError, false, JSON.stringify(history.data));
