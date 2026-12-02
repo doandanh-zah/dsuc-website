@@ -327,6 +327,7 @@ export async function sendManualEmailBroadcast(
       bodyMarkdown,
       ctaLabel,
       ctaUrl,
+      badgeLabel: "TEST",
     });
     if (delivery.sentCount === 0) {
       throw new AdminInputError(
@@ -361,6 +362,7 @@ export async function sendManualEmailBroadcast(
     bodyMarkdown,
     ctaLabel,
     ctaUrl,
+    badgeLabel: "THÔNG BÁO",
   });
   const status = broadcastStatus(delivery.sentCount, delivery.failedCount);
 
@@ -525,6 +527,7 @@ export async function notifyCoursePublished(
       bodyMarkdown,
       ctaLabel,
       ctaUrl,
+      badgeLabel: "ACADEMY",
     });
     const status = broadcastStatus(delivery.sentCount, delivery.failedCount);
 

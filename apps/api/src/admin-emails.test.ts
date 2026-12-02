@@ -20,19 +20,27 @@ import {
 } from "./features/admin-emails/resend.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
-test("renderDsucEmail escapes HTML/XSS and renders safe Markdown + CTA", () => {
+test("renderDsucEmail escapes HTML/XSS and renders DSUC design system + safe Markdown + CTA", () => {
   const { html, text } = renderDsucEmail({
     subject: 'Thông báo <script>alert("xss")</script>',
     bodyMarkdown:
-      'Xin chào **DSUC**!\n\n- Mục 1 với <img src=x onerror=alert(1)>\n- Link [an toàn](https://dsuc.website/academy) và [xấu](javascript:alert(1))',
+      'Xin chào **DSUC**!\n\n> Ghi chú quan trọng\n\n- Mục 1 với <img src=x onerror=alert(1)>\n- Link [an toàn](https://dsuc.website/academy) và [xấu](javascript:alert(1))',
     ctaLabel: 'Xem ngay <b onclick="x">',
     ctaUrl: "https://dsuc.website/academy/solana-101",
+    badgeLabel: "ACADEMY",
   });
   assert.ok(!html.includes("<script>"));
-  assert.ok(!html.includes("<img "));
+  assert.ok(!html.includes("<img src=x"));
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
   assert.ok(!html.includes('href="javascript:'));
   assert.ok(html.includes("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"));
   assert.ok(html.includes("https://dsuc.website/academy/solana-101"));
+  assert.ok(html.includes("https://dsuc.website/dsuc-mark.png"));
+  assert.ok(html.includes("#07090c"));
+  assert.ok(html.includes("#0e1116"));
+  assert.ok(html.includes("#f9fe4d"));
+  assert.ok(html.includes("border-left:3px solid #f9fe4d"));
+  assert.ok(html.includes("ACADEMY"));
   assert.ok(html.includes("<strong"));
   assert.ok(text.includes("https://dsuc.website/academy/solana-101"));
 });
