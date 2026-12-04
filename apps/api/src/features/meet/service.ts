@@ -647,7 +647,7 @@ export async function createMeetRoom(
   input: CreateMeetRoomInput,
 ): Promise<MeetRoomDetailDto & { email_notification: MeetEmailNotification }> {
   const client = await db.connect();
-  let createdRoom: MeetRoomRow | null = null;
+  let slug = "";
   let inviteTargets: Array<{ id: string; email: string | null }> = [];
 
   try {
@@ -666,7 +666,6 @@ export async function createMeetRoom(
     );
 
     let insertedId: string | null = null;
-    let slug = "";
     for (let attempt = 0; attempt < 6; attempt++) {
       slug = generateSlug(attempt < 3 ? 8 : 10);
       await client.query("SAVEPOINT create_meet_slug");
@@ -724,7 +723,6 @@ export async function createMeetRoom(
     }
 
     await client.query("COMMIT");
-    createdRoom = await loadRoomBySlug(db, slug);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw err;
@@ -732,6 +730,7 @@ export async function createMeetRoom(
     client.release();
   }
 
+  const createdRoom = await loadRoomBySlug(db, slug);
   if (!createdRoom) {
     throw new Error("Created meet room could not be loaded");
   }
@@ -991,6 +990,19 @@ export async function getMeetRoomIcs(
 export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
   const lockClient = await db.connect();
   let acquired = false;
+  const finalizedToNotify: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    description: string | null;
+    location: string | null;
+    timezone: string;
+    finalized_start_at: string;
+    finalized_end_at: string;
+    created_by: string;
+  }> = [];
+  let deletedFinalizedCount = 0;
+  let deletedEmptyCount = 0;
 
   try {
     const lockRes = await lockClient.query<{ ok: boolean }>(
@@ -1011,7 +1023,7 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
 
     // 1. Auto-finalize open rooms past voting_deadline that have at least one valid window
     const dueRooms = (
-      await db.query<MeetRoomRow>(
+      await lockClient.query<MeetRoomRow>(
         `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.mode, r.dates,
                 r.start_minute, r.end_minute, r.slot_minutes, r.duration_minutes, r.timezone,
                 r.voting_deadline, r.is_club_visible, r.status,
@@ -1028,13 +1040,9 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
       )
     ).rows;
 
-    const finalizedSlugs: string[] = [];
-    let emailsSent = 0;
-    let emailsFailed = 0;
-
     for (const room of dueRooms) {
       const votes = (
-        await db.query<{ user_id: string; slots: string[] }>(
+        await lockClient.query<{ user_id: string; slots: string[] }>(
           "SELECT user_id::text, slots FROM meet_votes WHERE room_id = $1::uuid",
           [room.id],
         )
@@ -1042,7 +1050,7 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
       const top = computeTopWindows(room, votes, 1)[0];
       if (!top) continue;
 
-      const updated = await db.query<{ id: string }>(
+      const updated = await lockClient.query<{ id: string }>(
         `UPDATE meet_rooms
          SET status = 'finalized',
              finalized_start_at = $2::timestamptz,
@@ -1054,8 +1062,7 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
       );
       if (updated.rowCount === 0) continue;
 
-      finalizedSlugs.push(room.slug);
-      const emailRes = await sendMeetFinalizedEmails(db, {
+      finalizedToNotify.push({
         id: room.id,
         slug: room.slug,
         title: room.title,
@@ -1066,21 +1073,20 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
         finalized_end_at: top.end_at,
         created_by: room.created_by,
       });
-      emailsSent += emailRes.sent_count;
-      emailsFailed += emailRes.failed_count;
     }
 
     // 2. Auto-cleanup:
     // (a) Finalized rooms whose finalized date in Asia/Ho_Chi_Minh has completely passed
-    const deletedFinalized = await db.query(
+    const deletedFinalized = await lockClient.query(
       `DELETE FROM meet_rooms
        WHERE status = 'finalized'
          AND (finalized_end_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
              < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
     );
+    deletedFinalizedCount = deletedFinalized.rowCount ?? 0;
 
     // (b) Open rooms past voting_deadline + 24h with no votes
-    const deletedEmpty = await db.query(
+    const deletedEmpty = await lockClient.query(
       `DELETE FROM meet_rooms r
        WHERE r.status = 'open'
          AND r.voting_deadline + interval '24 hours' <= now()
@@ -1089,16 +1095,7 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
            WHERE v.room_id = r.id AND cardinality(v.slots) > 0
          )`,
     );
-
-    return {
-      skipped_locked: false,
-      finalized_count: finalizedSlugs.length,
-      finalized_slugs: finalizedSlugs,
-      deleted_finalized_count: deletedFinalized.rowCount ?? 0,
-      deleted_empty_count: deletedEmpty.rowCount ?? 0,
-      emails_sent: emailsSent,
-      emails_failed: emailsFailed,
-    };
+    deletedEmptyCount = deletedEmpty.rowCount ?? 0;
   } finally {
     if (acquired) {
       await lockClient
@@ -1107,4 +1104,22 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
     }
     lockClient.release();
   }
+
+  let emailsSent = 0;
+  let emailsFailed = 0;
+  for (const room of finalizedToNotify) {
+    const emailRes = await sendMeetFinalizedEmails(db, room);
+    emailsSent += emailRes.sent_count;
+    emailsFailed += emailRes.failed_count;
+  }
+
+  return {
+    skipped_locked: false,
+    finalized_count: finalizedToNotify.length,
+    finalized_slugs: finalizedToNotify.map((r) => r.slug),
+    deleted_finalized_count: deletedFinalizedCount,
+    deleted_empty_count: deletedEmptyCount,
+    emails_sent: emailsSent,
+    emails_failed: emailsFailed,
+  };
 }

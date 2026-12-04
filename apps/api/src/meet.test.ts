@@ -1,12 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import { createApp, type AuthServices } from "./app.ts";
 import type { Account } from "./accounts.ts";
+import { makePool } from "./db.ts";
 import { createRouteRegistry } from "./routes/index.ts";
 import { handleMeet, handleMeetPublic } from "./routes/meet.ts";
+import type { RouteDatabase } from "./routes/types.ts";
 import {
   buildGoogleCalendarUrl,
   buildIcsContent,
@@ -20,6 +25,7 @@ import {
   parseFinalizeMeetRoom,
   parsePutAvailability,
 } from "./features/meet/validation.ts";
+import { createMeetRoom, runMeetTick } from "./features/meet/service.ts";
 
 test("computeTopWindows finds consecutive duration windows and breaks ties by earliest start", () => {
   const room = {
@@ -275,4 +281,266 @@ test("Meet HTTP boundary denies community with 403 members_only and protects /in
     headers: { Authorization: "Bearer wrong-secret" },
   });
   assert.equal(tickWrong.status, 401);
+});
+
+test("createMeetRoom and runMeetTick never call db.query while holding a checked-out client (max: 1 pool safety)", async () => {
+  const creatorId = randomUUID();
+  const roomId = randomUUID();
+  let createdSlug = "";
+  let checkedOut = false;
+
+  const creator: Account = {
+    id: creatorId,
+    privy_did: "did:privy:creator",
+    email: "creator@dsuc.website",
+    handle: "creator",
+    display_name: "Creator",
+    avatar_url: null,
+    socials: null,
+    solana_address: null,
+    role: "member",
+    position: null,
+    department: null,
+    title: null,
+    bio: null,
+    skills: [],
+    show_wallet: false,
+    member_number: 1,
+    status: "active",
+    lock_reason: null,
+    created_at: new Date().toISOString(),
+  };
+
+  const runSql = async <Row extends QueryResultRow = QueryResultRow>(
+    sql: string,
+    values?: unknown[],
+  ): Promise<QueryResult<Row>> => {
+    const trimmed = sql.trim();
+    if (trimmed.startsWith("INSERT INTO meet_rooms")) {
+      createdSlug = String(values?.[0] ?? "slug1234");
+      return { rows: [{ id: roomId }], rowCount: 1 } as unknown as QueryResult<Row>;
+    }
+    if (trimmed.includes("FROM meet_rooms r") && trimmed.includes("WHERE r.slug = $1")) {
+      return {
+        rows: [
+          {
+            id: roomId,
+            slug: createdSlug,
+            title: "Sprint Sync",
+            description: null,
+            location: null,
+            mode: "day",
+            dates: ["2026-12-10"],
+            start_minute: 540,
+            end_minute: 660,
+            slot_minutes: 30,
+            duration_minutes: 60,
+            timezone: "Asia/Ho_Chi_Minh",
+            voting_deadline: new Date("2026-12-09T10:00:00.000Z"),
+            is_club_visible: false,
+            status: "open",
+            finalized_start_at: null,
+            finalized_end_at: null,
+            finalized_by: null,
+            created_by: creatorId,
+            created_by_name: "Creator",
+            created_by_handle: "creator",
+            created_by_avatar_url: null,
+            created_at: new Date("2026-12-04T10:00:00.000Z"),
+          },
+        ],
+        rowCount: 1,
+      } as unknown as QueryResult<Row>;
+    }
+    if (trimmed.includes("pg_try_advisory_lock")) {
+      return { rows: [{ ok: true }], rowCount: 1 } as unknown as QueryResult<Row>;
+    }
+    if (trimmed.includes("WHERE r.status = 'open' AND r.voting_deadline <= now()")) {
+      return {
+        rows: [
+          {
+            id: roomId,
+            slug: createdSlug || "slug1234",
+            title: "Sprint Sync",
+            description: null,
+            location: null,
+            mode: "day",
+            dates: ["2026-12-10"],
+            start_minute: 540,
+            end_minute: 660,
+            slot_minutes: 30,
+            duration_minutes: 60,
+            timezone: "Asia/Ho_Chi_Minh",
+            voting_deadline: new Date("2026-12-03T10:00:00.000Z"),
+            is_club_visible: false,
+            status: "open",
+            finalized_start_at: null,
+            finalized_end_at: null,
+            finalized_by: null,
+            created_by: creatorId,
+            created_by_name: null,
+            created_by_handle: null,
+            created_by_avatar_url: null,
+            created_at: new Date("2026-12-01T10:00:00.000Z"),
+          },
+        ],
+        rowCount: 1,
+      } as unknown as QueryResult<Row>;
+    }
+    if (trimmed.startsWith("SELECT user_id::text, slots FROM meet_votes")) {
+      return {
+        rows: [{ user_id: creatorId, slots: ["2026-12-10T09:00", "2026-12-10T09:30"] }],
+        rowCount: 1,
+      } as unknown as QueryResult<Row>;
+    }
+    if (trimmed.startsWith("UPDATE meet_rooms")) {
+      return { rows: [{ id: roomId }], rowCount: 1 } as unknown as QueryResult<Row>;
+    }
+    return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
+  };
+
+  const singleSlotDb: RouteDatabase = {
+    async query<Row extends QueryResultRow = QueryResultRow>(sql: string, values?: unknown[]) {
+      assert.equal(
+        checkedOut,
+        false,
+        `Deadlock on max:1 pool: db.query() called while a client is still checked out (${sql.slice(0, 60)})`,
+      );
+      return runSql<Row>(sql, values);
+    },
+    async connect() {
+      assert.equal(checkedOut, false, "Deadlock on max:1 pool: db.connect() called while a client is still checked out");
+      checkedOut = true;
+      return {
+        query: runSql,
+        release() {
+          checkedOut = false;
+        },
+      } as unknown as PoolClient;
+    },
+  };
+
+  const created = await createMeetRoom(singleSlotDb, creator, {
+    title: "Sprint Sync",
+    description: null,
+    location: null,
+    mode: "day",
+    dates: ["2026-12-10"],
+    start_minute: 540,
+    end_minute: 660,
+    slot_minutes: 30,
+    duration_minutes: 60,
+    timezone: "Asia/Ho_Chi_Minh",
+    voting_deadline: "2026-12-09T10:00:00.000Z",
+    is_club_visible: false,
+    invite_user_ids: [],
+    invite_department_key: null,
+    invite_all_members: false,
+  });
+  assert.equal(created.id, roomId);
+  assert.equal(checkedOut, false);
+
+  const tick = await runMeetTick(singleSlotDb);
+  assert.equal(tick.skipped_locked, false);
+  assert.equal(tick.finalized_count, 1);
+  assert.equal(checkedOut, false);
+});
+
+test("createMeetRoom and runMeetTick succeed on a real PostgreSQL makePool(url, { max: 1 })", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    t.skip("DATABASE_URL missing");
+    return;
+  }
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname),
+    "Only disposable loopback databases are permitted",
+  );
+  const admin = makePool();
+  const dbName = `meet_max1_${randomUUID().replaceAll("-", "")}`;
+  const inheritedLocale = (
+    await admin.query<{ lc_ctype: string }>(
+      "SELECT datctype AS lc_ctype FROM pg_database WHERE datname=current_database()",
+    )
+  ).rows[0]!.lc_ctype;
+  const locale = ["C", "POSIX"].includes(inheritedLocale)
+    ? process.platform === "darwin"
+      ? "en_US.UTF-8"
+      : "C.UTF-8"
+    : inheritedLocale;
+  const quotedLocale = "'" + locale.replaceAll("'", "''") + "'";
+  await admin.query(
+    `CREATE DATABASE ${dbName} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE ${quotedLocale}`,
+  );
+  url.pathname = `/${dbName}`;
+  const singlePool = makePool(url.toString(), { max: 1, connectionTimeoutMillis: 2000 });
+  try {
+    const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+    const applied = spawnSync(
+      "bash",
+      [
+        "-lc",
+        `for f in supabase/migrations/*.sql; do psql "$1" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done`,
+        "--",
+        url.toString(),
+      ],
+      { cwd: repoRoot, encoding: "utf8" },
+    );
+    assert.equal(applied.status, 0, applied.stderr);
+
+    const creatorId = randomUUID();
+    await singlePool.query(
+      `INSERT INTO dsuc.users (id, privy_did, email, handle, display_name, role, status)
+       VALUES ($1, $2, 'member@dsuc.website', 'member1', 'Member One', 'member', 'active')`,
+      [creatorId, `did:privy:${creatorId}`],
+    );
+
+    const creator: Account = {
+      id: creatorId,
+      privy_did: `did:privy:${creatorId}`,
+      email: "member@dsuc.website",
+      handle: "member1",
+      display_name: "Member One",
+      avatar_url: null,
+      socials: null,
+      solana_address: null,
+      role: "member",
+      position: null,
+      department: null,
+      title: null,
+      bio: null,
+      skills: [],
+      show_wallet: false,
+      member_number: 1,
+      status: "active",
+      lock_reason: null,
+      created_at: new Date().toISOString(),
+    };
+
+    const room = await createMeetRoom(singlePool, creator, {
+      title: "Max1 Pool Meet",
+      description: "Verify no deadlock",
+      location: "Online",
+      mode: "day",
+      dates: ["2026-12-20"],
+      start_minute: 540,
+      end_minute: 660,
+      slot_minutes: 30,
+      duration_minutes: 60,
+      timezone: "Asia/Ho_Chi_Minh",
+      voting_deadline: new Date(Date.now() + 3_600_000).toISOString(),
+      is_club_visible: true,
+      invite_user_ids: [],
+      invite_department_key: null,
+      invite_all_members: false,
+    });
+    assert.equal(room.title, "Max1 Pool Meet");
+
+    const tick = await runMeetTick(singlePool);
+    assert.equal(tick.skipped_locked, false);
+  } finally {
+    await singlePool.end();
+    await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`).catch(() => undefined);
+    await admin.end();
+  }
 });
