@@ -3,6 +3,12 @@ const DEFAULT_FROM_EMAIL = "DUT Superteam University Club <noreply@dsuc.website>
 const BATCH_SIZE = 100;
 const REQUEST_TIMEOUT_MS = 20_000;
 
+export interface ResendAttachment {
+  filename: string;
+  content: string;
+  content_type?: string;
+}
+
 export interface ResendEmailMessage {
   from: string;
   to: string[];
@@ -10,6 +16,7 @@ export interface ResendEmailMessage {
   html: string;
   text: string;
   reply_to?: string;
+  attachments?: ResendAttachment[];
 }
 
 export interface ResendBatchResult {
@@ -365,6 +372,7 @@ export async function sendViaResendBatches(input: {
   ctaLabel?: string | null;
   ctaUrl?: string | null;
   badgeLabel?: string | null;
+  attachments?: ResendAttachment[];
 }): Promise<{ sentCount: number; failedCount: number; errorSummary: string | null }> {
   const cfg = emailConfig();
   if (!cfg.configured) {
@@ -395,6 +403,7 @@ export async function sendViaResendBatches(input: {
       html,
       text,
       ...(cfg.replyTo ? { reply_to: cfg.replyTo } : {}),
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     }));
     const res = await activeSender(messages, cfg.apiKey);
     sentCount += res.sent;

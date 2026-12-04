@@ -9,7 +9,7 @@ The Vercel Function entry `apps/api/api/index.js` loads the JavaScript emitted b
 ## Rules shared by every endpoint
 
 - Request and response bodies are JSON. All authenticated requests use `Authorization: Bearer <Privy access token>`; the server verifies the token, expiry and matching Privy application. Never accept a DID, email, role, `isAdmin`, position or wallet address supplied by the client as authentication.
-- Exactly five public operations: `GET /health`, `GET /public/stats`, `GET /public/partners`, `GET /certificates/{code}`, and `GET /departments`. Every other route requires a valid token; anonymous protected calls return 401.
+- Public GET operations: `GET /health`, `GET /public/stats`, `GET /public/partners`, `GET /certificates/{code}`, `GET /departments`, and `GET /meet/rooms/{slug}/calendar.ics` (only for finalized meeting rooms, to support direct email links). Every other route requires a valid token; anonymous protected calls return 401.
 - **Admin** requires `status='active'`, `role='member'`, and **either** `position` in `president`, `vice_president`, `corelead`, `media_lead` **or** active leadership of any department (`dsuc.departments.lead_user_id = user.id`), looked up server-side. Mentors, community accounts and ordinary members receive 403. All `/admin/*` handlers reuse the same middleware. Privilege changes must be audited. (Code exercise approvals POST/DELETE on `/admin/exercise-approvals` remain restricted to `president` / `vice_president`.)
 - User-owned resources (projects, learning, attempts and certificates) must always be constrained by the token's authenticated user ID. Membership is manually approved; first login creates a `community` account. A login refresh never overwrites existing role/position.
 - Standard error envelope: `{"error":{"code":"forbidden","message":"Access denied","field":null}}` (`field` optional). Status 400 invalid syntax, 401 invalid/missing token, 403 insufficient permissions / `account_locked` / `lesson_locked`, 404 missing resource, 409 conflict, 422 invalid fields, 429 cooldown/rate limit, 500 unexpected server error. `POST /auth/session` also returns 403 `account_locked` after valid token verification for locked users; a locked account is not an expired token. Never leak secrets, private answer keys, or user data. The `/tests/*` 429 responses include `Retry-After` when relevant.
@@ -261,6 +261,23 @@ Tài nguyên video dùng chung (`video_assets`) và phụ đề nhiều ngôn ng
 | PUT | `/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}/chunks/{chunkIndex}` | Admin | Tải 1 chunk (idempotent theo `(sessionId, chunkIndex)`). |
 | POST | `/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}/commit` | Admin | Ghép chunk, parse/validate và ghi nguyên tử vào draft. |
 | DELETE | `/admin/videos/{id}/subtitles/{lang}/imports/{sessionId}` | Admin | Huỷ phiên import và xoá các chunk tạm. |
+
+## DSUC Meet — Hẹn lịch họp (issue #256)
+
+Tính năng chọn khung giờ rảnh kiểu When2Meet dành riêng cho **Member & Mentor** (`status = 'active'` và `role ∈ {'member', 'mentor'}`). Tài khoản `community` nhận `403 members_only`. Riêng `GET /meet/rooms/{slug}/calendar.ics` là public GET (chỉ trả file khi room đã `finalized`, trả `409 room_not_finalized` nếu còn `open`) để mở trực tiếp từ email.
+
+| Method | Path | Access | Request | Response |
+|---|---|---|---|---|
+| GET | `/meet/rooms` | Member / Mentor | — | 200 `MeetRoomSummary[]`: room mình tạo, được mời, hoặc `is_club_visible = true` |
+| POST | `/meet/rooms` | Member / Mentor | `MeetRoomCreateInput` (`title`, `mode`, `dates` 1–31 ngày, `start_minute`, `end_minute`, `slot_minutes?` 15/30/60 mặc định 30, `duration_minutes`, `timezone?` mặc định `Asia/Ho_Chi_Minh`, `voting_deadline`, `is_club_visible?`, `invite_user_ids?`, `invite_department_key?`, `invite_all_members?`) | 201 `MeetRoomDetail` + `email_notification`; gửi email Resend mời chọn lịch kèm link `https://dsuc.website/meet/{slug}` (lỗi Resend không làm fail tạo room) |
+| GET | `/meet/rooms/{slug}` | Member / Mentor | Slug | 200 `MeetRoomDetail`: thông tin room, `invites[]`, `votes[]` (kèm `display_name`, `handle`, `avatar_url`), `my_slots[]`, `top_windows[]` (tối đa 10 khung giờ liên tiếp đủ `duration_minutes` xếp theo đông người rảnh nhất → sớm nhất), `google_calendar_url` & `ics_path` khi `finalized` |
+| POST | `/meet/rooms/{slug}/invites` | Chủ room | `MeetInvitesAddInput` (`invite_user_ids?`, `invite_department_key?`, `invite_all_members?`) | 200 `{added_count, invites, email_notification}`; chỉ gửi email Resend cho người mới được thêm |
+| PUT | `/meet/rooms/{slug}/availability` | Member / Mentor | `{slots: string[]}` (`YYYY-MM-DDTHH:mm` khớp lưới room) | 200 `MeetRoomDetail`; `409 room_finalized` nếu đã chốt, `409 voting_closed` nếu quá `voting_deadline`, `422 invalid_slot` nếu slot ngoài lưới |
+| POST | `/meet/rooms/{slug}/finalize` | Chủ room | `{start_at?, end_at?}` (bỏ trống → chọn `top_windows[0]`, trả `409 no_votes_available` nếu chưa có vote) | 200 `MeetRoomDetail` + `email_notification`; gửi email Resend đính kèm `.ics` + link Google Calendar cho toàn bộ người được mời, người đã vote & chủ room |
+| DELETE | `/meet/rooms/{slug}` | Chủ room | — | 204 (cascade xoá `meet_invites` và `meet_votes`) |
+| GET | `/meet/rooms/{slug}/calendar.ics` | Public (khi `finalized`) | Slug | 200 `text/calendar; charset=utf-8` (RFC 5545); `409 room_not_finalized` nếu còn `open` |
+| POST | `/internal/meet/tick` | Cron (`Bearer MEET_CRON_SECRET` / `CRON_SECRET`) | — | 200 `MeetTickReport`; chạy mỗi 15 phút qua Vercel Schedules (`Asia/Ho_Chi_Minh`): auto-finalize room `open` quá `voting_deadline` (gửi mail `.ics` + Google Calendar) và xoá hẳn room đã qua hết ngày chốt lịch (`Asia/Ho_Chi_Minh`) hoặc quá `voting_deadline + 24h` mà không có vote nào |
+
 
 
 

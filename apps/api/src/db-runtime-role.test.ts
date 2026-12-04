@@ -109,7 +109,7 @@ test("Data API identities gain no runtime membership, policies or grants", async
   const pool = makePool();
   try {
     const tables = (await pool.query("SELECT c.oid, c.relname, c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dsuc' AND c.relkind='r'")).rows;
-    assert.equal(tables.length, 49);
+    assert.equal(tables.length, 52);
     assert.ok(tables.every(table => table.relrowsecurity));
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal((await pool.query("SELECT pg_has_role($1,'dsuc_api','MEMBER') AS member", [role])).rows[0].member, false);

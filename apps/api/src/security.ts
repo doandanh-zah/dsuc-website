@@ -24,7 +24,8 @@ const publicPaths = new Set([
 export function isPublicGet(path: string, method: string | undefined): boolean {
   if (method !== "GET") return false;
   if (publicPaths.has(path)) return true;
-  return /^\/certificates\/[^/]+$/.test(path);
+  if (/^\/certificates\/[^/]+$/.test(path)) return true;
+  return /^\/meet\/rooms\/[^/]+\/calendar\.ics$/.test(path);
 }
 
 /** Ordinary answer/autosave/profile writes use the account budget, not this costly-work bucket. */
