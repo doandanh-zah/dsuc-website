@@ -15,3 +15,11 @@ export function isAdmin(me: RoleInfo): boolean {
 export function isMemberOrMentor(me: RoleInfo): boolean {
   return me?.role === "member" || me?.role === "mentor";
 }
+
+export function canAccessMeet(
+  me: { role: Me["role"]; status?: Me["status"] } | null | undefined,
+): boolean {
+  if (!me) return false;
+  if (me.status && me.status !== "active") return false;
+  return me.role === "member" || me.role === "mentor";
+}

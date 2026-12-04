@@ -62,6 +62,7 @@ const MESSAGES: Record<string, string> = {
   no_recipients: "Không có người nhận hợp lệ trong nhóm đã chọn.",
   rate_limited: "Bạn vừa gửi email, vui lòng đợi một lát trước khi gửi lại.",
   email_delivery_failed: "Không thể gửi email qua Resend. Vui lòng thử lại sau.",
+  no_votes_available: "Chưa có ai chọn khung giờ rảnh nên chưa thể chốt lịch.",
 };
 
 /** Unrecognised server prose never leaks into the UI. */
