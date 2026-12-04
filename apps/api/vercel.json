@@ -21,6 +21,12 @@
       "timezone": "Asia/Ho_Chi_Minh",
       "path": "/internal/social/publish",
       "requestMethod": "POST"
+    },
+    "meet-tick": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "path": "/internal/meet/tick",
+      "requestMethod": "POST"
     }
   }
 }
