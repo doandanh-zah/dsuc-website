@@ -1,0 +1,315 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/lib/i18n";
+import { ApiError } from "@/lib/api/errors";
+import type { Me } from "@/lib/api/types";
+import type { MeetRoomActionResponse, MeetRoomDetail, MeetRoomSummary } from "@/lib/meet/api";
+
+const mocks = vi.hoisted(() => ({
+  me: null as Me | null,
+  meLoading: false,
+  push: vi.fn(),
+  listRooms: vi.fn<() => Promise<MeetRoomSummary[]>>(),
+  getRoom: vi.fn<(slug: string) => Promise<MeetRoomDetail>>(),
+  putAvailability: vi.fn<(slug: string, slots: string[]) => Promise<MeetRoomDetail>>(),
+  finalizeRoom: vi.fn<(slug: string, input?: { start_at?: string | null; end_at?: string | null }) => Promise<MeetRoomActionResponse>>(),
+  deleteRoom: vi.fn<(slug: string) => Promise<void>>(),
+  addInvites: vi.fn(),
+  createRoom: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
+  usePathname: () => "/meet",
+}));
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("@/lib/api/use-me", () => ({
+  useMe: () => ({ me: mocks.me, isAdmin: false, loading: mocks.meLoading, error: null, refresh: vi.fn() }),
+}));
+
+vi.mock("@/lib/meet/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/meet/api")>("@/lib/meet/api");
+  return {
+    ...actual,
+    meetApi: {
+      listRooms: () => mocks.listRooms(),
+      getRoom: (slug: string) => mocks.getRoom(slug),
+      putAvailability: (slug: string, slots: string[]) => mocks.putAvailability(slug, slots),
+      finalizeRoom: (slug: string, input?: { start_at?: string | null; end_at?: string | null }) =>
+        mocks.finalizeRoom(slug, input),
+      deleteRoom: (slug: string) => mocks.deleteRoom(slug),
+      addInvites: (...args: unknown[]) => mocks.addInvites(...args),
+      createRoom: (...args: unknown[]) => mocks.createRoom(...args),
+    },
+  };
+});
+
+import { MeetListView } from "@/components/meet/meet-list-view";
+import { MeetRoomView } from "@/components/meet/meet-room-view";
+
+const memberMe: Me = {
+  id: "11111111-1111-4111-8111-111111111111",
+  privy_did: "did:privy:member",
+  email: "member@dsuc.website",
+  handle: "member_one",
+  display_name: "Nguyễn Văn A",
+  avatar_url: null,
+  socials: null,
+  solana_address: null,
+  role: "member",
+  position: null,
+  department: "tech",
+  title: null,
+  bio: null,
+  skills: [],
+  show_wallet: false,
+  member_number: 1,
+  created_at: "2026-01-01T00:00:00.000Z",
+  status: "active",
+};
+
+const openSummary: MeetRoomSummary = {
+  id: "aaaa1111-1111-4111-8111-111111111111",
+  slug: "hop-ky-thuat",
+  title: "Họp Ban Kỹ thuật",
+  description: "Chốt sprint tuần này",
+  location: "Google Meet",
+  mode: "week",
+  dates: ["2026-12-20"],
+  start_minute: 540,
+  end_minute: 660,
+  slot_minutes: 30,
+  duration_minutes: 60,
+  timezone: "Asia/Ho_Chi_Minh",
+  voting_deadline: "2027-01-01T12:00:00.000Z",
+  is_club_visible: true,
+  status: "open",
+  finalized_start_at: null,
+  finalized_end_at: null,
+  finalized_by: null,
+  created_by: memberMe.id,
+  created_by_name: memberMe.display_name,
+  created_by_handle: memberMe.handle,
+  created_by_avatar_url: null,
+  created_at: "2026-12-01T00:00:00.000Z",
+  invite_count: 2,
+  voter_count: 1,
+  has_voted: false,
+  is_creator: true,
+  is_invited: true,
+  google_calendar_url: null,
+  ics_path: null,
+};
+
+const finalizedSummary: MeetRoomSummary = {
+  ...openSummary,
+  id: "bbbb2222-2222-4222-8222-222222222222",
+  slug: "hop-da-chot",
+  title: "Họp Đã Chốt",
+  status: "finalized",
+  has_voted: true,
+  finalized_start_at: "2026-12-20T02:00:00.000Z",
+  finalized_end_at: "2026-12-20T03:00:00.000Z",
+  finalized_by: memberMe.id,
+  google_calendar_url: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+  ics_path: "/meet/rooms/hop-da-chot/calendar.ics",
+};
+
+const openDetail: MeetRoomDetail = {
+  ...openSummary,
+  invites: [
+    {
+      user_id: memberMe.id,
+      display_name: "Nguyễn Văn A",
+      handle: "member_one",
+      avatar_url: null,
+      role: "member",
+      department: "tech",
+      notified_at: "2026-12-01T00:00:00.000Z",
+      created_at: "2026-12-01T00:00:00.000Z",
+    },
+  ],
+  votes: [
+    {
+      user_id: "33333333-3333-4333-8333-333333333333",
+      display_name: "Trần Thị B",
+      handle: "tran_b",
+      avatar_url: null,
+      slots: ["2026-12-20T09:00", "2026-12-20T09:30"],
+      updated_at: "2026-12-02T00:00:00.000Z",
+    },
+  ],
+  my_slots: [],
+  top_windows: [
+    {
+      start_at: "2026-12-20T02:00:00.000Z",
+      end_at: "2026-12-20T03:00:00.000Z",
+      start_slot: "2026-12-20T09:00",
+      end_slot: "2026-12-20T10:00",
+      date: "2026-12-20",
+      available_count: 1,
+      available_user_ids: ["33333333-3333-4333-8333-333333333333"],
+    },
+  ],
+};
+
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute("open");
+  };
+  mocks.me = memberMe;
+  mocks.meLoading = false;
+  mocks.push.mockReset();
+  mocks.listRooms.mockReset();
+  mocks.getRoom.mockReset();
+  mocks.putAvailability.mockReset();
+  mocks.finalizeRoom.mockReset();
+  mocks.deleteRoom.mockReset();
+  sessionStorage.clear();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+async function render(node: ReactNode) {
+  await act(async () => {
+    root.render(<LocaleProvider initialLocale="vi">{node}</LocaleProvider>);
+  });
+}
+
+describe("DSUC Meet UI", () => {
+  it("renders Member & Mentor locked screen for community users without calling API", async () => {
+    mocks.me = { ...memberMe, role: "community" };
+    await render(<MeetListView />);
+    expect(host.textContent).toContain("Chỉ dành cho Member & Mentor DSUC");
+    expect(host.querySelector('a[href="/apply"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/"]')).not.toBeNull();
+    expect(mocks.listRooms).not.toHaveBeenCalled();
+  });
+
+  it("filters open and finalized rooms and shows calendar links on finalized cards", async () => {
+    mocks.listRooms.mockResolvedValue([openSummary, finalizedSummary]);
+    await render(<MeetListView />);
+
+    expect(host.textContent).toContain("Họp Ban Kỹ thuật");
+    expect(host.textContent).toContain("Họp Đã Chốt");
+    expect(host.querySelector('a[href*="calendar.google.com"]')).not.toBeNull();
+    expect(host.querySelector('a[href$="/meet/rooms/hop-da-chot/calendar.ics"]')).not.toBeNull();
+
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')];
+    const openTab = tabs.find((b) => b.textContent?.includes("Đang mở"));
+    await act(async () => {
+      openTab?.click();
+    });
+    expect(host.textContent).toContain("Họp Ban Kỹ thuật");
+    expect(host.textContent).not.toContain("Họp Đã Chốt");
+  });
+
+  it("allows selecting slots and saving availability on MeetRoomView", async () => {
+    mocks.getRoom.mockResolvedValue(openDetail);
+    mocks.putAvailability.mockResolvedValue({
+      ...openDetail,
+      has_voted: true,
+      voter_count: 2,
+      my_slots: ["2026-12-20T09:00"],
+    });
+
+    await render(<MeetRoomView slug="hop-ky-thuat" />);
+    expect(host.textContent).toContain("Họp Ban Kỹ thuật");
+
+    const slotBtn = host.querySelector<HTMLButtonElement>('button[aria-label*="09:00"]');
+    expect(slotBtn).not.toBeNull();
+    await act(async () => {
+      slotBtn?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      window.dispatchEvent(new MouseEvent("pointerup"));
+    });
+
+    const saveBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Lưu lịch rảnh"),
+    );
+    expect(saveBtn).not.toBeNull();
+    await act(async () => {
+      saveBtn?.click();
+    });
+
+    expect(mocks.putAvailability).toHaveBeenCalledWith("hop-ky-thuat", ["2026-12-20T09:00"]);
+    expect(host.textContent).toContain("Đã lưu lịch rảnh của bạn.");
+  });
+
+  it("handles creator finalize, 409 no_votes_available error, and delete navigation", async () => {
+    mocks.getRoom.mockResolvedValue(openDetail);
+    mocks.finalizeRoom.mockRejectedValueOnce(
+      new ApiError(409, "no_votes_available", "Chưa có ai chọn khung giờ rảnh nên chưa thể chốt lịch."),
+    );
+    mocks.deleteRoom.mockResolvedValue(undefined);
+
+    await render(<MeetRoomView slug="hop-ky-thuat" />);
+
+    const finalizeTrigger = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Chốt lịch sớm"),
+    );
+    await act(async () => {
+      finalizeTrigger?.click();
+    });
+
+    const confirmFinalize = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Xác nhận chốt lịch"),
+    );
+    await act(async () => {
+      confirmFinalize?.click();
+    });
+
+    expect(host.textContent).toContain("Chưa có ai chọn khung giờ rảnh nên chưa thể chốt lịch.");
+
+    // Now test delete flow
+    const deleteTrigger = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Xoá phòng"),
+    );
+    await act(async () => {
+      deleteTrigger?.click();
+    });
+
+    const dialogButtons = [...host.querySelectorAll<HTMLButtonElement>("dialog[open] button")];
+    const confirmDelete = dialogButtons.find((b) => b.textContent?.trim() === "Xoá phòng");
+    await act(async () => {
+      confirmDelete?.click();
+    });
+
+    expect(mocks.deleteRoom).toHaveBeenCalledWith("hop-ky-thuat");
+    expect(mocks.push).toHaveBeenCalledWith("/meet");
+  });
+
+  it("renders finalized banner with Google Calendar and .ics links", async () => {
+    mocks.getRoom.mockResolvedValue({
+      ...openDetail,
+      ...finalizedSummary,
+    });
+
+    await render(<MeetRoomView slug="hop-da-chot" />);
+    expect(host.textContent).toContain("Lịch họp chính thức đã được chốt");
+    expect(host.querySelector('a[href*="calendar.google.com"]')).not.toBeNull();
+    expect(host.querySelector('a[href$="/meet/rooms/hop-da-chot/calendar.ics"]')).not.toBeNull();
+  });
+});

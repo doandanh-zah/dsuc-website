@@ -42,6 +42,7 @@ import {
 import { mockSampleCertificate } from "./mock-certificates";
 import { mockBadgeAwardsFetch } from "./mock-badge-awards";
 import { mockBadgesAdminFetch, mockMemberBadges, mockMyBadges } from "./mock-badges";
+import { mockMeetFetch } from "./mock-meet";
 import { mockPlaygroundFetch } from "./mock-playground";
 import {
   MOCK_BADGES,
@@ -323,6 +324,13 @@ async function mockFetchRaw(
   if (pathname === "/me/projects" || pathname.startsWith("/me/projects/")) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
     return mockCollection(MOCK_PROJECTS_STORAGE_KEY, method, pathname.slice("/me/projects".length), init);
+  }
+
+  // DSUC Meet availability scheduler (/meet/rooms*).
+  if (pathname === "/meet/rooms" || pathname.startsWith("/meet/rooms/")) {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    const result = mockMeetFetch(method, pathname, init, mockMe(identity));
+    if (result !== undefined) return result;
   }
 
   // Member directory: members and mentors only; cursor is an offset in mock mode.

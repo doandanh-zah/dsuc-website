@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useMe } from "@/lib/api/use-me";
+import { canAccessMeet } from "@/lib/auth/roles";
 import { useLocale } from "@/lib/i18n";
 import { getMemberNav } from "@/lib/i18n/common";
 import { EMPTY_HOME_CONTENT, loadHomeContent, type HomeContent } from "@/lib/landing/home-content";
@@ -37,7 +39,12 @@ export function useHomeContent(): HomeContent {
 export function useMemberHomeNav() {
   const { stats, partners } = useHomeContent();
   const { locale } = useLocale();
-  return getMemberNav(locale, { stats: stats.length > 0, partners: partners.length > 0 });
+  const { me } = useMe();
+  return getMemberNav(locale, {
+    stats: stats.length > 0,
+    partners: partners.length > 0,
+    meet: canAccessMeet(me),
+  });
 }
 
 /** In-page links, including "Tác động" / "Đối tác" only while those sections are shown. */

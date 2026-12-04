@@ -26,6 +26,7 @@ export type CommonCopy = {
     home: string;
     academy: string;
     members: string;
+    meet: string;
     myProfile: string;
     event: string;
     hackathon: string;
@@ -88,6 +89,7 @@ const VI: CommonCopy = {
     home: "Trang chủ",
     academy: "Academy",
     members: "Members",
+    meet: "Hẹn lịch họp",
     myProfile: "Hồ sơ của tôi",
     event: "Event",
     hackathon: "Hackathon",
@@ -153,6 +155,7 @@ const EN: CommonCopy = {
     home: "Home",
     academy: "Academy",
     members: "Members",
+    meet: "Meet",
     myProfile: "My profile",
     event: "Events",
     hackathon: "Hackathon",
@@ -199,13 +202,17 @@ export function getCommonCopy(locale: Locale): CommonCopy {
   return locale === "en" ? EN : VI;
 }
 
-export function getMemberNav(locale: Locale, sections?: { stats: boolean; partners: boolean }) {
+export function getMemberNav(
+  locale: Locale,
+  sections?: { stats?: boolean; partners?: boolean; meet?: boolean },
+) {
   const c = getCommonCopy(locale).nav;
   const optional = getLandingCopy(locale).sections;
   return [
     { href: "/", label: c.home },
     { href: "/academy", label: c.academy },
     { href: "/members", label: c.members },
+    ...(sections?.meet ? [{ href: "/meet", label: c.meet }] : []),
     { href: "/profile", label: c.myProfile },
     ...(sections?.stats ? [{ href: "#tac-dong", label: optional.impact }] : []),
     ...(sections?.partners ? [{ href: "#doi-tac", label: optional.partners }] : []),
