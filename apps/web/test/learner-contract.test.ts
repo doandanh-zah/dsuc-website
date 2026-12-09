@@ -127,4 +127,101 @@ describe("learner API contract", () => {
       await mockFetch("/lessons/l-2-2/subtitles?video_asset_id=11111111-1111-4111-8111-111111111102", undefined, identity),
     );
   });
+
+  it("validates Meet allOf schemas (MeetRoomDetail and MeetRoomActionResponse) while rejecting unknown properties", () => {
+    const summary = {
+      id: "aaaa1111-1111-4111-8111-111111111111",
+      slug: "abc12345",
+      title: "Họp Ban Kỹ thuật",
+      description: "Chốt sprint tuần này",
+      location: "Google Meet",
+      mode: "week",
+      dates: ["2026-12-20"],
+      start_minute: 540,
+      end_minute: 660,
+      slot_minutes: 30,
+      duration_minutes: 60,
+      timezone: "Asia/Ho_Chi_Minh",
+      voting_deadline: "2027-01-01T12:00:00.000Z",
+      is_club_visible: true,
+      status: "open",
+      finalized_start_at: null,
+      finalized_end_at: null,
+      finalized_by: null,
+      created_by: "11111111-1111-4111-8111-111111111111",
+      created_by_name: "Nguyễn Văn A",
+      created_by_handle: "member_one",
+      created_by_avatar_url: null,
+      created_at: "2026-12-01T00:00:00.000Z",
+      invite_count: 1,
+      voter_count: 1,
+      has_voted: true,
+      is_creator: true,
+      is_invited: true,
+      google_calendar_url: null,
+      ics_path: null,
+    };
+
+    const detail = {
+      ...summary,
+      invites: [
+        {
+          user_id: "11111111-1111-4111-8111-111111111111",
+          display_name: "Nguyễn Văn A",
+          handle: "member_one",
+          avatar_url: null,
+          role: "member",
+          department: "tech",
+          notified_at: "2026-12-01T00:00:00.000Z",
+          created_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      votes: [
+        {
+          user_id: "11111111-1111-4111-8111-111111111111",
+          display_name: "Nguyễn Văn A",
+          handle: "member_one",
+          avatar_url: null,
+          slots: ["2026-12-20T09:00", "2026-12-20T09:30"],
+          updated_at: "2026-12-02T00:00:00.000Z",
+        },
+      ],
+      my_slots: ["2026-12-20T09:00", "2026-12-20T09:30"],
+      top_windows: [
+        {
+          start_at: "2026-12-20T02:00:00.000Z",
+          end_at: "2026-12-20T03:00:00.000Z",
+          start_slot: "2026-12-20T09:00",
+          end_slot: "2026-12-20T10:00",
+          date: "2026-12-20",
+          available_count: 1,
+          available_user_ids: ["11111111-1111-4111-8111-111111111111"],
+        },
+      ],
+    };
+
+    const actionResponse = {
+      ...detail,
+      email_notification: {
+        attempted: true,
+        recipient_count: 1,
+        sent_count: 1,
+        failed_count: 0,
+        error: null,
+      },
+    };
+
+    expect(matchesLearnerSchema("MeetRoomDetail", detail)).toBe(true);
+    expect(matchesLearnerSchema("MeetRoomActionResponse", actionResponse)).toBe(true);
+    expect(() => checkLearnerResponse("/meet/rooms", "POST", 201, actionResponse)).not.toThrow();
+    expect(() => checkLearnerResponse("/meet/rooms/abc12345", "GET", 200, detail)).not.toThrow();
+    expect(() => checkLearnerResponse("/meet/rooms/abc12345/availability", "PUT", 200, detail)).not.toThrow();
+    expect(() => checkLearnerResponse("/meet/rooms/abc12345/finalize", "POST", 200, actionResponse)).not.toThrow();
+
+    expect(matchesLearnerSchema("MeetRoomDetail", { ...detail, extra_field: true })).toBe(false);
+    expect(matchesLearnerSchema("MeetRoomActionResponse", { ...actionResponse, extra_field: true })).toBe(false);
+    expect(() => checkLearnerResponse("/meet/rooms", "POST", 201, { ...actionResponse, extra_field: true })).toThrow(/hợp đồng/);
+    expect(() => checkLearnerResponse("/meet/rooms/abc12345", "GET", 200, { ...detail, extra_field: true })).toThrow(/hợp đồng/);
+    expect(() => checkLearnerResponse("/meet/rooms/abc12345/availability", "PUT", 200, { ...detail, extra_field: true })).toThrow(/hợp đồng/);
+  });
 });

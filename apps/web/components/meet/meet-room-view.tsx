@@ -24,6 +24,7 @@ import {
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/errors";
+import { useMe } from "@/lib/api/use-me";
 import { SITE_URL } from "@/lib/env";
 import {
   consumeMeetFlashToast,
@@ -45,6 +46,7 @@ const MODE_LABELS: Record<MeetMode, string> = {
 
 function MeetRoomContent({ slug }: { slug: string }) {
   const router = useRouter();
+  const { me } = useMe();
   const [room, setRoom] = useState<MeetRoomDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -540,6 +542,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
             <InviteSelector
               value={inviteSelection}
               onChange={setInviteSelection}
+              excludeUserId={me?.id ?? null}
               excludeUserIds={room.invites.map((i) => i.user_id)}
             />
           </div>

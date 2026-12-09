@@ -33,10 +33,12 @@ async function loadAllDirectoryMembers(signal?: AbortSignal): Promise<MemberSumm
 export function InviteSelector({
   value,
   onChange,
+  excludeUserId,
   excludeUserIds,
 }: {
   value: InviteSelection;
   onChange: (next: InviteSelection) => void;
+  excludeUserId?: string | null;
   excludeUserIds?: readonly string[];
 }) {
   const [members, setMembers] = useState<MemberSummary[]>([]);
@@ -74,14 +76,15 @@ export function InviteSelector({
   const filtered = useMemo(() => {
     const q = fold(query).trim();
     return members.filter((m) => {
+      if (excludeUserId && m.id === excludeUserId) return false;
       if (!q) return true;
       const hay = fold(`${m.display_name ?? ""} ${m.handle} ${m.department ?? ""}`);
       return hay.includes(q);
     });
-  }, [members, query]);
+  }, [members, query, excludeUserId]);
 
   const toggleUser = (userId: string) => {
-    if (excluded.has(userId)) return;
+    if (excluded.has(userId) || (excludeUserId && userId === excludeUserId)) return;
     const next = selectedSet.has(userId)
       ? value.inviteUserIds.filter((id) => id !== userId)
       : [...value.inviteUserIds, userId];

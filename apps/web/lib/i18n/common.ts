@@ -89,7 +89,7 @@ const VI: CommonCopy = {
     home: "Trang chủ",
     academy: "Academy",
     members: "Members",
-    meet: "Hẹn lịch họp",
+    meet: "Hẹn lịch",
     myProfile: "Hồ sơ của tôi",
     event: "Event",
     hackathon: "Hackathon",

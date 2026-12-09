@@ -2,8 +2,132 @@ import Ajv from "ajv";
 import contract from "./learner-contract.json";
 import { ApiError } from "./errors";
 
+type JsonObject = Record<string, unknown>;
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * AJV (JSON Schema Draft 7) evaluates `additionalProperties: false` independently inside each
+ * branch of `allOf`, which rejects properties contributed by sibling branches (e.g.
+ * `MeetRoomDetail` and `MeetRoomActionResponse` extending `MeetRoomSummary`). Flatten `allOf`
+ * arrays of object schemas into a single merged object schema while preserving
+ * `additionalProperties: false` on the merged result.
+ */
+function flattenAllOfSchemas(
+  node: unknown,
+  schemas: Record<string, unknown>,
+  seenRefs: ReadonlySet<string> = new Set(),
+): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => flattenAllOfSchemas(item, schemas, seenRefs));
+  }
+  if (!isJsonObject(node)) return node;
+
+  if (Array.isArray(node.allOf)) {
+    const resolvedBranches: JsonObject[] = [];
+    let canMerge = true;
+
+    for (const branch of node.allOf) {
+      let resolved: unknown = branch;
+      if (isJsonObject(branch) && typeof branch.$ref === "string") {
+        const prefix = "#/components/schemas/";
+        if (branch.$ref.startsWith(prefix)) {
+          const refName = branch.$ref.slice(prefix.length);
+          const target = schemas[refName];
+          if (!target || seenRefs.has(refName)) {
+            canMerge = false;
+            break;
+          }
+          const nextSeen = new Set(seenRefs);
+          nextSeen.add(refName);
+          resolved = flattenAllOfSchemas(target, schemas, nextSeen);
+        } else {
+          canMerge = false;
+          break;
+        }
+      } else {
+        resolved = flattenAllOfSchemas(branch, schemas, seenRefs);
+      }
+
+      if (
+        !isJsonObject(resolved) ||
+        (resolved.type !== undefined && resolved.type !== "object") ||
+        resolved.anyOf !== undefined ||
+        resolved.oneOf !== undefined ||
+        resolved.allOf !== undefined
+      ) {
+        canMerge = false;
+        break;
+      }
+      resolvedBranches.push(resolved);
+    }
+
+    if (canMerge && resolvedBranches.length > 0) {
+      const mergedProperties: JsonObject = {};
+      const requiredSet = new Set<string>();
+      let disallowAdditional = false;
+      let otherAdditional: unknown = undefined;
+
+      const mergeSource = (src: JsonObject) => {
+        if (isJsonObject(src.properties)) {
+          for (const [propKey, propSchema] of Object.entries(src.properties)) {
+            mergedProperties[propKey] = flattenAllOfSchemas(propSchema, schemas, seenRefs);
+          }
+        }
+        if (Array.isArray(src.required)) {
+          for (const req of src.required) {
+            if (typeof req === "string") requiredSet.add(req);
+          }
+        }
+        if (src.additionalProperties === false) {
+          disallowAdditional = true;
+        } else if (src.additionalProperties !== undefined) {
+          otherAdditional = flattenAllOfSchemas(src.additionalProperties, schemas, seenRefs);
+        }
+      };
+
+      for (const branch of resolvedBranches) {
+        mergeSource(branch);
+      }
+      mergeSource(node);
+
+      const merged: JsonObject = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "allOf" || k === "properties" || k === "required" || k === "additionalProperties" || k === "type") {
+          continue;
+        }
+        merged[k] = flattenAllOfSchemas(v, schemas, seenRefs);
+      }
+      merged.type = "object";
+      merged.properties = mergedProperties;
+      if (requiredSet.size > 0) {
+        merged.required = Array.from(requiredSet);
+      }
+      if (disallowAdditional) {
+        merged.additionalProperties = false;
+      } else if (otherAdditional !== undefined) {
+        merged.additionalProperties = otherAdditional;
+      }
+      return merged;
+    }
+  }
+
+  const out: JsonObject = {};
+  for (const [k, v] of Object.entries(node)) {
+    out[k] = flattenAllOfSchemas(v, schemas, seenRefs);
+  }
+  return out;
+}
+
+const flattenedComponents = flattenAllOfSchemas(
+  contract.components,
+  contract.components.schemas as Record<string, unknown>,
+) as typeof contract.components;
+
 const validator = new Ajv({ allErrors: true, jsonPointers: true });
-validator.addSchema({ $id: "learner", components: contract.components });
+validator.addSchema({ $id: "learner", components: flattenedComponents });
 const checks = new Map<string, Ajv.ValidateFunction>();
 
 function operationFor(path: string, method: string) {
@@ -22,7 +146,8 @@ function operationFor(path: string, method: string) {
 function checkSchema(key: string, schema: object, value: unknown): boolean {
   let check = checks.get(key);
   if (!check) {
-    const local = JSON.stringify(schema).replaceAll('"#/components/', '"learner#/components/');
+    const flattened = flattenAllOfSchemas(schema, contract.components.schemas as Record<string, unknown>);
+    const local = JSON.stringify(flattened).replaceAll('"#/components/', '"learner#/components/');
     check = validator.compile(JSON.parse(local));
     checks.set(key, check);
   }
@@ -33,6 +158,7 @@ type Schema = {
   $ref?: string;
   properties?: Record<string, Schema>;
   items?: Schema;
+  allOf?: Schema[];
   anyOf?: Schema[];
   oneOf?: Schema[];
 };
@@ -47,6 +173,7 @@ function keepsGradingPrivate(schema: Schema, value: unknown): boolean {
     }
     return keepsGradingPrivate(contract.components.schemas[name] as Schema, value);
   }
+  if (schema.allOf && !schema.allOf.every((child) => keepsGradingPrivate(child, value))) return false;
   if (schema.items && Array.isArray(value)) return value.every((item) => keepsGradingPrivate(schema.items!, item));
   if (schema.properties && typeof value === "object" && value !== null) {
     const record = value as Record<string, unknown>;

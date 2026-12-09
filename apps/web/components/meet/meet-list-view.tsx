@@ -13,8 +13,10 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   PlusIcon,
+  TrashIcon,
   UsersIcon,
 } from "@/components/ui/icons";
+import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/errors";
 import {
@@ -25,7 +27,7 @@ import {
   type MeetRoomActionResponse,
   type MeetRoomSummary,
 } from "@/lib/meet/api";
-import { formatDateTimeRange, formatDeadline } from "@/lib/meet/grid";
+import { formatDateTimeRange, formatDeadline, isDeadlinePassed } from "@/lib/meet/grid";
 
 type StatusFilter = "all" | "open" | "finalized";
 
@@ -43,6 +45,9 @@ function MeetListContent() {
   const [forbidden, setForbidden] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MeetRoomSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(() => consumeMeetFlashToast());
   const [revision, setRevision] = useState(0);
 
@@ -95,6 +100,22 @@ function MeetListContent() {
   const handleCreated = (created: MeetRoomActionResponse) => {
     setCreateOpen(false);
     router.push(`/meet/${encodeURIComponent(created.slug)}`);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await meetApi.deleteRoom(deleteTarget.slug);
+      setRooms((prev) => prev.filter((r) => r.slug !== deleteTarget.slug));
+      setDeleteTarget(null);
+      setToast("Đã xoá phòng hẹn lịch.");
+    } catch (err: unknown) {
+      setDeleteError(err instanceof Error ? err.message : "Chưa thể xoá phòng. Vui lòng thử lại.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (forbidden) {
@@ -186,6 +207,7 @@ function MeetListContent() {
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {filteredRooms.map((room) => {
             const icsHref = meetIcsUrl(room.ics_path);
+            const deadlinePassed = room.status === "open" && isDeadlinePassed(room.voting_deadline);
             return (
               <li
                 key={room.id}
@@ -196,12 +218,18 @@ function MeetListContent() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
-                          room.status === "open"
-                            ? "bg-accent/15 text-accent"
-                            : "bg-success/15 text-success"
+                          room.status === "finalized"
+                            ? "bg-success/15 text-success"
+                            : deadlinePassed
+                              ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                              : "bg-accent/15 text-accent"
                         }`}
                       >
-                        {room.status === "open" ? "Đang mở" : "Đã chốt"}
+                        {room.status === "finalized"
+                          ? "Đã chốt"
+                          : deadlinePassed
+                            ? "Hết hạn chọn"
+                            : "Đang mở"}
                       </span>
                       <span className="type-micro rounded-sm border border-line px-2 py-0.5 text-soft">
                         {MODE_LABELS[room.mode]}
@@ -260,33 +288,51 @@ function MeetListContent() {
                     {room.status === "open" ? "Chọn lịch rảnh" : "Xem chi tiết"}
                   </Link>
 
-                  {room.status === "finalized" && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {room.google_calendar_url && (
-                        <ButtonLink
-                          href={room.google_calendar_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          variant="ghost"
-                          size="s"
-                          icon={<ExternalLinkIcon size={13} />}
-                        >
-                          Google Calendar
-                        </ButtonLink>
-                      )}
-                      {icsHref && (
-                        <ButtonLink
-                          href={icsHref}
-                          download={`${room.slug}.ics`}
-                          variant="ghost"
-                          size="s"
-                          icon={<DownloadIcon size={13} />}
-                        >
-                          Tải .ics
-                        </ButtonLink>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {room.status === "finalized" && (
+                      <>
+                        {room.google_calendar_url && (
+                          <ButtonLink
+                            href={room.google_calendar_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            variant="ghost"
+                            size="s"
+                            icon={<ExternalLinkIcon size={13} />}
+                          >
+                            Google Calendar
+                          </ButtonLink>
+                        )}
+                        {icsHref && (
+                          <ButtonLink
+                            href={icsHref}
+                            download={`${room.slug}.ics`}
+                            variant="ghost"
+                            size="s"
+                            icon={<DownloadIcon size={13} />}
+                          >
+                            Tải .ics
+                          </ButtonLink>
+                        )}
+                      </>
+                    )}
+                    {room.is_creator && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="s"
+                        icon={<TrashIcon size={13} />}
+                        aria-label={`Xoá phòng ${room.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteError(null);
+                          setDeleteTarget(room);
+                        }}
+                      >
+                        Xoá
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </li>
             );
@@ -295,6 +341,51 @@ function MeetListContent() {
       )}
 
       <CreateRoomModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
+
+      <Sheet
+        open={deleteTarget !== null}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+        label="Xoá phòng hẹn lịch"
+        variant="confirm"
+      >
+        <div className="flex flex-col gap-4 p-6">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="type-h3 text-fg">
+              Xoá phòng hẹn lịch {deleteTarget ? `“${deleteTarget.title}”` : "này"}?
+            </h2>
+            <p className="type-body-s text-soft">
+              Toàn bộ lượt chọn lịch rảnh và lời mời trong phòng sẽ bị xoá vĩnh viễn.
+            </p>
+          </div>
+          {deleteError && (
+            <p role="alert" className="type-body-s rounded-md border border-danger/50 bg-danger/10 px-3 py-2 text-danger">
+              {deleteError}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button
+              variant="secondary"
+              size="s"
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError(null);
+              }}
+              disabled={deleting}
+            >
+              Huỷ
+            </Button>
+            <Button variant="danger" size="s" onClick={handleConfirmDelete} disabled={deleting}>
+              {deleting ? "Đang xoá…" : "Xoá phòng"}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
   );
