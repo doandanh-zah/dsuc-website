@@ -8,6 +8,7 @@ import { CloseIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { TextareaField } from "@/components/ui/textarea-field";
+import { useMe } from "@/lib/api/use-me";
 import {
   formatMeetEmailNotice,
   meetApi,
@@ -62,6 +63,7 @@ function CreateRoomForm({
   onClose: () => void;
   onCreated: (room: MeetRoomActionResponse) => void;
 }) {
+  const { me } = useMe();
   const today = useMemo(() => new Date(), []);
   const todayStr = useMemo(() => toLocalDateString(today), [today]);
 
@@ -265,7 +267,7 @@ function CreateRoomForm({
         <div className="flex flex-col gap-3 rounded-lg border border-line-subtle bg-raised/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="type-label-s text-fg">
-              Chọn ngày ({dates.length}/31 ngày) *
+              {mode === "day" ? "Chọn 1 ngày *" : `Chọn ngày (${dates.length}/31 ngày) *`}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -275,17 +277,21 @@ function CreateRoomForm({
               >
                 Ngày mai
               </button>
-              <span className="text-dim">·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("week");
-                  setDates(presetDatesForMode("week"));
-                }}
-                className="type-micro text-soft underline-offset-2 hover:text-accent hover:underline"
-              >
-                7 ngày tới
-              </button>
+              {mode !== "day" && (
+                <>
+                  <span className="text-dim">·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("week");
+                      setDates(presetDatesForMode("week"));
+                    }}
+                    className="type-micro text-soft underline-offset-2 hover:text-accent hover:underline"
+                  >
+                    7 ngày tới
+                  </button>
+                </>
+              )}
               {dates.length > 0 && (
                 <>
                   <span className="text-dim">·</span>
@@ -422,7 +428,7 @@ function CreateRoomForm({
           </div>
         </label>
 
-        <InviteSelector value={invites} onChange={setInvites} />
+        <InviteSelector value={invites} onChange={setInvites} excludeUserId={me?.id ?? null} />
       </div>
 
       <div className="flex items-center justify-end gap-3 border-t border-line-subtle px-6 py-4">

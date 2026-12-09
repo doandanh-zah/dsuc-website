@@ -28,7 +28,7 @@ export function AppHeader() {
   const headerNav = memberNav.filter((l) => l.href !== "/profile");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const item = "type-micro inline-flex items-center gap-1.5 transition-colors hover:text-accent";
+  const item = "type-micro inline-flex items-center gap-1.5 whitespace-nowrap transition-colors hover:text-accent";
 
   return (
     <>

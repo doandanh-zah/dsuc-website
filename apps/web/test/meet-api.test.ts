@@ -58,7 +58,7 @@ describe("DSUC Meet role guard & nav", () => {
     expect(getMemberNav("vi").some((l) => l.href === "/meet")).toBe(false);
     expect(getMemberNav("vi", { meet: false }).some((l) => l.href === "/meet")).toBe(false);
     const withMeetVi = getMemberNav("vi", { meet: true });
-    expect(withMeetVi.find((l) => l.href === "/meet")?.label).toBe("Hẹn lịch họp");
+    expect(withMeetVi.find((l) => l.href === "/meet")?.label).toBe("Hẹn lịch");
     const withMeetEn = getMemberNav("en", { meet: true });
     expect(withMeetEn.find((l) => l.href === "/meet")?.label).toBe("Meet");
   });

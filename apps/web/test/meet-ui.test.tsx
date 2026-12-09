@@ -227,6 +227,41 @@ describe("DSUC Meet UI", () => {
     expect(host.textContent).not.toContain("Họp Đã Chốt");
   });
 
+  it("shows expired-deadline badge on open rooms past voting_deadline and deletes creator rooms from card", async () => {
+    const expiredRoom: MeetRoomSummary = {
+      ...openSummary,
+      id: "cccc3333-3333-4333-8333-333333333333",
+      slug: "hop-het-han",
+      title: "Họp Hết Hạn",
+      voting_deadline: "2020-01-01T12:00:00.000Z",
+      is_creator: false,
+    };
+    mocks.listRooms.mockResolvedValue([openSummary, expiredRoom]);
+    mocks.deleteRoom.mockResolvedValue(undefined);
+
+    await render(<MeetListView />);
+
+    expect(host.textContent).toContain("Hết hạn chọn");
+    expect(host.querySelector('button[aria-label="Xoá phòng Họp Hết Hạn"]')).toBeNull();
+
+    const deleteCardBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Xoá phòng Họp Ban Kỹ thuật"]');
+    expect(deleteCardBtn).not.toBeNull();
+    await act(async () => {
+      deleteCardBtn?.click();
+    });
+
+    const dialogButtons = [...host.querySelectorAll<HTMLButtonElement>("dialog[open] button")];
+    const confirmDelete = dialogButtons.find((b) => b.textContent?.trim() === "Xoá phòng");
+    expect(confirmDelete).not.toBeNull();
+    await act(async () => {
+      confirmDelete?.click();
+    });
+
+    expect(mocks.deleteRoom).toHaveBeenCalledWith("hop-ky-thuat");
+    expect(host.textContent).not.toContain("Họp Ban Kỹ thuật");
+    expect(host.textContent).toContain("Đã xoá phòng hẹn lịch.");
+  });
+
   it("allows selecting slots and saving availability on MeetRoomView", async () => {
     mocks.getRoom.mockResolvedValue(openDetail);
     mocks.putAvailability.mockResolvedValue({
