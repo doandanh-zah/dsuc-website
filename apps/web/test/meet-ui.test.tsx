@@ -234,6 +234,8 @@ describe("DSUC Meet UI", () => {
       slug: "hop-het-han",
       title: "Họp Hết Hạn",
       voting_deadline: "2020-01-01T12:00:00.000Z",
+      invite_count: 0,
+      is_club_visible: true,
       is_creator: false,
     };
     mocks.listRooms.mockResolvedValue([openSummary, expiredRoom]);
@@ -241,7 +243,14 @@ describe("DSUC Meet UI", () => {
 
     await render(<MeetListView />);
 
+    expect(host.querySelectorAll("main")).toHaveLength(0);
     expect(host.textContent).toContain("Hết hạn chọn");
+    expect(host.textContent).not.toContain("0 được mời");
+    expect(host.textContent).toContain("Mở cho CLB");
+    const expiredLink = [...host.querySelectorAll<HTMLAnchorElement>('a[href="/meet/hop-het-han"]')].find((a) =>
+      a.textContent?.includes("Xem chi tiết"),
+    );
+    expect(expiredLink).not.toBeNull();
     expect(host.querySelector('button[aria-label="Xoá phòng Họp Hết Hạn"]')).toBeNull();
 
     const deleteCardBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Xoá phòng Họp Ban Kỹ thuật"]');
@@ -274,8 +283,11 @@ describe("DSUC Meet UI", () => {
     await render(<MeetRoomView slug="hop-ky-thuat" />);
     expect(host.textContent).toContain("Họp Ban Kỹ thuật");
 
-    const slotBtn = host.querySelector<HTMLButtonElement>('button[aria-label*="09:00"]');
+    const slotBtn = host.querySelector<HTMLButtonElement>('button[aria-label*="09:00 – 09:30"]');
     expect(slotBtn).not.toBeNull();
+    expect(slotBtn?.getAttribute("aria-label")).toContain("09:00 – 09:30");
+    expect(host.querySelector('button[aria-label^="Heatmap"][aria-label*="09:00 – 09:30"]')).not.toBeNull();
+    expect(host.querySelectorAll("main")).toHaveLength(0);
     await act(async () => {
       slotBtn?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
       window.dispatchEvent(new MouseEvent("pointerup"));
@@ -336,15 +348,36 @@ describe("DSUC Meet UI", () => {
     expect(mocks.push).toHaveBeenCalledWith("/meet");
   });
 
-  it("renders finalized banner with Google Calendar and .ics links", async () => {
+  it("renders finalized banner, collapses voting results behind toggle, hides save bar and empty invite section", async () => {
     mocks.getRoom.mockResolvedValue({
       ...openDetail,
       ...finalizedSummary,
+      invites: [],
+      invite_count: 0,
     });
 
     await render(<MeetRoomView slug="hop-da-chot" />);
+    expect(host.querySelectorAll("main")).toHaveLength(0);
     expect(host.textContent).toContain("Lịch họp chính thức đã được chốt");
     expect(host.querySelector('a[href*="calendar.google.com"]')).not.toBeNull();
     expect(host.querySelector('a[href$="/meet/rooms/hop-da-chot/calendar.ics"]')).not.toBeNull();
+
+    // Collapsed by default: proposals, grid, save bar, and empty invites are hidden
+    expect(host.textContent).not.toContain("Khung giờ gợi ý đẹp nhất");
+    expect(host.textContent).not.toContain("Lưu lịch rảnh");
+    expect(host.textContent).not.toContain("Thành viên được mời");
+    expect(host.textContent).not.toContain("0 được mời");
+
+    // Toggle reveals voting results while keeping the save bar hidden
+    const toggleBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Xem lại kết quả bình chọn"),
+    );
+    expect(toggleBtn).not.toBeNull();
+    await act(async () => {
+      toggleBtn?.click();
+    });
+
+    expect(host.textContent).toContain("Khung giờ gợi ý đẹp nhất");
+    expect(host.textContent).not.toContain("Lưu lịch rảnh");
   });
 });
