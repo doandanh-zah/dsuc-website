@@ -236,6 +236,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
     setDeleting(true);
     try {
       await meetApi.deleteRoom(room.slug);
+      setDeleteOpen(false);
       setMeetFlashToast("Đã xoá phòng hẹn lịch.");
       router.push("/meet");
     } catch (err: unknown) {
