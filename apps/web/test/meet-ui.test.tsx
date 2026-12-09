@@ -331,9 +331,8 @@ describe("DSUC Meet UI", () => {
     expect(host.textContent).toContain("Chưa có ai chọn khung giờ rảnh nên chưa thể chốt lịch.");
 
     // Now test delete flow
-    const deleteTrigger = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-      b.textContent?.includes("Xoá phòng"),
-    );
+    const deleteTrigger = host.querySelector<HTMLButtonElement>('button[aria-label="Xoá phòng"]');
+    expect(deleteTrigger).not.toBeNull();
     await act(async () => {
       deleteTrigger?.click();
     });

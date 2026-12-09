@@ -139,8 +139,10 @@ export function AvailabilityGrid({
     return list;
   }, [inspectedSlot, inspectedVoters, votes, invites]);
 
+  const slotRowHeight = slotMinutes === 60 ? "h-6" : "h-5";
+
   return (
-    <section aria-label="Bảng chọn lịch rảnh" className="flex flex-col gap-4">
+    <section aria-label="Bảng chọn lịch rảnh" className="flex flex-col gap-3">
       <div className="flex flex-nowrap items-center gap-2 lg:hidden" role="tablist" aria-label="Chế độ xem lưới">
         <button
           type="button"
@@ -170,35 +172,54 @@ export function AvailabilityGrid({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Left: My Availability */}
         <div
-          className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 ${
+          className={`flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5 ${
             mobileTab === "mine" ? "flex" : "hidden lg:flex"
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-0.5">
               <h2 className="type-h3 text-fg">Chọn lịch của bạn</h2>
-              <p className="type-body-s text-dim">
-                {disabled
-                  ? "Phòng đã đóng bình chọn — chỉ xem."
-                  : "Nhấn hoặc kéo chuột để tô các khung giờ bạn rảnh, rồi bấm Lưu lịch rảnh."}
+              <p className="type-micro text-dim">
+                {disabled ? "Phòng đã đóng bình chọn — chỉ xem." : "Nhấn hoặc kéo để tô khung giờ rảnh."}
               </p>
             </div>
+            {!hideSaveBar && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="type-micro text-soft">
+                  <strong className="text-fg">{selectedSlots.size}</strong> ô
+                </span>
+                {!disabled && selectedSlots.size > 0 && (
+                  <Button variant="ghost" size="s" onClick={onClear} disabled={saving}>
+                    Xoá chọn
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  size="s"
+                  onClick={onSave}
+                  disabled={disabled || saving}
+                  icon={<CheckIcon size={14} />}
+                >
+                  {saving ? "Đang lưu…" : dirty ? "Lưu lịch rảnh *" : "Lưu lịch rảnh"}
+                </Button>
+              </div>
+            )}
           </div>
 
-          <div className="overflow-x-auto pb-2">
+          <div className="overflow-x-auto pb-1">
             <table className="w-full border-collapse select-none">
               <thead>
                 <tr>
-                  <th className="type-micro w-14 pb-2 pr-2 text-right font-normal text-dim">Giờ</th>
+                  <th className="w-12 pb-1.5 pr-1.5 text-right text-[11px] font-normal leading-none text-dim">Giờ</th>
                   {dates.map((d) => {
                     const h = formatDateHeader(d, "vi");
                     return (
-                      <th key={d} className="min-w-[56px] pb-2 text-center font-normal">
-                        <div className="type-micro text-dim">{h.weekday}</div>
-                        <div className="type-label-s text-fg">{h.dayMonth}</div>
+                      <th key={d} className="min-w-[52px] pb-1.5 text-center font-normal">
+                        <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
+                        <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
                       </th>
                     );
                   })}
@@ -210,7 +231,7 @@ export function AvailabilityGrid({
                   return (
                     <tr key={minute}>
                       <td
-                        className={`type-micro pr-2 text-right align-top ${
+                        className={`pr-1.5 text-right align-top text-[11px] leading-none ${
                           isHour ? "text-soft" : "text-dim/50"
                         }`}
                       >
@@ -239,7 +260,7 @@ export function AvailabilityGrid({
                                   if (!disabled) applySlot(key, active ? "remove" : "add");
                                 }
                               }}
-                              className={`block h-7 w-full transition-colors ${
+                              className={`block ${slotRowHeight} w-full transition-colors ${
                                 disabled ? "cursor-not-allowed" : "cursor-pointer touch-none"
                               } ${
                                 active
@@ -256,42 +277,19 @@ export function AvailabilityGrid({
               </tbody>
             </table>
           </div>
-          {!hideSaveBar && (
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-line-subtle pt-3">
-              <span className="type-micro text-soft">
-                Đã chọn <strong className="text-fg">{selectedSlots.size}</strong> khung giờ
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {!disabled && selectedSlots.size > 0 && (
-                  <Button variant="ghost" size="s" onClick={onClear} disabled={saving}>
-                    Xoá chọn
-                  </Button>
-                )}
-                <Button
-                  variant="primary"
-                  size="s"
-                  onClick={onSave}
-                  disabled={disabled || saving}
-                  icon={<CheckIcon size={14} />}
-                >
-                  {saving ? "Đang lưu…" : dirty ? "Lưu lịch rảnh *" : "Lưu lịch rảnh"}
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Right: Group Heatmap */}
         <div
-          className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 ${
+          className={`flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5 ${
             mobileTab === "group" ? "flex" : "hidden lg:flex"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="flex flex-col gap-0.5">
               <h2 className="type-h3 text-fg">Lịch chung (Heatmap)</h2>
-              <p className="type-body-s text-dim">
-                Di chuột hoặc chạm vào một ô để xem ai rảnh ({totalVoters} người đã bình chọn).
+              <p className="type-micro text-dim">
+                Di chuột hoặc chạm ô để xem ai rảnh ({totalVoters} đã chọn).
               </p>
             </div>
             {totalVoters === 0 ? (
@@ -308,17 +306,17 @@ export function AvailabilityGrid({
             )}
           </div>
 
-          <div className="overflow-x-auto pb-2">
+          <div className="overflow-x-auto pb-1">
             <table className="w-full border-collapse select-none">
               <thead>
                 <tr>
-                  <th className="type-micro w-14 pb-2 pr-2 text-right font-normal text-dim">Giờ</th>
+                  <th className="w-12 pb-1.5 pr-1.5 text-right text-[11px] font-normal leading-none text-dim">Giờ</th>
                   {dates.map((d) => {
                     const h = formatDateHeader(d, "vi");
                     return (
-                      <th key={d} className="min-w-[56px] pb-2 text-center font-normal">
-                        <div className="type-micro text-dim">{h.weekday}</div>
-                        <div className="type-label-s text-fg">{h.dayMonth}</div>
+                      <th key={d} className="min-w-[52px] pb-1.5 text-center font-normal">
+                        <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
+                        <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
                       </th>
                     );
                   })}
@@ -330,7 +328,7 @@ export function AvailabilityGrid({
                   return (
                     <tr key={minute}>
                       <td
-                        className={`type-micro pr-2 text-right align-top ${
+                        className={`pr-1.5 text-right align-top text-[11px] leading-none ${
                           isHour ? "text-soft" : "text-dim/50"
                         }`}
                       >
@@ -353,7 +351,7 @@ export function AvailabilityGrid({
                               onMouseEnter={() => setInspectedSlot(key)}
                               onFocus={() => setInspectedSlot(key)}
                               onClick={() => setInspectedSlot(key)}
-                              className={`type-micro flex h-7 w-full items-center justify-center transition-colors ${heatStyle(
+                              className={`flex ${slotRowHeight} w-full items-center justify-center text-[11px] leading-none transition-colors ${heatStyle(
                                 voters.length,
                                 Math.max(maxCount, totalVoters),
                               )} ${isInspected ? "ring-2 ring-inset ring-accent" : ""}`}
@@ -370,9 +368,9 @@ export function AvailabilityGrid({
             </table>
           </div>
 
-          <div className="rounded-lg border border-line-subtle bg-raised/60 p-3.5">
+          <div className="rounded-lg border border-line-subtle bg-raised/60 p-2.5">
             {inspectedSlot ? (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="type-label-s text-fg">{formatSlotRange(inspectedSlot, slotMinutes)}</p>
                   <span className="type-micro text-emerald-400">
@@ -381,18 +379,18 @@ export function AvailabilityGrid({
                 </div>
 
                 {totalVoters === 0 && inspectedUnavailable.length === 0 ? (
-                  <p className="type-body-s text-dim">Chưa có ai bình chọn khung giờ này.</p>
+                  <p className="type-micro text-dim">Chưa có ai bình chọn khung giờ này.</p>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
                       <p className="type-micro text-success">Ai rảnh ({inspectedVoters.length})</p>
                       {inspectedVoters.length === 0 ? (
-                        <p className="type-body-s text-dim">Chưa có ai chọn khung này.</p>
+                        <p className="type-micro text-dim">Chưa có ai chọn khung này.</p>
                       ) : (
-                        <ul className="flex flex-col gap-1.5">
+                        <ul className="flex flex-col gap-1">
                           {inspectedVoters.map((v) => (
-                            <li key={v.user_id} className="flex items-center gap-2">
-                              <Avatar name={v.display_name ?? v.handle} src={v.avatar_url} size={22} />
+                            <li key={v.user_id} className="flex items-center gap-1.5">
+                              <Avatar name={v.display_name ?? v.handle} src={v.avatar_url} size={20} />
                               <span className="type-body-s truncate text-fg">
                                 {v.display_name ?? (v.handle ? `@${v.handle}` : "Thành viên")}
                               </span>
@@ -402,15 +400,15 @@ export function AvailabilityGrid({
                       )}
                     </div>
 
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-1">
                       <p className="type-micro text-dim">Chưa rảnh / chưa vote ({inspectedUnavailable.length})</p>
                       {inspectedUnavailable.length === 0 ? (
-                        <p className="type-body-s text-dim">Tất cả đều rảnh!</p>
+                        <p className="type-micro text-dim">Tất cả đều rảnh!</p>
                       ) : (
-                        <ul className="flex flex-col gap-1.5">
+                        <ul className="flex flex-col gap-1">
                           {inspectedUnavailable.slice(0, 8).map((u) => (
-                            <li key={u.user_id} className="flex items-center gap-2 opacity-75">
-                              <Avatar name={u.display_name ?? u.handle} src={u.avatar_url} size={22} />
+                            <li key={u.user_id} className="flex items-center gap-1.5 opacity-75">
+                              <Avatar name={u.display_name ?? u.handle} src={u.avatar_url} size={20} />
                               <span className="type-body-s truncate text-soft">
                                 {u.display_name ?? (u.handle ? `@${u.handle}` : "Thành viên")}
                               </span>
@@ -427,7 +425,7 @@ export function AvailabilityGrid({
                 )}
               </div>
             ) : (
-              <p className="type-body-s text-dim">
+              <p className="type-micro text-dim">
                 Di chuột hoặc chạm vào một ô trên bảng Lịch chung để xem danh sách người rảnh.
               </p>
             )}
