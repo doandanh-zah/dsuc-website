@@ -123,20 +123,20 @@ function MeetListContent() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-1">
           <p className="type-micro uppercase tracking-wider text-accent">DSUC Meet</p>
-          <h1 className="type-h1 text-fg">Hẹn lịch họp</h1>
-          <p className="type-body-m max-w-[640px] text-soft">
+          <h1 className="type-h2 text-fg">Hẹn lịch họp</h1>
+          <p className="type-body-s max-w-[640px] text-soft">
             Chọn khung giờ rảnh chung cho nhóm và ban trong CLB, tự động gợi ý giờ họp đẹp nhất và gửi lịch .ics.
           </p>
         </div>
         <Button
           variant="primary"
-          size="m"
+          size="s"
           onClick={() => setCreateOpen(true)}
-          icon={<PlusIcon size={16} />}
+          icon={<PlusIcon size={15} />}
           className="self-start sm:self-auto"
         >
           Tạo phòng hẹn lịch
@@ -146,7 +146,7 @@ function MeetListContent() {
       <div
         role="tablist"
         aria-label="Lọc phòng hẹn lịch"
-        className="flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-line-subtle pb-3"
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-line-subtle pb-2.5"
       >
         {(
           [
@@ -163,7 +163,7 @@ function MeetListContent() {
               role="tab"
               aria-selected={active}
               onClick={() => setFilter(tab.key)}
-              className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-2 transition-colors ${
+              className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 transition-colors ${
                 active
                   ? "border-accent bg-accent/15 text-accent"
                   : "border-line bg-surface text-soft hover:border-soft hover:text-fg"
@@ -208,16 +208,16 @@ function MeetListContent() {
           </Button>
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filteredRooms.map((room) => {
             const icsHref = meetIcsUrl(room.ics_path);
             const deadlinePassed = room.status === "open" && isDeadlinePassed(room.voting_deadline);
             return (
               <li
                 key={room.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-5 transition-colors hover:border-accent/60"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent/60"
               >
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
                       className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
@@ -282,7 +282,7 @@ function MeetListContent() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-2.5">
                   <Link
                     href={`/meet/${encodeURIComponent(room.slug)}`}
                     className={buttonClass(room.status === "open" && !deadlinePassed ? "primary" : "secondary", "s")}
