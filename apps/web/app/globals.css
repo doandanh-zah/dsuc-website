@@ -360,6 +360,17 @@ main:focus {
   outline: none;
 }
 
+/* Suppress native dropdown arrows on custom-chevron <select> controls across all engines. */
+select.select-clean {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+}
+select.select-clean::-ms-expand {
+  display: none;
+}
+
 ::selection {
   background: var(--blue-hover);
   color: var(--text);

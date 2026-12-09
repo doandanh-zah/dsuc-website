@@ -143,7 +143,11 @@ function MeetListContent() {
         </Button>
       </div>
 
-      <div role="tablist" aria-label="Lọc phòng hẹn lịch" className="flex flex-wrap gap-2 border-b border-line-subtle pb-3">
+      <div
+        role="tablist"
+        aria-label="Lọc phòng hẹn lịch"
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-line-subtle pb-3"
+      >
         {(
           [
             { key: "all", label: `Tất cả (${counts.all})` },
@@ -159,7 +163,7 @@ function MeetListContent() {
               role="tab"
               aria-selected={active}
               onClick={() => setFilter(tab.key)}
-              className={`type-micro rounded-md border px-3.5 py-2 transition-colors ${
+              className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-2 transition-colors ${
                 active
                   ? "border-accent bg-accent/15 text-accent"
                   : "border-line bg-surface text-soft hover:border-soft hover:text-fg"
@@ -215,36 +219,29 @@ function MeetListContent() {
               >
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
-                          room.status === "finalized"
-                            ? "bg-success/15 text-success"
-                            : deadlinePassed
-                              ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
-                              : "bg-accent/15 text-accent"
-                        }`}
-                      >
-                        {room.status === "finalized"
-                          ? "Đã chốt"
-                          : deadlinePassed
-                            ? "Hết hạn chọn"
-                            : "Đang mở"}
-                      </span>
-                      <span className="type-micro rounded-sm border border-line px-2 py-0.5 text-soft">
-                        {MODE_LABELS[room.mode]}
-                      </span>
-                    </div>
                     <span
-                      className={`type-micro inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ${
-                        room.has_voted
+                      className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
+                        room.status === "finalized"
                           ? "bg-success/15 text-success"
-                          : "border border-line-subtle bg-raised text-soft"
+                          : deadlinePassed
+                            ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                            : "bg-accent/15 text-accent"
                       }`}
                     >
-                      {room.has_voted && <CheckCircleIcon size={12} />}
-                      {room.has_voted ? "Đã chọn lịch" : "Chưa chọn"}
+                      {room.status === "finalized"
+                        ? "Đã chốt"
+                        : deadlinePassed
+                          ? "Hết hạn chọn"
+                          : "Đang mở"}
                     </span>
+                    <div className="type-micro flex items-center gap-2 text-dim">
+                      <span>{MODE_LABELS[room.mode]}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className={`inline-flex items-center gap-1 ${room.has_voted ? "text-success" : "text-dim"}`}>
+                        {room.has_voted && <CheckCircleIcon size={12} />}
+                        {room.has_voted ? "Đã chọn" : "Chưa chọn"}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex flex-col gap-1">
@@ -271,7 +268,12 @@ function MeetListContent() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-dim">
                     <span className="type-micro inline-flex items-center gap-1.5">
                       <UsersIcon size={14} />
-                      {room.voter_count} đã chọn · {room.invite_count} được mời
+                      {room.voter_count} đã chọn
+                      {room.invite_count > 0
+                        ? ` · ${room.invite_count} được mời`
+                        : room.is_club_visible
+                          ? " · Mở cho CLB"
+                          : ""}
                     </span>
                     <span className="type-micro inline-flex items-center gap-1.5">
                       <ClockIcon size={14} />
@@ -283,9 +285,9 @@ function MeetListContent() {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
                   <Link
                     href={`/meet/${encodeURIComponent(room.slug)}`}
-                    className={buttonClass("secondary", "s")}
+                    className={buttonClass(room.status === "open" && !deadlinePassed ? "primary" : "secondary", "s")}
                   >
-                    {room.status === "open" ? "Chọn lịch rảnh" : "Xem chi tiết"}
+                    {room.status === "open" && !deadlinePassed ? "Chọn lịch rảnh" : "Xem chi tiết"}
                   </Link>
 
                   <div className="flex flex-wrap items-center gap-2">

@@ -12,6 +12,7 @@ import {
   ArrowLeftIcon,
   CalendarIcon,
   CheckCircleIcon,
+  ChevronDownIcon,
   ClockIcon,
   CloseIcon,
   CopyIcon,
@@ -36,7 +37,7 @@ import {
   type MeetRoomDetail,
   type MeetWindow,
 } from "@/lib/meet/api";
-import { formatDateTimeRange, formatDeadline, isDeadlinePassed } from "@/lib/meet/grid";
+import { formatDateTimeParts, formatDateTimeRange, formatDeadline, isDeadlinePassed } from "@/lib/meet/grid";
 
 const MODE_LABELS: Record<MeetMode, string> = {
   day: "Trong ngày",
@@ -74,6 +75,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showFinalizedResults, setShowFinalizedResults] = useState(false);
 
   const [revision, setRevision] = useState(0);
 
@@ -331,20 +333,25 @@ function MeetRoomContent({ slug }: { slug: string }) {
       )}
 
       {/* Room Header */}
-      <header className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-6">
-        <div className="flex flex-wrap items-center gap-2">
+      <section aria-label="Thông tin phòng họp" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span
             className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
-              room.status === "open" ? "bg-accent/15 text-accent" : "bg-success/15 text-success"
+              room.status === "finalized"
+                ? "bg-success/15 text-success"
+                : deadlinePassed
+                  ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                  : "bg-accent/15 text-accent"
             }`}
           >
-            {room.status === "open" ? "Đang mở bình chọn" : "Đã chốt lịch"}
+            {room.status === "finalized"
+              ? "Đã chốt"
+              : deadlinePassed
+                ? "Hết hạn chọn"
+                : "Đang mở"}
           </span>
-          <span className="type-micro rounded-sm border border-line px-2 py-0.5 text-soft">
-            {MODE_LABELS[room.mode]}
-          </span>
-          <span className="type-micro rounded-sm border border-line-subtle px-2 py-0.5 text-dim">
-            Thời lượng {room.duration_minutes} phút · Bước {room.slot_minutes} phút
+          <span className="type-micro text-dim">
+            {MODE_LABELS[room.mode]} · Thời lượng {room.duration_minutes} phút · Bước {room.slot_minutes} phút
           </span>
         </div>
 
@@ -360,10 +367,15 @@ function MeetRoomContent({ slug }: { slug: string }) {
           </span>
           <span className="type-micro inline-flex items-center gap-1.5">
             <UsersIcon size={14} />
-            {room.voter_count} đã chọn · {room.invite_count} được mời
+            {room.voter_count} đã chọn
+            {room.invite_count > 0
+              ? ` · ${room.invite_count} được mời`
+              : room.is_club_visible
+                ? " · Mở cho CLB"
+                : ""}
           </span>
         </div>
-      </header>
+      </section>
 
       {/* Finalized Banner */}
       {room.status === "finalized" && room.finalized_start_at && room.finalized_end_at && (
@@ -376,9 +388,18 @@ function MeetRoomContent({ slug }: { slug: string }) {
               <CheckCircleIcon size={14} />
               Lịch họp chính thức đã được chốt
             </p>
-            <p className="type-h2 text-fg">
-              {formatDateTimeRange(room.finalized_start_at, room.finalized_end_at, room.timezone)}
-            </p>
+            {(() => {
+              const parts = formatDateTimeParts(room.finalized_start_at, room.finalized_end_at, room.timezone);
+              return (
+                <p className="type-h2 flex flex-wrap items-baseline gap-x-2 text-fg">
+                  <span>
+                    {parts.datePart}
+                    {parts.timePart ? "," : ""}
+                  </span>
+                  {parts.timePart && <span className="whitespace-nowrap">{parts.timePart}</span>}
+                </p>
+              );
+            })()}
             {room.location && <p className="type-body-s text-soft">Địa điểm: {room.location}</p>}
           </div>
 
@@ -410,103 +431,124 @@ function MeetRoomContent({ slug }: { slug: string }) {
         </section>
       )}
 
-      {/* Top Recommended Windows */}
-      <section aria-label="Khung giờ gợi ý tốt nhất" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
-        <div className="flex items-center gap-2">
-          <SparkleIcon size={16} className="text-accent" />
-          <h2 className="type-h3 text-fg">Khung giờ gợi ý đẹp nhất</h2>
+      {room.status === "finalized" && (
+        <div className="flex items-center">
+          <Button
+            type="button"
+            variant="secondary"
+            size="s"
+            aria-expanded={showFinalizedResults}
+            onClick={() => setShowFinalizedResults((prev) => !prev)}
+            icon={
+              <ChevronDownIcon
+                size={15}
+                className={`transition-transform ${showFinalizedResults ? "rotate-180" : ""}`}
+              />
+            }
+          >
+            {showFinalizedResults ? "Ẩn kết quả bình chọn" : "Xem lại kết quả bình chọn"}
+          </Button>
         </div>
+      )}
 
-        {room.top_windows.length === 0 ? (
-          <p className="type-body-s text-dim">
-            Chưa có khung giờ liên tục nào đủ {room.duration_minutes} phút có người rảnh. Hãy chọn lịch rảnh của bạn bên dưới nhé.
-          </p>
-        ) : (
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {room.top_windows.map((win, idx) => (
-              <li
-                key={`${win.start_at}-${win.end_at}`}
-                className={`flex flex-col justify-between gap-3 rounded-lg border p-4 ${
-                  idx === 0 ? "border-accent/60 bg-accent/5" : "border-line-subtle bg-raised/50"
-                }`}
-              >
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="type-micro text-accent">
-                      {idx === 0 ? "Đề xuất #1" : `Đề xuất #${idx + 1}`}
-                    </span>
-                    <span className="type-micro text-success">
-                      {win.available_count}/{Math.max(room.voter_count, win.available_count)} người rảnh
-                    </span>
-                  </div>
-                  <p className="type-label-s text-fg">
-                    {formatDateTimeRange(win.start_at, win.end_at, room.timezone)}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {win.available_user_ids.slice(0, 5).map((uid) => {
-                      const info = memberById.get(uid);
-                      return (
-                        <span
-                          key={uid}
-                          className="type-micro inline-flex items-center gap-1 rounded-full border border-line-subtle bg-surface pr-2 pl-0.5 py-0.5 text-soft"
-                        >
-                          <Avatar name={info?.display_name ?? info?.handle} src={info?.avatar_url} size={18} />
-                          <span className="max-w-[96px] truncate">
-                            {info?.display_name ?? (info?.handle ? `@${info.handle}` : "Thành viên")}
-                          </span>
-                        </span>
-                      );
-                    })}
-                    {win.available_user_ids.length > 5 && (
-                      <span className="type-micro text-dim">+{win.available_user_ids.length - 5}</span>
-                    )}
-                  </div>
-                </div>
+      {(room.status !== "finalized" || showFinalizedResults) && (
+        <>
+          {/* Top Recommended Windows */}
+          <section aria-label="Khung giờ gợi ý tốt nhất" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
+            <div className="flex items-center gap-2">
+              <SparkleIcon size={16} className="text-accent" />
+              <h2 className="type-h3 text-fg">Khung giờ gợi ý đẹp nhất</h2>
+            </div>
 
-                {room.is_creator && room.status === "open" && (
-                  <Button
-                    variant={idx === 0 ? "primary" : "secondary"}
-                    size="s"
-                    disabled={finalizing}
-                    onClick={() => {
-                      setSelectedWindow(win);
-                      setFinalizeOpen(true);
-                    }}
+            {room.top_windows.length === 0 ? (
+              <p className="type-body-s text-dim">
+                Chưa có khung giờ liên tục nào đủ {room.duration_minutes} phút có người rảnh. Hãy chọn lịch rảnh của bạn bên dưới nhé.
+              </p>
+            ) : (
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {room.top_windows.map((win, idx) => (
+                  <li
+                    key={`${win.start_at}-${win.end_at}`}
+                    className={`flex flex-col justify-between gap-3 rounded-lg border p-4 ${
+                      idx === 0 ? "border-accent/60 bg-accent/5" : "border-line-subtle bg-raised/50"
+                    }`}
                   >
-                    Chốt khung giờ này
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="type-micro text-accent">
+                          {idx === 0 ? "Đề xuất #1" : `Đề xuất #${idx + 1}`}
+                        </span>
+                        <span className="type-micro text-success">
+                          {win.available_count}/{Math.max(room.voter_count, win.available_count)} người rảnh
+                        </span>
+                      </div>
+                      <p className="type-label-s text-fg">
+                        {formatDateTimeRange(win.start_at, win.end_at, room.timezone)}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {win.available_user_ids.slice(0, 5).map((uid) => {
+                          const info = memberById.get(uid);
+                          return (
+                            <span
+                              key={uid}
+                              className="type-micro inline-flex items-center gap-1 rounded-full border border-line-subtle bg-surface pr-2 pl-0.5 py-0.5 text-soft"
+                            >
+                              <Avatar name={info?.display_name ?? info?.handle} src={info?.avatar_url} size={18} />
+                              <span className="max-w-[200px] truncate">
+                                {info?.display_name ?? (info?.handle ? `@${info.handle}` : "Thành viên")}
+                              </span>
+                            </span>
+                          );
+                        })}
+                        {win.available_user_ids.length > 5 && (
+                          <span className="type-micro text-dim">+{win.available_user_ids.length - 5}</span>
+                        )}
+                      </div>
+                    </div>
 
-      {/* Interactive When2Meet Grid */}
-      <AvailabilityGrid
-        dates={room.dates}
-        startMinute={room.start_minute}
-        endMinute={room.end_minute}
-        slotMinutes={room.slot_minutes}
-        votes={room.votes}
-        invites={room.invites}
-        selectedSlots={selectedSlots}
-        onChangeSelected={handleSlotsChange}
-        disabled={editingDisabled}
-        dirty={dirty}
-        saving={savingSlots}
-        onSave={handleSaveAvailability}
-        onClear={() => handleSlotsChange(new Set())}
-      />
+                    {room.is_creator && room.status === "open" && (
+                      <Button
+                        variant={idx === 0 ? "primary" : "secondary"}
+                        size="s"
+                        disabled={finalizing}
+                        onClick={() => {
+                          setSelectedWindow(win);
+                          setFinalizeOpen(true);
+                        }}
+                      >
+                        Chốt khung giờ này
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Interactive When2Meet Grid */}
+          <AvailabilityGrid
+            dates={room.dates}
+            startMinute={room.start_minute}
+            endMinute={room.end_minute}
+            slotMinutes={room.slot_minutes}
+            votes={room.votes}
+            invites={room.invites}
+            selectedSlots={selectedSlots}
+            onChangeSelected={handleSlotsChange}
+            disabled={editingDisabled}
+            hideSaveBar={room.status === "finalized"}
+            dirty={dirty}
+            saving={savingSlots}
+            onSave={handleSaveAvailability}
+            onClear={() => handleSlotsChange(new Set())}
+          />
+        </>
+      )}
 
       {/* Invites / Participants Summary */}
-      <section aria-label="Danh sách tham gia" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
-        <h2 className="type-h3 text-fg">Thành viên được mời ({room.invites.length})</h2>
-        {room.invites.length === 0 ? (
-          <p className="type-body-s text-dim">
-            Chưa có danh sách mời riêng. Mọi Member &amp; Mentor có link đều có thể chọn lịch rảnh.
-          </p>
-        ) : (
+      {room.invites.length > 0 && (
+        <section aria-label="Danh sách tham gia" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
+          <h2 className="type-h3 text-fg">Thành viên được mời ({room.invites.length})</h2>
           <ul className="flex flex-wrap gap-2">
             {room.invites.map((inv) => {
               const voted = votedIds.has(inv.user_id);
@@ -526,8 +568,8 @@ function MeetRoomContent({ slug }: { slug: string }) {
               );
             })}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Add Invites Sheet */}
       <Sheet open={inviteOpen} onClose={() => setInviteOpen(false)} label="Mời thêm thành viên" variant="review">

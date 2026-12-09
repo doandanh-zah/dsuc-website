@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { InviteSelector, type InviteSelection } from "@/components/meet/invite-selector";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { CloseIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { TextareaField } from "@/components/ui/textarea-field";
@@ -21,7 +21,6 @@ import {
 import {
   buildMonthCalendar,
   defaultVotingDeadlineLocal,
-  formatDateHeader,
   formatMinute,
   localDateTimeToIso,
   presetDatesForMode,
@@ -36,11 +35,19 @@ const MODE_OPTIONS: Array<{ value: MeetMode; label: string; desc: string }> = [
 
 const SLOT_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "15", label: "15 phút" },
-  { value: "30", label: "30 phút (khuyên dùng)" },
+  { value: "30", label: "30 phút" },
   { value: "60", label: "60 phút" },
 ];
 
 const DURATION_CHOICES = [30, 60, 90, 120, 180] as const;
+
+function formatDurationLabel(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  if (hours === 0) return `${rem} phút`;
+  if (rem === 0) return `${hours} giờ`;
+  return `${hours} giờ ${rem} phút`;
+}
 
 const TIME_OPTIONS = Array.from({ length: 49 }, (_, i) => {
   const m = i * 30;
@@ -79,6 +86,7 @@ function CreateRoomForm({
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [votingDeadline, setVotingDeadline] = useState(() => defaultVotingDeadlineLocal());
   const [timezone, setTimezone] = useState("Asia/Ho_Chi_Minh");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [isClubVisible, setIsClubVisible] = useState(false);
   const [invites, setInvites] = useState<InviteSelection>({
     inviteUserIds: [],
@@ -98,7 +106,7 @@ function CreateRoomForm({
     const maxSpan = Math.max(0, endMinute - startMinute);
     return DURATION_CHOICES.filter((d) => d % slotMinutes === 0 && d <= maxSpan).map((d) => ({
       value: String(d),
-      label: d >= 60 ? `${d / 60} giờ (${d} phút)` : `${d} phút`,
+      label: formatDurationLabel(d),
     }));
   }, [slotMinutes, startMinute, endMinute]);
 
@@ -224,14 +232,6 @@ function CreateRoomForm({
           data-autofocus
         />
 
-        <TextareaField
-          label="Mô tả (tuỳ chọn)"
-          placeholder="Nội dung chính, tài liệu chuẩn bị…"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          maxLength={4000}
-        />
-
         <Field
           label="Địa điểm / Link họp (tuỳ chọn)"
           placeholder="Google Meet, Discord hoặc phòng học tại ĐHBK…"
@@ -349,22 +349,6 @@ function CreateRoomForm({
               );
             })}
           </div>
-
-          {dates.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {dates.map((d) => {
-                const h = formatDateHeader(d, "vi");
-                return (
-                  <span
-                    key={d}
-                    className="type-micro inline-flex items-center gap-1 rounded-sm border border-line bg-surface px-2 py-0.5 text-soft"
-                  >
-                    {h.weekday} {h.dayMonth}
-                  </span>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -397,20 +381,50 @@ function CreateRoomForm({
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field
-            label="Hạn chót bình chọn *"
-            type="datetime-local"
-            value={votingDeadline}
-            onChange={(e) => setVotingDeadline(e.target.value)}
-            required
-          />
-          <SelectField
-            label="Múi giờ"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            options={TIMEZONE_OPTIONS}
-          />
+        <Field
+          label="Hạn chót bình chọn *"
+          type="datetime-local"
+          value={votingDeadline}
+          onChange={(e) => setVotingDeadline(e.target.value)}
+          required
+        />
+
+        <div className="rounded-lg border border-line-subtle bg-raised/40">
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+          >
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="type-label-s text-fg">Tuỳ chọn nâng cao</span>
+              <span className="type-micro truncate text-dim">
+                Múi giờ: {TIMEZONE_OPTIONS.find((o) => o.value === timezone)?.label ?? timezone}
+              </span>
+            </div>
+            <ChevronDownIcon
+              size={18}
+              className={`shrink-0 text-soft transition-transform ${advancedOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {advancedOpen && (
+            <div className="flex flex-col gap-4 border-t border-line-subtle px-4 py-4">
+              <TextareaField
+                label="Mô tả (tuỳ chọn)"
+                placeholder="Nội dung chính, tài liệu chuẩn bị…"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={4000}
+              />
+              <SelectField
+                label="Múi giờ"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                options={TIMEZONE_OPTIONS}
+              />
+            </div>
+          )}
         </div>
 
         <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-raised px-4 py-3">

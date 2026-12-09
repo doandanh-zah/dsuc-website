@@ -148,15 +148,15 @@ export function formatDeadline(iso: string, timeZone: string = "Asia/Ho_Chi_Minh
   }
 }
 
-export function formatDateTimeRange(
+export function formatDateTimeParts(
   startIso: string,
   endIso: string,
   timeZone: string = "Asia/Ho_Chi_Minh",
-): string {
+): { datePart: string; timePart: string | null } {
   const start = new Date(startIso);
   const end = new Date(endIso);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return `${startIso} – ${endIso}`;
+    return { datePart: `${startIso} – ${endIso}`, timePart: null };
   }
   try {
     const dayFmt = new Intl.DateTimeFormat("vi-VN", {
@@ -175,12 +175,30 @@ export function formatDateTimeRange(
     const startDay = dayFmt.format(start);
     const endDay = dayFmt.format(end);
     if (startDay === endDay) {
-      return `${startDay}, ${timeFmt.format(start)} – ${timeFmt.format(end)}`;
+      return {
+        datePart: startDay,
+        timePart: `${timeFmt.format(start)} – ${timeFmt.format(end)}`,
+      };
     }
-    return `${startDay} ${timeFmt.format(start)} – ${endDay} ${timeFmt.format(end)}`;
+    return {
+      datePart: `${startDay} ${timeFmt.format(start)} – ${endDay} ${timeFmt.format(end)}`,
+      timePart: null,
+    };
   } catch {
-    return `${start.toLocaleString("vi-VN")} – ${end.toLocaleString("vi-VN")}`;
+    return {
+      datePart: `${start.toLocaleString("vi-VN")} – ${end.toLocaleString("vi-VN")}`,
+      timePart: null,
+    };
   }
+}
+
+export function formatDateTimeRange(
+  startIso: string,
+  endIso: string,
+  timeZone: string = "Asia/Ho_Chi_Minh",
+): string {
+  const { datePart, timePart } = formatDateTimeParts(startIso, endIso, timeZone);
+  return timePart ? `${datePart}, ${timePart}` : datePart;
 }
 
 export function formatSlotRange(slot: string, slotMinutes: number): string {

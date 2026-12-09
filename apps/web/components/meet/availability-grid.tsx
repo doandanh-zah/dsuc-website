@@ -35,6 +35,7 @@ export function AvailabilityGrid({
   selectedSlots,
   onChangeSelected,
   disabled,
+  hideSaveBar = false,
   dirty,
   saving,
   onSave,
@@ -49,6 +50,7 @@ export function AvailabilityGrid({
   selectedSlots: Set<string>;
   onChangeSelected: (next: Set<string>) => void;
   disabled: boolean;
+  hideSaveBar?: boolean;
   dirty: boolean;
   saving: boolean;
   onSave: () => void;
@@ -139,55 +141,33 @@ export function AvailabilityGrid({
 
   return (
     <section aria-label="Bảng chọn lịch rảnh" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 lg:hidden" role="tablist" aria-label="Chế độ xem lưới">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === "mine"}
-            onClick={() => setMobileTab("mine")}
-            className={`type-micro rounded-md border px-3 py-1.5 ${
-              mobileTab === "mine"
-                ? "border-accent bg-accent/15 text-accent"
-                : "border-line bg-surface text-soft"
-            }`}
-          >
-            Chọn lịch của bạn
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === "group"}
-            onClick={() => setMobileTab("group")}
-            className={`type-micro rounded-md border px-3 py-1.5 ${
-              mobileTab === "group"
-                ? "border-accent bg-accent/15 text-accent"
-                : "border-line bg-surface text-soft"
-            }`}
-          >
-            Lịch chung (Heatmap)
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-          <span className="type-micro text-soft">
-            Đã chọn <strong className="text-fg">{selectedSlots.size}</strong> khung giờ
-          </span>
-          {!disabled && selectedSlots.size > 0 && (
-            <Button variant="ghost" size="s" onClick={onClear} disabled={saving}>
-              Xoá chọn
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="s"
-            onClick={onSave}
-            disabled={disabled || saving}
-            icon={<CheckIcon size={14} />}
-          >
-            {saving ? "Đang lưu…" : dirty ? "Lưu lịch rảnh *" : "Lưu lịch rảnh"}
-          </Button>
-        </div>
+      <div className="flex flex-nowrap items-center gap-2 lg:hidden" role="tablist" aria-label="Chế độ xem lưới">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "mine"}
+          onClick={() => setMobileTab("mine")}
+          className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 ${
+            mobileTab === "mine"
+              ? "border-accent bg-accent/15 text-accent"
+              : "border-line bg-surface text-soft"
+          }`}
+        >
+          Lịch của bạn
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "group"}
+          onClick={() => setMobileTab("group")}
+          className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 ${
+            mobileTab === "group"
+              ? "border-accent bg-accent/15 text-accent"
+              : "border-line bg-surface text-soft"
+          }`}
+        >
+          Lịch chung
+        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -276,6 +256,29 @@ export function AvailabilityGrid({
               </tbody>
             </table>
           </div>
+          {!hideSaveBar && (
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-line-subtle pt-3">
+              <span className="type-micro text-soft">
+                Đã chọn <strong className="text-fg">{selectedSlots.size}</strong> khung giờ
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {!disabled && selectedSlots.size > 0 && (
+                  <Button variant="ghost" size="s" onClick={onClear} disabled={saving}>
+                    Xoá chọn
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  size="s"
+                  onClick={onSave}
+                  disabled={disabled || saving}
+                  icon={<CheckIcon size={14} />}
+                >
+                  {saving ? "Đang lưu…" : dirty ? "Lưu lịch rảnh *" : "Lưu lịch rảnh"}
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right: Group Heatmap */}
@@ -291,14 +294,18 @@ export function AvailabilityGrid({
                 Di chuột hoặc chạm vào một ô để xem ai rảnh ({totalVoters} người đã bình chọn).
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="type-micro text-dim">0</span>
-              <span className="size-3 rounded-xs bg-raised/60 border border-line-subtle" />
-              <span className="size-3 rounded-xs bg-emerald-500/30" />
-              <span className="size-3 rounded-xs bg-emerald-500/60" />
-              <span className="size-3 rounded-xs bg-emerald-500/85" />
-              <span className="type-micro text-dim">{Math.max(maxCount, totalVoters)}</span>
-            </div>
+            {totalVoters === 0 ? (
+              <span className="type-micro text-dim">Chưa có lượt chọn</span>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <span className="type-micro text-dim">0</span>
+                <span className="size-3 rounded-xs bg-raised/60 border border-line-subtle" />
+                <span className="size-3 rounded-xs bg-emerald-500/30" />
+                <span className="size-3 rounded-xs bg-emerald-500/60" />
+                <span className="size-3 rounded-xs bg-emerald-500/85" />
+                <span className="type-micro text-dim">{Math.max(maxCount, totalVoters)}</span>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto pb-2">
@@ -373,47 +380,51 @@ export function AvailabilityGrid({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <p className="type-micro text-success">Ai rảnh ({inspectedVoters.length})</p>
-                    {inspectedVoters.length === 0 ? (
-                      <p className="type-body-s text-dim">Chưa có ai chọn khung này.</p>
-                    ) : (
-                      <ul className="flex flex-col gap-1.5">
-                        {inspectedVoters.map((v) => (
-                          <li key={v.user_id} className="flex items-center gap-2">
-                            <Avatar name={v.display_name ?? v.handle} src={v.avatar_url} size={22} />
-                            <span className="type-body-s truncate text-fg">
-                              {v.display_name ?? (v.handle ? `@${v.handle}` : "Thành viên")}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                {totalVoters === 0 && inspectedUnavailable.length === 0 ? (
+                  <p className="type-body-s text-dim">Chưa có ai bình chọn khung giờ này.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <p className="type-micro text-success">Ai rảnh ({inspectedVoters.length})</p>
+                      {inspectedVoters.length === 0 ? (
+                        <p className="type-body-s text-dim">Chưa có ai chọn khung này.</p>
+                      ) : (
+                        <ul className="flex flex-col gap-1.5">
+                          {inspectedVoters.map((v) => (
+                            <li key={v.user_id} className="flex items-center gap-2">
+                              <Avatar name={v.display_name ?? v.handle} src={v.avatar_url} size={22} />
+                              <span className="type-body-s truncate text-fg">
+                                {v.display_name ?? (v.handle ? `@${v.handle}` : "Thành viên")}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <p className="type-micro text-dim">Chưa rảnh / chưa vote ({inspectedUnavailable.length})</p>
-                    {inspectedUnavailable.length === 0 ? (
-                      <p className="type-body-s text-dim">Tất cả đều rảnh!</p>
-                    ) : (
-                      <ul className="flex flex-col gap-1.5">
-                        {inspectedUnavailable.slice(0, 8).map((u) => (
-                          <li key={u.user_id} className="flex items-center gap-2 opacity-75">
-                            <Avatar name={u.display_name ?? u.handle} src={u.avatar_url} size={22} />
-                            <span className="type-body-s truncate text-soft">
-                              {u.display_name ?? (u.handle ? `@${u.handle}` : "Thành viên")}
-                            </span>
-                            {!u.voted && <span className="type-micro text-dim">(chưa vote)</span>}
-                          </li>
-                        ))}
-                        {inspectedUnavailable.length > 8 && (
-                          <li className="type-micro text-dim">+{inspectedUnavailable.length - 8} người khác</li>
-                        )}
-                      </ul>
-                    )}
+                    <div className="flex flex-col gap-1.5">
+                      <p className="type-micro text-dim">Chưa rảnh / chưa vote ({inspectedUnavailable.length})</p>
+                      {inspectedUnavailable.length === 0 ? (
+                        <p className="type-body-s text-dim">Tất cả đều rảnh!</p>
+                      ) : (
+                        <ul className="flex flex-col gap-1.5">
+                          {inspectedUnavailable.slice(0, 8).map((u) => (
+                            <li key={u.user_id} className="flex items-center gap-2 opacity-75">
+                              <Avatar name={u.display_name ?? u.handle} src={u.avatar_url} size={22} />
+                              <span className="type-body-s truncate text-soft">
+                                {u.display_name ?? (u.handle ? `@${u.handle}` : "Thành viên")}
+                              </span>
+                              {!u.voted && <span className="type-micro text-dim">(chưa vote)</span>}
+                            </li>
+                          ))}
+                          {inspectedUnavailable.length > 8 && (
+                            <li className="type-micro text-dim">+{inspectedUnavailable.length - 8} người khác</li>
+                          )}
+                        </ul>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             ) : (
               <p className="type-body-s text-dim">
