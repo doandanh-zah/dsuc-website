@@ -31,6 +31,16 @@ export function Sheet({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const dialog = ref.current;
+    return () => {
+      mountedRef.current = false;
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -60,7 +70,18 @@ export function Sheet({
           ? `sheet sheet-bottom${fit ? " sheet-fit" : ""}`
           : "sheet";
   return (
-    <dialog ref={ref} aria-label={label} className={look} onClose={onClose} onClick={onBackdrop} onCancel={(event) => { if (closeDisabled) event.preventDefault(); }}>
+    <dialog
+      ref={ref}
+      aria-label={label}
+      className={look}
+      onClose={() => {
+        if (mountedRef.current) onClose();
+      }}
+      onClick={onBackdrop}
+      onCancel={(event) => {
+        if (closeDisabled) event.preventDefault();
+      }}
+    >
       {/* Content is mounted only while open, so every opening starts from fresh state. */}
       {open && children}
     </dialog>
