@@ -106,9 +106,8 @@ export function normalizeAndValidateLessonContent(
 
   if (kind === "reading") {
     const markdown = safeString(obj.markdown, "content.markdown", 100000);
-    const rawFiles = obj.files === undefined ? [] : obj.files;
-    if (!Array.isArray(rawFiles)) badContent("content.files", "Must be an array");
-    const files = rawFiles.map((entry, idx) => {
+    if (!Array.isArray(obj.files)) badContent("content.files", "Must be an array");
+    const files = obj.files.map((entry, idx) => {
       const fField = `content.files[${idx}]`;
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
         badContent(fField, "Must be an object");
