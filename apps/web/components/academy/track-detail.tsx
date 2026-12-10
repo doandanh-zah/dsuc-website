@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { CourseCard } from "@/components/academy/course-card";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -18,6 +19,17 @@ import {
 import { useApiData } from "@/lib/api/use-api-data";
 import { useLocale } from "@/lib/i18n";
 import { getAcademyCopy } from "@/lib/i18n/academy";
+
+/** "/academy/tracks/<key>" → key; null for anything else. */
+export function trackKeyFromPath(pathname: string): string | null {
+  const m = /^\/academy\/tracks\/([^/]+)\/?$/.exec(pathname);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+}
 
 function decodeTrackKey(raw: string): string {
   try {
@@ -40,22 +52,24 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-export function TrackDetail({ trackKey }: { trackKey: string }) {
+export function TrackDetail({ trackKey }: { trackKey?: string } = {}) {
   const { locale } = useLocale();
   const copy = getAcademyCopy(locale).track;
-  const decodedKey = decodeTrackKey(trackKey);
+  const pathname = usePathname();
+  const decodedKey = trackKey !== undefined ? decodeTrackKey(trackKey) : trackKeyFromPath(pathname ?? "");
 
   const [attempt, setAttempt] = useState(0);
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter | null>(null);
 
-  const tracksData = useApiData(ACADEMY_PATHS.tracks, parseTracks, true, attempt);
-  const coursesData = useApiData(ACADEMY_PATHS.courses, parseCourseSummaries, true, attempt);
+  const enabled = Boolean(decodedKey);
+  const tracksData = useApiData(ACADEMY_PATHS.tracks, parseTracks, enabled, attempt);
+  const coursesData = useApiData(ACADEMY_PATHS.courses, parseCourseSummaries, enabled, attempt);
 
   const loading = tracksData.loading || coursesData.loading;
   const error = tracksData.error ?? coursesData.error;
   const courses = coursesData.data ?? [];
   const allTrackStats = trackStats(tracksData.data ?? [], courses);
-  const track = allTrackStats.find((t) => t.key === decodedKey) ?? null;
+  const track = decodedKey ? (allTrackStats.find((t) => t.key === decodedKey) ?? null) : null;
   const trackCourses = track ? courses.filter((c) => c.track_key === track.key) : [];
   const visible = statusFilter ? filterCourses(trackCourses, { status: statusFilter, track: null }) : trackCourses;
 
