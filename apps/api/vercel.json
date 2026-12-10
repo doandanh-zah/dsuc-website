@@ -27,6 +27,12 @@
       "timezone": "Asia/Ho_Chi_Minh",
       "path": "/internal/meet/tick",
       "requestMethod": "POST"
+    },
+    "email-outbox": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "path": "/internal/email/tick",
+      "requestMethod": "POST"
     }
   }
 }

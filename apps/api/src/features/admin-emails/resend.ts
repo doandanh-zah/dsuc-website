@@ -1,7 +1,11 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 const RESEND_BATCH_URL = "https://api.resend.com/emails/batch";
 const DEFAULT_FROM_EMAIL = "DUT Superteam University Club <noreply@dsuc.website>";
 const BATCH_SIZE = 100;
-const REQUEST_TIMEOUT_MS = 20_000;
+// Bounded below the 15s API operation deadline so Resend I/O never outlives the HTTP request.
+const REQUEST_TIMEOUT_MS = 8_000;
+const WEBHOOK_TOLERANCE_SECONDS = 300;
 
 export interface ResendAttachment {
   filename: string;
@@ -22,19 +26,78 @@ export interface ResendEmailMessage {
 export interface ResendBatchResult {
   sent: number;
   failed: number;
+  providerMessageIds?: (string | null)[];
+  retryable?: boolean;
+  retryAfterSeconds?: number;
   error?: string;
 }
 
 export type ResendBatchSender = (
   messages: ResendEmailMessage[],
   apiKey: string,
+  options?: { idempotencyKey?: string },
 ) => Promise<ResendBatchResult>;
 
 export function emailConfig() {
   const apiKey = (process.env.RESEND_API_KEY ?? "").trim();
   const from = (process.env.RESEND_FROM_EMAIL ?? "").trim() || DEFAULT_FROM_EMAIL;
   const replyTo = (process.env.RESEND_REPLY_TO ?? "").trim() || undefined;
-  return { configured: Boolean(apiKey), apiKey, from, replyTo };
+  const webhookSecret = (process.env.RESEND_WEBHOOK_SECRET ?? "").trim();
+  return {
+    configured: Boolean(apiKey),
+    apiKey,
+    from,
+    replyTo,
+    webhookConfigured: Boolean(webhookSecret),
+    webhookSecret,
+  };
+}
+
+export function sanitizeProviderError(raw: string): string {
+  return raw
+    .replace(/re_[A-Za-z0-9_]+/g, "[redacted]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+}
+
+/** Verify Resend (Svix) webhook HMAC-SHA256 signature with 5-minute replay window. */
+export function verifyResendWebhookSignature(
+  rawBody: string,
+  headers: Record<string, string | string[] | undefined>,
+  secret: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): boolean {
+  const get = (name: string) => {
+    const v = headers[name] ?? headers[name.toLowerCase()];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const svixId = get("svix-id")?.trim();
+  const svixTs = get("svix-timestamp")?.trim();
+  const svixSig = get("svix-signature")?.trim();
+  if (!svixId || !svixTs || !svixSig || !secret) return false;
+  if (!/^\d+$/.test(svixTs)) return false;
+  const ts = Number(svixTs);
+  if (Math.abs(nowSeconds - ts) > WEBHOOK_TOLERANCE_SECONDS) return false;
+
+  const keyRaw = secret.startsWith("whsec_") ? secret.slice(6) : secret;
+  const keyBytes = Buffer.from(keyRaw, "base64");
+  if (keyBytes.length === 0) return false;
+  const signedPayload = `${svixId}.${svixTs}.${rawBody}`;
+  const expected = createHmac("sha256", keyBytes).update(signedPayload, "utf8").digest("base64");
+  const expectedBuf = Buffer.from(expected, "utf8");
+
+  for (const part of svixSig.split(/\s+/)) {
+    const [version, sig] = part.split(",", 2);
+    if (version !== "v1" || !sig) continue;
+    const sigBuf = Buffer.from(sig, "utf8");
+    if (sigBuf.length === expectedBuf.length && timingSafeEqual(sigBuf, expectedBuf)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function escapeHtml(input: string): string {
@@ -317,46 +380,70 @@ export function renderDsucEmail(input: {
   return { html, text: textParts.join("\n") };
 }
 
+function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const secs = Number(header.trim());
+  if (Number.isFinite(secs) && secs >= 0) return Math.min(Math.ceil(secs), 3600);
+  const dateMs = Date.parse(header);
+  if (Number.isFinite(dateMs)) {
+    return Math.min(Math.max(1, Math.ceil((dateMs - Date.now()) / 1000)), 3600);
+  }
+  return undefined;
+}
+
 async function defaultSendBatch(
   messages: ResendEmailMessage[],
   apiKey: string,
+  options?: { idempotencyKey?: string },
 ): Promise<ResendBatchResult> {
-  let attempt = 0;
-  while (attempt < 2) {
-    attempt += 1;
-    try {
-      const response = await fetch(RESEND_BATCH_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(messages),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      if (response.ok) {
-        return { sent: messages.length, failed: 0 };
-      }
-      const raw = await response.text().catch(() => "");
-      if ((response.status === 429 || response.status >= 500) && attempt < 2) {
-        await new Promise((r) => setTimeout(r, 500));
-        continue;
-      }
-      return {
-        sent: 0,
-        failed: messages.length,
-        error: `Resend HTTP ${response.status}: ${raw.slice(0, 200)}`,
-      };
-    } catch (err) {
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 500));
-        continue;
-      }
-      const msg = err instanceof Error ? err.message : "Network error";
-      return { sent: 0, failed: messages.length, error: msg.slice(0, 200) };
-    }
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  };
+  if (options?.idempotencyKey) {
+    headers["Idempotency-Key"] = options.idempotencyKey;
   }
-  return { sent: 0, failed: messages.length, error: "Resend batch failed" };
+  try {
+    const response = await fetch(RESEND_BATCH_URL, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(messages),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.ok) {
+      let providerMessageIds: (string | null)[] = messages.map(() => null);
+      try {
+        const parsed = (await response.json()) as { data?: Array<{ id?: unknown }> };
+        if (Array.isArray(parsed?.data)) {
+          providerMessageIds = messages.map((_, idx) => {
+            const id = parsed.data?.[idx]?.id;
+            return typeof id === "string" && id.trim() ? id.trim() : null;
+          });
+        }
+      } catch {
+        // Provider accepted batch; preserve null IDs if JSON body was empty
+      }
+      return { sent: messages.length, failed: 0, providerMessageIds };
+    }
+    const raw = await response.text().catch(() => "");
+    const retryable = response.status === 429 || response.status >= 500;
+    const retryAfterSeconds = parseRetryAfter(response.headers.get("retry-after"));
+    return {
+      sent: 0,
+      failed: messages.length,
+      retryable,
+      retryAfterSeconds,
+      error: `Resend HTTP ${response.status}: ${sanitizeProviderError(raw)}`,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Network error";
+    return {
+      sent: 0,
+      failed: messages.length,
+      retryable: true,
+      error: sanitizeProviderError(msg),
+    };
+  }
 }
 
 let activeSender: ResendBatchSender = defaultSendBatch;
@@ -373,12 +460,22 @@ export async function sendViaResendBatches(input: {
   ctaUrl?: string | null;
   badgeLabel?: string | null;
   attachments?: ResendAttachment[];
-}): Promise<{ sentCount: number; failedCount: number; errorSummary: string | null }> {
+  idempotencyPrefix?: string;
+}): Promise<{
+  sentCount: number;
+  failedCount: number;
+  providerMessageIds: (string | null)[];
+  retryable: boolean;
+  retryAfterSeconds?: number;
+  errorSummary: string | null;
+}> {
   const cfg = emailConfig();
   if (!cfg.configured) {
     return {
       sentCount: 0,
       failedCount: input.recipients.length,
+      providerMessageIds: input.recipients.map(() => null),
+      retryable: false,
       errorSummary: "RESEND_API_KEY chưa được cấu hình trên máy chủ.",
     };
   }
@@ -392,9 +489,13 @@ export async function sendViaResendBatches(input: {
 
   let sentCount = 0;
   let failedCount = 0;
+  let retryable = false;
+  let retryAfterSeconds: number | undefined;
+  const providerMessageIds: (string | null)[] = [];
   const errors: string[] = [];
 
   for (let i = 0; i < input.recipients.length; i += BATCH_SIZE) {
+    const batchIdx = Math.floor(i / BATCH_SIZE);
     const chunk = input.recipients.slice(i, i + BATCH_SIZE);
     const messages: ResendEmailMessage[] = chunk.map((email) => ({
       from: cfg.from,
@@ -405,15 +506,29 @@ export async function sendViaResendBatches(input: {
       ...(cfg.replyTo ? { reply_to: cfg.replyTo } : {}),
       ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     }));
-    const res = await activeSender(messages, cfg.apiKey);
+    const idempotencyKey = input.idempotencyPrefix
+      ? `${input.idempotencyPrefix}-b${batchIdx}`.slice(0, 256)
+      : undefined;
+    const res = await activeSender(messages, cfg.apiKey, { idempotencyKey });
     sentCount += res.sent;
     failedCount += res.failed;
-    if (res.error) errors.push(res.error);
+    if (res.retryable) retryable = true;
+    if (res.retryAfterSeconds !== undefined) {
+      retryAfterSeconds = Math.max(retryAfterSeconds ?? 0, res.retryAfterSeconds);
+    }
+    const chunkIds = res.providerMessageIds ?? chunk.map(() => null);
+    for (let j = 0; j < chunk.length; j++) {
+      providerMessageIds.push(chunkIds[j] ?? null);
+    }
+    if (res.error) errors.push(sanitizeProviderError(res.error));
   }
 
   return {
     sentCount,
     failedCount,
-    errorSummary: errors.length > 0 ? errors.join(" | ").slice(0, 1000) : null,
+    providerMessageIds,
+    retryable,
+    retryAfterSeconds,
+    errorSummary: errors.length > 0 ? errors.join(" | ").slice(0, 500) : null,
   };
 }

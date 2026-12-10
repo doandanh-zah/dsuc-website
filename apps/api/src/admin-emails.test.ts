@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -16,8 +16,10 @@ import { handleAdminCourses } from "./routes/admin-courses.ts";
 import {
   renderDsucEmail,
   setResendSender,
+  verifyResendWebhookSignature,
   type ResendEmailMessage,
 } from "./features/admin-emails/resend.ts";
+import { runEmailOutboxTick } from "./features/admin-emails/service.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
 test("renderDsucEmail escapes HTML/XSS and renders DSUC design system + safe Markdown + CTA", () => {
@@ -336,13 +338,42 @@ test("Admin email broadcasts and course-publish notifications work end-to-end on
   assert.equal(sentBatches[0]!.length, 3);
   assert.ok(sentBatches[0]![0]!.html.includes("https://dsuc.website/academy/solana-email-test"));
 
-  // Even if Resend fails, course publish still returns 200 and records failed broadcast
+  // Republishing the same course with notify_learners:true is deduplicated (no duplicate spam)
+  sentBatches.length = 0;
+  const pubRepeat = await req(users.president, "POST", `/admin/courses/${courseId}/publish`, {
+    notify_learners: true,
+  });
+  assert.equal(pubRepeat.status, 200);
+  assert.equal(pubRepeat.body.email_notification.attempted, false);
+  assert.equal(pubRepeat.body.email_notification.status, "skipped_already_notified");
+  assert.equal(sentBatches.length, 0);
+
+  // Even if Resend fails on a new course, publish still returns 200 and records failed broadcast
+  const course2Res = await req(users.president, "POST", "/admin/courses", {
+    title: "Solana Fail Mail Test",
+    slug: "solana-fail-mail-test",
+    track_key: "solana",
+    visibility: "member_only",
+  });
+  assert.equal(course2Res.status, 201);
+  const c2Id = course2Res.body.id;
+  const ch2 = randomUUID();
+  const l2 = randomUUID();
+  await req(users.president, "PATCH", `/admin/courses/${c2Id}`, {
+    base_updated_at: course2Res.body.updated_at,
+    certificate: false,
+    description: "Test failure resilience",
+    chapters: [{ id: ch2, title: "C1", lessons: [{ id: l2, title: "L1", kind: "reading", visible: true, duration_minutes: 5, question_count: 0 }] }],
+  });
+  await db.query("UPDATE lessons SET content = $2::jsonb WHERE id = $1", [l2, JSON.stringify({ type: "reading", markdown: "# Hi", files: [] })]);
+
   setResendSender(async (messages) => ({
     sent: 0,
     failed: messages.length,
+    retryable: false,
     error: "Resend HTTP 500: upstream outage",
   }));
-  const pubFailMail = await req(users.president, "POST", `/admin/courses/${courseId}/publish`, {
+  const pubFailMail = await req(users.president, "POST", `/admin/courses/${c2Id}/publish`, {
     notify_learners: true,
   });
   assert.equal(pubFailMail.status, 200);
@@ -350,9 +381,92 @@ test("Admin email broadcasts and course-publish notifications work end-to-end on
   assert.equal(pubFailMail.body.email_notification.status, "failed");
   assert.ok(pubFailMail.body.email_notification.error.includes("500"));
 
+  // Retry failed broadcast succeeds and only resends failed deliveries
+  setResendSender(async (messages) => {
+    sentBatches.push(messages);
+    return {
+      sent: messages.length,
+      failed: 0,
+      providerMessageIds: messages.map((_, i) => `re_msg_${i}`),
+    };
+  });
+  const retried = await req(
+    users.president,
+    "POST",
+    `/admin/emails/${pubFailMail.body.email_notification.broadcast_id}/retry`,
+  );
+  assert.equal(retried.status, 200);
+  assert.equal(retried.body.requeued_count, 3);
+  assert.equal(retried.body.broadcast.status, "sent");
+
+  // Webhook signature verification, delivered + bounced suppression, out-of-order guard
+  const whKey = `whsec_${Buffer.from("dsuc-webhook-secret-key-32bytes!").toString("base64")}`;
+  process.env.RESEND_WEBHOOK_SECRET = whKey;
+  const signWh = (rawBody: string, ts = Math.floor(Date.now() / 1000)) => {
+    const id = `msg_${randomUUID()}`;
+    const sig = createHmac("sha256", Buffer.from(whKey.slice(6), "base64"))
+      .update(`${id}.${ts}.${rawBody}`, "utf8")
+      .digest("base64");
+    return { "svix-id": id, "svix-timestamp": String(ts), "svix-signature": `v1,${sig}` };
+  };
+  const bounceBody = JSON.stringify({ type: "email.bounced", data: { email_id: "re_msg_0" } });
+  assert.equal(verifyResendWebhookSignature(bounceBody, signWh(bounceBody), whKey), true);
+  assert.equal(verifyResendWebhookSignature(bounceBody, signWh(bounceBody, 1000), whKey), false);
+
+  const whRes = await fetch(`${base}/webhooks/resend`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...signWh(bounceBody) },
+    body: bounceBody,
+  });
+  assert.equal(whRes.status, 200);
+
+  // Out-of-order delayed event after bounced must not downgrade bounced
+  const delayedBody = JSON.stringify({ type: "email.delivery_delayed", data: { email_id: "re_msg_0" } });
+  const whLate = await fetch(`${base}/webhooks/resend`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...signWh(delayedBody) },
+    body: delayedBody,
+  });
+  assert.equal(whLate.status, 200);
+  const detail = await req(
+    users.president,
+    "GET",
+    `/admin/emails/${pubFailMail.body.email_notification.broadcast_id}`,
+  );
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.deliveries.bounced, 1);
+
+  // Bounced email is now excluded from future audience previews
+  const previewAfterBounce = await req(users.president, "POST", "/admin/emails/preview", {
+    audience: "members_and_mentors",
+  });
+  assert.equal(previewAfterBounce.body.recipient_count, 2);
+  assert.equal(previewAfterBounce.body.suppressed_excluded_count, 1);
+
+  // Scheduled/queued broadcast can be cancelled; worker tick cancels broadcasts whose creator lost admin
+  const queued = await req(users.president, "POST", "/admin/emails/send", {
+    subject: "Scheduled test",
+    body_markdown: "Future message",
+    audience: "members_and_mentors",
+    enqueue_only: true,
+    idempotency_key: "sched-cancel-1",
+  });
+  assert.equal(queued.status, 200);
+  assert.equal(queued.body.broadcast.status, "queued");
+  const cancelled = await req(
+    users.president,
+    "POST",
+    `/admin/emails/${queued.body.broadcast.id}/cancel`,
+  );
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.body.cancelled, true);
+
+  const tickRes = await runEmailOutboxTick(runtime);
+  assert.equal(tickRes.skipped_locked, false);
+
   const historyAfter = await req(users.president, "GET", "/admin/emails");
   assert.equal(historyAfter.status, 200);
-  assert.equal(historyAfter.body.items.length, 3);
+  assert.equal(historyAfter.body.items.length, 4);
   assert.equal(historyAfter.body.items[0].kind, "course_published");
   assert.equal(historyAfter.body.items[0].course_slug, "solana-email-test");
 });

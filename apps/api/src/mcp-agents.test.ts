@@ -733,7 +733,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
     assert.equal(list.body.result.tools.length, tools.length);
-    assert.equal(tools.length, 84);
+    assert.equal(tools.length, 89);
 
     // 1. Departments
     const dept = await call(token, "create_department", { name: "Builder" });
@@ -866,10 +866,31 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
         return { sent: messages.length, failed: 0 };
       });
 
+      const health = await call(token, "email_health_check", {});
+      assert.equal(health.isError, false, JSON.stringify(health.data));
+      assert.equal(health.data.configured, true);
+
       const preview = await call(token, "preview_email_audience", { audience: "department", department_key: dept.data.key });
       assert.equal(preview.isError, false, JSON.stringify(preview.data));
       assert.equal(preview.data.recipient_count, 1);
       assert.equal(preview.data.configured, true);
+      assert.ok(typeof preview.data.audience_digest === "string" && preview.data.audience_digest.length >= 16);
+
+      const rendered = await call(token, "render_email_preview", {
+        subject: "Preview",
+        body_markdown: "Hello **DSUC**",
+      });
+      assert.equal(rendered.isError, false);
+      assert.ok(rendered.data.html.includes("DUT Superteam University Club"));
+
+      const unconfirmed = await call(token, "send_email_broadcast", {
+        subject: "Missing Confirm",
+        body_markdown: "Should require confirm=true",
+        audience: "department",
+        department_key: dept.data.key,
+      });
+      assert.equal(unconfirmed.isError, true);
+      assert.equal(unconfirmed.data.error.code, "confirmation_required");
 
       const testMail = await call(token, "send_email_broadcast", {
         subject: "MCP Test Notice",
@@ -891,6 +912,9 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
         cta_url: "https://dsuc.website",
         audience: "department",
         department_key: dept.data.key,
+        confirm: true,
+        expected_audience_digest: preview.data.audience_digest,
+        idempotency_key: "mcp-broadcast-idem-1",
       });
       assert.equal(realMail.isError, false, JSON.stringify(realMail.data));
       assert.equal(realMail.data.test_only, false);
@@ -898,6 +922,26 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
       assert.equal(realMail.data.broadcast.recipient_count, 1);
       assert.equal(sentBatches[0]!.length, 1);
       assert.deepEqual(sentBatches[0]![0]!.to, ["agentmember@dsuc.club"]);
+
+      // Replaying same idempotency_key returns existing broadcast without resending
+      const replayed = await call(token, "send_email_broadcast", {
+        subject: "MCP Broadcast",
+        body_markdown: "Update for Builder dept",
+        cta_label: "Open DSUC",
+        cta_url: "https://dsuc.website",
+        audience: "department",
+        department_key: dept.data.key,
+        confirm: true,
+        idempotency_key: "mcp-broadcast-idem-1",
+      });
+      assert.equal(replayed.isError, false);
+      assert.equal(replayed.data.deduplicated, true);
+      assert.equal(replayed.data.broadcast.id, realMail.data.broadcast.id);
+      assert.equal(sentBatches.length, 1);
+
+      const bcastDetail = await call(token, "get_email_broadcast", { broadcast_id: realMail.data.broadcast.id });
+      assert.equal(bcastDetail.isError, false);
+      assert.equal(bcastDetail.data.deliveries.accepted, 1);
 
       const history = await call(token, "list_email_broadcasts", { limit: 10 });
       assert.equal(history.isError, false, JSON.stringify(history.data));

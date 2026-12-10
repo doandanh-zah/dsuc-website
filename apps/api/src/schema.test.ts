@@ -5,14 +5,14 @@ import { makePool } from "./db.ts";
 import { runMigrations } from "./migrate.ts";
 import type pg from "pg";
 
-const tables = ["users", "departments", "role_requests", "projects", "featured_members", "badges", "user_badges", "badge_award_events", "tracks", "courses", "chapters", "lessons", "questions", "tests", "test_attempts", "lesson_progress", "lesson_answers", "certificates", "exercises", "exercise_submissions", "site_stats", "partners", "audit_log", "write_guards", "rate_budgets", "rate_budget_secret", "oauth_clients", "oauth_authorization_requests", "oauth_grants", "oauth_codes", "oauth_tokens", "exercise_approvals", "social_settings", "social_channels", "social_agents", "social_agent_logs", "social_plans", "social_plan_events", "social_media_assets", "social_posts", "social_post_history", "social_submissions", "social_approval_history", "video_assets", "subtitle_tracks", "subtitle_revisions", "subtitle_import_sessions", "subtitle_import_chunks", "email_broadcasts", "meet_rooms", "meet_invites", "meet_votes"];
+const tables = ["users", "departments", "role_requests", "projects", "featured_members", "badges", "user_badges", "badge_award_events", "tracks", "courses", "chapters", "lessons", "questions", "tests", "test_attempts", "lesson_progress", "lesson_answers", "certificates", "exercises", "exercise_submissions", "site_stats", "partners", "audit_log", "write_guards", "rate_budgets", "rate_budget_secret", "oauth_clients", "oauth_authorization_requests", "oauth_grants", "oauth_codes", "oauth_tokens", "exercise_approvals", "social_settings", "social_channels", "social_agents", "social_agent_logs", "social_plans", "social_plan_events", "social_media_assets", "social_posts", "social_post_history", "social_submissions", "social_approval_history", "video_assets", "subtitle_tracks", "subtitle_revisions", "subtitle_import_sessions", "subtitle_import_chunks", "email_broadcasts", "email_deliveries", "email_suppressions", "meet_rooms", "meet_invites", "meet_votes"];
 async function rejectsSql(client: pg.PoolClient, sql: string, values: unknown[] = [], code?: string) {
   await client.query("SAVEPOINT expected_failure");
   await assert.rejects(client.query(sql, values), code ? (error: unknown) => (error as {code: string}).code === code : undefined);
   await client.query("ROLLBACK TO SAVEPOINT expected_failure");
 }
 
-test("canonical CLI history is current; all 52 tables are private and RLS protected", async t => {
+test("canonical CLI history is current; all 54 tables are private and RLS protected", async t => {
   if (!process.env.DATABASE_URL) { t.skip("DATABASE_URL missing"); return; }
   const pool = makePool();
   try {
@@ -26,7 +26,7 @@ test("canonical CLI history is current; all 52 tables are private and RLS protec
     assert.equal((await pool.query("SELECT to_regclass('public.users') AS leaked")).rows[0].leaked, null);
     assert.equal((await pool.query("SELECT to_regclass('dsuc.schema_migrations') AS duplicate")).rows[0].duplicate, null);
     const policies = (await pool.query<{tablename: string; roles: string[]}>("SELECT tablename, to_json(roles) AS roles FROM pg_policies WHERE schemaname='dsuc'")).rows;
-    assert.equal(policies.length, 53);
+    assert.equal(policies.length, 55);
     assert.ok(policies.every(policy => policy.roles.length === 1 && policy.roles[0] === 'dsuc_api'));
     assert.deepEqual([...new Set(policies.map(policy => policy.tablename))].sort(), [...tables].filter(name => !["rate_budgets", "rate_budget_secret"].includes(name)).sort());
   } finally { await pool.end(); }
