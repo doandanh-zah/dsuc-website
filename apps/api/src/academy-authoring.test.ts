@@ -417,7 +417,7 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
       good: unknown,
       label: string,
     ) => {
-      const badWrite = await req("PATCH", tbl("lessons", id), { content: bad });
+      const badWrite = await call(tbl("lessons", id), "PATCH", { content: bad });
       assert.equal(badWrite.status, 422, `${label}: malformed content rejected before persisting`);
       assert.equal(badWrite.body.error.code, "invalid_field", label);
       const res = await publish();
