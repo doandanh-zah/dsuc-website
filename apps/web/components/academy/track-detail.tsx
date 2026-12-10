@@ -147,7 +147,7 @@ export function TrackDetail({ trackKey }: { trackKey?: string } = {}) {
         <span className="type-micro inline-flex self-start rounded-full border border-line bg-surface px-3 py-1 text-[var(--accent-text)]">
           {copy.courseCount(track.course_count)}
         </span>
-        <h1 className="text-2xl leading-tight font-bold tracking-tight text-fg break-words [overflow-wrap:anywhere] md:text-4xl">
+        <h1 className="w-full max-w-full min-w-0 font-display text-2xl leading-[1.15] font-bold tracking-[0.02em] uppercase text-fg break-words [overflow-wrap:anywhere] md:text-4xl">
           {track.title}
         </h1>
         {track.description && (

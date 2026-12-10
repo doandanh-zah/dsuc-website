@@ -127,6 +127,8 @@ describe("TrackCard", () => {
     const heading = [...host.querySelectorAll("span")].find(
       (el) => el.textContent === "Solana Developer Bootcamp 2026 – Vietnamese Edition",
     );
+    expect(heading?.className).toContain("font-display");
+    expect(heading?.className).toContain("uppercase");
     expect(heading?.className).toContain("break-words");
   });
 });
@@ -148,7 +150,11 @@ describe("TrackDetail", () => {
     expect(backLink).not.toBeNull();
     expect(backLink?.textContent).toContain("Quay lại Academy");
 
-    expect(host.querySelector("h1")?.textContent).toBe("Solana Developer Bootcamp 2026 – Vietnamese Edition");
+    const title = host.querySelector("h1");
+    expect(title?.textContent).toBe("Solana Developer Bootcamp 2026 – Vietnamese Edition");
+    expect(title?.className).toContain("font-display");
+    expect(title?.className).toContain("uppercase");
+    expect(title?.className).toContain("break-words");
     expect(host.textContent).toContain("Lộ trình thực chiến xây dựng ứng dụng Solana");
     expect(host.textContent).toContain("2 khoá học");
 
@@ -205,7 +211,11 @@ describe("TrackDetail", () => {
     expect(retryBtn).toBeDefined();
     await act(async () => retryBtn!.click());
 
-    expect(host.querySelector("h1")?.textContent).toBe("Solana Developer Bootcamp 2026 – Vietnamese Edition");
+    const title = host.querySelector("h1");
+    expect(title?.textContent).toBe("Solana Developer Bootcamp 2026 – Vietnamese Edition");
+    expect(title?.className).toContain("font-display");
+    expect(title?.className).toContain("uppercase");
+    expect(title?.className).toContain("break-words");
   });
 
   it("resolves trackKey from usePathname when trackKey prop is omitted", async () => {
