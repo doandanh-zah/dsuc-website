@@ -759,9 +759,13 @@ test("Admin course and track HTTP operations use private PostgreSQL snapshots, l
       });
       current = r.body;
       assert.equal(current.pending_changes, 1);
-      await adapt("lessons", "update", lesson, {
-        content: { type: "video", video_url: "javascript:invalid" },
-      });
+      await assert.rejects(
+        adapt("lessons", "update", lesson, {
+          content: { type: "video", video_url: "javascript:invalid" },
+        }),
+        (err: unknown) => (err as { code?: string }).code === "invalid_field",
+      );
+      await adapt("lessons", "update", lesson, { content: null });
       const rejected = await call(`/admin/courses/${courseId}/publish`, "POST");
       assert.equal(rejected.status, 422);
       assert.equal(rejected.body.error.code, "invalid_course");
