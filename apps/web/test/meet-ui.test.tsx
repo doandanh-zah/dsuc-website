@@ -379,4 +379,90 @@ describe("DSUC Meet UI", () => {
     expect(host.textContent).toContain("Khung giờ gợi ý đẹp nhất");
     expect(host.textContent).not.toContain("Lưu lịch rảnh");
   });
+
+  it("caps top windows to 3 with expand, collapses voter/unavailable/invite lists by default, and formats slot aria-labels", async () => {
+    const fiveWindows = [0, 1, 2, 3, 4].map((offset) => ({
+      start_at: `2026-12-20T0${2 + offset}:00:00.000Z`,
+      end_at: `2026-12-20T0${3 + offset}:00:00.000Z`,
+      start_slot: `2026-12-20T${String(9 + offset).padStart(2, "0")}:00`,
+      end_slot: `2026-12-20T${String(10 + offset).padStart(2, "0")}:00`,
+      date: "2026-12-20",
+      available_count: 1,
+      available_user_ids: ["33333333-3333-4333-8333-333333333333"],
+    }));
+
+    mocks.getRoom.mockResolvedValue({
+      ...openDetail,
+      top_windows: fiveWindows,
+    });
+
+    await render(<MeetRoomView slug="hop-ky-thuat" />);
+
+    // Exact aria-labels for :00 and :30 slots
+    const heatmap0900 = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Heatmap CN 20/12, 09:00 – 09:30: 1 người rảnh"]',
+    );
+    const heatmap0930 = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Heatmap CN 20/12, 09:30 – 10:00: 1 người rảnh"]',
+    );
+    expect(heatmap0900).not.toBeNull();
+    expect(heatmap0930).not.toBeNull();
+
+    // Top windows: only top 3 visible by default, voter names collapsed
+    const topSection = host.querySelector('section[aria-label="Khung giờ gợi ý tốt nhất"]');
+    expect(topSection).not.toBeNull();
+    expect(topSection?.querySelectorAll("li")).toHaveLength(3);
+    expect(topSection?.textContent).not.toContain("Trần Thị B");
+    expect(topSection?.textContent).toContain("Xem thêm (+2)");
+
+    // Clicking first top window row reveals voter names
+    const firstRowToggle = topSection?.querySelector<HTMLButtonElement>('li button[aria-expanded="false"]');
+    expect(firstRowToggle).not.toBeNull();
+    await act(async () => {
+      firstRowToggle?.click();
+    });
+    expect(topSection?.textContent).toContain("Trần Thị B");
+
+    // Clicking "Xem thêm (+2)" reveals all 5 windows
+    const expandWindowsBtn = [...(topSection?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
+      b.textContent?.includes("Xem thêm (+2)"),
+    );
+    await act(async () => {
+      expandWindowsBtn?.click();
+    });
+    expect(topSection?.querySelectorAll("li")).toHaveLength(5);
+
+    // Heatmap voter detail: Ai rảnh shown, unavailable collapsed behind toggle
+    await act(async () => {
+      heatmap0900?.click();
+    });
+    const gridSection = host.querySelector('section[aria-label="Bảng chọn lịch rảnh"]');
+    expect(gridSection?.textContent).toContain("Ai rảnh (1)");
+    expect(gridSection?.textContent).toContain("Trần Thị B");
+    expect(gridSection?.textContent).toContain("Xem 1 người chưa rảnh");
+    expect(gridSection?.textContent).not.toContain("Nguyễn Văn A");
+
+    const toggleUnavailableBtn = [...(gridSection?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
+      b.textContent?.includes("Xem 1 người chưa rảnh"),
+    );
+    await act(async () => {
+      toggleUnavailableBtn?.click();
+    });
+    expect(gridSection?.textContent).toContain("Nguyễn Văn A");
+
+    // Invites section: collapsed by default, expands on click
+    const invitesSection = host.querySelector('section[aria-label="Danh sách tham gia"]');
+    expect(invitesSection).not.toBeNull();
+    expect(invitesSection?.textContent).toContain("Thành viên được mời (1)");
+    expect(invitesSection?.textContent).toContain("0 đã chọn");
+    expect(invitesSection?.querySelector("ul")).toBeNull();
+
+    const invitesToggle = invitesSection?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+    await act(async () => {
+      invitesToggle?.click();
+    });
+    expect(invitesSection?.querySelector("ul")).not.toBeNull();
+    expect(invitesSection?.textContent).toContain("Nguyễn Văn A");
+    expect(invitesSection?.textContent).toContain("Chưa chọn");
+  });
 });
