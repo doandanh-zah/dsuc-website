@@ -85,9 +85,9 @@ export function AcademyCatalog() {
             {copy.tracksHeading}
           </h2>
           {loading ? (
-            <div aria-busy="true" aria-label={copy.loadingTracksAria} className="grid gap-3 md:grid-cols-3 md:gap-6">
+            <div aria-busy="true" aria-label={copy.loadingTracksAria} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 md:gap-4">
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-[160px] md:h-[209px]" />
+                <Skeleton key={i} className="h-[180px] md:h-[196px]" />
               ))}
             </div>
           ) : tracksData.error ? (
@@ -98,10 +98,10 @@ export function AcademyCatalog() {
               </Button>
             </Notice>
           ) : (
-            <ul className="grid gap-3 md:grid-cols-3 md:gap-6">
+            <ul className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 md:gap-4">
               {tracks.map((t, i) => (
-                <li key={t.key} className="flex">
-                  <TrackCard track={t} index={i} selected={filters.track === t.key} onToggle={() => toggleTrack(t.key)} />
+                <li key={t.key} className="flex w-full max-w-full min-w-0">
+                  <TrackCard track={t} index={i} />
                 </li>
               ))}
             </ul>
