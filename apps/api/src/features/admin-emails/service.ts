@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
@@ -10,14 +11,21 @@ import {
   decodeCursor,
   encodeCursor,
   invalid,
+  missing,
   object,
   opaque,
   pageLimit,
   queryFields,
   text,
+  uuidPattern,
   webUrl,
 } from "../admin-users/common.ts";
-import { emailConfig, sendViaResendBatches } from "./resend.ts";
+import {
+  emailConfig,
+  renderDsucEmail,
+  sanitizeProviderError,
+  sendViaResendBatches,
+} from "./resend.ts";
 
 export const EMAIL_AUDIENCES = [
   "all",
@@ -26,6 +34,26 @@ export const EMAIL_AUDIENCES = [
   "department",
 ] as const;
 export type EmailAudience = (typeof EMAIL_AUDIENCES)[number];
+
+export type EmailBroadcastStatus =
+  | "queued"
+  | "processing"
+  | "accepted"
+  | "sent"
+  | "partial"
+  | "failed"
+  | "cancelled";
+
+export type EmailDeliveryStatus =
+  | "queued"
+  | "processing"
+  | "accepted"
+  | "delivered"
+  | "delayed"
+  | "bounced"
+  | "complained"
+  | "failed"
+  | "cancelled";
 
 export interface EmailBroadcastDto {
   id: string;
@@ -42,7 +70,15 @@ export interface EmailBroadcastDto {
   recipient_count: number;
   sent_count: number;
   failed_count: number;
-  status: "sent" | "partial" | "failed";
+  provider_accepted_count: number;
+  delivered_count: number;
+  bounced_count: number;
+  complained_count: number;
+  idempotency_key: string | null;
+  audience_digest: string | null;
+  scheduled_for: string | null;
+  cancelled_at: string | null;
+  status: EmailBroadcastStatus;
   error_summary: string | null;
   created_by: string;
   created_by_name: string | null;
@@ -50,6 +86,15 @@ export interface EmailBroadcastDto {
 }
 
 const VALID_EMAIL_SQL = `status = 'active' AND email IS NOT NULL AND trim(email) ~ '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'`;
+const MAX_DELIVERY_ATTEMPTS = 3;
+const OUTBOX_BATCH_SIZE = 100;
+
+function computeAudienceDigest(recipients: string[]): string {
+  return createHash("sha256")
+    .update(recipients.join("\n"), "utf8")
+    .digest("hex")
+    .slice(0, 32);
+}
 
 function parseAudienceInput(raw: unknown): {
   audience: EmailAudience;
@@ -76,11 +121,16 @@ function parseAudienceInput(raw: unknown): {
   return { audience, department_key: departmentKey };
 }
 
-async function resolveRecipients(
+async function resolveRecipientsWithStats(
   client: PoolClient,
   audience: EmailAudience,
   departmentKey: string | null,
-): Promise<string[]> {
+): Promise<{
+  recipients: string[];
+  suppressed_excluded_count: number;
+  audience_digest: string;
+}> {
+  let rawEmails: string[];
   if (audience === "department") {
     const dept = await client.query<{ key: string }>(
       "SELECT key FROM departments WHERE key = $1",
@@ -103,37 +153,50 @@ async function resolveRecipients(
         [departmentKey],
       )
     ).rows;
-    return rows.map((r) => r.email);
+    rawEmails = rows.map((r) => r.email);
+  } else {
+    let roleClause = "";
+    if (audience === "members_and_mentors") {
+      roleClause = "AND role IN ('member', 'mentor')";
+    } else if (audience === "community") {
+      roleClause = "AND role = 'community'";
+    }
+    const rows = (
+      await client.query<{ email: string }>(
+        `SELECT DISTINCT lower(trim(email)) AS email
+         FROM users
+         WHERE ${VALID_EMAIL_SQL} ${roleClause}
+         ORDER BY email ASC`,
+      )
+    ).rows;
+    rawEmails = rows.map((r) => r.email);
   }
 
-  let roleClause = "";
-  if (audience === "members_and_mentors") {
-    roleClause = "AND role IN ('member', 'mentor')";
-  } else if (audience === "community") {
-    roleClause = "AND role = 'community'";
+  if (rawEmails.length === 0) {
+    return {
+      recipients: [],
+      suppressed_excluded_count: 0,
+      audience_digest: computeAudienceDigest([]),
+    };
   }
 
-  const rows = (
-    await client.query<{ email: string }>(
-      `SELECT DISTINCT lower(trim(email)) AS email
-       FROM users
-       WHERE ${VALID_EMAIL_SQL} ${roleClause}
-       ORDER BY email ASC`,
-    )
-  ).rows;
-  return rows.map((r) => r.email);
+  const suppressed = new Set(
+    (
+      await client.query<{ email: string }>(
+        "SELECT email FROM email_suppressions WHERE email = ANY($1::text[])",
+        [rawEmails],
+      )
+    ).rows.map((r) => r.email),
+  );
+  const recipients = rawEmails.filter((e) => !suppressed.has(e));
+  return {
+    recipients,
+    suppressed_excluded_count: rawEmails.length - recipients.length,
+    audience_digest: computeAudienceDigest(recipients),
+  };
 }
 
-function broadcastStatus(
-  sentCount: number,
-  failedCount: number,
-): "sent" | "partial" | "failed" {
-  if (failedCount === 0 && sentCount > 0) return "sent";
-  if (sentCount > 0 && failedCount > 0) return "partial";
-  return "failed";
-}
-
-function toBroadcastDto(row: {
+interface BroadcastRow {
   id: string;
   kind: "manual" | "course_published";
   subject: string;
@@ -148,12 +211,41 @@ function toBroadcastDto(row: {
   recipient_count: number;
   sent_count: number;
   failed_count: number;
-  status: "sent" | "partial" | "failed";
+  provider_accepted_count: number;
+  delivered_count: number;
+  bounced_count: number;
+  complained_count: number;
+  idempotency_key: string | null;
+  audience_digest: string | null;
+  scheduled_for: Date | string | null;
+  cancelled_at: Date | string | null;
+  status: EmailBroadcastStatus;
   error_summary: string | null;
   created_by: string;
   created_by_name: string | null;
   created_at: Date | string;
-}): EmailBroadcastDto {
+}
+
+const BROADCAST_SELECT_COLS = `
+  b.id::text, b.kind, b.subject, b.body_markdown, b.cta_label, b.cta_url,
+  b.audience, b.department_key, b.course_id::text,
+  c.slug AS course_slug,
+  COALESCE(c.published->>'title', c.draft->>'title') AS course_title,
+  b.recipient_count, b.sent_count, b.failed_count,
+  b.provider_accepted_count, b.delivered_count, b.bounced_count, b.complained_count,
+  b.idempotency_key, b.audience_digest, b.scheduled_for, b.cancelled_at,
+  b.status, b.error_summary,
+  b.created_by::text,
+  COALESCE(NULLIF(u.display_name, ''), u.handle, u.email) AS created_by_name,
+  b.created_at
+`;
+
+function isoOrNull(v: Date | string | null | undefined): string | null {
+  if (!v) return null;
+  return v instanceof Date ? v.toISOString() : new Date(v).toISOString();
+}
+
+function toBroadcastDto(row: BroadcastRow): EmailBroadcastDto {
   return {
     id: row.id,
     kind: row.kind,
@@ -169,6 +261,14 @@ function toBroadcastDto(row: {
     recipient_count: row.recipient_count,
     sent_count: row.sent_count,
     failed_count: row.failed_count,
+    provider_accepted_count: row.provider_accepted_count ?? 0,
+    delivered_count: row.delivered_count ?? 0,
+    bounced_count: row.bounced_count ?? 0,
+    complained_count: row.complained_count ?? 0,
+    idempotency_key: row.idempotency_key ?? null,
+    audience_digest: row.audience_digest ?? null,
+    scheduled_for: isoOrNull(row.scheduled_for),
+    cancelled_at: isoOrNull(row.cancelled_at),
     status: row.status,
     error_summary: row.error_summary,
     created_by: row.created_by,
@@ -180,17 +280,111 @@ function toBroadcastDto(row: {
   };
 }
 
-export async function listEmailBroadcasts(
-  db: RouteDatabase,
-  params: URLSearchParams,
-) {
-  queryFields(params, ["cursor", "limit"]);
-  const limit = pageLimit(params, 20);
-  const scope = cursorScope(["email_broadcasts"]);
-  const cursor = decodeCursor(params.get("cursor"), scope);
-  const cfg = emailConfig();
+type Queryable = Pick<RouteDatabase, "query">;
 
-  const rows = (
+async function fetchBroadcastById(
+  client: Queryable,
+  id: string,
+): Promise<EmailBroadcastDto | null> {
+  const row = (
+    await client.query<BroadcastRow>(
+      `SELECT ${BROADCAST_SELECT_COLS}
+       FROM email_broadcasts b
+       LEFT JOIN courses c ON c.id = b.course_id
+       LEFT JOIN users u ON u.id = b.created_by
+       WHERE b.id = $1::uuid`,
+      [id],
+    )
+  ).rows[0];
+  return row ? toBroadcastDto(row) : null;
+}
+
+async function refreshBroadcastStats(
+  client: Queryable,
+  broadcastId: string,
+  lastError: string | null = null,
+): Promise<EmailBroadcastDto> {
+  const counts = (
+    await client.query<{ status: EmailDeliveryStatus; cnt: number }>(
+      `SELECT status, count(*)::int AS cnt
+       FROM email_deliveries
+       WHERE broadcast_id = $1::uuid
+       GROUP BY status`,
+      [broadcastId],
+    )
+  ).rows;
+  const byStatus = new Map<EmailDeliveryStatus, number>();
+  for (const r of counts) byStatus.set(r.status, r.cnt);
+
+  const queued = byStatus.get("queued") ?? 0;
+  const processing = byStatus.get("processing") ?? 0;
+  const accepted =
+    (byStatus.get("accepted") ?? 0) +
+    (byStatus.get("delivered") ?? 0) +
+    (byStatus.get("delayed") ?? 0) +
+    (byStatus.get("bounced") ?? 0) +
+    (byStatus.get("complained") ?? 0);
+  const delivered = byStatus.get("delivered") ?? 0;
+  const bounced = byStatus.get("bounced") ?? 0;
+  const complained = byStatus.get("complained") ?? 0;
+  const failed = byStatus.get("failed") ?? 0;
+  const cancelled = byStatus.get("cancelled") ?? 0;
+
+  let status: EmailBroadcastStatus;
+  if (queued > 0 && accepted === 0 && failed === 0 && processing === 0) {
+    status = "queued";
+  } else if (queued > 0 || processing > 0) {
+    status = "processing";
+  } else if (cancelled > 0 && accepted === 0 && failed === 0) {
+    status = "cancelled";
+  } else if (accepted > 0 && failed === 0) {
+    status = "sent";
+  } else if (accepted > 0 && failed > 0) {
+    status = "partial";
+  } else {
+    status = "failed";
+  }
+
+  await client.query(
+    `UPDATE email_broadcasts
+     SET sent_count = $2,
+         failed_count = $3,
+         provider_accepted_count = $2,
+         delivered_count = $4,
+         bounced_count = $5,
+         complained_count = $6,
+         status = CASE WHEN cancelled_at IS NOT NULL AND $7 IN ('queued','processing') THEN 'cancelled' ELSE $7 END,
+         error_summary = COALESCE($8, error_summary),
+         updated_at = now()
+     WHERE id = $1::uuid`,
+    [
+      broadcastId,
+      accepted,
+      failed,
+      delivered,
+      bounced,
+      complained,
+      status,
+      lastError ? sanitizeProviderError(lastError) : null,
+    ],
+  );
+
+  const dto = await fetchBroadcastById(client, broadcastId);
+  if (!dto) missing();
+  return dto;
+}
+
+/**
+ * Process due `queued` deliveries for a single broadcast within an optional time budget.
+ * Never resends deliveries already marked `accepted`, `delivered`, `bounced`, or `complained`.
+ */
+export async function processBroadcastDeliveries(
+  db: RouteDatabase,
+  broadcastId: string,
+  options: { timeBudgetMs?: number; badgeLabel?: string } = {},
+): Promise<EmailBroadcastDto> {
+  const deadline = Date.now() + (options.timeBudgetMs ?? 9_000);
+  const meta = (
     await db.query<{
       id: string;
       kind: "manual" | "course_published";
@@ -198,33 +392,130 @@ export async function listEmailBroadcasts(
       body_markdown: string;
       cta_label: string | null;
       cta_url: string | null;
-      audience: EmailAudience;
-      department_key: string | null;
-      course_id: string | null;
-      course_slug: string | null;
-      course_title: string | null;
-      recipient_count: number;
-      sent_count: number;
-      failed_count: number;
-      status: "sent" | "partial" | "failed";
-      error_summary: string | null;
-      created_by: string;
-      created_by_name: string | null;
-      created_at: Date;
-      cursor_at: string;
+      cancelled_at: Date | null;
     }>(
-      `SELECT b.id::text, b.kind, b.subject, b.body_markdown, b.cta_label, b.cta_url,
-              b.audience, b.department_key, b.course_id::text,
-              c.slug AS course_slug,
-              COALESCE(c.published->>'title', c.draft->>'title', c.slug) AS course_title,
-              b.recipient_count, b.sent_count, b.failed_count, b.status, b.error_summary,
-              b.created_by::text,
-              COALESCE(u.display_name, u.handle, u.email) AS created_by_name,
-              b.created_at,
+      `SELECT id::text, kind, subject, body_markdown, cta_label, cta_url, cancelled_at
+       FROM email_broadcasts WHERE id = $1::uuid`,
+      [broadcastId],
+    )
+  ).rows[0];
+  if (!meta) missing();
+  if (meta.cancelled_at) {
+    const dto = await fetchBroadcastById(db, broadcastId);
+    return dto!;
+  }
+
+  const badgeLabel =
+    options.badgeLabel ?? (meta.kind === "course_published" ? "ACADEMY" : "THÔNG BÁO");
+  let lastError: string | null = null;
+
+  while (Date.now() < deadline) {
+    // Claim up to OUTBOX_BATCH_SIZE due rows atomically with SKIP LOCKED
+    const claimed = (
+      await db.query<{
+        id: string;
+        recipient_email: string;
+        attempt_count: number;
+      }>(
+        `WITH next_rows AS (
+           SELECT id
+           FROM email_deliveries
+           WHERE broadcast_id = $1::uuid
+             AND status = 'queued'
+             AND (next_retry_at IS NULL OR next_retry_at <= now())
+           ORDER BY created_at ASC, id ASC
+           LIMIT $2
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE email_deliveries d
+         SET status = 'processing',
+             attempt_count = d.attempt_count + 1,
+             updated_at = now()
+         FROM next_rows
+         WHERE d.id = next_rows.id
+         RETURNING d.id::text, d.recipient_email, d.attempt_count`,
+        [broadcastId, OUTBOX_BATCH_SIZE],
+      )
+    ).rows;
+
+    if (claimed.length === 0) break;
+
+    const batchKey = createHash("sha256")
+      .update(`${broadcastId}:${claimed.map((c) => c.id).join(",")}`, "utf8")
+      .digest("hex")
+      .slice(0, 40);
+
+    const delivery = await sendViaResendBatches({
+      recipients: claimed.map((c) => c.recipient_email),
+      subject: meta.subject,
+      bodyMarkdown: meta.body_markdown,
+      ctaLabel: meta.cta_label,
+      ctaUrl: meta.cta_url,
+      badgeLabel,
+      idempotencyPrefix: `dsuc-${batchKey}`,
+    });
+
+    if (delivery.errorSummary) lastError = delivery.errorSummary;
+
+    if (delivery.sentCount > 0 && delivery.failedCount === 0) {
+      for (let i = 0; i < claimed.length; i++) {
+        const row = claimed[i]!;
+        const msgId = delivery.providerMessageIds[i] ?? null;
+        await db.query(
+          `UPDATE email_deliveries
+           SET status = 'accepted',
+               provider_message_id = COALESCE($2, provider_message_id),
+               last_error = NULL,
+               next_retry_at = NULL,
+               updated_at = now()
+           WHERE id = $1::uuid AND status = 'processing'`,
+          [row.id, msgId],
+        );
+      }
+    } else {
+      const retryDelaySec = delivery.retryAfterSeconds ?? 60;
+      for (const row of claimed) {
+        const shouldRetry = delivery.retryable && row.attempt_count < MAX_DELIVERY_ATTEMPTS;
+        await db.query(
+          `UPDATE email_deliveries
+           SET status = $2,
+               next_retry_at = CASE WHEN $2 = 'queued' THEN now() + make_interval(secs => $3) ELSE NULL END,
+               last_error = $4,
+               updated_at = now()
+           WHERE id = $1::uuid AND status = 'processing'`,
+          [row.id, shouldRetry ? "queued" : "failed", retryDelaySec, lastError],
+        );
+      }
+      // Stop spinning in-request on rate-limit / transient failure; worker tick will retry
+      if (delivery.retryable) break;
+    }
+  }
+
+  return refreshBroadcastStats(db, broadcastId, lastError);
+}
+
+export async function listEmailBroadcasts(
+  db: RouteDatabase,
+  searchParams: URLSearchParams,
+): Promise<{
+  configured: boolean;
+  from_email: string;
+  items: EmailBroadcastDto[];
+  next_cursor: string | null;
+}> {
+  queryFields(searchParams, ["cursor", "limit"]);
+  const limit = pageLimit(searchParams, 20);
+  const scope = cursorScope(["email_broadcasts"]);
+  const cursor = decodeCursor(searchParams.get("cursor"), scope);
+  const cfg = emailConfig();
+
+  const rows = (
+    await db.query<BroadcastRow & { cursor_at: string }>(
+      `SELECT ${BROADCAST_SELECT_COLS},
               ${cursorTime("b.created_at")} AS cursor_at
        FROM email_broadcasts b
-       JOIN users u ON u.id = b.created_by
        LEFT JOIN courses c ON c.id = b.course_id
+       LEFT JOIN users u ON u.id = b.created_by
        WHERE ($1::timestamptz IS NULL OR (b.created_at, b.id) < ($1, $2::uuid))
        ORDER BY b.created_at DESC, b.id DESC
        LIMIT $3`,
@@ -234,6 +525,7 @@ export async function listEmailBroadcasts(
 
   const items = rows.slice(0, limit);
   const last = items.at(-1);
+
   return {
     configured: cfg.configured,
     from_email: cfg.from,
@@ -246,15 +538,205 @@ export async function previewEmailAudience(
   db: RouteDatabase,
   actorId: string,
   raw: unknown,
-) {
+): Promise<{
+  recipient_count: number;
+  audience_digest: string;
+  suppressed_excluded_count: number;
+  configured: boolean;
+}> {
   const { audience, department_key } = parseAudienceInput(raw);
-  const recipients = await withAdminTransaction(db, actorId, (client) =>
-    resolveRecipients(client, audience, department_key),
+  const resolved = await withAdminTransaction(db, actorId, (client) =>
+    resolveRecipientsWithStats(client, audience, department_key),
   );
   return {
-    recipient_count: recipients.length,
+    recipient_count: resolved.recipients.length,
+    audience_digest: resolved.audience_digest,
+    suppressed_excluded_count: resolved.suppressed_excluded_count,
     configured: emailConfig().configured,
   };
+}
+
+export async function getEmailHealth(db: RouteDatabase) {
+  const cfg = emailConfig();
+  const [queuedRes, suppRes] = await Promise.all([
+    db.query<{ cnt: number }>(
+      "SELECT count(*)::int AS cnt FROM email_deliveries WHERE status IN ('queued', 'processing')",
+    ),
+    db.query<{ cnt: number }>("SELECT count(*)::int AS cnt FROM email_suppressions"),
+  ]);
+  return {
+    configured: cfg.configured,
+    from_email: cfg.from,
+    webhook_configured: cfg.webhookConfigured,
+    outbox_queued_count: queuedRes.rows[0]?.cnt ?? 0,
+    suppressed_count: suppRes.rows[0]?.cnt ?? 0,
+  };
+}
+
+export function renderEmailPreview(raw: unknown) {
+  const row = object(
+    raw,
+    ["subject", "body_markdown", "cta_label", "cta_url", "badge_label"],
+    ["subject", "body_markdown"],
+  );
+  const subject = text(row.subject, "subject", 200, false, true)!;
+  const bodyMarkdown = text(row.body_markdown, "body_markdown", 20000, false, true)!;
+  const ctaLabel =
+    row.cta_label === undefined || row.cta_label === null || row.cta_label === ""
+      ? null
+      : text(row.cta_label, "cta_label", 80, false, true)!;
+  const ctaUrl =
+    row.cta_url === undefined || row.cta_url === null || row.cta_url === ""
+      ? null
+      : webUrl(row.cta_url, "cta_url");
+  if ((ctaLabel === null) !== (ctaUrl === null)) {
+    throw new AdminInputError(
+      422,
+      "invalid_field",
+      "cta_label and cta_url must both be provided together",
+      ctaLabel === null ? "cta_label" : "cta_url",
+    );
+  }
+  if (ctaUrl && !/^https:\/\//i.test(ctaUrl)) {
+    throw new AdminInputError(422, "invalid_field", "cta_url must use https", "cta_url");
+  }
+  const badgeLabel =
+    row.badge_label === undefined || row.badge_label === null || row.badge_label === ""
+      ? "THÔNG BÁO"
+      : text(row.badge_label, "badge_label", 40, false, true)!;
+  const rendered = renderDsucEmail({
+    subject,
+    bodyMarkdown,
+    ctaLabel,
+    ctaUrl,
+    badgeLabel,
+  });
+  return { subject, html: rendered.html, text: rendered.text };
+}
+
+export async function getEmailBroadcastDetail(db: RouteDatabase, broadcastId: string) {
+  if (!uuidPattern.test(broadcastId)) {
+    throw new AdminInputError(422, "invalid_field", "Invalid broadcast_id", "broadcast_id");
+  }
+  const broadcast = await fetchBroadcastById(db, broadcastId);
+  if (!broadcast) missing();
+  const counts = (
+    await db.query<{ status: EmailDeliveryStatus; cnt: number }>(
+      `SELECT status, count(*)::int AS cnt
+       FROM email_deliveries
+       WHERE broadcast_id = $1::uuid
+       GROUP BY status`,
+      [broadcastId],
+    )
+  ).rows;
+  const deliveries: Record<string, number> = {
+    queued: 0,
+    processing: 0,
+    accepted: 0,
+    delivered: 0,
+    delayed: 0,
+    bounced: 0,
+    complained: 0,
+    failed: 0,
+    cancelled: 0,
+  };
+  for (const r of counts) deliveries[r.status] = r.cnt;
+  return { broadcast, deliveries };
+}
+
+export async function cancelEmailBroadcast(
+  db: RouteDatabase,
+  actorId: string,
+  broadcastId: string,
+) {
+  if (!uuidPattern.test(broadcastId)) {
+    throw new AdminInputError(422, "invalid_field", "Invalid broadcast_id", "broadcast_id");
+  }
+  return withAdminTransaction(db, actorId, async (client) => {
+    const existing = await fetchBroadcastById(client, broadcastId);
+    if (!existing) missing();
+    if (!["queued", "processing"].includes(existing.status)) {
+      throw new AdminInputError(
+        409,
+        "cannot_cancel_broadcast",
+        `Cannot cancel broadcast in status "${existing.status}"`,
+      );
+    }
+    const cancelledRows = await client.query(
+      `UPDATE email_deliveries
+       SET status = 'cancelled', next_retry_at = NULL, updated_at = now()
+       WHERE broadcast_id = $1::uuid AND status = 'queued'`,
+      [broadcastId],
+    );
+    await client.query(
+      `UPDATE email_broadcasts
+       SET cancelled_at = COALESCE(cancelled_at, now()),
+           status = 'cancelled',
+           updated_at = now()
+       WHERE id = $1::uuid`,
+      [broadcastId],
+    );
+    const updated = await refreshBroadcastStats(client, broadcastId);
+    await writeAudit(client, {
+      actorId,
+      action: "email.broadcast_cancel",
+      table: "email_broadcasts",
+      recordId: broadcastId,
+      before: { status: existing.status },
+      after: { status: updated.status, cancelled_deliveries: cancelledRows.rowCount ?? 0 },
+    });
+    return { cancelled: true, cancelled_deliveries: cancelledRows.rowCount ?? 0, broadcast: updated };
+  });
+}
+
+export async function retryEmailBroadcast(
+  db: RouteDatabase,
+  actorId: string,
+  broadcastId: string,
+) {
+  if (!uuidPattern.test(broadcastId)) {
+    throw new AdminInputError(422, "invalid_field", "Invalid broadcast_id", "broadcast_id");
+  }
+  if (!emailConfig().configured) {
+    throw new AdminInputError(
+      503,
+      "email_not_configured",
+      "Chưa cấu hình RESEND_API_KEY trên máy chủ.",
+    );
+  }
+  const requeued = await withAdminTransaction(db, actorId, async (client) => {
+    const existing = await fetchBroadcastById(client, broadcastId);
+    if (!existing) missing();
+    const res = await client.query(
+      `UPDATE email_deliveries
+       SET status = 'queued', attempt_count = 0, next_retry_at = NULL, last_error = NULL, updated_at = now()
+       WHERE broadcast_id = $1::uuid AND status = 'failed'`,
+      [broadcastId],
+    );
+    const count = res.rowCount ?? 0;
+    if (count === 0) {
+      throw new AdminInputError(
+        409,
+        "no_retryable_deliveries",
+        "No failed deliveries eligible for retry.",
+      );
+    }
+    await client.query(
+      `UPDATE email_broadcasts SET status = 'queued', updated_at = now() WHERE id = $1::uuid`,
+      [broadcastId],
+    );
+    await writeAudit(client, {
+      actorId,
+      action: "email.broadcast_retry",
+      table: "email_broadcasts",
+      recordId: broadcastId,
+      before: { status: existing.status, failed_count: existing.failed_count },
+      after: { requeued_count: count },
+    });
+    return count;
+  });
+  const broadcast = await processBroadcastDeliveries(db, broadcastId, { timeBudgetMs: 9_000 });
+  return { requeued_count: requeued, broadcast };
 }
 
 export async function sendManualEmailBroadcast(
@@ -272,6 +754,10 @@ export async function sendManualEmailBroadcast(
       "audience",
       "department_key",
       "test_only",
+      "idempotency_key",
+      "expected_audience_digest",
+      "scheduled_for",
+      "enqueue_only",
     ],
     ["subject", "body_markdown", "audience"],
   );
@@ -299,6 +785,27 @@ export async function sendManualEmailBroadcast(
   }
   const testOnly =
     row.test_only === undefined ? false : bool(row.test_only, "test_only");
+  const enqueueOnly =
+    row.enqueue_only === undefined ? false : bool(row.enqueue_only, "enqueue_only");
+  const idempotencyKey =
+    row.idempotency_key === undefined || row.idempotency_key === null || row.idempotency_key === ""
+      ? null
+      : opaque(row.idempotency_key, "idempotency_key", false);
+  const expectedDigest =
+    row.expected_audience_digest === undefined ||
+    row.expected_audience_digest === null ||
+    row.expected_audience_digest === ""
+      ? null
+      : opaque(row.expected_audience_digest, "expected_audience_digest", false);
+
+  let scheduledFor: Date | null = null;
+  if (row.scheduled_for !== undefined && row.scheduled_for !== null && row.scheduled_for !== "") {
+    if (typeof row.scheduled_for !== "string") invalid("scheduled_for");
+    const parsed = new Date(row.scheduled_for);
+    if (Number.isNaN(parsed.getTime())) invalid("scheduled_for");
+    scheduledFor = parsed;
+  }
+
   const { audience, department_key } = parseAudienceInput({
     audience: row.audience,
     department_key: row.department_key,
@@ -336,6 +843,16 @@ export async function sendManualEmailBroadcast(
         delivery.errorSummary || "Không thể gửi email thử qua Resend.",
       );
     }
+    await withAdminTransaction(db, actor.id, async (client) => {
+      await writeAudit(client, {
+        actorId: actor.id,
+        action: "email.test_send",
+        table: "email_broadcasts",
+        recordId: actor.id,
+        before: null,
+        after: { subject, test_only: true },
+      });
+    }).catch(() => undefined);
     return {
       test_only: true,
       sent_to: adminEmail,
@@ -343,62 +860,55 @@ export async function sendManualEmailBroadcast(
     };
   }
 
-  // Resolve recipients under admin check first (outside Resend network I/O)
-  const recipients = await withAdminTransaction(db, actor.id, (client) =>
-    resolveRecipients(client, audience, department_key),
-  );
-  if (recipients.length === 0) {
-    throw new AdminInputError(
-      422,
-      "no_recipients",
-      "Không có người dùng active nào có email hợp lệ trong nhóm nhận đã chọn.",
-      "audience",
-    );
-  }
+  // Persist broadcast + per-recipient outbox rows BEFORE making any Resend call.
+  const enqueued = await withAdminTransaction(db, actor.id, async (client) => {
+    if (idempotencyKey) {
+      const existing = (
+        await client.query<{ id: string }>(
+          "SELECT id::text FROM email_broadcasts WHERE idempotency_key = $1",
+          [idempotencyKey],
+        )
+      ).rows[0];
+      if (existing) {
+        const dto = await fetchBroadcastById(client, existing.id);
+        return { deduplicated: true, broadcast: dto! };
+      }
+    }
 
-  const delivery = await sendViaResendBatches({
-    recipients,
-    subject,
-    bodyMarkdown,
-    ctaLabel,
-    ctaUrl,
-    badgeLabel: "THÔNG BÁO",
-  });
-  const status = broadcastStatus(delivery.sentCount, delivery.failedCount);
+    const resolved = await resolveRecipientsWithStats(client, audience, department_key);
+    if (resolved.recipients.length === 0) {
+      throw new AdminInputError(
+        422,
+        "no_recipients",
+        "Không có người dùng active nào có email hợp lệ trong nhóm nhận đã chọn.",
+        "audience",
+      );
+    }
+    if (expectedDigest && expectedDigest !== resolved.audience_digest) {
+      throw new AdminInputError(
+        409,
+        "audience_changed",
+        "Danh sách người nhận đã thay đổi kể từ lần xem trước. Vui lòng preview lại trước khi gửi.",
+        "expected_audience_digest",
+      );
+    }
 
-  const broadcast = await withAdminTransaction(db, actor.id, async (client) => {
     const inserted = (
-      await client.query<{
-        id: string;
-        kind: "manual" | "course_published";
-        subject: string;
-        body_markdown: string;
-        cta_label: string | null;
-        cta_url: string | null;
-        audience: EmailAudience;
-        department_key: string | null;
-        course_id: string | null;
-        recipient_count: number;
-        sent_count: number;
-        failed_count: number;
-        status: "sent" | "partial" | "failed";
-        error_summary: string | null;
-        created_by: string;
-        created_at: Date;
-      }>(
+      await client.query<{ id: string }>(
         `INSERT INTO email_broadcasts (
            kind, subject, body_markdown, cta_label, cta_url,
            audience, department_key, course_id,
-           recipient_count, sent_count, failed_count, status, error_summary, created_by
+           recipient_count, sent_count, failed_count,
+           idempotency_key, audience_digest, scheduled_for,
+           status, error_summary, created_by
          ) VALUES (
            'manual', $1, $2, $3, $4,
            $5, $6, NULL,
-           $7, $8, $9, $10, $11, $12
+           $7, 0, 0,
+           $8, $9, $10,
+           'queued', NULL, $11
          )
-         RETURNING id::text, kind, subject, body_markdown, cta_label, cta_url,
-                   audience, department_key, course_id::text,
-                   recipient_count, sent_count, failed_count, status, error_summary,
-                   created_by::text, created_at`,
+         RETURNING id::text`,
         [
           subject,
           bodyMarkdown,
@@ -406,15 +916,25 @@ export async function sendManualEmailBroadcast(
           ctaUrl,
           audience,
           department_key,
-          recipients.length,
-          delivery.sentCount,
-          delivery.failedCount,
-          status,
-          delivery.errorSummary,
+          resolved.recipients.length,
+          idempotencyKey,
+          resolved.audience_digest,
+          scheduledFor ? scheduledFor.toISOString() : null,
           actor.id,
         ],
       )
     ).rows[0]!;
+
+    const recipientKeys = resolved.recipients.map(
+      (email) =>
+        `${inserted.id}:${createHash("sha256").update(email, "utf8").digest("hex").slice(0, 24)}`,
+    );
+    await client.query(
+      `INSERT INTO email_deliveries (broadcast_id, recipient_email, idempotency_key, status)
+       SELECT $1::uuid, u.email, u.ikey, 'queued'
+       FROM unnest($2::text[], $3::text[]) AS u(email, ikey)`,
+      [inserted.id, resolved.recipients, recipientKeys],
+    );
 
     await writeAudit(client, {
       actorId: actor.id,
@@ -427,31 +947,60 @@ export async function sendManualEmailBroadcast(
         subject,
         audience,
         department_key,
-        recipient_count: recipients.length,
-        sent_count: delivery.sentCount,
-        failed_count: delivery.failedCount,
-        status,
+        recipient_count: resolved.recipients.length,
+        audience_digest: resolved.audience_digest,
+        scheduled_for: scheduledFor ? scheduledFor.toISOString() : null,
+        status: "queued",
       },
     });
 
-    return toBroadcastDto({
-      ...inserted,
-      course_slug: null,
-      course_title: null,
-      created_by_name: actor.display_name || actor.handle || actor.email,
-    });
+    const dto = await fetchBroadcastById(client, inserted.id);
+    return { deduplicated: false, broadcast: dto! };
+  });
+
+  if (enqueued.deduplicated) {
+    return {
+      test_only: false,
+      sent_to: null,
+      deduplicated: true,
+      broadcast: enqueued.broadcast,
+    };
+  }
+
+  const isFutureSchedule = Boolean(scheduledFor && scheduledFor.getTime() > Date.now());
+  if (enqueueOnly || isFutureSchedule) {
+    return {
+      test_only: false,
+      sent_to: null,
+      deduplicated: false,
+      broadcast: enqueued.broadcast,
+    };
+  }
+
+  const processed = await processBroadcastDeliveries(db, enqueued.broadcast.id, {
+    timeBudgetMs: 9_000,
+    badgeLabel: "THÔNG BÁO",
   });
 
   return {
     test_only: false,
     sent_to: null,
-    broadcast,
+    deduplicated: false,
+    broadcast: processed,
   };
 }
 
 export interface CoursePublishEmailNotification {
   attempted: boolean;
-  status: "sent" | "partial" | "failed" | "skipped_not_configured" | "skipped_no_recipients";
+  status:
+    | "sent"
+    | "partial"
+    | "failed"
+    | "queued"
+    | "processing"
+    | "skipped_not_configured"
+    | "skipped_no_recipients"
+    | "skipped_already_notified";
   audience: EmailAudience;
   recipient_count: number;
   sent_count: number;
@@ -461,9 +1010,9 @@ export interface CoursePublishEmailNotification {
 }
 
 /**
- * Sends a course-published announcement email after the course publish transaction
- * has already committed. Never throws: delivery errors are recorded in
- * email_broadcasts and returned in `email_notification`.
+ * Automatically notify learners when an admin publishes a course with `notify_learners: true`.
+ * Deduplicated per course via stable `idempotency_key = course_published:<courseId>`.
+ * Never throws so Resend/network outages cannot roll back or fail the course publication.
  */
 export async function notifyCoursePublished(
   db: RouteDatabase,
@@ -493,55 +1042,55 @@ export async function notifyCoursePublished(
     };
   }
 
+  const idempotencyKey = `course_published:${course.id}`;
   try {
-    const recipients = await withAdminTransaction(db, actorId, (client) =>
-      resolveRecipients(client, audience, null),
-    );
-    if (recipients.length === 0) {
-      return {
-        attempted: false,
-        status: "skipped_no_recipients",
-        audience,
-        recipient_count: 0,
-        sent_count: 0,
-        failed_count: 0,
-        broadcast_id: null,
-        error: null,
-      };
-    }
+    const enqueued = await withAdminTransaction(db, actorId, async (client) => {
+      const existing = (
+        await client.query<{
+          id: string;
+          status: EmailBroadcastStatus;
+          recipient_count: number;
+          sent_count: number;
+          failed_count: number;
+        }>(
+          `SELECT id::text, status, recipient_count, sent_count, failed_count
+           FROM email_broadcasts
+           WHERE idempotency_key = $1`,
+          [idempotencyKey],
+        )
+      ).rows[0];
+      if (existing) {
+        return { existing, createdId: null as string | null, recipientCount: existing.recipient_count };
+      }
 
-    const subject = `Khoá học mới trên DSUC Academy: ${course.title}`.slice(0, 200);
-    const intro = course.description?.trim()
-      ? course.description.trim()
-      : "Một khoá học mới vừa được xuất bản trên DSUC Academy.";
-    const accessNote = course.members_only
-      ? "Khoá học dành riêng cho **Member & Mentor** của DSUC."
-      : "Khoá học mở cho toàn bộ thành viên đã đăng nhập trên **DSUC Website**.";
-    const bodyMarkdown = `${intro}\n\n${accessNote}\n\nBấm nút bên dưới để bắt đầu học ngay!`;
-    const ctaLabel = "Vào học ngay";
-    const ctaUrl = `https://dsuc.website/academy/${encodeURIComponent(course.slug)}`;
+      const resolved = await resolveRecipientsWithStats(client, audience, null);
+      if (resolved.recipients.length === 0) {
+        return { existing: null, createdId: null as string | null, recipientCount: 0 };
+      }
 
-    const delivery = await sendViaResendBatches({
-      recipients,
-      subject,
-      bodyMarkdown,
-      ctaLabel,
-      ctaUrl,
-      badgeLabel: "ACADEMY",
-    });
-    const status = broadcastStatus(delivery.sentCount, delivery.failedCount);
+      const subject = `Khoá học mới trên DSUC Academy: ${course.title}`.slice(0, 200);
+      const intro = course.description?.trim()
+        ? course.description.trim()
+        : "Một khoá học mới vừa được xuất bản trên DSUC Academy.";
+      const accessNote = course.members_only
+        ? "Khoá học dành riêng cho **Member & Mentor** của DSUC."
+        : "Khoá học mở cho toàn bộ thành viên đã đăng nhập trên **DSUC Website**.";
+      const bodyMarkdown = `${intro}\n\n${accessNote}\n\nBấm nút bên dưới để bắt đầu học ngay!`;
+      const ctaLabel = "Vào học ngay";
+      const ctaUrl = `https://dsuc.website/academy/${encodeURIComponent(course.slug)}`;
 
-    const broadcastId = await withAdminTransaction(db, actorId, async (client) => {
       const inserted = (
         await client.query<{ id: string }>(
           `INSERT INTO email_broadcasts (
              kind, subject, body_markdown, cta_label, cta_url,
              audience, department_key, course_id,
-             recipient_count, sent_count, failed_count, status, error_summary, created_by
+             recipient_count, sent_count, failed_count,
+             idempotency_key, audience_digest, status, error_summary, created_by
            ) VALUES (
              'course_published', $1, $2, $3, $4,
              $5, NULL, $6,
-             $7, $8, $9, $10, $11, $12
+             $7, 0, 0,
+             $8, $9, 'queued', NULL, $10
            )
            RETURNING id::text`,
           [
@@ -551,15 +1100,24 @@ export async function notifyCoursePublished(
             ctaUrl,
             audience,
             course.id,
-            recipients.length,
-            delivery.sentCount,
-            delivery.failedCount,
-            status,
-            delivery.errorSummary,
+            resolved.recipients.length,
+            idempotencyKey,
+            resolved.audience_digest,
             actorId,
           ],
         )
       ).rows[0]!;
+
+      const recipientKeys = resolved.recipients.map(
+        (email) =>
+          `${inserted.id}:${createHash("sha256").update(email, "utf8").digest("hex").slice(0, 24)}`,
+      );
+      await client.query(
+        `INSERT INTO email_deliveries (broadcast_id, recipient_email, idempotency_key, status)
+         SELECT $1::uuid, u.email, u.ikey, 'queued'
+         FROM unnest($2::text[], $3::text[]) AS u(email, ikey)`,
+        [inserted.id, resolved.recipients, recipientKeys],
+      );
 
       await writeAudit(client, {
         actorId,
@@ -572,24 +1130,58 @@ export async function notifyCoursePublished(
           course_id: course.id,
           course_slug: course.slug,
           audience,
-          recipient_count: recipients.length,
-          sent_count: delivery.sentCount,
-          failed_count: delivery.failedCount,
-          status,
+          recipient_count: resolved.recipients.length,
+          status: "queued",
         },
       });
-      return inserted.id;
+      return { existing: null, createdId: inserted.id, recipientCount: resolved.recipients.length };
+    });
+
+    if (enqueued.existing) {
+      return {
+        attempted: false,
+        status: "skipped_already_notified",
+        audience,
+        recipient_count: enqueued.existing.recipient_count,
+        sent_count: enqueued.existing.sent_count,
+        failed_count: enqueued.existing.failed_count,
+        broadcast_id: enqueued.existing.id,
+        error: null,
+      };
+    }
+    if (!enqueued.createdId) {
+      return {
+        attempted: false,
+        status: "skipped_no_recipients",
+        audience,
+        recipient_count: 0,
+        sent_count: 0,
+        failed_count: 0,
+        broadcast_id: null,
+        error: null,
+      };
+    }
+
+    const processed = await processBroadcastDeliveries(db, enqueued.createdId, {
+      timeBudgetMs: 8_000,
+      badgeLabel: "ACADEMY",
     });
 
     return {
       attempted: true,
-      status,
+      status:
+        processed.status === "sent" ||
+        processed.status === "partial" ||
+        processed.status === "queued" ||
+        processed.status === "processing"
+          ? processed.status
+          : "failed",
       audience,
-      recipient_count: recipients.length,
-      sent_count: delivery.sentCount,
-      failed_count: delivery.failedCount,
-      broadcast_id: broadcastId,
-      error: delivery.errorSummary,
+      recipient_count: processed.recipient_count,
+      sent_count: processed.sent_count,
+      failed_count: processed.failed_count,
+      broadcast_id: processed.id,
+      error: processed.error_summary,
     };
   } catch (err) {
     return {
@@ -600,7 +1192,174 @@ export async function notifyCoursePublished(
       sent_count: 0,
       failed_count: 0,
       broadcast_id: null,
-      error: err instanceof Error ? err.message.slice(0, 300) : "Email notification failed",
+      error:
+        err instanceof Error
+          ? sanitizeProviderError(err.message)
+          : "Email notification failed",
     };
   }
+}
+
+/**
+ * Durable outbox worker tick (`POST /internal/email/tick`).
+ * Revalidates the creator's live admin permissions before processing queued/scheduled/retryable broadcasts.
+ */
+export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
+  skipped_locked: boolean;
+  processed_broadcasts: number;
+  cancelled_unauthorized: number;
+}> {
+  if (!emailConfig().configured) {
+    return { skipped_locked: false, processed_broadcasts: 0, cancelled_unauthorized: 0 };
+  }
+  const lockClient = await db.connect();
+  let acquired = false;
+  const dueBroadcasts: Array<{ id: string; created_by: string }> = [];
+  let cancelledUnauthorized = 0;
+
+  try {
+    const lockRes = await lockClient.query<{ ok: boolean }>(
+      "SELECT pg_try_advisory_lock(hashtextextended('dsuc:email:tick', 0)) AS ok",
+    );
+    acquired = Boolean(lockRes.rows[0]?.ok);
+    if (!acquired) {
+      return { skipped_locked: true, processed_broadcasts: 0, cancelled_unauthorized: 0 };
+    }
+
+    // Recover stuck `processing` deliveries older than 5 minutes back to `queued`
+    await lockClient.query(
+      `UPDATE email_deliveries
+       SET status = CASE WHEN attempt_count < $1 THEN 'queued' ELSE 'failed' END,
+           last_error = COALESCE(last_error, 'Worker timeout recovered'),
+           updated_at = now()
+       WHERE status = 'processing' AND updated_at < now() - interval '5 minutes'`,
+      [MAX_DELIVERY_ATTEMPTS],
+    );
+
+    const rows = (
+      await lockClient.query<{ id: string; created_by: string; is_still_admin: boolean }>(
+        `SELECT b.id::text, b.created_by::text,
+                (u.status = 'active' AND u.role = 'member' AND (
+                  u.position IN ('president', 'vice_president', 'corelead', 'media_lead')
+                  OR EXISTS (SELECT 1 FROM departments d WHERE d.lead_user_id = u.id)
+                )) AS is_still_admin
+         FROM email_broadcasts b
+         JOIN users u ON u.id = b.created_by
+         WHERE b.cancelled_at IS NULL
+           AND b.status IN ('queued', 'processing')
+           AND (b.scheduled_for IS NULL OR b.scheduled_for <= now())
+           AND EXISTS (
+             SELECT 1 FROM email_deliveries d
+             WHERE d.broadcast_id = b.id
+               AND d.status = 'queued'
+               AND (d.next_retry_at IS NULL OR d.next_retry_at <= now())
+           )
+         ORDER BY b.created_at ASC
+         LIMIT 10`,
+      )
+    ).rows;
+
+    for (const r of rows) {
+      if (!r.is_still_admin) {
+        await lockClient.query(
+          `UPDATE email_deliveries
+           SET status = 'cancelled', last_error = 'Creator admin permission revoked', updated_at = now()
+           WHERE broadcast_id = $1::uuid AND status = 'queued'`,
+          [r.id],
+        );
+        await lockClient.query(
+          `UPDATE email_broadcasts
+           SET cancelled_at = now(), status = 'cancelled', error_summary = 'Creator admin permission revoked', updated_at = now()
+           WHERE id = $1::uuid`,
+          [r.id],
+        );
+        cancelledUnauthorized++;
+      } else {
+        dueBroadcasts.push({ id: r.id, created_by: r.created_by });
+      }
+    }
+  } finally {
+    if (acquired) {
+      await lockClient
+        .query("SELECT pg_advisory_unlock(hashtextextended('dsuc:email:tick', 0))")
+        .catch(() => undefined);
+    }
+    lockClient.release();
+  }
+
+  for (const b of dueBroadcasts) {
+    await processBroadcastDeliveries(db, b.id, { timeBudgetMs: 6_000 });
+  }
+
+  return {
+    skipped_locked: false,
+    processed_broadcasts: dueBroadcasts.length,
+    cancelled_unauthorized: cancelledUnauthorized,
+  };
+}
+
+const WEBHOOK_STATUS_MAP: Record<string, EmailDeliveryStatus> = {
+  "email.sent": "accepted",
+  "email.delivered": "delivered",
+  "email.delivery_delayed": "delayed",
+  "email.bounced": "bounced",
+  "email.complained": "complained",
+};
+
+const TERMINAL_STATUSES = new Set<EmailDeliveryStatus>(["delivered", "bounced", "complained"]);
+
+/** Process an authenticated, signature-verified Resend webhook event idempotently. */
+export async function handleResendWebhookEvent(
+  db: RouteDatabase,
+  payload: unknown,
+): Promise<{ handled: boolean; delivery_id: string | null; status: string | null }> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { handled: false, delivery_id: null, status: null };
+  }
+  const event = payload as {
+    type?: unknown;
+    data?: { email_id?: unknown; to?: unknown };
+  };
+  const nextStatus = typeof event.type === "string" ? WEBHOOK_STATUS_MAP[event.type] : undefined;
+  const emailId = typeof event.data?.email_id === "string" ? event.data.email_id.trim() : "";
+  if (!nextStatus || !emailId) {
+    return { handled: false, delivery_id: null, status: null };
+  }
+
+  const row = (
+    await db.query<{ id: string; broadcast_id: string; recipient_email: string; status: EmailDeliveryStatus }>(
+      `SELECT id::text, broadcast_id::text, recipient_email, status
+       FROM email_deliveries
+       WHERE provider_message_id = $1`,
+      [emailId],
+    )
+  ).rows[0];
+
+  if (!row) {
+    return { handled: false, delivery_id: null, status: null };
+  }
+
+  // Out-of-order guard: never downgrade a terminal status (delivered/bounced/complained) back to accepted/delayed
+  if (TERMINAL_STATUSES.has(row.status) && !TERMINAL_STATUSES.has(nextStatus)) {
+    return { handled: true, delivery_id: row.id, status: row.status };
+  }
+
+  await db.query(
+    `UPDATE email_deliveries
+     SET status = $2, updated_at = now()
+     WHERE id = $1::uuid`,
+    [row.id, nextStatus],
+  );
+
+  if (nextStatus === "bounced" || nextStatus === "complained") {
+    await db.query(
+      `INSERT INTO email_suppressions (email, reason, provider_message_id)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (email) DO UPDATE SET reason = EXCLUDED.reason, provider_message_id = EXCLUDED.provider_message_id`,
+      [row.recipient_email.toLowerCase(), nextStatus, emailId],
+    );
+  }
+
+  await refreshBroadcastStats(db, row.broadcast_id);
+  return { handled: true, delivery_id: row.id, status: nextStatus };
 }

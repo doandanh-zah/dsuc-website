@@ -25,8 +25,13 @@ import {
 } from "../admin-badges/service.ts";
 import { deleteCourse, mutateTrack, reorderTracks } from "../admin-courses/store.ts";
 import {
+  cancelEmailBroadcast,
+  getEmailBroadcastDetail,
+  getEmailHealth,
   listEmailBroadcasts,
   previewEmailAudience,
+  renderEmailPreview,
+  retryEmailBroadcast,
   sendManualEmailBroadcast,
 } from "../admin-emails/service.ts";
 import { approveExercise, listExerciseApprovals, revokeExerciseApproval } from "../playground/approvals.ts";
@@ -694,6 +699,14 @@ export const adminTools: ToolDef[] = [
 
   // ---------- Resend Email Broadcasts ----------
   {
+    name: "email_health_check",
+    scope: ADMIN_SCOPE,
+    readOnly: true,
+    inputSchema: obj({}, []),
+    description: "Check Resend email configuration readiness, webhook configuration status, queued outbox count, and suppression count without exposing secrets.",
+    run: (ctx) => getEmailHealth(ctx.db),
+  },
+  {
     name: "list_email_broadcasts",
     scope: ADMIN_SCOPE,
     readOnly: true,
@@ -712,6 +725,16 @@ export const adminTools: ToolDef[] = [
       ),
   },
   {
+    name: "get_email_broadcast",
+    scope: ADMIN_SCOPE,
+    readOnly: true,
+    inputSchema: obj({
+      broadcast_id: uuid("Broadcast id (from list_email_broadcasts or send_email_broadcast)."),
+    }, ["broadcast_id"]),
+    description: "Retrieve a broadcast's current status, aggregate delivery stats, and per-status delivery breakdown (queued, processing, accepted, delivered, delayed, bounced, complained, failed, cancelled).",
+    run: (ctx, a) => getEmailBroadcastDetail(ctx.db, idOf(a, "broadcast_id")),
+  },
+  {
     name: "preview_email_audience",
     scope: ADMIN_SCOPE,
     readOnly: true,
@@ -719,7 +742,7 @@ export const adminTools: ToolDef[] = [
       audience: {
         type: "string",
         enum: ["all", "members_and_mentors", "community", "department"],
-        description: "Target audience group of active users with valid email addresses.",
+        description: "Target audience group of active users with valid email addresses (excluding suppressed addresses).",
       },
       department_key: {
         type: ["string", "null"],
@@ -727,8 +750,22 @@ export const adminTools: ToolDef[] = [
         description: "Required when audience='department' (see list_departments).",
       },
     }, ["audience"]),
-    description: "Preview how many active users with valid email addresses match an audience before sending a broadcast.",
+    description: "Preview how many active unsuppressed users match an audience and return an `audience_digest` token to pass as `expected_audience_digest` when confirming send_email_broadcast.",
     run: (ctx, a) => previewEmailAudience(ctx.db, ctx.actor, a),
+  },
+  {
+    name: "render_email_preview",
+    scope: ADMIN_SCOPE,
+    readOnly: true,
+    inputSchema: obj({
+      subject: { type: "string", minLength: 1, maxLength: 200 },
+      body_markdown: { type: "string", minLength: 1, maxLength: 20000 },
+      cta_label: { type: ["string", "null"], minLength: 1, maxLength: 80 },
+      cta_url: { type: ["string", "null"], minLength: 1, maxLength: 2048 },
+      badge_label: { type: ["string", "null"], minLength: 1, maxLength: 40 },
+    }, ["subject", "body_markdown"]),
+    description: "Render safe HTML and plain-text DSUC email preview without sending any email.",
+    run: async (_ctx, a) => renderEmailPreview(a),
   },
   {
     name: "send_email_broadcast",
@@ -737,9 +774,9 @@ export const adminTools: ToolDef[] = [
     destructive: true,
     expensive: true,
     inputSchema: obj({
-      subject: { type: "string", minLength: 1, maxLength: 160, description: "Email subject line." },
-      body_markdown: { type: "string", minLength: 1, maxLength: 20000, description: "Email body in safe Markdown (paragraphs, bold/italic, lists, https links)." },
-      cta_label: { type: ["string", "null"], minLength: 1, maxLength: 60, description: "Optional button label (must be paired with cta_url)." },
+      subject: { type: "string", minLength: 1, maxLength: 200, description: "Email subject line." },
+      body_markdown: { type: "string", minLength: 1, maxLength: 20000, description: "Email body in safe Markdown (paragraphs, bold/italic, lists, blockquotes, https links)." },
+      cta_label: { type: ["string", "null"], minLength: 1, maxLength: 80, description: "Optional button label (must be paired with cta_url)." },
       cta_url: { type: ["string", "null"], minLength: 1, maxLength: 2048, description: "Optional https CTA button URL (must be paired with cta_label)." },
       audience: {
         type: "string",
@@ -755,8 +792,66 @@ export const adminTools: ToolDef[] = [
         type: "boolean",
         description: "When true, sends a single [TEST] email only to the granting admin's email address without logging a broadcast. Defaults to false.",
       },
+      confirm: {
+        type: "boolean",
+        description: "Required to be true for bulk sends (test_only=false) to prevent accidental broadcasts.",
+      },
+      idempotency_key: {
+        type: ["string", "null"],
+        minLength: 1,
+        maxLength: 120,
+        description: "Optional stable key to prevent duplicate broadcasts on retry.",
+      },
+      expected_audience_digest: {
+        type: ["string", "null"],
+        minLength: 1,
+        maxLength: 64,
+        description: "Optional audience_digest from preview_email_audience; fails with 409 audience_changed if recipients changed.",
+      },
+      scheduled_for: {
+        type: ["string", "null"],
+        maxLength: 64,
+        description: "Optional ISO 8601 UTC timestamp to schedule delivery via the durable outbox worker.",
+      },
+      enqueue_only: {
+        type: "boolean",
+        description: "When true, persists the broadcast & outbox jobs as queued and returns immediately for background worker delivery.",
+      },
     }, ["subject", "body_markdown", "audience"]),
-    description: "Send a DSUC email broadcast via Resend to active users matching the chosen audience (or test_only=true to send only to the granting admin). Run preview_email_audience first; rate-limited under the expensive budget and audited with via_agent.",
-    run: (ctx, a) => sendManualEmailBroadcast(ctx.db, ctx.account, a),
+    description: "Enqueue and send a DSUC email broadcast via the durable outbox (or test_only=true to send only to the granting admin). Bulk sends require confirm=true; run preview_email_audience first and pass expected_audience_digest + idempotency_key.",
+    run: (ctx, a) => {
+      if (a.test_only !== true && a.confirm !== true) {
+        throw new AdminInputError(
+          422,
+          "confirmation_required",
+          "Bulk email broadcasts via MCP require explicit confirm=true (or set test_only=true for a self-test).",
+          "confirm",
+        );
+      }
+      return sendManualEmailBroadcast(ctx.db, ctx.account, without(a, "confirm"));
+    },
+  },
+  {
+    name: "cancel_email_broadcast",
+    scope: ADMIN_SCOPE,
+    readOnly: false,
+    destructive: true,
+    inputSchema: obj({
+      broadcast_id: uuid("Queued or scheduled broadcast id to cancel."),
+    }, ["broadcast_id"]),
+    description: "Cancel an unsent queued or scheduled email broadcast and mark remaining queued deliveries cancelled.",
+    run: (ctx, a) => cancelEmailBroadcast(ctx.db, ctx.actor, idOf(a, "broadcast_id")),
+  },
+  {
+    name: "retry_email_broadcast",
+    scope: ADMIN_SCOPE,
+    readOnly: false,
+    destructive: true,
+    expensive: true,
+    inputSchema: obj({
+      broadcast_id: uuid("Broadcast id with failed deliveries to retry."),
+    }, ["broadcast_id"]),
+    description: "Re-queue and retry only eligible failed deliveries for a broadcast without resending already accepted or delivered emails.",
+    run: (ctx, a) => retryEmailBroadcast(ctx.db, ctx.actor, idOf(a, "broadcast_id")),
   },
 ];

@@ -12,6 +12,8 @@ import { defaultAgentAccess, oauthRouteBudgets, type AgentAccess } from "./featu
 import { oauthPublicRoute } from "./features/agent-access/oauth.ts";
 import { runScheduledSocialPublish } from "./features/social/publisher.ts";
 import { runMeetTick } from "./features/meet/service.ts";
+import { handleResendWebhookEvent, runEmailOutboxTick } from "./features/admin-emails/service.ts";
+import { emailConfig, verifyResendWebhookSignature } from "./features/admin-emails/resend.ts";
 
 export interface HealthDatabase { query(sql: string): Promise<unknown> }
 export interface AuthServices {
@@ -278,6 +280,63 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
         try {
           const report = await runMeetTick(routeContext.db);
           if (active()) json(res, 200, report);
+        } catch {
+          if (active()) error(res, 500, "service_unavailable", "Service unavailable");
+        }
+        return;
+      }
+      if (path === "/internal/email/tick") {
+        if (req.method !== "POST") {
+          res.setHeader("Allow", "POST");
+          error(res, 405, "method_not_allowed", "Method not allowed");
+          return;
+        }
+        const expected = (process.env.EMAIL_CRON_SECRET || process.env.CRON_SECRET || "").trim();
+        const provided = bearerToken(req.headers);
+        const expectedBuf = Buffer.from(expected, "utf8");
+        const providedBuf = provided ? Buffer.from(provided, "utf8") : Buffer.alloc(0);
+        if (!expected || providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+          error(res, 401, "unauthorized", "Invalid or missing cron secret");
+          return;
+        }
+        try {
+          const report = await runEmailOutboxTick(routeContext.db);
+          if (active()) json(res, 200, report);
+        } catch {
+          if (active()) error(res, 500, "service_unavailable", "Service unavailable");
+        }
+        return;
+      }
+      if (path === "/webhooks/resend") {
+        if (req.method !== "POST") {
+          res.setHeader("Allow", "POST");
+          error(res, 405, "method_not_allowed", "Method not allowed");
+          return;
+        }
+        const cfg = emailConfig();
+        if (!cfg.webhookConfigured) {
+          error(res, 503, "webhook_not_configured", "Resend webhook secret is not configured");
+          return;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of routeContext.req) {
+          chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+        }
+        const rawBody = Buffer.concat(chunks).toString("utf8");
+        if (!verifyResendWebhookSignature(rawBody, req.headers, cfg.webhookSecret)) {
+          error(res, 401, "invalid_signature", "Invalid Resend webhook signature");
+          return;
+        }
+        let payload: unknown;
+        try {
+          payload = JSON.parse(rawBody);
+        } catch {
+          error(res, 400, "invalid_json", "Invalid JSON payload");
+          return;
+        }
+        try {
+          const result = await handleResendWebhookEvent(routeContext.db, payload);
+          if (active()) json(res, 200, result);
         } catch {
           if (active()) error(res, 500, "service_unavailable", "Service unavailable");
         }
