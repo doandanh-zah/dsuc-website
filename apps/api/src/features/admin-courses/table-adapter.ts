@@ -40,6 +40,10 @@ import {
   type DraftLesson,
   type LessonKind,
 } from "./model.ts";
+import {
+  extractReferencedVideoAssetIds,
+  normalizeAndValidateLessonContent,
+} from "./content-normalize.ts";
 
 type Context = Parameters<AdminTableAdapter["mutate"]>[0];
 type ContentTable =
@@ -409,15 +413,35 @@ async function mutateContent(
       await persistDraft(client, ctx.actorId, courseId, before, d);
       if (Object.hasOwn(input, "content")) {
         d._content_revision++;
-        const content = boundedJson(input.content, "content");
-        if (
-          content !== null &&
-          (!content || typeof content !== "object" || Array.isArray(content))
-        )
-          invalid("content");
+        const rawContent = boundedJson(input.content, "content");
+        const activeKind = (
+          ctx.operation !== "delete"
+            ? String(input.kind ?? oldLesson?.kind)
+            : String(oldLesson?.kind ?? "reading")
+        ) as LessonKind;
+        const normalized = normalizeAndValidateLessonContent(activeKind, rawContent);
+        const videoIds = extractReferencedVideoAssetIds(normalized);
+        if (videoIds.length > 0) {
+          const found = (
+            await client.query<{ id: string }>(
+              "SELECT id::text FROM video_assets WHERE id = ANY($1::uuid[])",
+              [videoIds],
+            )
+          ).rows.map((r) => r.id);
+          const foundSet = new Set(found);
+          const missingId = videoIds.find((vid) => !foundSet.has(vid));
+          if (missingId) {
+            throw new AdminInputError(
+              422,
+              "invalid_field",
+              `Referenced video_asset_id (${missingId}) does not exist`,
+              "content.video_asset_id",
+            );
+          }
+        }
         await client.query("UPDATE lessons SET content=$2::jsonb WHERE id=$1", [
           id,
-          JSON.stringify(content),
+          JSON.stringify(normalized),
         ]);
         await client.query("UPDATE courses SET draft=$2::jsonb WHERE id=$1", [
           courseId,

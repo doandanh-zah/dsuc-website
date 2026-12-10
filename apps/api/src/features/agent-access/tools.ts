@@ -7,14 +7,19 @@ import { academyContentAdapters } from "../admin-courses/table-adapter.ts";
 import {
   createCourse, getCourse, listCourses, listTracks, mutateTrack, publishCourse, saveCourse, unpublishCourse,
 } from "../admin-courses/store.ts";
+import { projectDraft } from "../admin-courses/model.ts";
+import {
+  collectCourseValidationIssues,
+  validateLessonDraft,
+} from "../admin-courses/publication.ts";
 import { notifyCoursePublished } from "../admin-emails/service.ts";
 import { approvalHint, exerciseApprovalState } from "../playground/approvals.ts";
-import { ACADEMY_SCOPE, scopeAllows, type AgentAccessConfig, type AgentScope } from "./config.ts";
+import { ACADEMY_SCOPE, ADMIN_SCOPE, scopeAllows, type AgentAccessConfig, type AgentScope } from "./config.ts";
 import { adminTools } from "./admin-tools.ts";
 import { subtitleAcademyTools } from "./subtitle-tools.ts";
 import { validate, type JsonSchema } from "./schema.ts";
 
-export interface ToolContext { db: RouteDatabase; actor: string; account: Account; config: AgentAccessConfig }
+export interface ToolContext { db: RouteDatabase; actor: string; account: Account; scope: AgentScope; config: AgentAccessConfig }
 export interface ToolDef {
   name: string;
   scope: AgentScope;
@@ -108,31 +113,32 @@ const infoProps: Record<string, JsonSchema> = {
   },
 };
 
+const UUID_PATTERN = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 const contentSchema: JsonSchema = {
-  description: "Lesson content object (or null to clear); its `type` must equal the lesson kind. All *_url values must be https.",
+  description: "Lesson content object (or null to clear); its `type` must equal the lesson kind. All *_url values must be https. Optional reading file `language` defaults to \"text\", `highlight` defaults to [], and slide page `alt` defaults to \"\".",
   anyOf: [
     obj({ type: { enum: ["video"] }, video_url: { type: "string" }, poster_url: { type: ["string", "null"] }, summary: { type: ["string", "null"], maxLength: 20000 },
-      video_asset_id: { type: ["string", "null"], description: "Optional UUID from upsert_video." },
-      start_seconds: { type: ["integer", "null"], minimum: 0 },
-      end_seconds: { type: ["integer", "null"], minimum: 1 },
+      video_asset_id: { type: ["string", "null"], pattern: UUID_PATTERN, description: "Optional UUID from upsert_video." },
+      start_seconds: { type: ["integer", "null"], minimum: 0, maximum: 864000 },
+      end_seconds: { type: ["integer", "null"], minimum: 1, maximum: 864000 },
       resources: { type: "array", items: obj({ title: { type: "string", maxLength: 1000 }, url: { type: "string" }, kind: { enum: ["pdf", "github", "link"] } }, ["title", "url", "kind"]) } },
       ["type", "video_url", "resources"]),
     obj({ type: { enum: ["reading"] }, markdown: { type: "string", maxLength: 100000 },
-      files: { type: "array", items: obj({ name: { type: "string", maxLength: 200 }, path: { type: ["string", "null"], maxLength: 1000 }, language: { type: "string", maxLength: 100 },
-        code: { type: "string", maxLength: 100000 }, highlight: { type: "array", items: { type: "array", items: { type: "integer" } } } }, ["name", "code"]) },
+      files: { type: "array", items: obj({ name: { type: "string", maxLength: 200 }, path: { type: ["string", "null"], maxLength: 1000 }, language: { type: ["string", "null"], maxLength: 100 },
+        code: { type: "string", maxLength: 100000 }, highlight: { type: ["array", "null"], items: { type: "array", items: { type: "integer", minimum: 0, maximum: 100000 } } } }, ["name", "code"]) },
       media: { type: "array", maxItems: 6, items: obj({
         id: { type: "string", pattern: "^[a-z0-9][a-z0-9_-]{0,63}$" },
         title: { type: "string", minLength: 1, maxLength: 200 },
         video_url: { type: "string" },
         poster_url: { type: ["string", "null"] },
-        video_asset_id: { type: ["string", "null"] },
-        start_seconds: { type: ["integer", "null"], minimum: 0 },
-        end_seconds: { type: ["integer", "null"], minimum: 1 },
+        video_asset_id: { type: ["string", "null"], pattern: UUID_PATTERN },
+        start_seconds: { type: ["integer", "null"], minimum: 0, maximum: 864000 },
+        end_seconds: { type: ["integer", "null"], minimum: 1, maximum: 864000 },
       }, ["id", "title", "video_url"]) } },
       ["type", "markdown", "files"]),
-    obj({ type: { enum: ["slide"] }, pages: { type: "array", items: obj({ image_url: { type: "string" }, alt: { type: "string", maxLength: 2000 } }, ["image_url"]) }, pdf_url: { type: "string" } },
+    obj({ type: { enum: ["slide"] }, pages: { type: "array", items: obj({ image_url: { type: "string" }, alt: { type: ["string", "null"], maxLength: 2000 } }, ["image_url"]) }, pdf_url: { type: ["string", "null"] } },
       ["type", "pages"]),
-    obj({ type: { enum: ["quiz"] }, intro: { type: "string", maxLength: 20000 } }, ["type"]),
+    obj({ type: { enum: ["quiz"] }, intro: { type: ["string", "null"], maxLength: 20000 } }, ["type"]),
     { type: "null" },
   ],
 };
@@ -232,10 +238,11 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
   },
   {
     name: "get_lesson", readOnly: true, inputSchema: obj({ lesson_id: uuid("Lesson id (from get_course).") }, ["lesson_id"]),
-    description: "Get a lesson row including its draft `content` (null until set_lesson_content).",
+    description: "Get a lesson row including its draft `lesson_content` (and `content` alias, null until set_lesson_content).",
     run: (ctx, a) => read(ctx, async (c) => {
       const row = (await c.query("SELECT id,course_id,chapter_id,title,kind,content,sort_order,visible FROM lessons WHERE id=$1", [idOf(a, "lesson_id")])).rows[0];
-      return row ?? missing();
+      if (!row) missing();
+      return { ...row, lesson_content: row.content };
     }),
   },
   {
@@ -280,10 +287,17 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
   {
     name: "set_lesson_content", readOnly: false,
     inputSchema: obj({ lesson_id: uuid("Lesson id."), content: contentSchema }, ["lesson_id", "content"]),
-    description: "Set the draft content of a video, reading, slide or quiz lesson (test lessons use set_test_policy and questions). Shape is checked at validate_course/publish time; images and files must be https URLs.",
-    run: (ctx, a) => {
+    description: "Set the draft content of a video, reading, slide or quiz lesson (test lessons use set_test_policy and questions). Validates shape, normalizes optional file/slide fields, and rejects malformed content before persisting; images and files must be https URLs.",
+    run: async (ctx, a) => {
       assertHttpsUrls(a.content, "content");
-      return academyContentAdapters.lessons.mutate({ db: ctx.db, actorId: ctx.actor, operation: "update", id: idOf(a, "lesson_id"), input: { content: a.content } });
+      const saved = (await academyContentAdapters.lessons.mutate({
+        db: ctx.db,
+        actorId: ctx.actor,
+        operation: "update",
+        id: idOf(a, "lesson_id"),
+        input: { content: a.content },
+      })) as Record<string, unknown>;
+      return { ...saved, lesson_content: saved.content ?? null };
     },
   },
   {
@@ -364,15 +378,49 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
     run: (ctx, a) => academyContentAdapters.tests.mutate({ db: ctx.db, actorId: ctx.actor, operation: "update", id: idOf(a, "test_id"), input: without(a, "test_id") }),
   },
   {
+    name: "validate_lesson", readOnly: true, inputSchema: obj({ lesson_id: uuid("Lesson id.") }, ["lesson_id"]),
+    description: "Read-only validation of a single lesson's draft content, video assets, questions, test policy, or code exercise approval. Returns all issues with field paths and suggested fixes.",
+    run: (ctx, a) => read(ctx, (c) => validateLessonDraft(c, idOf(a, "lesson_id"))),
+  },
+  {
     name: "validate_course", readOnly: true, expensive: true, inputSchema: obj({ course_id: uuid("Course id.") }, ["course_id"]),
-    description: "Dry-run the publish validation without publishing or changing anything. Returns {valid:true} or {valid:false, error:{code:'invalid_course', message, field}} where field is lessons.<lessonId> when a lesson is at fault.",
+    description: "Dry-run the publish validation without publishing or changing anything. Returns {valid:true} or {valid:false, issue_count, issues:[...], error:{code:'invalid_course', message, field}} listing every validation issue with suggested fixes.",
     run: async (ctx, a) => {
+      const courseId = idOf(a, "course_id");
+      const issues = (await read(ctx, async (c) => {
+        const row = (await c.query<{ draft: unknown }>("SELECT draft FROM courses WHERE id=$1", [courseId])).rows[0];
+        if (!row) missing();
+        return collectCourseValidationIssues(c, courseId, projectDraft(row.draft));
+      })) as Array<{ field: string; message: string; code: string }>;
       try {
-        await publishCourse(dryRun(ctx.db), ctx.actor, idOf(a, "course_id"));
-        return { valid: true };
+        await publishCourse(dryRun(ctx.db), ctx.actor, courseId);
+        if (issues.length === 0) return { valid: true };
+        return {
+          valid: false,
+          issue_count: issues.length,
+          issues,
+          error: { code: "invalid_course", message: issues[0]!.message, field: issues[0]!.field },
+        };
       } catch (e) {
-        if (e instanceof AdminInputError && e.code === "invalid_course")
-          return { valid: false, error: { code: e.code, message: e.message, ...(e.field ? { field: e.field } : {}) } };
+        if (e instanceof AdminInputError && e.code === "invalid_course") {
+          const allIssues = issues.length > 0
+            ? issues
+            : [{
+                course_id: courseId,
+                chapter_id: null,
+                lesson_id: e.field?.startsWith("lessons.") ? e.field.slice(8).split(".")[0] ?? null : null,
+                field: e.field ?? "course",
+                code: "invalid_course",
+                message: e.message,
+                suggested_fix: "Inspect the referenced lesson or course configuration and re-run validate_course.",
+              }];
+          return {
+            valid: false,
+            issue_count: allIssues.length,
+            issues: allIssues,
+            error: { code: e.code, message: e.message, ...(e.field ? { field: e.field } : {}) },
+          };
+        }
         throw e;
       }
     },
@@ -383,11 +431,19 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
       course_id: uuid("Course id."),
       notify_learners: {
         type: "boolean",
-        description: "When true, sends a course-published announcement email via Resend to eligible active learners (all for public, member/mentor for member_only). Defaults to false.",
+        description: "When true (requires admin:write scope), sends a course-published announcement email via Resend to eligible active learners (all for public, member/mentor for member_only). Defaults to false.",
       },
     }, ["course_id"]),
-    description: "Publish the course: validates the draft and snapshots it for learners. Fails with invalid_course (+ field) if validation fails; run validate_course first. Optionally set notify_learners=true to email eligible active learners.",
+    description: "Publish the course: validates the draft and snapshots it for learners. Fails with invalid_course (+ field) if validation fails; run validate_course first. Optionally set notify_learners=true (admin:write scope only) to email eligible active learners.",
     run: async (ctx, a) => {
+      if (a.notify_learners === true && !scopeAllows(ctx.scope, ADMIN_SCOPE)) {
+        throw new AdminInputError(
+          403,
+          "insufficient_scope",
+          "notify_learners requires admin:write scope",
+          "notify_learners",
+        );
+      }
       const published = await publishCourse(ctx.db, ctx.actor, idOf(a, "course_id"));
       if (a.notify_learners === true && published.published) {
         const email_notification = await notifyCoursePublished(ctx.db, ctx.actor, {

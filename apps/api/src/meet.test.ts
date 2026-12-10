@@ -474,17 +474,24 @@ test("createMeetRoom and runMeetTick succeed on a real PostgreSQL makePool(url, 
   );
   url.pathname = `/${dbName}`;
   const singlePool = makePool(url.toString(), { max: 1, connectionTimeoutMillis: 2000 });
+  singlePool.on("error", () => undefined);
   try {
     const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
     const applied = spawnSync(
-      "bash",
-      [
-        "-lc",
-        `for f in supabase/migrations/*.sql; do psql "$1" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done`,
-        "--",
-        url.toString(),
-      ],
-      { cwd: repoRoot, encoding: "utf8" },
+      process.env.SUPABASE_CLI_PATH ?? "supabase",
+      ["db", "push", `--remote=${url.toString()}`, "--skip-vault", "--yes"],
+      {
+        cwd: repoRoot,
+        encoding: "utf8",
+        timeout: 90000,
+        env: {
+          ...process.env,
+          SUPABASE_ACCESS_TOKEN: "",
+          SUPABASE_DB_PASSWORD: "",
+          SUPABASE_PROJECT_REF: "",
+          PGSSLMODE: "disable",
+        },
+      },
     );
     assert.equal(applied.status, 0, applied.stderr);
 

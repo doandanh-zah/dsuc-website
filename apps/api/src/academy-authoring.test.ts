@@ -417,7 +417,9 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
       good: unknown,
       label: string,
     ) => {
-      await write("PATCH", tbl("lessons", id), { content: bad }, [200, "update", "lessons", id]);
+      const badWrite = await call(tbl("lessons", id), "PATCH", { content: bad });
+      assert.equal(badWrite.status, 422, `${label}: malformed content rejected before persisting`);
+      assert.equal(badWrite.body.error.code, "invalid_field", label);
       const res = await publish();
       assert.equal(res.status, 422, label);
       assert.equal(res.body.error.code, "invalid_course", label);
@@ -428,8 +430,10 @@ test("Academy authoring flow works end to end over HTTP: structure, content, que
     await step(vid, { ...content.video, video_url: "javascript:alert(1)" }, content.video, "video with non-http url");
     await step(rd, { type: "reading", markdown: "thiếu files" }, content.reading, "reading without files[]");
     await step(sl, { type: "slide", pages: [{ image_url: "ftp://bad", alt: "x" }] }, content.slide, "slide with non-http page");
+    const badQuizIntro = await call(tbl("lessons", qz), "PATCH", { content: { type: "quiz", intro: 42 } });
+    assert.equal(badQuizIntro.status, 422, "quiz intro not text");
+    assert.equal(badQuizIntro.body.error.code, "invalid_field", "quiz intro not text");
     await step(qz, { type: "reading", markdown: "sai kind" }, content.quiz, "quiz body with another lesson type");
-    await step(qz, { type: "quiz", intro: 42 }, content.quiz, "quiz intro not text");
 
     // The test lesson has no questions yet.
     r = await publish();
