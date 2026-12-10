@@ -7,7 +7,7 @@ import { academyContentAdapters } from "../admin-courses/table-adapter.ts";
 import {
   createCourse, getCourse, listCourses, listTracks, mutateTrack, publishCourse, saveCourse, unpublishCourse,
 } from "../admin-courses/store.ts";
-import { courseDraft } from "../admin-courses/model.ts";
+import { projectDraft } from "../admin-courses/model.ts";
 import {
   collectCourseValidationIssues,
   validateLessonDraft,
@@ -390,7 +390,7 @@ const rawAcademyTools: Array<Omit<ToolDef, "scope" | "destructive">> = [
       const issues = (await read(ctx, async (c) => {
         const row = (await c.query<{ draft: unknown }>("SELECT draft FROM courses WHERE id=$1", [courseId])).rows[0];
         if (!row) missing();
-        return collectCourseValidationIssues(c, courseId, courseDraft(row.draft));
+        return collectCourseValidationIssues(c, courseId, projectDraft(row.draft));
       })) as Array<{ field: string; message: string; code: string }>;
       try {
         await publishCourse(dryRun(ctx.db), ctx.actor, courseId);

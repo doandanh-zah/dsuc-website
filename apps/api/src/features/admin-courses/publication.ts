@@ -12,7 +12,7 @@ import {
   extractReferencedVideoAssetIds,
   normalizeAndValidateLessonContent,
 } from "./content-normalize.ts";
-import { courseDraft, type CourseDraft, type LessonKind } from "./model.ts";
+import { projectDraft, type CourseDraft, type LessonKind } from "./model.ts";
 
 export interface CourseValidationIssue {
   course_id: string;
@@ -379,7 +379,7 @@ export async function validateLessonDraft(
     )
   ).rows[0];
   if (!row) throw new AdminInputError(404, "not_found", "Resource not found");
-  const allCourseIssues = await collectCourseValidationIssues(client, row.course_id, courseDraft(row.draft));
+  const allCourseIssues = await collectCourseValidationIssues(client, row.course_id, projectDraft(row.draft));
   const lessonIssues = allCourseIssues.filter((i) => i.lesson_id === lessonId);
   // Even if lesson is currently hidden, diagnose its content when non-null
   if (!row.visible && row.kind !== "test" && row.content !== null) {
