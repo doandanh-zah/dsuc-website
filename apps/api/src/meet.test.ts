@@ -474,6 +474,7 @@ test("createMeetRoom and runMeetTick succeed on a real PostgreSQL makePool(url, 
   );
   url.pathname = `/${dbName}`;
   const singlePool = makePool(url.toString(), { max: 1, connectionTimeoutMillis: 2000 });
+  singlePool.on("error", () => undefined);
   try {
     const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
     const applied = spawnSync(
