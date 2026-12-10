@@ -76,6 +76,9 @@ function MeetRoomContent({ slug }: { slug: string }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showFinalizedResults, setShowFinalizedResults] = useState(false);
+  const [showAllWindows, setShowAllWindows] = useState(false);
+  const [expandedWindowKey, setExpandedWindowKey] = useState<string | null>(null);
+  const [showInvites, setShowInvites] = useState(false);
 
   const [revision, setRevision] = useState(0);
 
@@ -130,6 +133,11 @@ function MeetRoomContent({ slug }: { slug: string }) {
   const votedIds = useMemo(
     () => new Set((room?.votes ?? []).filter((v) => v.slots.length > 0).map((v) => v.user_id)),
     [room],
+  );
+
+  const invitedVotedCount = useMemo(
+    () => (room?.invites ?? []).filter((inv) => votedIds.has(inv.user_id)).length,
+    [room, votedIds],
   );
 
   const handleSlotsChange = (next: Set<string>) => {
@@ -285,9 +293,14 @@ function MeetRoomContent({ slug }: { slug: string }) {
   const deadlinePassed = isDeadlinePassed(room.voting_deadline);
   const editingDisabled = room.status === "finalized" || deadlinePassed;
   const icsHref = meetIcsUrl(room.ics_path);
+  const visibleWindows = showAllWindows ? room.top_windows : room.top_windows.slice(0, 3);
+  const totalRoomPeople =
+    room.invite_count > 0
+      ? Math.max(room.invite_count, room.voter_count)
+      : room.voter_count;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 max-w-full flex-col gap-4">
       {/* Compact Room Header & Actions */}
       <section aria-label="Thông tin phòng họp" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -488,69 +501,99 @@ function MeetRoomContent({ slug }: { slug: string }) {
           ) : (
             <section
               aria-label="Khung giờ gợi ý tốt nhất"
-              className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-4"
+              className="flex min-w-0 max-w-full flex-col gap-2.5 overflow-hidden rounded-xl border border-line bg-surface p-4"
             >
-              <div className="flex items-center gap-1.5">
-                <SparkleIcon size={15} className="text-accent" />
-                <h2 className="type-h3 text-fg">Khung giờ gợi ý đẹp nhất</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <SparkleIcon size={15} className="text-accent" />
+                  <h2 className="type-h3 text-fg">Khung giờ gợi ý đẹp nhất</h2>
+                </div>
+                {room.top_windows.length > 3 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="s"
+                    aria-expanded={showAllWindows}
+                    onClick={() => setShowAllWindows((prev) => !prev)}
+                  >
+                    {showAllWindows ? "Thu gọn" : `Xem thêm (+${room.top_windows.length - 3})`}
+                  </Button>
+                )}
               </div>
 
-              <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
-                {room.top_windows.map((win, idx) => (
-                  <li
-                    key={`${win.start_at}-${win.end_at}`}
-                    className={`flex flex-col justify-between gap-2 rounded-lg border p-3 ${
-                      idx === 0 ? "border-accent/60 bg-accent/5" : "border-line-subtle bg-raised/50"
-                    }`}
-                  >
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="type-micro text-accent">
-                          {idx === 0 ? "Đề xuất #1" : `Đề xuất #${idx + 1}`}
-                        </span>
-                        <span className="type-micro text-success">
-                          {win.available_count}/{Math.max(room.voter_count, win.available_count)} người rảnh
-                        </span>
-                      </div>
-                      <p className="type-label-s text-fg">
-                        {formatDateTimeRange(win.start_at, win.end_at, room.timezone)}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {win.available_user_ids.slice(0, 5).map((uid) => {
-                          const info = memberById.get(uid);
-                          return (
-                            <span
-                              key={uid}
-                              className="type-micro inline-flex items-center gap-1 rounded-full border border-line-subtle bg-surface pr-2 pl-0.5 py-0.5 text-soft"
-                            >
-                              <Avatar name={info?.display_name ?? info?.handle} src={info?.avatar_url} size={18} />
-                              <span className="max-w-[200px] truncate">
-                                {info?.display_name ?? (info?.handle ? `@${info.handle}` : "Thành viên")}
-                              </span>
-                            </span>
-                          );
-                        })}
-                        {win.available_user_ids.length > 5 && (
-                          <span className="type-micro text-dim">+{win.available_user_ids.length - 5}</span>
+              <ul className="flex flex-col gap-1.5">
+                {visibleWindows.map((win, idx) => {
+                  const winKey = `${win.start_at}-${win.end_at}`;
+                  const isExpanded = expandedWindowKey === winKey;
+                  const parts = formatDateTimeParts(win.start_at, win.end_at, room.timezone);
+                  const timeLabel = parts.timePart ? `${parts.datePart} · ${parts.timePart}` : parts.datePart;
+                  const denom = Math.max(totalRoomPeople, win.available_count);
+                  return (
+                    <li
+                      key={winKey}
+                      className={`flex min-w-0 flex-col rounded-lg border ${
+                        idx === 0 ? "border-accent/60 bg-accent/5" : "border-line-subtle bg-raised/50"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() => setExpandedWindowKey(isExpanded ? null : winKey)}
+                          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-left"
+                        >
+                          <span className={`type-micro shrink-0 font-semibold ${idx === 0 ? "text-accent" : "text-dim"}`}>
+                            #{idx + 1}
+                          </span>
+                          <span className="type-label-s min-w-0 truncate text-fg">{timeLabel}</span>
+                          <span className="type-micro shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-success">
+                            {win.available_count}/{denom} rảnh
+                          </span>
+                          <ChevronDownIcon
+                            size={14}
+                            className={`shrink-0 text-dim transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                          />
+                        </button>
+
+                        {room.is_creator && room.status === "open" && (
+                          <Button
+                            variant={idx === 0 ? "primary" : "secondary"}
+                            size="s"
+                            disabled={finalizing}
+                            className="shrink-0"
+                            onClick={() => {
+                              setSelectedWindow(win);
+                              setFinalizeOpen(true);
+                            }}
+                          >
+                            Chốt
+                          </Button>
                         )}
                       </div>
-                    </div>
 
-                    {room.is_creator && room.status === "open" && (
-                      <Button
-                        variant={idx === 0 ? "primary" : "secondary"}
-                        size="s"
-                        disabled={finalizing}
-                        onClick={() => {
-                          setSelectedWindow(win);
-                          setFinalizeOpen(true);
-                        }}
-                      >
-                        Chốt khung giờ này
-                      </Button>
-                    )}
-                  </li>
-                ))}
+                      {isExpanded && (
+                        <div className="border-t border-line-subtle/60 px-3 py-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            {win.available_user_ids.map((uid) => {
+                              const info = memberById.get(uid);
+                              return (
+                                <span
+                                  key={uid}
+                                  className="type-micro inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-line-subtle bg-surface py-0.5 pr-2 pl-0.5 text-soft"
+                                >
+                                  <Avatar name={info?.display_name ?? info?.handle} src={info?.avatar_url} size={18} />
+                                  <span className="min-w-0 truncate">
+                                    {info?.display_name ?? (info?.handle ? `@${info.handle}` : "Thành viên")}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}
@@ -559,27 +602,47 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
       {/* Invites / Participants Summary */}
       {room.invites.length > 0 && (
-        <section aria-label="Danh sách tham gia" className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-4">
-          <h2 className="type-h3 text-fg">Thành viên được mời ({room.invites.length})</h2>
-          <ul className="flex flex-wrap gap-2">
-            {room.invites.map((inv) => {
-              const voted = votedIds.has(inv.user_id);
-              return (
-                <li
-                  key={inv.user_id}
-                  className="flex items-center gap-2 rounded-full border border-line-subtle bg-raised px-3 py-1.5"
-                >
-                  <Avatar name={inv.display_name ?? inv.handle} src={inv.avatar_url} size={22} />
-                  <span className="type-body-s text-fg">
-                    {inv.display_name ?? (inv.handle ? `@${inv.handle}` : "Thành viên")}
-                  </span>
-                  <span className={`type-micro ${voted ? "text-success" : "text-dim"}`}>
-                    {voted ? "✓ Đã chọn" : "Chưa chọn"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+        <section
+          aria-label="Danh sách tham gia"
+          className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-xl border border-line bg-surface"
+        >
+          <button
+            type="button"
+            aria-expanded={showInvites}
+            onClick={() => setShowInvites((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-raised/40"
+          >
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h2 className="type-h3 text-fg">Thành viên được mời ({room.invites.length})</h2>
+              <span className="type-micro text-dim">· {invitedVotedCount} đã chọn</span>
+            </div>
+            <ChevronDownIcon
+              size={16}
+              className={`shrink-0 text-soft transition-transform ${showInvites ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {showInvites && (
+            <ul className="flex flex-wrap gap-2 border-t border-line-subtle px-4 py-3">
+              {room.invites.map((inv) => {
+                const voted = votedIds.has(inv.user_id);
+                return (
+                  <li
+                    key={inv.user_id}
+                    className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-line-subtle bg-raised px-3 py-1.5"
+                  >
+                    <Avatar name={inv.display_name ?? inv.handle} src={inv.avatar_url} size={22} />
+                    <span className="type-body-s min-w-0 truncate text-fg">
+                      {inv.display_name ?? (inv.handle ? `@${inv.handle}` : "Thành viên")}
+                    </span>
+                    <span className={`type-micro shrink-0 ${voted ? "text-success" : "text-dim"}`}>
+                      {voted ? "✓ Đã chọn" : "Chưa chọn"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
       )}
 

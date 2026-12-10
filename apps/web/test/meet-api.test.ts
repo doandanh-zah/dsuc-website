@@ -16,6 +16,7 @@ import {
   buildTimeRows,
   computeSlotHeatmap,
   formatMinute,
+  formatSlotRange,
   parseSlotKey,
   presetDatesForMode,
   slotKey,
@@ -73,6 +74,9 @@ describe("DSUC Meet grid & helper utilities", () => {
     expect(parseSlotKey("2026-12-10T09:30")).toEqual({ date: "2026-12-10", minute: 570 });
     expect(parseSlotKey("invalid")).toBeNull();
     expect(buildTimeRows(480, 600, 30)).toEqual([480, 510, 540, 570]);
+    expect(formatSlotRange("2026-12-11T18:00", 30)).toBe("T6 11/12, 18:00 – 18:30");
+    expect(formatSlotRange("2026-12-11T18:30", 30)).toBe("T6 11/12, 18:30 – 19:00");
+    expect(formatSlotRange("2026-12-11T18:00", 60)).toBe("T6 11/12, 18:00 – 19:00");
   });
 
   it("computes slot heatmap counts without double counting duplicate voter slots", () => {
