@@ -33,7 +33,7 @@ export function TrackCard({
         {String(index + 1).padStart(2, "0")}
       </span>
       <span className="type-micro text-[var(--accent-text)]">{copy.trackCourseCount(track.course_count)}</span>
-      <span className="w-full text-[18px] leading-[1.3] font-bold tracking-tight text-fg break-words [overflow-wrap:anywhere] md:text-[20px]">
+      <span className="w-full max-w-full min-w-0 font-display text-[18px] leading-[1.2] font-bold tracking-[0.02em] uppercase text-fg break-words [overflow-wrap:anywhere] md:text-[20px]">
         {track.title}
       </span>
       {track.description && (
