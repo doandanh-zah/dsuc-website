@@ -305,7 +305,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
     const list = await rpc(token, "tools/list");
     const names = list.body.result.tools.map((x: { name: string }) => x.name).sort();
-    assert.deepEqual(names, ["abort_subtitle_import", "append_subtitle_import_chunk", "commit_subtitle_import", "create_course", "create_exercise", "create_question", "create_track", "delete_exercise", "delete_question", "delete_subtitle_track", "get_course", "get_exercise", "get_lesson", "get_subtitle_revision", "get_subtitle_track", "get_test", "get_video", "list_courses", "list_questions", "list_subtitle_revisions", "list_tracks", "list_videos", "patch_subtitle_cues", "publish_course", "publish_subtitle_track", "rollback_subtitle_track", "set_lesson_content", "set_test_policy", "start_subtitle_import", "unpublish_course", "update_course", "update_exercise", "update_question", "update_track", "upsert_video", "validate_course", "validate_subtitle_track"]);
+    assert.deepEqual(names, ["abort_subtitle_import", "append_subtitle_import_chunk", "commit_subtitle_import", "create_course", "create_exercise", "create_question", "create_track", "delete_exercise", "delete_question", "delete_subtitle_track", "get_course", "get_exercise", "get_lesson", "get_subtitle_revision", "get_subtitle_track", "get_test", "get_video", "list_courses", "list_questions", "list_subtitle_revisions", "list_tracks", "list_videos", "patch_subtitle_cues", "publish_course", "publish_subtitle_track", "rollback_subtitle_track", "set_lesson_content", "set_test_policy", "start_subtitle_import", "unpublish_course", "update_course", "update_exercise", "update_question", "update_track", "upsert_video", "validate_course", "validate_lesson", "validate_subtitle_track"]);
     for (const tool of list.body.result.tools) {
       assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 20); assert.ok(Array.isArray(tool.inputSchema.required));
     }
@@ -360,21 +360,45 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     assert.equal(updated.isError, false, JSON.stringify(updated.data));
     assert.equal(updated.data.draft.chapters.length, 2);
 
-    // content: https only, then per-kind happy paths
+    // content: https only, schema anyOf enforcement, normalization, and per-kind happy paths
     const noHttp = await call(token, "set_lesson_content", { lesson_id: ids.video, content: { type: "video", video_url: "http://cdn.example.com/a.mp4", resources: [] } });
     assert.equal(noHttp.data.error.code, "invalid_field");
+    const badShape = await call(token, "set_lesson_content", { lesson_id: ids.reading, content: { type: "reading", markdown: "# Thiếu files" } });
+    assert.equal(badShape.isError, true);
+    assert.equal(badShape.data.error.code, "invalid_field");
+    const badRange = await call(token, "set_lesson_content", { lesson_id: ids.video, content: { type: "video", video_url: "https://cdn.example.com/i.mp4", start_seconds: 30, end_seconds: 10, resources: [] } });
+    assert.equal(badRange.isError, true);
+    assert.equal(badRange.data.error.code, "invalid_field");
+    const badVideoAsset = await call(token, "set_lesson_content", { lesson_id: ids.video, content: { type: "video", video_url: "https://cdn.example.com/i.mp4", video_asset_id: randomUUID(), resources: [] } });
+    assert.equal(badVideoAsset.isError, true);
+    assert.equal(badVideoAsset.data.error.code, "invalid_field");
+
     const contents: Record<string, unknown> = {
       video: { type: "video", video_url: "https://cdn.example.com/i.mp4", poster_url: "https://cdn.example.com/i.jpg", resources: [] },
-      reading: { type: "reading", markdown: "# Xin chào", files: [] },
-      slide: { type: "slide", pages: [{ image_url: "https://cdn.example.com/s1.png", alt: "Trang 1" }] },
+      reading: { type: "reading", markdown: "# Xin chào", files: [{ name: "main.ts", code: "console.log(1);" }] },
+      slide: { type: "slide", pages: [{ image_url: "https://cdn.example.com/s1.png" }] },
       quiz: { type: "quiz", intro: "Ôn tập" },
     };
     for (const kind of Object.keys(contents)) {
       const r = await call(token, "set_lesson_content", { lesson_id: (ids as Record<string, string>)[kind], content: contents[kind] });
       assert.equal(r.isError, false, JSON.stringify(r.data));
+      assert.ok(r.data.lesson_content, "set_lesson_content exposes non-colliding lesson_content");
     }
     const lessonRead = await call(token, "get_lesson", { lesson_id: ids.reading });
-    assert.deepEqual(lessonRead.data.content, contents.reading);
+    assert.deepEqual(lessonRead.data.content, {
+      type: "reading",
+      markdown: "# Xin chào",
+      files: [{ name: "main.ts", path: null, language: "text", code: "console.log(1);", highlight: [] }],
+    });
+    assert.deepEqual(lessonRead.data.lesson_content, lessonRead.data.content);
+    const slideRead = await call(token, "get_lesson", { lesson_id: ids.slide });
+    assert.deepEqual(slideRead.data.content, {
+      type: "slide",
+      pages: [{ image_url: "https://cdn.example.com/s1.png", alt: "" }],
+    });
+    const lessonValid = await call(token, "validate_lesson", { lesson_id: ids.reading });
+    assert.equal(lessonValid.isError, false, JSON.stringify(lessonValid.data));
+    assert.equal(lessonValid.data.valid, true);
     assert.equal((await call(token, "get_lesson", { lesson_id: randomUUID() })).data.error.code, "not_found");
     assert.equal((await call(token, "get_lesson", { lesson_id: "nope" })).data.error.code, "invalid_field");
 
@@ -420,6 +444,11 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const refused = await call(token, "publish_course", { course_id: bad.data.id });
     assert.equal(refused.isError, true); assert.equal(refused.data.error.code, "invalid_course"); assert.equal(refused.data.error.field, `lessons.${emptyLesson}`);
     assert.equal((await admin.query("SELECT status FROM courses WHERE id=$1", [bad.data.id])).rows[0].status, "draft");
+
+    // academy:write scope cannot trigger bulk email via publish_course.notify_learners=true
+    const deniedNotify = await call(token, "publish_course", { course_id: courseId, notify_learners: true });
+    assert.equal(deniedNotify.isError, true);
+    assert.equal(deniedNotify.data.error.code, "insufficient_scope");
 
     // publish, learner-visible state, unpublish
     gateCalls.length = 0;
@@ -704,7 +733,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
     assert.equal(list.body.result.tools.length, tools.length);
-    assert.equal(tools.length, 83);
+    assert.equal(tools.length, 84);
 
     // 1. Departments
     const dept = await call(token, "create_department", { name: "Builder" });

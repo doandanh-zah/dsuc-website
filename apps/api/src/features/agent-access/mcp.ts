@@ -68,7 +68,7 @@ function buildServer(ctx: RouteContext, principal: AgentPrincipal, config: Agent
     try {
       const args = checkArguments(tool, request.params.arguments);
       const result = await auditVia.run({ clientId: principal.clientId }, () =>
-        tool.run({ db: ctx.db, actor: principal.account.id, account: principal.account, config }, args));
+        tool.run({ db: ctx.db, actor: principal.account.id, account: principal.account, scope: principal.scope, config }, args));
       return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
     } catch (e) {
       return toolFailure(e);
