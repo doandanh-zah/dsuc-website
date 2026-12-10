@@ -280,8 +280,10 @@ function toBroadcastDto(row: BroadcastRow): EmailBroadcastDto {
   };
 }
 
+type Queryable = Pick<RouteDatabase, "query">;
+
 async function fetchBroadcastById(
-  client: Pick<PoolClient, "query">,
+  client: Queryable,
   id: string,
 ): Promise<EmailBroadcastDto | null> {
   const row = (
@@ -298,7 +300,7 @@ async function fetchBroadcastById(
 }
 
 async function refreshBroadcastStats(
-  client: Pick<PoolClient, "query">,
+  client: Queryable,
   broadcastId: string,
   lastError: string | null = null,
 ): Promise<EmailBroadcastDto> {
@@ -502,55 +504,33 @@ export async function listEmailBroadcasts(
   next_cursor: string | null;
 }> {
   queryFields(searchParams, ["cursor", "limit"]);
-  const limit = pageLimit(searchParams.get("limit"), 20, 50);
-  const scope = cursorScope("admin_emails", {});
-  const cur = decodeCursor(searchParams.get("cursor"), scope);
-  const where: string[] = [];
-  const params: unknown[] = [];
-
-  if (cur) {
-    const time = cursorTime(cur);
-    params.push(time, cur.id);
-    where.push(
-      `(b.created_at, b.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`,
-    );
-  }
-  params.push(limit + 1);
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const limit = pageLimit(searchParams, 20);
+  const scope = cursorScope(["email_broadcasts"]);
+  const cursor = decodeCursor(searchParams.get("cursor"), scope);
+  const cfg = emailConfig();
 
   const rows = (
-    await db.query<BroadcastRow>(
-      `SELECT ${BROADCAST_SELECT_COLS}
+    await db.query<BroadcastRow & { cursor_at: string }>(
+      `SELECT ${BROADCAST_SELECT_COLS},
+              ${cursorTime("b.created_at")} AS cursor_at
        FROM email_broadcasts b
        LEFT JOIN courses c ON c.id = b.course_id
        LEFT JOIN users u ON u.id = b.created_by
-       ${whereSql}
+       WHERE ($1::timestamptz IS NULL OR (b.created_at, b.id) < ($1, $2::uuid))
        ORDER BY b.created_at DESC, b.id DESC
-       LIMIT $${params.length}`,
-      params,
+       LIMIT $3`,
+      [cursor?.at ?? null, cursor?.id ?? null, limit + 1],
     )
   ).rows;
 
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
-  const last = page[page.length - 1];
-  const cfg = emailConfig();
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
 
   return {
     configured: cfg.configured,
     from_email: cfg.from,
-    items: page.map(toBroadcastDto),
-    next_cursor:
-      hasMore && last
-        ? encodeCursor({
-            scope,
-            time:
-              last.created_at instanceof Date
-                ? last.created_at.toISOString()
-                : new Date(last.created_at).toISOString(),
-            id: last.id,
-          })
-        : null,
+    items: items.map(toBroadcastDto),
+    next_cursor: rows.length > limit && last ? encodeCursor(scope, last) : null,
   };
 }
 
