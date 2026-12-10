@@ -3,12 +3,18 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TrackCard } from "@/components/academy/track-card";
-import { TrackDetail } from "@/components/academy/track-detail";
+import { TrackDetail, trackKeyFromPath } from "@/components/academy/track-detail";
 import { apiFetch } from "@/lib/api/client";
+
+const nav = vi.hoisted(() => ({ path: "/academy/tracks/solana-bootcamp" }));
 
 vi.hoisted(() => {
   vi.stubEnv("NEXT_PUBLIC_API_MOCK", "0");
 });
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.path,
+}));
 
 vi.mock("@/lib/api/client", async () => ({
   ApiError: (await import("@/lib/api/errors")).ApiError,
@@ -75,6 +81,7 @@ const COURSES = [
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  nav.path = "/academy/tracks/solana-bootcamp";
   vi.mocked(apiFetch).mockReset();
   host = document.createElement("div");
   document.body.append(host);
@@ -199,5 +206,45 @@ describe("TrackDetail", () => {
     await act(async () => retryBtn!.click());
 
     expect(host.querySelector("h1")?.textContent).toBe("Solana Developer Bootcamp 2026 – Vietnamese Edition");
+  });
+
+  it("resolves trackKey from usePathname when trackKey prop is omitted", async () => {
+    expect(trackKeyFromPath("/academy/tracks/solana-bootcamp")).toBe("solana-bootcamp");
+    expect(trackKeyFromPath("/academy/tracks/solana%20bootcamp/")).toBe("solana bootcamp");
+    expect(trackKeyFromPath("/academy/solana-bootcamp")).toBeNull();
+
+    nav.path = "/academy/tracks/solana-bootcamp";
+    vi.mocked(apiFetch).mockImplementation(async <T,>(path: string) => {
+      if (path === "/tracks") {
+        return [
+          {
+            key: "solana-bootcamp",
+            title: "Solana Bootcamp",
+            description: "Lộ trình thực hành Solana.",
+          },
+          ...TRACKS,
+        ] as T;
+      }
+      if (path === "/courses") {
+        return [
+          {
+            ...COURSES[0],
+            id: "c-boot",
+            slug: "solana-bootcamp-101",
+            title: "Solana Bootcamp 101",
+            track: "Solana Bootcamp",
+            track_key: "solana-bootcamp",
+          },
+          ...COURSES,
+        ] as T;
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await render(<TrackDetail />);
+
+    expect(host.querySelector("h1")?.textContent).toBe("Solana Bootcamp");
+    expect(host.textContent).toContain("Solana Bootcamp 101");
+    expect(host.textContent).not.toContain("Chiến lược sản phẩm Web3");
   });
 });

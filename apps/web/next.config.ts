@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
       { source: "/social/plans/:id", destination: "/social/plan-view" },
       { source: "/social/posts/:id", destination: "/social/post-view" },
       { source: "/social/channels/:key/callback", destination: "/social/channel-callback" },
+      { source: "/academy/tracks/:key", destination: "/track-view" },
       { source: "/academy/:course/test/:test", destination: "/lesson-view" },
       { source: "/academy/:course/:lesson", destination: "/lesson-view" },
       { source: "/academy/:course", destination: "/course-view" },
