@@ -467,6 +467,12 @@ test("Admin email broadcasts and course-publish notifications work end-to-end on
   const historyAfter = await req(users.president, "GET", "/admin/emails");
   assert.equal(historyAfter.status, 200);
   assert.equal(historyAfter.body.items.length, 4);
-  assert.equal(historyAfter.body.items[0].kind, "course_published");
-  assert.equal(historyAfter.body.items[0].course_slug, "solana-email-test");
+  assert.equal(historyAfter.body.items[0].kind, "manual");
+  assert.equal(historyAfter.body.items[0].status, "cancelled");
+  assert.ok(
+    historyAfter.body.items.some(
+      (i: { kind: string; course_slug: string | null }) =>
+        i.kind === "course_published" && i.course_slug === "solana-email-test",
+    ),
+  );
 });
