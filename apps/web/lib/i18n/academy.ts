@@ -46,11 +46,6 @@ export type AcademyCopy = {
     coursesHeading: string;
     filterGroupAria: string;
     all: string;
-    allStatuses: string;
-    allTracks: string;
-    statusFilterAria: string;
-    trackFilterAria: string;
-    clearFilters: string;
     inProgress: string;
     completed: string;
     courseCountSr: (n: number) => string;
