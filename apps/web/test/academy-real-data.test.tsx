@@ -35,6 +35,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.mocked(apiFetch).mockReset();
   navigation.search = "";
+  navigation.replace.mockReset();
   localStorage.clear();
   for (const key of ["dsuc.mockAcademy", "dsuc.mockAcademyCatalog", "dsuc.mockCourses", "dsuc.mockLearning", "dsuc.mockBadges"])
     localStorage.setItem(key, JSON.stringify([{ title: "Poisoned local demo", progress: 100 }]));
@@ -90,6 +91,56 @@ describe("API-only Academy catalog", () => {
     expect(host.textContent).toContain(course.title);
     expect(host.textContent).toContain("Không tải được lộ trình");
     expect(host.textContent).not.toMatch(/Developer|Product|Media|Poisoned/);
+    expect(host.querySelector('select[aria-label="Lọc theo lộ trình"]')).toBeNull();
+  });
+
+  it("syncs status dropdown, track dropdown, and clear button with URL params", async () => {
+    const tracks = [
+      { key: "dev", title: "Solana Developer", description: null },
+      { key: "design", title: "Web3 Design", description: null },
+    ];
+    const courses = [
+      { ...course, id: "c1", slug: "c1", title: "Rust 101", track_key: "dev", progress: 40 },
+      { ...course, id: "c2", slug: "c2", title: "UI 101", track_key: "design", progress: 100 },
+    ];
+    vi.mocked(apiFetch).mockImplementation(async <T,>(path: string) =>
+      (path.startsWith("/tracks") ? tracks : courses) as T,
+    );
+
+    const changeSelect = async (el: HTMLSelectElement, value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(el, value);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+
+    await render(<AcademyCatalog />);
+
+    const statusSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Lọc theo trạng thái"]');
+    const trackSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Lọc theo lộ trình"]');
+    expect(statusSelect).not.toBeNull();
+    expect(trackSelect).not.toBeNull();
+    expect([...statusSelect!.options].map((o) => o.value)).toEqual(["", "in_progress", "completed"]);
+    expect([...trackSelect!.options].map((o) => o.value)).toEqual(["", "dev", "design"]);
+    expect([...host.querySelectorAll("button")].find((b) => b.textContent === "Xoá lọc")).toBeUndefined();
+
+    await changeSelect(statusSelect!, "in_progress");
+    expect(navigation.replace).toHaveBeenLastCalledWith("/academy?status=in_progress", { scroll: false });
+
+    await changeSelect(trackSelect!, "dev");
+    expect(navigation.replace).toHaveBeenLastCalledWith("/academy?track=dev", { scroll: false });
+
+    navigation.search = "status=completed&track=design";
+    await render(<AcademyCatalog key="filtered" />);
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Lọc theo trạng thái"]')?.value).toBe("completed");
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Lọc theo lộ trình"]')?.value).toBe("design");
+    expect(host.textContent).toContain("UI 101");
+    expect(host.textContent).not.toContain("Rust 101");
+
+    const clearBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Xoá lọc");
+    expect(clearBtn).toBeDefined();
+    await act(async () => clearBtn!.click());
+    expect(navigation.replace).toHaveBeenLastCalledWith("/academy", { scroll: false });
   });
 });
 

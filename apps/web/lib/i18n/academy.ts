@@ -13,6 +13,11 @@ export type AcademyCopy = {
     coursesHeading: string;
     filterGroupAria: string;
     all: string;
+    allStatuses: string;
+    allTracks: string;
+    statusFilterAria: string;
+    trackFilterAria: string;
+    clearFilters: string;
     inProgress: string;
     completed: string;
     courseCountSr: (n: number) => string;
@@ -41,6 +46,11 @@ export type AcademyCopy = {
     coursesHeading: string;
     filterGroupAria: string;
     all: string;
+    allStatuses: string;
+    allTracks: string;
+    statusFilterAria: string;
+    trackFilterAria: string;
+    clearFilters: string;
     inProgress: string;
     completed: string;
     courseCountSr: (n: number) => string;
@@ -431,6 +441,11 @@ const VI: AcademyCopy = {
     coursesHeading: "Tất cả khoá học",
     filterGroupAria: "Lọc khoá học",
     all: "Tất cả",
+    allStatuses: "Tất cả trạng thái",
+    allTracks: "Tất cả lộ trình",
+    statusFilterAria: "Lọc theo trạng thái",
+    trackFilterAria: "Lọc theo lộ trình",
+    clearFilters: "Xoá lọc",
     inProgress: "Đang học",
     completed: "Hoàn thành",
     courseCountSr: (n) => `${n} khoá học`,
@@ -856,6 +871,11 @@ const EN: AcademyCopy = {
     coursesHeading: "All courses",
     filterGroupAria: "Filter courses",
     all: "All",
+    allStatuses: "All statuses",
+    allTracks: "All tracks",
+    statusFilterAria: "Filter by status",
+    trackFilterAria: "Filter by track",
+    clearFilters: "Clear",
     inProgress: "In progress",
     completed: "Completed",
     courseCountSr: (n) => (n === 1 ? "1 course" : `${n} courses`),

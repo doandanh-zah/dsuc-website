@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { CourseCard } from "@/components/academy/course-card";
 import { TrackCard } from "@/components/academy/track-card";
 import { Button } from "@/components/ui/button";
-import { FilterChip } from "@/components/ui/chip";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import {
   ACADEMY_PATHS,
   filterCourses,
@@ -46,14 +46,16 @@ export function AcademyPageHeader() {
   );
 }
 
+const selectBaseClass =
+  "select-clean type-body-s min-h-[40px] min-w-0 w-full sm:w-auto truncate whitespace-nowrap appearance-none bg-none " +
+  "rounded-lg border border-line bg-surface pr-9 pl-3 text-fg outline-none " +
+  "transition-colors duration-150 hover:border-line-strong " +
+  "focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]";
+
 /** Figma "Academy · Danh sách" (57:2 / 57:309): tracks with the user's progress, then every course with filters. */
 export function AcademyCatalog() {
   const { locale } = useLocale();
   const copy = getAcademyCopy(locale).catalog;
-  const statusChips = [
-    { value: "in_progress", label: copy.inProgress },
-    { value: "completed", label: copy.completed },
-  ] as const;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -74,8 +76,6 @@ export function AcademyCatalog() {
   const visible = filterCourses(courses, filters);
   const loading = coursesData.loading || tracksData.loading;
   const hasFilters = Boolean(filters.status || filters.track);
-
-  const toggleTrack = (key: string) => navigate({ ...filters, track: filters.track === key ? null : key });
 
   return (
     <div className="flex flex-col gap-12 md:gap-16">
@@ -111,31 +111,67 @@ export function AcademyCatalog() {
 
       <section aria-labelledby="academy-courses" className="flex flex-col gap-4 md:gap-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
-          <h2 id="academy-courses" className="type-h2 text-fg">
+          <h2 id="academy-courses" className="type-h2 shrink-0 text-fg md:whitespace-nowrap">
             {copy.coursesHeading}
           </h2>
           <div
             role="group"
             aria-label={copy.filterGroupAria}
-            className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0"
+            className="grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center"
           >
-            <FilterChip selected={!hasFilters} onClick={() => navigate({ status: null, track: null })}>
-              {copy.all}
-            </FilterChip>
-            {statusChips.map((c) => (
-              <FilterChip
-                key={c.value}
-                selected={filters.status === c.value}
-                onClick={() => navigate({ ...filters, status: filters.status === c.value ? null : c.value })}
+            <div className="relative min-w-0 w-full sm:w-auto">
+              <select
+                aria-label={copy.statusFilterAria}
+                value={filters.status ?? ""}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  navigate({
+                    ...filters,
+                    status: v === "in_progress" || v === "completed" ? v : null,
+                  });
+                }}
+                className={selectBaseClass}
               >
-                {c.label}
-              </FilterChip>
-            ))}
-            {tracks.map((t) => (
-              <FilterChip key={t.key} selected={filters.track === t.key} onClick={() => toggleTrack(t.key)}>
-                {t.title}
-              </FilterChip>
-            ))}
+                <option value="">{copy.allStatuses}</option>
+                <option value="in_progress">{copy.inProgress}</option>
+                <option value="completed">{copy.completed}</option>
+              </select>
+              <ChevronDownIcon
+                size={16}
+                className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-soft"
+              />
+            </div>
+            {tracks.length > 0 && (
+              <div className="relative min-w-0 w-full sm:w-auto">
+                <select
+                  aria-label={copy.trackFilterAria}
+                  value={filters.track ?? ""}
+                  onChange={(e) => navigate({ ...filters, track: e.target.value || null })}
+                  className={`${selectBaseClass} max-w-full sm:max-w-[260px]`}
+                >
+                  <option value="">{copy.allTracks}</option>
+                  {tracks.map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDownIcon
+                  size={16}
+                  className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-soft"
+                />
+              </div>
+            )}
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                size="s"
+                onClick={() => navigate({ status: null, track: null })}
+                className="min-h-[40px] justify-self-start sm:w-auto"
+              >
+                {copy.clearFilters}
+              </Button>
+            )}
           </div>
         </div>
 
