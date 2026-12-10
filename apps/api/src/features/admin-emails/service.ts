@@ -938,7 +938,7 @@ export async function sendManualEmailBroadcast(
 
     await writeAudit(client, {
       actorId: actor.id,
-      action: "email.broadcast_send",
+      action: "email.broadcast",
       table: "email_broadcasts",
       recordId: inserted.id,
       before: null,
