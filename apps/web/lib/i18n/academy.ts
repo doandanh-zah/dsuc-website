@@ -29,6 +29,30 @@ export type AcademyCopy = {
     retry: string;
     trackCourseCount: (n: number) => string;
     progressLabel: string;
+    viewTrack: string;
+  };
+  track: {
+    backToAcademy: string;
+    loadingAria: string;
+    notFoundTitle: string;
+    notFoundBody: string;
+    loadErrorTitle: string;
+    loadErrorBody: string;
+    coursesHeading: string;
+    filterGroupAria: string;
+    all: string;
+    inProgress: string;
+    completed: string;
+    courseCountSr: (n: number) => string;
+    emptyTitle: string;
+    emptyBody: string;
+    noMatchTitle: string;
+    noMatchCompleted: string;
+    noMatchInProgress: string;
+    viewAll: string;
+    retry: string;
+    progressLabel: string;
+    courseCount: (n: number) => string;
   };
   card: {
     notStarted: string;
@@ -423,6 +447,30 @@ const VI: AcademyCopy = {
     retry: "Thử lại",
     trackCourseCount: (n) => `${n} khoá`,
     progressLabel: "Tiến độ",
+    viewTrack: "Xem lộ trình",
+  },
+  track: {
+    backToAcademy: "Quay lại Academy",
+    loadingAria: "Đang tải lộ trình",
+    notFoundTitle: "Không tìm thấy lộ trình",
+    notFoundBody: "Lộ trình này không tồn tại hoặc đã bị gỡ.",
+    loadErrorTitle: "Không tải được lộ trình",
+    loadErrorBody: "Kiểm tra kết nối rồi thử lại.",
+    coursesHeading: "Khoá học trong lộ trình",
+    filterGroupAria: "Lọc khoá học trong lộ trình",
+    all: "Tất cả",
+    inProgress: "Đang học",
+    completed: "Hoàn thành",
+    courseCountSr: (n) => `${n} khoá học`,
+    emptyTitle: "Chưa có khoá học nào trong lộ trình này",
+    emptyBody: "Khoá học sẽ xuất hiện tại đây khi được xuất bản.",
+    noMatchTitle: "Không có khoá học khớp bộ lọc",
+    noMatchCompleted: "Bạn chưa hoàn thành khoá nào trong lộ trình này.",
+    noMatchInProgress: "Bạn chưa học dở khoá nào trong lộ trình này.",
+    viewAll: "Xem tất cả",
+    retry: "Thử lại",
+    progressLabel: "Tiến độ lộ trình",
+    courseCount: (n) => `${n} khoá học`,
   },
   card: {
     notStarted: "Bắt đầu học",
@@ -824,6 +872,30 @@ const EN: AcademyCopy = {
     retry: "Retry",
     trackCourseCount: (n) => (n === 1 ? "1 course" : `${n} courses`),
     progressLabel: "Progress",
+    viewTrack: "View track",
+  },
+  track: {
+    backToAcademy: "Back to Academy",
+    loadingAria: "Loading track",
+    notFoundTitle: "Track not found",
+    notFoundBody: "This track does not exist or has been removed.",
+    loadErrorTitle: "Could not load track",
+    loadErrorBody: "Check your connection and try again.",
+    coursesHeading: "Courses in this track",
+    filterGroupAria: "Filter courses in track",
+    all: "All",
+    inProgress: "In progress",
+    completed: "Completed",
+    courseCountSr: (n) => (n === 1 ? "1 course" : `${n} courses`),
+    emptyTitle: "No courses in this track yet",
+    emptyBody: "Courses will appear here once published.",
+    noMatchTitle: "No courses match this filter",
+    noMatchCompleted: "You haven't completed any courses in this track yet.",
+    noMatchInProgress: "You have no courses in progress in this track.",
+    viewAll: "View all",
+    retry: "Retry",
+    progressLabel: "Track progress",
+    courseCount: (n) => (n === 1 ? "1 course" : `${n} courses`),
   },
   card: {
     notStarted: "Start learning",
