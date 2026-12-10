@@ -119,7 +119,7 @@ test("Data API identities gain no runtime membership, policies or grants", async
       }
     }
     const policies = (await pool.query("SELECT to_json(roles) AS roles FROM pg_policies WHERE schemaname='dsuc'")).rows;
-    assert.equal(policies.length, 50);
+    assert.equal(policies.length, 53);
     assert.ok(policies.every(policy => policy.roles.length === 1 && policy.roles[0] === 'dsuc_api'));
   } finally { await pool.end(); }
 });
