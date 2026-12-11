@@ -58,6 +58,7 @@ IMPLEMENTED = {
     "adminListUsers": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminCreateUser": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminUpdateUser": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
+    "adminResolveNft": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-nft-avatar.test.ts"),
     "adminGetSchema": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminListTableRows": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "adminListAudit": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),

@@ -98,7 +98,8 @@ Empty arrays are valid; Frontend hides empty landing sections. Never insert gues
 |---|---|---|---|---|
 | GET | `/admin/users` | Admin | `q?, role?, admin?, status?, department?, sort? (created_desc\|last_seen_desc), cursor, limit` | 200 `{items:AdminUser[],next_cursor,total}`; mỗi user có `featured` và `last_seen_at` (ISO 8601 UTC hoặc `null`, throttle ~5 phút theo Privy caller thật; không lộ ở `/members*`) |
 | POST | `/admin/users` | Admin | `AdminUserCreate` (`email` bắt buộc) | 201 `AdminUser` (`privy_did: null`, `featured:false`) + audit; tự khớp khi user đăng nhập Privy bằng email đó |
-| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch`, gồm `handle?: string`, `featured?: boolean` | 200 `AdminUser` + audit cho mỗi thay đổi thật |
+| PATCH | `/admin/users/{id}` | Admin | `AdminUserPatch`, gồm `handle?: string`, `featured?: boolean`, `avatar_url?: string\|null`, `nft_avatar_url?: string\|null`, `nft_mint?: string\|null` | 200 `AdminUser` + audit cho mỗi thay đổi thật (set `nft_avatar_url: null` không kèm `nft_mint` tự clear `nft_mint = null`) |
+| POST | `/admin/nft/resolve` | Admin | `{input: string}` (Solana mint base58 hoặc link Solscan/Tensor/Magic Eden/Solana Explorer) | 200 `{mint, name, image_url, collection}` (422 `invalid_nft_input`, 404 `nft_not_found`, 502 `nft_metadata_unavailable`; SSRF guard, chuẩn hoá `ipfs://`/`ar://`, chặn `.svg`) |
 | GET | `/admin/schema` | Admin | — | 200 `AdminSchema`, allowlisted tables and fields |
 | GET | `/admin/tables/{table}` | Admin | `cursor, limit` | 200 `{items,next_cursor}` |
 | POST | `/admin/tables/{table}` | Admin | `AdminRecord` | 201 `AdminRecord` + audit |

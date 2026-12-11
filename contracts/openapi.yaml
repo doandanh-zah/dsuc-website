@@ -1258,6 +1258,47 @@ paths:
       parameters:
         -
           "$ref": "#/components/parameters/Id"
+  "/admin/nft/resolve":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminResolveNft"
+      summary: "Resolve Solana NFT metadata and avatar image URL"
+      description: "Resolves a Solana NFT mint address or marketplace URL (Solscan, Tensor, Magic Eden, Solana Explorer) via DAS getAsset or Metaplex Token Metadata PDA, normalizes ipfs:///ar:// URIs, and validates image safety (https, non-SVG, SSRF guard)."
+      security:
+        -
+          privyBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/AdminNftResolveRequest"
+      responses:
+        "200":
+          description: "Resolved NFT metadata"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminNftResolveResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "502":
+          description: "NFT metadata or RPC unavailable"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/admin/schema":
     get:
       tags:
@@ -6201,6 +6242,20 @@ components:
               format: "uri"
             -
               type: "null"
+        nft_avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        nft_mint:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+            -
+              type: "null"
         socials:
           anyOf:
             -
@@ -6320,6 +6375,20 @@ components:
             -
               type: "string"
               format: "uri"
+            -
+              type: "null"
+        nft_avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        nft_mint:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
             -
               type: "null"
         socials:
@@ -6770,6 +6839,20 @@ components:
               format: "uri"
             -
               type: "null"
+        nft_avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        nft_mint:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+            -
+              type: "null"
         role:
           type: "string"
           enum:
@@ -6825,6 +6908,20 @@ components:
             -
               type: "string"
               format: "uri"
+            -
+              type: "null"
+        nft_avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        nft_mint:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
             -
               type: "null"
         role:
@@ -6887,6 +6984,20 @@ components:
             -
               type: "string"
               format: "uri"
+            -
+              type: "null"
+        nft_avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+            -
+              type: "null"
+        nft_mint:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
             -
               type: "null"
         role:
@@ -8838,6 +8949,32 @@ components:
         featured:
           type: "boolean"
           description: "Add or remove this user from the curated homepage featured list."
+        avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+              maxLength: 2048
+            -
+              type: "null"
+          description: "Profile avatar image URL (https, non-SVG) or null to clear."
+        nft_avatar_url:
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+              maxLength: 2048
+            -
+              type: "null"
+          description: "NFT avatar image URL (https, non-SVG) or null to clear (also clears nft_mint unless provided)."
+        nft_mint:
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+            -
+              type: "null"
+          description: "Solana NFT mint address (base58) or null to clear."
         note:
           anyOf:
             -
@@ -8845,6 +8982,40 @@ components:
             -
               type: "null"
       required: []
+    AdminNftResolveRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        input:
+          type: "string"
+          minLength: 1
+          maxLength: 2048
+          description: "Solana NFT mint address (base58) or Solscan / Tensor / Magic Eden / Solana Explorer link."
+      required:
+        - "input"
+    AdminNftResolveResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        mint:
+          type: "string"
+          pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+        name:
+          type: "string"
+        image_url:
+          type: "string"
+          format: "uri"
+        collection:
+          anyOf:
+            -
+              type: "string"
+            -
+              type: "null"
+      required:
+        - "mint"
+        - "name"
+        - "image_url"
+        - "collection"
 
     AdminTableName:
       type: "string"

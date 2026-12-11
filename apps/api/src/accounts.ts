@@ -6,6 +6,7 @@ import type { VerifiedIdentity } from "./identity.ts";
 export type Account = {
   id: string; privy_did: string | null; email: string | null; handle: string | null;
   display_name: string | null; avatar_url: string | null;
+  nft_avatar_url?: string | null; nft_mint?: string | null;
   socials: Record<string, string | null> | null; solana_address: string | null;
   role: string; position: string | null; department: string | null;
   title: string | null; bio: string | null; skills: string[];
@@ -21,7 +22,7 @@ export interface AccountStore {
   touchLastSeen?(userId: string): Promise<void>;
 }
 
-const fields = `id::text, privy_did, email, handle, display_name, avatar_url, socials,
+const fields = `id::text, privy_did, email, handle, display_name, avatar_url, nft_avatar_url, nft_mint, socials,
   solana_address, role, position, department, title, bio, skills, show_wallet,
   member_number, status, lock_reason, created_at, last_seen_at`;
 const selectFields = `${fields}, EXISTS (SELECT 1 FROM departments d WHERE d.lead_user_id = users.id) AS is_department_lead`;
@@ -220,6 +221,8 @@ export function toMe(account: Account) {
     handle: account.handle,
     display_name: account.display_name,
     avatar_url: account.avatar_url,
+    nft_avatar_url: account.nft_avatar_url ?? null,
+    nft_mint: account.nft_mint ?? null,
     socials: socials ? {
       x: socials.x ?? null,
       github: socials.github ?? null,

@@ -5,6 +5,7 @@ import type { RouteDatabase } from "../../routes/types.ts";
 type SocialLinks = { x: string | null; github: string | null; telegram: string | null; website: string | null };
 interface MemberRow extends QueryResultRow {
   id: string; handle: string; display_name: string | null; avatar_url: string | null;
+  nft_avatar_url: string | null; nft_mint: string | null;
   role: "member" | "mentor"; position: string | null; department: string | null;
   member_number: number; socials: SocialLinks | null; skills: string[];
 }
@@ -29,7 +30,7 @@ export class MemberQueryError extends Error {
 // Never manufacture a membership number for a partially approved account.
 const published = `u.status = 'active' AND u.role IN ('member','mentor')
   AND u.handle ~ '^[a-z0-9_]{3,20}$' AND u.member_number IS NOT NULL`;
-const columns = `u.id, u.handle, u.display_name, u.avatar_url, u.role, u.position,
+const columns = `u.id, u.handle, u.display_name, u.avatar_url, u.nft_avatar_url, u.nft_mint, u.role, u.position,
   u.department, u.member_number, u.socials, u.skills`;
 const vietnamese = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ";
 const latin = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
@@ -46,6 +47,7 @@ function socialProjection(value: SocialLinks | null): SocialLinks | null {
 function summary(row: MemberRow) {
   return {
     id: row.id, handle: row.handle, display_name: row.display_name, avatar_url: row.avatar_url,
+    nft_avatar_url: row.nft_avatar_url ?? null, nft_mint: row.nft_mint ?? null,
     role: row.role, position: row.position, department: row.department, member_number: row.member_number,
     socials: socialProjection(row.socials), skills: row.skills
   };

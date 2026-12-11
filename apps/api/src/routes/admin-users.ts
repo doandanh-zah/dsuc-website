@@ -32,6 +32,7 @@ import {
   listTable,
   mutateTable,
 } from "../features/admin-users/tables.ts";
+import { resolveSolanaNft } from "../features/admin-users/nft.ts";
 
 export const handleAdminUsers: RouteHandler = async (ctx) => {
   const user = /^\/admin\/users\/([^/]+)(?:\/(lock|unlock))?$/.exec(ctx.path);
@@ -55,6 +56,7 @@ export const handleAdminUsers: RouteHandler = async (ctx) => {
     (department && ["PATCH", "DELETE"].includes(ctx.method)) ||
     (ctx.path === "/admin/audit-log" && ctx.method === "GET") ||
     (ctx.path === "/admin/schema" && ctx.method === "GET") ||
+    (ctx.path === "/admin/nft/resolve" && ctx.method === "POST") ||
     (content &&
       ((!content[2] && ["GET", "POST"].includes(ctx.method)) ||
         (content[2] && ["PATCH", "DELETE"].includes(ctx.method)))) ||
@@ -113,6 +115,8 @@ export const handleAdminUsers: RouteHandler = async (ctx) => {
       );
     } else if (ctx.path === "/admin/role-requests")
       ctx.send(200, await listRoleRequests(ctx.db, ctx.url.searchParams));
+    else if (ctx.path === "/admin/nft/resolve")
+      ctx.send(200, await resolveSolanaNft(await readAdminJson(ctx.req)));
     else if (decision)
       ctx.send(
         200,

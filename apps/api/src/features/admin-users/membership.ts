@@ -21,6 +21,7 @@ import {
   text,
   uuid,
 } from "./common.ts";
+import { validateAvatarImageUrl, validateNftMint } from "./nft.ts";
 
 export const MEDIA_KEY = "Media";
 const roles = ["community", "member", "mentor"],
@@ -68,6 +69,9 @@ export function validateUserPatch(input: unknown) {
       "member_number",
       "featured",
       "handle",
+      "avatar_url",
+      "nft_avatar_url",
+      "nft_mint",
       "note",
     ]),
     out: Record<string, unknown> = {};
@@ -89,8 +93,15 @@ export function validateUserPatch(input: unknown) {
     else if (key === "handle") {
       if (typeof value !== "string" || !handlePattern.test(value)) invalid(key, "invalid_handle");
       out[key] = value;
+    } else if (key === "avatar_url" || key === "nft_avatar_url") {
+      out[key] = validateAvatarImageUrl(value, key);
+    } else if (key === "nft_mint") {
+      out[key] = validateNftMint(value, key);
     }
     else out[key] = text(value, key, 300, true);
+  }
+  if (Object.hasOwn(out, "nft_avatar_url") && out.nft_avatar_url === null && !Object.hasOwn(b, "nft_mint")) {
+    out.nft_mint = null;
   }
   return out;
 }
@@ -234,23 +245,57 @@ async function updateUserInTransaction(
   action = "update",
 ) {
   const before = await user(client, id);
-  if (Object.hasOwn(patch, "handle") && !["role", "position", "department", "member_number"].some(key => Object.hasOwn(patch, key))) {
+  const hasMembershipFields = ["role", "position", "department", "member_number"].some((key) =>
+    Object.hasOwn(patch, key),
+  );
+  const profileOnlyKeys = ["handle", "avatar_url", "nft_avatar_url", "nft_mint"].filter((key) =>
+    Object.hasOwn(patch, key),
+  );
+  if (profileOnlyKeys.length > 0 && !hasMembershipFields) {
+    const nextHandle = Object.hasOwn(patch, "handle") ? patch.handle : before.handle;
+    const nextAvatar = Object.hasOwn(patch, "avatar_url") ? patch.avatar_url : before.avatar_url;
+    const nextNftAvatar = Object.hasOwn(patch, "nft_avatar_url")
+      ? patch.nft_avatar_url
+      : (before.nft_avatar_url ?? null);
+    const nextNftMint = Object.hasOwn(patch, "nft_mint")
+      ? patch.nft_mint
+      : (before.nft_mint ?? null);
     let updated: Account;
     try {
-      updated = (await client.query<Account>(
-        `UPDATE users SET handle=$2,updated_at=now() WHERE id=$1 RETURNING ${accountColumns}`,
-        [id, patch.handle],
-      )).rows[0]!;
+      updated = (
+        await client.query<Account>(
+          `UPDATE users
+           SET handle=$2, avatar_url=$3, nft_avatar_url=$4, nft_mint=$5, updated_at=now()
+           WHERE id=$1
+           RETURNING ${accountColumns}`,
+          [id, nextHandle, nextAvatar, nextNftAvatar, nextNftMint],
+        )
+      ).rows[0]!;
     } catch (error) {
       if ((error as { constraint?: string }).constraint === "users_handle_key")
         throw new AdminInputError(409, "handle_taken", "Handle already taken", "handle");
       throw error;
     }
-    if (before.handle !== updated.handle) await writeAudit(client, {
-      actorId, action, table: "users", recordId: id,
-      before: { handle: before.handle },
-      after: { handle: updated.handle, ...(patch.note ? { note: patch.note } : {}) },
-    });
+    const auditBefore: Record<string, unknown> = {};
+    const auditAfter: Record<string, unknown> = {};
+    for (const key of profileOnlyKeys) {
+      const prevVal = (before as Record<string, unknown>)[key] ?? null;
+      const nextVal = (updated as Record<string, unknown>)[key] ?? null;
+      if (prevVal !== nextVal) {
+        auditBefore[key] = prevVal;
+        auditAfter[key] = nextVal;
+      }
+    }
+    if (Object.keys(auditAfter).length > 0) {
+      await writeAudit(client, {
+        actorId,
+        action,
+        table: "users",
+        recordId: id,
+        before: auditBefore,
+        after: { ...auditAfter, ...(patch.note ? { note: patch.note } : {}) },
+      });
+    }
     return updated;
   }
   const after = { ...before, ...patch } as Account;
@@ -320,8 +365,21 @@ async function updateUserInTransaction(
   try {
     updated = (
       await client.query<Account>(
-        `UPDATE users SET role=$2,position=$3,department=$4,member_number=$5,handle=$6,updated_at=now() WHERE id=$1 RETURNING ${accountColumns}`,
-        [id, after.role, after.position, after.department, after.member_number, after.handle],
+        `UPDATE users
+         SET role=$2,position=$3,department=$4,member_number=$5,handle=$6,
+             avatar_url=$7,nft_avatar_url=$8,nft_mint=$9,updated_at=now()
+         WHERE id=$1 RETURNING ${accountColumns}`,
+        [
+          id,
+          after.role,
+          after.position,
+          after.department,
+          after.member_number,
+          after.handle,
+          after.avatar_url,
+          after.nft_avatar_url ?? null,
+          after.nft_mint ?? null,
+        ],
       )
     ).rows[0]!;
   } catch (error) {
@@ -342,15 +400,24 @@ async function updateUserInTransaction(
   if (updated.position === "media_lead")
     await setLead(client, actorId, MEDIA_KEY, id);
   const note = patch.note ?? null;
+  const avatarAuditBefore: Record<string, unknown> = {};
+  const avatarAuditAfter: Record<string, unknown> = {};
+  for (const key of ["avatar_url", "nft_avatar_url", "nft_mint"] as const) {
+    if (Object.hasOwn(patch, key)) {
+      avatarAuditBefore[key] = before[key] ?? null;
+      avatarAuditAfter[key] = updated[key] ?? null;
+    }
+  }
   await writeAudit(client, {
     actorId,
     action,
     table: "users",
     recordId: id,
-    before: { ...membershipSnapshot(before), handle: before.handle },
+    before: { ...membershipSnapshot(before), handle: before.handle, ...avatarAuditBefore },
     after: {
       ...membershipSnapshot(updated),
       handle: updated.handle,
+      ...avatarAuditAfter,
       ...(note !== null ? { note } : {}),
     },
   });
@@ -613,6 +680,9 @@ export async function patchUser(
       "position",
       "department",
       "member_number",
+      "avatar_url",
+      "nft_avatar_url",
+      "nft_mint",
     ].some((key) => Object.hasOwn(membershipPatch, key));
     const account =
       changesMembership || (!hasFeatured && Object.hasOwn(patch, "note"))
