@@ -2,6 +2,12 @@
 
 Cập nhật 2026-12-01 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Admin Avatar & Solana NFT Avatar (issue #271) · 11/12/2026
+
+- Migration `20261211120000_user_nft_avatar.sql` bổ sung `nft_avatar_url` và `nft_mint` (nullable, check constraint) trên `dsuc.users`, trả về đầy đủ trong `Me`, `AdminUser`, `FeaturedMember`, `MemberSummary`, `MemberDetail`.
+- Mở rộng `PATCH /admin/users/{id}` (và MCP `update_user`) cho phép Admin cập nhật `avatar_url`, `nft_avatar_url`, `nft_mint` (validate `https://`, ≤ 2048 ký tự, chặn `.svg`/userinfo/`javascript:`/`data:`/`blob:`, validate base58 mint 32 byte, tự clear `nft_mint` khi `nft_avatar_url = null`, ghi `before`/`after` vào `audit_log`).
+- Bổ sung `POST /admin/nft/resolve` (Admin-only, nhóm rate limit `expensive`): trích xuất mint từ base58 hoặc link Solscan / Tensor / Magic Eden / Solana Explorer, resolve metadata onchain (ưu tiên DAS `getAsset`, fallback Metaplex Token Metadata PDA `getAccountInfo` + decode Borsh + fetch JSON), chuẩn hoá `ipfs://` & `ar://`, có SSRF guard (chặn private IP/DNS, giới hạn 512 KiB & timeout 6s, chặn `.svg`).
+
 ## Hệ thống gửi email qua Resend (issue #249) · 01/12/2026
 
 - Migration `20261201160000_email_broadcasts.sql` bổ sung bảng `dsuc.email_broadcasts` (49 bảng, 50 RLS policies, append-only `SELECT, INSERT` cho `dsuc_api`).

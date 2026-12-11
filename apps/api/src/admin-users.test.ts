@@ -26,6 +26,8 @@ const meKeys = [
   "handle",
   "display_name",
   "avatar_url",
+  "nft_avatar_url",
+  "nft_mint",
   "socials",
   "solana_address",
   "role",

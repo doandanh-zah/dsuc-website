@@ -2,7 +2,7 @@ import type { Account } from "../../accounts.ts";
 import type { RouteDatabase } from "../../routes/types.ts";
 import { ProfileInputError } from "./validation.ts";
 
-const accountColumns = `id::text, privy_did, email, handle, display_name, avatar_url,
+const accountColumns = `id::text, privy_did, email, handle, display_name, avatar_url, nft_avatar_url, nft_mint,
   socials, solana_address, role, position, department, title, bio, skills,
   show_wallet, member_number, status, lock_reason, created_at`;
 const projectColumns = "id::text, title, result, description, image_url, tags, repo_url, demo_url, sort_order";

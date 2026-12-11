@@ -14,7 +14,7 @@ import { createRouteRegistry } from "./routes/index.ts";
 import { handleProfile } from "./routes/profile.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
-const meKeys = ["id","privy_did","email","handle","display_name","avatar_url","socials","solana_address","role","position","department","title","bio","skills","show_wallet","member_number","created_at","status","lock_reason"].sort();
+const meKeys = ["id","privy_did","email","handle","display_name","avatar_url","nft_avatar_url","nft_mint","socials","solana_address","role","position","department","title","bio","skills","show_wallet","member_number","created_at","status","lock_reason"].sort();
 const projectKeys = ["id","title","result","description","image_url","tags","repo_url","demo_url","sort_order"].sort();
 
 test("Profile and projects persist through authenticated HTTP with PostgreSQL ownership and validation", async t => {

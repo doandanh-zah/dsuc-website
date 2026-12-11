@@ -14,7 +14,7 @@ import { createRouteRegistry } from "./routes/index.ts";
 import { handleMembers } from "./routes/members.ts";
 import type { RouteHandler } from "./routes/types.ts";
 
-const summaryKeys = ["id", "handle", "display_name", "avatar_url", "role", "position", "department", "member_number", "socials", "skills"].sort();
+const summaryKeys = ["id", "handle", "display_name", "avatar_url", "nft_avatar_url", "nft_mint", "role", "position", "department", "member_number", "socials", "skills"].sort();
 const detailKeys = [...summaryKeys, "title", "bio", "show_wallet", "solana_address", "projects", "badges"].sort();
 const ignored: RouteHandler = async () => false;
 
