@@ -12,7 +12,11 @@ export type ErrorEnvelope = { error: Error; };
 
 export type Error = { code: string; message: string; field?: string | null; };
 
-export type MePatch = { display_name?: string | null; handle?: string | null; avatar_url?: string | null; socials?: SocialLinks | null; department?: string | null; title?: string | null; bio?: string | null; skills?: Array<string>; show_wallet?: boolean; };
+export type MePatch = { display_name?: string | null; handle?: string | null; avatar_url?: string | null; nft_avatar_url?: string | null; nft_mint?: string | null; socials?: SocialLinks | null; department?: string | null; title?: string | null; bio?: string | null; skills?: Array<string>; show_wallet?: boolean; };
+
+export type AdminNftResolveRequest = { input: string; };
+
+export type AdminNftResolveResponse = { mint: string; name: string; image_url: string; collection: string | null; };
 
 export type Badge = { id: string; name: string; description: string | null; icon_url: string | null; icon: "award" | "sparkle" | "users" | "code" | "star"; earned_at: string | null; };
 

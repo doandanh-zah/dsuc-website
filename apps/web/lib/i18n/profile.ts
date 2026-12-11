@@ -50,6 +50,28 @@ export type ProfileCopy = {
     hint: string;
     uploadFailed: string;
   };
+  nftAvatar: {
+    title: string;
+    helper: string;
+    removeNft: string;
+    emptyBadge: string;
+    emptyNote: string;
+    manualNote: string;
+    mintLabel: string;
+    sourceAria: string;
+    tabOnchain: string;
+    tabUpload: string;
+    inputLabel: string;
+    inputPlaceholder: string;
+    inputRequired: string;
+    resolveBtn: string;
+    resolving: string;
+    uploadBtn: string;
+    uploading: string;
+    uploadFailed: string;
+    urlLabel: string;
+    urlPlaceholder: string;
+  };
   skills: {
     label: string;
     addedAria: string;
@@ -194,6 +216,28 @@ const VI: ProfileCopy = {
     hint: "JPG, PNG hoặc WebP, tối đa 2 MB, ảnh vuông.",
     uploadFailed: "Tải ảnh lên không thành công.",
   },
+  nftAvatar: {
+    title: "Avatar NFT",
+    helper: "Ảnh NFT sẽ tự động lật 3D cùng avatar thường mỗi 10 giây hoặc khi di chuột vào thẻ thành viên.",
+    removeNft: "Xoá NFT",
+    emptyBadge: "Chưa có NFT",
+    emptyNote: "Chưa gắn ảnh NFT. Thẻ thành viên sẽ hiển thị avatar thường cố định.",
+    manualNote: "Ảnh NFT tải lên thủ công",
+    mintLabel: "Mint",
+    sourceAria: "Nguồn avatar NFT",
+    tabOnchain: "Onchain (Solana)",
+    tabUpload: "Tải ảnh lên",
+    inputLabel: "Địa chỉ Mint hoặc link NFT",
+    inputPlaceholder: "Mint base58 hoặc link Solscan / Tensor / Magic Eden…",
+    inputRequired: "Nhập địa chỉ mint Solana hoặc link Solscan / Tensor / Magic Eden.",
+    resolveBtn: "Lấy ảnh onchain",
+    resolving: "Đang lấy…",
+    uploadBtn: "Tải ảnh NFT lên",
+    uploading: "Đang tải lên…",
+    uploadFailed: "Tải ảnh NFT lên không thành công.",
+    urlLabel: "Hoặc dán URL HTTPS",
+    urlPlaceholder: "https://…",
+  },
   skills: {
     label: "Kỹ năng",
     addedAria: "Kỹ năng đã thêm",
@@ -337,6 +381,28 @@ const EN: ProfileCopy = {
     removePhoto: "Remove photo",
     hint: "JPG, PNG, or WebP, max 2 MB, square image.",
     uploadFailed: "Image upload failed.",
+  },
+  nftAvatar: {
+    title: "NFT Avatar",
+    helper: "Your NFT image automatically flips in 3D with your regular avatar every 10 seconds or on hover on your member card.",
+    removeNft: "Remove NFT",
+    emptyBadge: "No NFT",
+    emptyNote: "No NFT image set. Your member card will show your regular avatar.",
+    manualNote: "Manually uploaded NFT image",
+    mintLabel: "Mint",
+    sourceAria: "NFT avatar source",
+    tabOnchain: "Onchain (Solana)",
+    tabUpload: "Upload image",
+    inputLabel: "Mint address or NFT link",
+    inputPlaceholder: "Base58 mint or Solscan / Tensor / Magic Eden link…",
+    inputRequired: "Enter a Solana mint address or a Solscan / Tensor / Magic Eden link.",
+    resolveBtn: "Fetch onchain",
+    resolving: "Fetching…",
+    uploadBtn: "Upload NFT image",
+    uploading: "Uploading…",
+    uploadFailed: "NFT image upload failed.",
+    urlLabel: "Or paste an HTTPS URL",
+    urlPlaceholder: "https://…",
   },
   skills: {
     label: "Skills",

@@ -234,35 +234,52 @@ export function createAdminUser(input: AdminUserCreate, fetcher: ApiFetch = apiF
   return adminUsersApi(fetcher).create(input);
 }
 
-export function mapNftResolveError(error: unknown): string {
+export function mapNftResolveError(error: unknown, locale: "vi" | "en" = "vi"): string {
+  const isEn = locale === "en";
   if (error instanceof ApiError) {
+    if (error.code === "rate_limited" || error.status === 429) {
+      return isEn
+        ? "Too many requests. Please wait a moment and try again."
+        : "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
+    }
     switch (error.code) {
       case "invalid_nft_input":
-        return "Không tách được địa chỉ mint Solana hợp lệ. Hãy nhập địa chỉ mint base58 hoặc link Solscan / Tensor / Magic Eden / Solana Explorer.";
+        return isEn
+          ? "Could not extract a valid Solana mint address. Enter a base58 mint address or a Solscan / Tensor / Magic Eden / Solana Explorer link."
+          : "Không tách được địa chỉ mint Solana hợp lệ. Hãy nhập địa chỉ mint base58 hoặc link Solscan / Tensor / Magic Eden / Solana Explorer.";
       case "nft_not_found":
-        return "Không tìm thấy metadata onchain cho NFT này trên Solana.";
+        return isEn
+          ? "Could not find onchain metadata for this NFT on Solana."
+          : "Không tìm thấy metadata onchain cho NFT này trên Solana.";
       case "nft_metadata_unavailable":
-        return "Không tải được metadata hoặc ảnh NFT (RPC/nguồn ảnh lỗi hoặc ảnh không hợp lệ). Hãy thử lại hoặc tải ảnh lên thủ công.";
+        return isEn
+          ? "Could not load NFT metadata or image (RPC/source error or invalid image). Try again or upload an image manually."
+          : "Không tải được metadata hoặc ảnh NFT (RPC/nguồn ảnh lỗi hoặc ảnh không hợp lệ). Hãy thử lại hoặc tải ảnh lên thủ công.";
       default:
-        return error.message || "Không lấy được ảnh NFT onchain.";
+        return error.message || (isEn ? "Could not fetch NFT image onchain." : "Không lấy được ảnh NFT onchain.");
     }
   }
-  return error instanceof Error && error.message ? error.message : "Không lấy được ảnh NFT onchain.";
+  return error instanceof Error && error.message
+    ? error.message
+    : isEn
+      ? "Could not fetch NFT image onchain."
+      : "Không lấy được ảnh NFT onchain.";
 }
 
-export function validateHttpsImageUrl(raw: string): string | undefined {
+export function validateHttpsImageUrl(raw: string, locale: "vi" | "en" = "vi"): string | undefined {
   const value = raw.trim();
   if (!value) return undefined;
-  if (value.length > 2048) return "URL ảnh tối đa 2048 ký tự.";
+  const isEn = locale === "en";
+  if (value.length > 2048) return isEn ? "Image URL must be at most 2048 characters." : "URL ảnh tối đa 2048 ký tự.";
   let parsed: URL;
   try {
     parsed = new URL(value);
   } catch {
-    return "URL không hợp lệ. Chỉ nhận đường dẫn HTTPS.";
+    return isEn ? "Invalid URL. Only HTTPS URLs are accepted." : "URL không hợp lệ. Chỉ nhận đường dẫn HTTPS.";
   }
-  if (parsed.protocol !== "https:") return "Chỉ nhận đường dẫn bắt đầu bằng https://.";
-  if (parsed.username || parsed.password) return "URL không được chứa thông tin đăng nhập.";
-  if (/\.svg(?:$|[?#])/i.test(parsed.pathname)) return "Không hỗ trợ ảnh định dạng SVG.";
+  if (parsed.protocol !== "https:") return isEn ? "Only https:// URLs are accepted." : "Chỉ nhận đường dẫn bắt đầu bằng https://.";
+  if (parsed.username || parsed.password) return isEn ? "URL must not contain credentials." : "URL không được chứa thông tin đăng nhập.";
+  if (/\.svg(?:$|[?#])/i.test(parsed.pathname)) return isEn ? "SVG images are not supported." : "Không hỗ trợ ảnh định dạng SVG.";
   return undefined;
 }
 

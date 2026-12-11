@@ -1,13 +1,18 @@
 // Profile editing: the form model, its validation and the PATCH /me body.
 // Contract: contracts/openapi.yaml, MePatch. PATCH /me takes any subset of
-// { display_name, handle, department, bio, skills, socials, show_wallet, avatar_url } and returns Me;
-// 409 with code "handle_taken" when the handle belongs to someone else.
+// { display_name, handle, department, bio, skills, socials, show_wallet, avatar_url, nft_avatar_url, nft_mint }
+// and returns Me; 409 with code "handle_taken" when the handle belongs to someone else.
 
+import { parseResolvedNft, validateHttpsImageUrl, type ResolvedNft } from "@/lib/admin/users";
+import { apiFetch, type ApiFetch } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import type { Me, MePatch, SocialLinks } from "@/lib/api/types";
 import type { PublicDepartment } from "./public-departments";
 import { socialUrl, type SocialKey } from "./links";
 
+export const MY_NFT_RESOLVE_PATH = "/me/nft/resolve";
 export const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/;
+export const NFT_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const BIO_MAX = 160;
 export const SKILLS_MAX = 10;
 export const SKILL_MAX_LENGTH = 30;
@@ -22,6 +27,8 @@ export const SOCIAL_FIELDS: { key: SocialKey; label: string; placeholder: string
 
 export type ProfileForm = {
   avatar_url: string;
+  nft_avatar_url: string;
+  nft_mint: string;
   display_name: string;
   handle: string;
   department: string;
@@ -31,11 +38,28 @@ export type ProfileForm = {
   show_wallet: boolean;
 };
 
-export type ProfileErrors = Partial<Record<"avatar_url" | "show_wallet" | "socials" | "display_name" | "handle" | "department" | "bio" | "skills" | SocialKey, string>>;
+export type ProfileErrors = Partial<
+  Record<
+    | "avatar_url"
+    | "nft_avatar_url"
+    | "nft_mint"
+    | "show_wallet"
+    | "socials"
+    | "display_name"
+    | "handle"
+    | "department"
+    | "bio"
+    | "skills"
+    | SocialKey,
+    string
+  >
+>;
 
 export function formFromMe(me: Me | null): ProfileForm {
   return {
     avatar_url: me?.avatar_url ?? "",
+    nft_avatar_url: me?.nft_avatar_url ?? "",
+    nft_mint: me?.nft_mint ?? "",
     display_name: me?.display_name ?? "",
     handle: me?.handle ?? "",
     department: me?.department ?? "",
@@ -49,6 +73,16 @@ export function formFromMe(me: Me | null): ProfileForm {
     },
     show_wallet: me?.show_wallet ?? false,
   };
+}
+
+export async function resolveMyNft(input: string, fetcher: ApiFetch = apiFetch): Promise<ResolvedNft> {
+  const raw = await fetcher(MY_NFT_RESOLVE_PATH, {
+    method: "POST",
+    body: JSON.stringify({ input: input.trim() }),
+  });
+  const parsed = parseResolvedNft(raw);
+  if (!parsed) throw new ApiError(502, "invalid_response", "Phản hồi NFT từ máy chủ không hợp lệ.");
+  return parsed;
 }
 
 /** Lowercases and trims; does not otherwise change what the user typed. */
@@ -71,6 +105,14 @@ export function validateProfile(form: ProfileForm, departments: readonly PublicD
   if ([...form.bio].length > BIO_MAX) errors.bio = `Tối đa ${BIO_MAX} ký tự.`;
 
   if (form.skills.length > SKILLS_MAX) errors.skills = `Tối đa ${SKILLS_MAX} kỹ năng.`;
+
+  const nftUrlError = validateHttpsImageUrl(form.nft_avatar_url);
+  if (nftUrlError) errors.nft_avatar_url = nftUrlError;
+
+  const nftMint = form.nft_mint.trim();
+  if (form.nft_avatar_url.trim() && nftMint && !NFT_MINT_PATTERN.test(nftMint)) {
+    errors.nft_mint = "Địa chỉ mint Solana không hợp lệ.";
+  }
 
   for (const { key, label } of SOCIAL_FIELDS) {
     const v = form.socials[key].trim();
@@ -102,8 +144,11 @@ function socialsBody(form: ProfileForm): SocialLinks {
 
 /** The PATCH /me body: every editable field, trimmed, empty strings as null. */
 export function patchBody(form: ProfileForm): MePatch {
+  const nftAvatarUrl = clean(form.nft_avatar_url);
   return {
     avatar_url: clean(form.avatar_url),
+    nft_avatar_url: nftAvatarUrl,
+    nft_mint: nftAvatarUrl ? clean(form.nft_mint) : null,
     display_name: form.display_name.trim(),
     handle: normalizeHandle(form.handle),
     department: form.department || null,
@@ -122,15 +167,35 @@ export function isDirty(form: ProfileForm, initial: ProfileForm): boolean {
 
 /** Only known editable fields may receive server validation errors. */
 export function profileErrorField(code: string, field?: unknown): keyof ProfileErrors | null {
-  const allowed: readonly string[] = ["avatar_url", "display_name", "handle", "department", "bio", "skills", "show_wallet", "socials", "x", "github", "telegram", "website"];
+  const allowed: readonly string[] = [
+    "avatar_url",
+    "nft_avatar_url",
+    "nft_mint",
+    "display_name",
+    "handle",
+    "department",
+    "bio",
+    "skills",
+    "show_wallet",
+    "socials",
+    "x",
+    "github",
+    "telegram",
+    "website",
+  ];
   if (typeof field === "string") {
     if (allowed.includes(field)) return field as keyof ProfileErrors;
     const social = SOCIAL_FIELDS.find(({ key }) => field === `socials.${key}`);
     if (social) return social.key;
   }
   const fields: Record<string, keyof ProfileErrors> = {
-    handle_taken: "handle", invalid_handle: "handle", invalid_display_name: "display_name",
-    bio_too_long: "bio", skills_too_many: "skills",
+    handle_taken: "handle",
+    invalid_handle: "handle",
+    invalid_display_name: "display_name",
+    bio_too_long: "bio",
+    skills_too_many: "skills",
+    invalid_nft_avatar_url: "nft_avatar_url",
+    invalid_nft_mint: "nft_mint",
   };
   return Object.hasOwn(fields, code) ? fields[code] : null;
 }
