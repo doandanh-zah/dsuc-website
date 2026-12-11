@@ -25,7 +25,7 @@ import { ApiError } from "./errors";
 import { HOME_PATHS } from "./home";
 import { MOCK_MEMBERS, MOCK_MEMBERS_STORAGE_KEY } from "./mock-members";
 import { fold } from "@/lib/members/directory";
-import { mockAdminFetch, readCuratedMockFeaturedMembers } from "./mock-admin";
+import { mockAdminFetch, mockResolveNft, readCuratedMockFeaturedMembers } from "./mock-admin";
 import { mockAgentConnectionsFetch, mockOAuthFetch, mockOAuthMetadataFetch } from "./mock-agent-access";
 import { mockAdminCoursesFetch } from "./mock-admin-courses";
 import { mockAdminEmailsFetch } from "./mock-admin-emails";
@@ -77,6 +77,8 @@ function writeMockOverrides(overrides: Partial<Me>): void {
 /** Fields PATCH /me may change (the rest, e.g. role, stays with the board). */
 const EDITABLE_ME_FIELDS = [
   "avatar_url",
+  "nft_avatar_url",
+  "nft_mint",
   "display_name",
   "handle",
   "department",
@@ -249,8 +251,16 @@ async function mockFetchRaw(
     for (const key of EDITABLE_ME_FIELDS) {
       if (key in body) (next as Record<string, unknown>)[key] = body[key];
     }
+    if ("nft_avatar_url" in body && body.nft_avatar_url === null) {
+      next.nft_mint = null;
+    }
     writeMockOverrides(next);
     return mockMe(identity, next);
+  }
+
+  if (method === "POST" && pathname === "/me/nft/resolve") {
+    if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
+    return mockResolveNft(init);
   }
 
   if (method === "GET" && pathname === "/me/badges") {

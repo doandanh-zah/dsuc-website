@@ -798,7 +798,7 @@ function auditLog(params: URLSearchParams) {
  * Admin endpoints of this file. The caller has already checked that `me` is an admin.
  * Returns `undefined` for paths it does not handle.
  */
-function mockResolveNft(init: RequestInit | undefined) {
+export function mockResolveNft(init: RequestInit | undefined) {
   const input = body(init);
   const raw = typeof input.input === "string" ? input.input.trim() : "";
   const mintPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;

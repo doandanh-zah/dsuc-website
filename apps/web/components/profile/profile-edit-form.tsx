@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
+import { NftAvatarEditor } from "@/components/profile/nft-avatar-editor";
 import { ProjectsEditor } from "@/components/profile/projects-editor";
 import { SkillsInput } from "@/components/profile/skills-input";
 import { WalletLine } from "@/components/profile/wallet-line";
@@ -170,6 +171,27 @@ function EditForm({ me }: { me: Me }) {
                 onChange={(url) => set("avatar_url", url)}
               />
               {shown("avatar_url") && <p className="type-body-s text-danger">{shown("avatar_url")}</p>}
+            </div>
+            <div
+              tabIndex={-1}
+              aria-invalid={shown("nft_avatar_url") || shown("nft_mint") ? true : undefined}
+              className="border-t border-line-subtle pt-5"
+            >
+              <NftAvatarEditor
+                nftAvatarUrl={form.nft_avatar_url}
+                nftMint={form.nft_mint}
+                disabled={saving}
+                error={shown("nft_avatar_url") ?? shown("nft_mint")}
+                onChange={({ nft_avatar_url, nft_mint }) => {
+                  setForm((f) => ({ ...f, nft_avatar_url, nft_mint }));
+                  setServerErrors((errs) => {
+                    const next = { ...errs };
+                    delete next.nft_avatar_url;
+                    delete next.nft_mint;
+                    return next;
+                  });
+                }}
+              />
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <Field
