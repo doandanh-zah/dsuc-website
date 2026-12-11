@@ -424,7 +424,7 @@ test("Admin avatar editing, NFT resolver, and member/me projections work end-to-
   });
 
   // Locked user is blocked from POST /me/nft/resolve with 403 account_locked
-  await admin.query("UPDATE dsuc.users SET status='locked', lock_reason='test' WHERE id=$1", [memberId]);
+  await db.query("UPDATE dsuc.users SET status='locked', lock_reason='test' WHERE id=$1", [memberId]);
   const lockedResolve = await req(memberId, "POST", "/me/nft/resolve", { input: MAD_LAD_MINT });
   assert.equal(lockedResolve.status, 403);
   assert.equal(lockedResolve.body.error.code, "account_locked");
