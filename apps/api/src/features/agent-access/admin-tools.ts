@@ -12,6 +12,7 @@ import {
   setLocked,
 } from "../admin-users/membership.ts";
 import { listAudit, listRoleRequests, listUsers } from "../admin-users/queries.ts";
+import { resolveSolanaNft } from "../admin-users/nft.ts";
 import { adminSchema, listTable, mutateTable } from "../admin-users/tables.ts";
 import {
   awardBadge,
@@ -244,8 +245,24 @@ export const adminTools: ToolDef[] = [
       nft_mint: { type: ["string", "null"], pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$", description: "Optional Solana NFT mint address (base58) or null to clear." },
       note: { type: ["string", "null"], maxLength: 300, description: "Optional audit note." },
     }, ["user_id"]),
-    description: "Update a user's role, position, department, member_number, or curated homepage featured state. Enforces self_change (cannot change own role/position), last_admin protection, featured eligibility, position_requires_member, media_lead sync, audit, and auto-badge reconciliation.",
+    description: "Update a user's role, position, department, member_number, avatar_url, nft_avatar_url, nft_mint, or curated homepage featured state. Enforces self_change (cannot change own role/position), last_admin protection, featured eligibility, position_requires_member, media_lead sync, audit, and auto-badge reconciliation.",
     run: (ctx, a) => patchUser(ctx.db, ctx.actor, idOf(a, "user_id"), without(a, "user_id")),
+  },
+  {
+    name: "resolve_nft",
+    scope: ADMIN_SCOPE,
+    readOnly: true,
+    destructive: false,
+    inputSchema: obj({
+      input: {
+        type: "string",
+        minLength: 1,
+        maxLength: 2048,
+        description: "Solana NFT mint address (base58) or Solscan (/token/<mint>), Tensor (/item/<mint>), Magic Eden (/item-details/<mint>), or Solana Explorer (/address/<mint>) URL.",
+      },
+    }, ["input"]),
+    description: "Resolve Solana NFT metadata and a safe HTTPS avatar image URL onchain (DAS getAsset with Metaplex Token Metadata PDA fallback) before calling update_user.",
+    run: async (_ctx, a) => resolveSolanaNft(a),
   },
   {
     name: "lock_user",

@@ -733,7 +733,7 @@ test("remote MCP agent access: OAuth 2.1 flow, live admin checks, Academy tools,
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
     assert.equal(list.body.result.tools.length, tools.length);
-    assert.equal(tools.length, 89);
+    assert.equal(tools.length, 90);
 
     // 1. Departments
     const dept = await call(token, "create_department", { name: "Builder" });

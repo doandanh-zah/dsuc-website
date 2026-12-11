@@ -159,6 +159,55 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/MePatch"
+  "/me/nft/resolve":
+    post:
+      tags:
+        - "Profile"
+      operationId: "resolveMyNft"
+      summary: "Resolve Solana NFT metadata and avatar image URL for signed-in user"
+      description: "Resolves onchain Solana NFT metadata from a base58 mint address or Solscan, Tensor, Magic Eden, or Solana Explorer URL for any active signed-in account. Uses DAS getAsset first with Metaplex Token Metadata PDA fallback, normalizes ipfs:// and ar:// URIs, and enforces SSRF, size, timeout, and non-SVG guards. Rate-limited under the expensive operation bucket."
+      security:
+        -
+          privyBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/AdminNftResolveRequest"
+      responses:
+        "200":
+          description: "Resolved NFT metadata and validated image URL"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminNftResolveResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          description: "NFT not found onchain (error.code = nft_not_found)"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: "Invalid mint address or unsupported marketplace URL (error.code = invalid_nft_input)"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "502":
+          description: "Onchain RPC or offchain metadata unavailable or blocked (error.code = nft_metadata_unavailable)"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/me/badges":
     get:
       tags:
@@ -6577,6 +6626,23 @@ components:
             -
               type: "string"
               format: "uri"
+            -
+              type: "null"
+        nft_avatar_url:
+          description: "Optional HTTPS image URL for the user's NFT avatar (<= 2048 chars, non-SVG). Setting null without nft_mint also clears nft_mint."
+          anyOf:
+            -
+              type: "string"
+              format: "uri"
+              maxLength: 2048
+            -
+              type: "null"
+        nft_mint:
+          description: "Optional Solana base58 NFT mint address (32 bytes)."
+          anyOf:
+            -
+              type: "string"
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
             -
               type: "null"
         socials:

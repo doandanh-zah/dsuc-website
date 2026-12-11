@@ -36,11 +36,12 @@ The Vercel Function entry `apps/api/api/index.js` loads the JavaScript emitted b
 | POST | `/auth/session` | Signed in | Bearer token, no user-supplied identity | 200 `{user: Me, isAdmin: boolean}`; idempotent upsert |
 | GET | `/me` | Signed in | — | 200 `Me` |
 | PATCH | `/me` | Signed in | `MePatch` whitelist | 200 `Me`; 409 `handle_taken` |
+| POST | `/me/nft/resolve` | Signed in (`active`, rate-limited) | `AdminNftResolveRequest` (`{ input }`) | 200 `AdminNftResolveResponse` (`{ mint, name, image_url, collection }`); 422 `invalid_nft_input`, 404 `nft_not_found`, 502 `nft_metadata_unavailable` |
 | GET | `/me/badges` | Signed in | — | 200 `Badge[]`: all badges, `earned_at=null` means not earned |
 | GET | `/me/learning` | Signed in | — | 200 `LearningItem[]`: course, progress, next lesson |
 | GET | `/me/certificates` | Signed in | — | 200 `Certificate[]`, issued once per qualifying course |
 
-`MePatch` permits only `display_name`, `handle`, `avatar_url`, `department`, `title`, `bio`, `skills`, `socials`, `show_wallet`. Canonical handle must be 3–20 lowercase letters/numbers/underscores and unique; name ≤60 chars, bio ≤160, skills ≤10 entries of ≤30 chars. Reject unknown fields (including `role`, `position`, `member_number`, `privy_did`, `solana_address`, `isAdmin`). `show_wallet=false` conceals the address in public member details; `GET /me` may return it for the owner.
+`MePatch` permits only `display_name`, `handle`, `avatar_url`, `nft_avatar_url`, `nft_mint`, `department`, `title`, `bio`, `skills`, `socials`, `show_wallet`. `nft_avatar_url` requires `https://` ≤ 2048 chars and blocks `.svg`/userinfo/`javascript:`/`data:`/`blob:`; `nft_mint` requires a 32-byte base58 Solana mint; setting `nft_avatar_url: null` without `nft_mint` automatically clears `nft_mint = null`. Canonical handle must be 3–20 lowercase letters/numbers/underscores and unique; name ≤60 chars, bio ≤160, skills ≤10 entries of ≤30 chars. Reject unknown fields (including `role`, `position`, `member_number`, `privy_did`, `solana_address`, `isAdmin`). `show_wallet=false` conceals the address in public member details; `GET /me` may return it for the owner.
 
 Privy linked accounts and embedded Solana wallet address must be verified/synchronized by the Backend. An external Solana login wallet is **not automatically** the embedded wallet address. The Frontend currently creates embedded wallets for users without a wallet; ensure people signing in with an external wallet also receive the product-required embedded wallet. Never send wallet signing material to the API. SOL/USDC withdrawal is **client signed**, not a server transaction.
 

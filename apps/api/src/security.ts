@@ -40,6 +40,7 @@ export function isExpensiveOperation(path: string, method: string | undefined): 
       path === "/social/publisher/run" ||
       path === "/admin/emails/send" ||
       path === "/admin/nft/resolve" ||
+      path === "/me/nft/resolve" ||
       /^\/social\/channels\/[^/]+\/oauth\/(?:start|callback)$/.test(path))) return true;
   if (method === "PUT" && /^\/admin\/videos\/[^/]+\/subtitles\/[^/]+$/.test(path)) return true;
   return (method === "POST" && ["/admin/badges", "/admin/tables/badges"].includes(path)) ||

@@ -1,4 +1,6 @@
 import type { IncomingMessage } from "node:http";
+import { AdminInputError } from "../admin-users/common.ts";
+import { validateAvatarImageUrl, validateNftMint } from "../admin-users/nft.ts";
 
 export class ProfileInputError extends Error {
   readonly status: number;
@@ -14,7 +16,7 @@ const invalid = (field: string, code = "invalid_field"): never => {
   throw new ProfileInputError(422, code, "Invalid field", field);
 };
 const length = (value: string) => [...value].length;
-const profileFields = new Set(["display_name", "handle", "avatar_url", "socials", "department", "title", "bio", "skills", "show_wallet"]);
+const profileFields = new Set(["display_name", "handle", "avatar_url", "nft_avatar_url", "nft_mint", "socials", "department", "title", "bio", "skills", "show_wallet"]);
 const projectFields = new Set(["title", "result", "description", "image_url", "tags", "repo_url", "demo_url", "sort_order"]);
 const socialFields = ["x", "github", "telegram", "website"] as const;
 
@@ -141,12 +143,27 @@ export function validateMePatch(input: unknown): Record<string, unknown> {
       out[key] = value; // A department key is opaque, including surrounding whitespace.
     } else if (key === "title") out[key] = text(value, key);
     else if (key === "avatar_url") out[key] = url(value, key);
-    else if (key === "skills") out[key] = strings(value, key, 10, 30);
+    else if (key === "nft_avatar_url") {
+      try { out[key] = validateAvatarImageUrl(value, key); }
+      catch (e) {
+        if (e instanceof AdminInputError) throw new ProfileInputError(e.status, e.code, e.message, e.field);
+        throw e;
+      }
+    } else if (key === "nft_mint") {
+      try { out[key] = validateNftMint(value, key); }
+      catch (e) {
+        if (e instanceof AdminInputError) throw new ProfileInputError(e.status, e.code, e.message, e.field);
+        throw e;
+      }
+    } else if (key === "skills") out[key] = strings(value, key, 10, 30);
     else if (key === "socials") out[key] = socials(value);
     else if (key === "show_wallet") {
       if (typeof value !== "boolean") invalid(key);
       out[key] = value;
     }
+  }
+  if (Object.hasOwn(out, "nft_avatar_url") && out.nft_avatar_url === null && !Object.hasOwn(out, "nft_mint")) {
+    out.nft_mint = null;
   }
   return out;
 }

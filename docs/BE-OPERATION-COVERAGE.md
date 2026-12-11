@@ -3,7 +3,7 @@
 This inventory is generated from `contracts/openapi.yaml` by `apps/api/scripts/audit-operations.py`.
 Run `python3 apps/api/scripts/audit-operations.py --check` from the repository root. The Python environment needs PyYAML (also installed by the existing `openapi-spec-validator==0.9.0` contract-validation setup). Inventory `--check` and `--write` do not import or run the API, Node or a database.
 
-**138/140 operations have reviewed implementation declarations; 2 await implementation review. No runtime or live-service success is claimed by this inventory.**
+**139/141 operations have reviewed implementation declarations; 2 await implementation review. No runtime or live-service success is claimed by this inventory.**
 
 The separate `--probe` mode needs Node 22 and frozen API dependencies. It starts the real `createApp` listener on loopback with an injected identity verifier, in-memory accounts and a database double that permits only `SELECT 1`. This baseline probe checks the two B1/B2 successes, pending `404 not_found` dispatch, missing-token `401`, locked-account `403` and nonadmin `403` for applicable operations. It never connects to Privy, Supabase, Render or production. It does not validate business SQL, schemas, transactions, grading, actual JWT signatures or deployment health. See [staging acceptance](BE-QA-ACCEPTANCE.md) for those independent gates.
 
@@ -17,6 +17,7 @@ Use `--write` to refresh this table after a reviewed contract or declaration cha
 | POST | `/auth/session` | `upsertAuthSession` | signed in | Declared implemented | `apps/api/src/app.ts`; `apps/api/src/auth.test.ts` |
 | GET | `/me` | `getMe` | signed in | Declared implemented | `apps/api/src/routes/profile.ts`; `apps/api/src/profile.test.ts` |
 | PATCH | `/me` | `patchMe` | signed in | Declared implemented | `apps/api/src/routes/profile.ts`; `apps/api/src/profile.test.ts` |
+| POST | `/me/nft/resolve` | `resolveMyNft` | signed in | Declared implemented | `apps/api/src/routes/profile.ts`; `apps/api/src/admin-nft-avatar.test.ts` |
 | GET | `/me/badges` | `getMyBadges` | signed in | Declared implemented | `apps/api/src/routes/badges.ts`; `apps/api/src/admin-badges.test.ts` |
 | GET | `/me/learning` | `getMyLearning` | signed in | Declared implemented | `apps/api/src/routes/academy.ts`; `apps/api/src/academy.test.ts` |
 | GET | `/me/certificates` | `getMyCertificates` | signed in | Declared implemented | `apps/api/src/routes/academy.ts`; `apps/api/src/academy.test.ts` |

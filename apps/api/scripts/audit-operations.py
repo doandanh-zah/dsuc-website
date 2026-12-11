@@ -82,6 +82,7 @@ IMPLEMENTED = {
     "adminUnlockUser": ("apps/api/src/routes/admin-users.ts", "apps/api/src/admin-users.test.ts"),
     "getMe": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
     "patchMe": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
+    "resolveMyNft": ("apps/api/src/routes/profile.ts", "apps/api/src/admin-nft-avatar.test.ts"),
     "getMyProjects": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
     "createMyProject": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),
     "updateMyProject": ("apps/api/src/routes/profile.ts", "apps/api/src/profile.test.ts"),

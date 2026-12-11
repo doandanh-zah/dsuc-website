@@ -11,6 +11,8 @@ import { createApp } from "./app.ts";
 import { createAccountStore } from "./accounts.ts";
 import { InvalidSessionError } from "./identity.ts";
 import { createRouteRegistry } from "./routes/index.ts";
+import { isExpensiveOperation } from "./security.ts";
+import { adminTools } from "./features/agent-access/admin-tools.ts";
 import {
   assertSafePublicHttpsUrl,
   deriveMetaplexMetadataPda,
@@ -340,4 +342,90 @@ test("Admin avatar editing, NFT resolver, and member/me projections work end-to-
   const notFound = await req(adminId, "POST", "/admin/nft/resolve", { input: MAD_LAD_MINT });
   assert.equal(notFound.status, 404);
   assert.equal(notFound.body.error.code, "nft_not_found");
+
+  // 6. Self-service PATCH /me NFT avatar + POST /me/nft/resolve (Issue #275) + MCP resolve_nft
+  assert.equal(isExpensiveOperation("/me/nft/resolve", "POST"), true);
+  assert.equal(isExpensiveOperation("/admin/nft/resolve", "POST"), true);
+
+  const meSet = await req(memberId, "PATCH", "/me", {
+    nft_avatar_url: "https://arweave.net/self-nft-42",
+    nft_mint: MAD_LAD_MINT,
+  });
+  assert.equal(meSet.status, 200, JSON.stringify(meSet.body));
+  assert.equal(meSet.body.nft_avatar_url, "https://arweave.net/self-nft-42");
+  assert.equal(meSet.body.nft_mint, MAD_LAD_MINT);
+
+  assert.equal((await req(memberId, "PATCH", "/me", { nft_avatar_url: "https://cdn.dsuc.website/x.svg" })).status, 422);
+  assert.equal((await req(memberId, "PATCH", "/me", { nft_avatar_url: "http://cdn.dsuc.website/x.png" })).status, 422);
+  assert.equal((await req(memberId, "PATCH", "/me", { nft_mint: "bad-mint" })).status, 422);
+
+  // Clearing nft_avatar_url without nft_mint automatically clears nft_mint
+  const meClear = await req(memberId, "PATCH", "/me", { nft_avatar_url: null });
+  assert.equal(meClear.status, 200, JSON.stringify(meClear.body));
+  assert.equal(meClear.body.nft_avatar_url, null);
+  assert.equal(meClear.body.nft_mint, null);
+
+  // Unauthenticated POST /me/nft/resolve returns 401
+  const anonResolve = await fetch(`${base}/me/nft/resolve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ input: MAD_LAD_MINT }),
+  });
+  assert.equal(anonResolve.status, 401);
+
+  // Active non-admin member can resolve via POST /me/nft/resolve
+  setNftFetch((async (_url, init) => {
+    const rpc = JSON.parse(String(init?.body ?? "{}"));
+    if (rpc.method === "getAsset") {
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            content: {
+              metadata: { name: "Self NFT #7" },
+              links: { image: "ipfs://QmSelfNft7/avatar.png" },
+            },
+            grouping: [{ group_key: "collection", collection_metadata: { name: "DSUC Self" } }],
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch);
+
+  const meResolve = await req(memberId, "POST", "/me/nft/resolve", {
+    input: `https://magiceden.io/item-details/${MAD_LAD_MINT}`,
+  });
+  assert.equal(meResolve.status, 200, JSON.stringify(meResolve.body));
+  assert.deepEqual(meResolve.body, {
+    mint: MAD_LAD_MINT,
+    name: "Self NFT #7",
+    image_url: "https://ipfs.io/ipfs/QmSelfNft7/avatar.png",
+    collection: "DSUC Self",
+  });
+
+  // Invalid input on POST /me/nft/resolve returns 422 invalid_nft_input
+  const meBadResolve = await req(memberId, "POST", "/me/nft/resolve", { input: "not-a-mint!" });
+  assert.equal(meBadResolve.status, 422);
+  assert.equal(meBadResolve.body.error.code, "invalid_nft_input");
+
+  // MCP resolve_nft tool invokes resolveSolanaNft cleanly
+  const resolveTool = adminTools.find((tool) => tool.name === "resolve_nft");
+  assert.ok(resolveTool, "resolve_nft MCP tool should be registered");
+  assert.equal(resolveTool.readOnly, true);
+  const mcpResult = await resolveTool.run({} as never, { input: MAD_LAD_MINT });
+  assert.deepEqual(mcpResult, {
+    mint: MAD_LAD_MINT,
+    name: "Self NFT #7",
+    image_url: "https://ipfs.io/ipfs/QmSelfNft7/avatar.png",
+    collection: "DSUC Self",
+  });
+
+  // Locked user is blocked from POST /me/nft/resolve with 403 account_locked
+  await db.query("UPDATE dsuc.users SET status='locked', lock_reason='test' WHERE id=$1", [memberId]);
+  const lockedResolve = await req(memberId, "POST", "/me/nft/resolve", { input: MAD_LAD_MINT });
+  assert.equal(lockedResolve.status, 403);
+  assert.equal(lockedResolve.body.error.code, "account_locked");
 });
