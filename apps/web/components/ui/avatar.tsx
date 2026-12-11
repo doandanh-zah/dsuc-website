@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { initials } from "@/lib/members/labels";
 
 // Figma "Avatar" (5:308): round photo, or two initials on blue when there is none.
@@ -15,6 +18,9 @@ export function Avatar({
   size?: number;
   className?: string;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const avatarUrl = src?.trim() || null;
+  const showPhoto = Boolean(avatarUrl && failedSrc !== avatarUrl);
   const large = size >= 64;
   const medium = !large && size >= 40;
   return (
@@ -29,9 +35,16 @@ export function Avatar({
       } ${className}`}
       style={{ width: size, height: size }}
     >
-      {src ? (
+      {showPhoto && avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+        <img
+          src={avatarUrl}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(avatarUrl)}
+          className="size-full object-cover"
+        />
       ) : (
         initials(name)
       )}

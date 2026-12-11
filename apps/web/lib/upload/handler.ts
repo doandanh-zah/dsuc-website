@@ -1,6 +1,7 @@
 // Core of POST /api/upload, kept free of Next.js and of the JWT library so it can be tested.
 // app/api/upload/route.ts wires in the real token check, fetch and environment.
 
+import { uploadToR2, type R2Config } from "./r2";
 import { MAX_UPLOAD_BYTES, UPLOAD_ERRORS, sniffImage } from "./rules";
 
 export const IMGBB_ENDPOINT = "https://api.imgbb.com/1/upload";
@@ -12,12 +13,16 @@ export type UploadDeps = {
   /** Resolves when the bearer token is a valid access token for this app; rejects otherwise. */
   verifyToken: (token: string) => Promise<unknown>;
   fetch: typeof fetch;
-  /** IMGBB_API_KEY (server-only). */
-  apiKey: string | undefined;
-  /** Mock + dev-login in development: no token needed, and a sample image when there is no key. */
+  /** Cloudflare R2 configuration (server-only, preferred when set). */
+  r2?: R2Config | undefined;
+  /** IMGBB_API_KEY (server-only, legacy fallback when R2 is not configured). */
+  apiKey?: string | undefined;
+  /** Mock + dev-login in development: no token needed, and a sample image when there is no host config. */
   devBypass: boolean;
-  /** Where to report failures; never receives the key or the image host's raw answer. */
+  /** Where to report failures; never receives credentials or the image host's raw answer. */
   log?: (message: string) => void;
+  /** Optional clock for deterministic tests. */
+  now?: () => Date;
 };
 
 const json = (status: number, body: unknown) =>
@@ -53,11 +58,25 @@ export async function handleUpload(req: Request, deps: UploadDeps): Promise<Resp
   if (file.size > MAX_UPLOAD_BYTES) return json(400, { error: UPLOAD_ERRORS.size });
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!sniffImage(bytes)) return json(400, { error: UPLOAD_ERRORS.type });
+  const kind = sniffImage(bytes);
+  if (!kind) return json(400, { error: UPLOAD_ERRORS.type });
+
+  if (deps.r2) {
+    const result = await uploadToR2({
+      bytes,
+      kind,
+      config: deps.r2,
+      fetch: deps.fetch,
+      now: deps.now?.(),
+      log: deps.log,
+    });
+    if (!result) return json(502, { error: "Tải ảnh lên không thành công. Thử lại sau." });
+    return json(200, result);
+  }
 
   if (!deps.apiKey) {
     if (deps.devBypass) return json(200, SAMPLE_IMAGE);
-    deps.log?.("upload: IMGBB_API_KEY is not set");
+    deps.log?.("upload: neither R2 nor IMGBB_API_KEY is set");
     return json(503, { error: "Chưa cấu hình nơi lưu ảnh. Báo Ban điều hành." });
   }
 
