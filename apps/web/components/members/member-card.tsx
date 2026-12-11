@@ -114,6 +114,7 @@ export function MemberCard({
             src={avatarUrl}
             alt=""
             loading="lazy"
+            referrerPolicy="no-referrer"
             onError={() => setFailedSrc(avatarUrl)}
             className="h-full w-full object-cover"
           />
