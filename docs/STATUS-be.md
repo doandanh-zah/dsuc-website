@@ -2,6 +2,12 @@
 
 Cập nhật 2026-12-01 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Self-service NFT Avatar & MCP `resolve_nft` (issue #275) · 11/12/2026
+
+- Mở rộng `PATCH /me` (`MePatch`) nhận thêm `nft_avatar_url?: string | null` và `nft_mint?: string | null`, dùng chung luật validate từ PR #273 (tự clear `nft_mint = null` khi `nft_avatar_url = null` mà không truyền `nft_mint`).
+- Bổ sung `POST /me/nft/resolve` (`operationId: resolveMyNft`) cho mọi tài khoản đã đăng nhập (`status = active`, rate-limit nhóm `expensive`), tái sử dụng 100% logic & mã lỗi của `POST /admin/nft/resolve`.
+- Bổ sung MCP tool `resolve_nft` (scope `admin:write`, read-only) để agent MCP có thể resolve NFT metadata onchain trước khi gọi `update_user`.
+
 ## Admin Avatar & Solana NFT Avatar (issue #271) · 11/12/2026
 
 - Migration `20261211120000_user_nft_avatar.sql` bổ sung `nft_avatar_url` và `nft_mint` (nullable, check constraint) trên `dsuc.users`, trả về đầy đủ trong `Me`, `AdminUser`, `FeaturedMember`, `MemberSummary`, `MemberDetail`.
