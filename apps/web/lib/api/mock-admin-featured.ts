@@ -43,6 +43,8 @@ export function readCuratedMockMembers(users: MockAdminUser[]): FeaturedMember[]
       handle: user.handle!,
       display_name: user.display_name,
       avatar_url: user.avatar_url,
+      nft_avatar_url: user.nft_avatar_url ?? null,
+      nft_mint: user.nft_mint ?? null,
       role: user.role === "mentor" ? "mentor" as const : "member" as const,
       position: user.role === "member" ? user.position : null,
       department: user.department,
