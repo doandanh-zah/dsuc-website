@@ -79,6 +79,7 @@ export const ADMIN_USER_PATHS = {
     return `/admin/users?${params}`;
   },
   user: (userId: string) => `/admin/users/${encodeURIComponent(userId)}`,
+  resolveNft: "/admin/nft/resolve",
 } as const;
 
 export type UserStatus = "active" | "locked";
@@ -95,6 +96,8 @@ export type AdminUser = AdminPerson & {
   member_number?: number | null;
   /** Missing selection metadata keeps the homepage action unavailable. */
   featured?: boolean;
+  nft_avatar_url?: string | null;
+  nft_mint?: string | null;
   created_at: string;
   /** ISO 8601 UTC timestamp of the user's most recent authenticated activity; null if never signed in. */
   last_seen_at: string | null;
@@ -121,8 +124,18 @@ export type UserPatch = {
   position?: Position | null;
   department?: string | null;
   featured?: boolean;
+  avatar_url?: string | null;
+  nft_avatar_url?: string | null;
+  nft_mint?: string | null;
   /** Saved in the audit log. */
   note?: string | null;
+};
+
+export type ResolvedNft = {
+  mint: string;
+  name: string | null;
+  image_url: string;
+  collection: string | null;
 };
 
 /* ---------- runtime checks ---------- */
@@ -144,6 +157,8 @@ export function parseAdminUser(v: unknown): AdminUser | null {
     department: text(v.department),
     member_number: v.member_number === null ? null : typeof v.member_number === "number" && Number.isInteger(v.member_number) && v.member_number >= 0 ? v.member_number : undefined,
     featured: v.featured === true ? true : v.featured === false && (v.status === "active" || v.status === "locked") ? false : undefined,
+    nft_avatar_url: text(v.nft_avatar_url),
+    nft_mint: text(v.nft_mint),
     created_at: created,
     last_seen_at: timestamp(v.last_seen_at),
   };
@@ -186,11 +201,101 @@ export function adminUsersApi(fetcher: ApiFetch) {
     unlock: async (userId: string, note: string | null) => {
       return parseUserMutation(await fetcher(`${ADMIN_USER_PATHS.user(userId)}/unlock`, { method: "POST", body: JSON.stringify({ note }) }), { status: "active" });
     },
+    resolveNft: async (input: string): Promise<ResolvedNft> => {
+      const raw = await fetcher(ADMIN_USER_PATHS.resolveNft, {
+        method: "POST",
+        body: JSON.stringify({ input: input.trim() }),
+      });
+      const parsed = parseResolvedNft(raw);
+      if (!parsed) throw new ApiError(502, "invalid_response", "Phản hồi NFT từ máy chủ không hợp lệ.");
+      return parsed;
+    },
   };
+}
+
+export function parseResolvedNft(v: unknown): ResolvedNft | null {
+  if (!isRecord(v)) return null;
+  const mint = text(v.mint);
+  const image_url = text(v.image_url);
+  if (!mint || !image_url) return null;
+  return {
+    mint,
+    name: text(v.name),
+    image_url,
+    collection: text(v.collection),
+  };
+}
+
+export function resolveAdminNft(input: string, fetcher: ApiFetch = apiFetch): Promise<ResolvedNft> {
+  return adminUsersApi(fetcher).resolveNft(input);
 }
 
 export function createAdminUser(input: AdminUserCreate, fetcher: ApiFetch = apiFetch): Promise<AdminUser> {
   return adminUsersApi(fetcher).create(input);
+}
+
+export function mapNftResolveError(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "invalid_nft_input":
+        return "Không tách được địa chỉ mint Solana hợp lệ. Hãy nhập địa chỉ mint base58 hoặc link Solscan / Tensor / Magic Eden / Solana Explorer.";
+      case "nft_not_found":
+        return "Không tìm thấy metadata onchain cho NFT này trên Solana.";
+      case "nft_metadata_unavailable":
+        return "Không tải được metadata hoặc ảnh NFT (RPC/nguồn ảnh lỗi hoặc ảnh không hợp lệ). Hãy thử lại hoặc tải ảnh lên thủ công.";
+      default:
+        return error.message || "Không lấy được ảnh NFT onchain.";
+    }
+  }
+  return error instanceof Error && error.message ? error.message : "Không lấy được ảnh NFT onchain.";
+}
+
+export function validateHttpsImageUrl(raw: string): string | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  if (value.length > 2048) return "URL ảnh tối đa 2048 ký tự.";
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return "URL không hợp lệ. Chỉ nhận đường dẫn HTTPS.";
+  }
+  if (parsed.protocol !== "https:") return "Chỉ nhận đường dẫn bắt đầu bằng https://.";
+  if (parsed.username || parsed.password) return "URL không được chứa thông tin đăng nhập.";
+  if (/\.svg(?:$|[?#])/i.test(parsed.pathname)) return "Không hỗ trợ ảnh định dạng SVG.";
+  return undefined;
+}
+
+export type AvatarFormState = {
+  avatar_url: string | null;
+  nft_avatar_url: string | null;
+  nft_mint: string | null;
+  note: string;
+};
+
+/** Only includes changed avatar/NFT fields; clears nft_mint when nft_avatar_url is cleared. */
+export function avatarFormPatch(user: AdminUser, form: AvatarFormState): UserPatch {
+  const patch: UserPatch = {};
+  const nextAvatar = form.avatar_url?.trim() || null;
+  const nextNftUrl = form.nft_avatar_url?.trim() || null;
+  const nextNftMint = nextNftUrl ? (form.nft_mint?.trim() || null) : null;
+
+  const prevAvatar = user.avatar_url ?? null;
+  const prevNftUrl = user.nft_avatar_url ?? null;
+  const prevNftMint = user.nft_mint ?? null;
+
+  if (nextAvatar !== prevAvatar) patch.avatar_url = nextAvatar;
+  if (nextNftUrl !== prevNftUrl) patch.nft_avatar_url = nextNftUrl;
+  if (nextNftMint !== prevNftMint) patch.nft_mint = nextNftMint;
+
+  if (Object.keys(patch).length > 0 && form.note.trim()) {
+    patch.note = form.note.trim();
+  }
+  return patch;
+}
+
+export function shortMint(mint: string): string {
+  return mint.length > 12 ? `${mint.slice(0, 4)}…${mint.slice(-4)}` : mint;
 }
 
 export function validateLockReason(reason: string): string | undefined {

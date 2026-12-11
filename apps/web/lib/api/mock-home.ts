@@ -31,6 +31,8 @@ function member(
     handle,
     display_name,
     avatar_url: null,
+    nft_avatar_url: null,
+    nft_mint: null,
     role,
     position,
     department,

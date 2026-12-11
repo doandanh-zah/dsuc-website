@@ -60,6 +60,8 @@ export function parseFeaturedMember(v: unknown): FeaturedMember | null {
     handle,
     display_name: text(v.display_name),
     avatar_url: text(v.avatar_url),
+    nft_avatar_url: text(v.nft_avatar_url),
+    nft_mint: text(v.nft_mint),
     role,
     position: role === "member" ? text(v.position) : null,
     department: text(v.department),

@@ -201,6 +201,8 @@ export function mockMe(identity: MockIdentity | null, overrides: Partial<Me> = r
     handle: null,
     display_name: null,
     avatar_url: null,
+    nft_avatar_url: null,
+    nft_mint: null,
     bio: null,
     skills: [],
     socials: null,

@@ -7,13 +7,13 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { useDepartments } from "@/components/admin/admin-counts";
 import { DepartmentsPanel } from "@/components/admin/users/departments-panel";
 import { RowMenu, type RowMenuItem } from "@/components/admin/users/row-menu";
-import { CreateUserDrawer, DepartmentDrawer, HandleDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
+import { AvatarDrawer, CreateUserDrawer, DepartmentDrawer, HandleDrawer, LockConfirm, RoleDrawer } from "@/components/admin/users/user-drawers";
 import { BULK_ACTION_OPTIONS, BulkUserDrawer, type BulkActionChoice } from "@/components/admin/users/bulk-user-drawer";
 import { Avatar } from "@/components/ui/avatar";
 import { LeadBadge, LockedBadge, PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { AlertCircleIcon, ChevronDownIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, ChevronDownIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, SparkleIcon, UnlockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { SelectField } from "@/components/ui/select-field";
 import { Toast } from "@/components/ui/toast";
@@ -51,7 +51,7 @@ function joined(iso: string): string {
   return recent ? relativeTime(iso) : joinedText(iso);
 }
 
-type Editing = { user: AdminUser; kind: "role" | "department" | "lock" | "handle" };
+type Editing = { user: AdminUser; kind: "role" | "department" | "lock" | "handle" | "avatar" };
 
 /** Admin positions keep their shield badge; otherwise a department lead shows "Trưởng ban". */
 function PositionCell({ user, departments }: { user: AdminUser; departments: Department[] }) {
@@ -71,6 +71,10 @@ function PreProvisionedBadge() {
 
 function FeaturedBadge() {
   return <span className="type-micro inline-flex shrink-0 items-center rounded-sm border border-line bg-raised px-2 py-0.5 whitespace-nowrap text-fg">Nổi bật</span>;
+}
+
+function NftBadge() {
+  return <span className="type-micro inline-flex shrink-0 items-center rounded-sm border border-line bg-surface-hover px-1.5 py-0.5 whitespace-nowrap text-accent">NFT</span>;
 }
 
 function LastSeenCell({ iso }: { iso: string | null }) {
@@ -204,6 +208,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
     try {
       const updated = await api.update(user.id, patch);
       changed(`Đã cập nhật ${personName(updated)}.`);
+      if (user.id === me?.id) refreshMe?.();
     } finally { individualPendingCount.current -= 1; setIndividualPending((count) => count - 1); }
   };
 
@@ -273,6 +278,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
       { label: "Đổi role / position", icon: <ShieldIcon size={16} />, onSelect: () => setEditing({ user, kind: "role" }) },
       { label: "Chuyển ban", icon: <UsersIcon size={16} />, onSelect: () => setEditing({ user, kind: "department" }) },
       { label: "Sửa handle", icon: <PencilIcon size={16} />, onSelect: () => setEditing({ user, kind: "handle" }) },
+      { label: "Sửa avatar / NFT", icon: <SparkleIcon size={16} />, onSelect: () => setEditing({ user, kind: "avatar" }) },
       {
         label: pending ? "Đang lưu…" : user.featured ? "Gỡ khỏi nổi bật" : "Thêm vào nổi bật",
         icon: <UserIcon size={16} />,
@@ -469,6 +475,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <div className="flex min-w-0 items-center gap-2">
                         <p className="truncate text-[15px] leading-[1.3] font-medium text-fg">{personName(u)}</p>
+                        {u.nft_avatar_url && <NftBadge />}
                         {u.featured === true && <FeaturedBadge />}
                         {featuredPending.has(u.id) && <span role="status" className="type-micro shrink-0 text-dim">Đang lưu…</span>}
                       </div>
@@ -526,6 +533,7 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
                             <div className="flex min-w-0 flex-col gap-[2px]">
                               <span className="flex min-w-0 items-center gap-2">
                                 <span className="type-label-s truncate text-fg">{personName(u)}</span>
+                                {u.nft_avatar_url && <NftBadge />}
                                 {u.featured === true && <FeaturedBadge />}
                                 {featuredPending.has(u.id) && <span role="status" className="type-micro shrink-0 text-dim">Đang lưu…</span>}
                                 {u.privy_did === null && <PreProvisionedBadge />}
@@ -591,7 +599,15 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
         open={editing !== null && editing.kind !== "lock"}
         onClose={closeEditing}
         closeDisabled={handleSaving}
-        label={editing?.kind === "handle" ? "Sửa handle" : editing?.kind === "department" ? "Chuyển ban" : "Đổi role / position"}
+        label={
+          editing?.kind === "handle"
+            ? "Sửa handle"
+            : editing?.kind === "avatar"
+              ? "Sửa avatar / NFT"
+              : editing?.kind === "department"
+                ? "Chuyển ban"
+                : "Đổi role / position"
+        }
         variant="responsive"
       >
         {editing?.kind === "role" && (
@@ -601,6 +617,9 @@ function AccountUsersAdmin({ accountKey }: { accountKey: string }) {
           <DepartmentDrawer user={editing.user} meId={me?.id ?? null} onClose={() => setEditing(null)} onSave={(patch) => save(editing.user, patch)} />
         )}
         {editing?.kind === "handle" && <HandleDrawer user={editing.user} onClose={closeEditing} onSave={(handle) => saveHandle(editing.user, handle)} />}
+        {editing?.kind === "avatar" && (
+          <AvatarDrawer user={editing.user} onClose={() => setEditing(null)} onSave={(patch) => save(editing.user, patch)} />
+        )}
       </Sheet>
 
       <Sheet open={creating} onClose={() => setCreating(false)} label="Thêm thành viên" variant="responsive">

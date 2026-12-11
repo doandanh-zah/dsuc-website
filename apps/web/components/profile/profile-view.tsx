@@ -96,6 +96,8 @@ export function ProfileView() {
               handle: me.handle ?? "",
               display_name: me.display_name ?? null,
               avatar_url: me.avatar_url ?? null,
+              nft_avatar_url: me.nft_avatar_url ?? null,
+              nft_mint: me.nft_mint ?? null,
               role: me.role,
               position: me.position ?? null,
               department: me.department ?? null,

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, type ComponentType } from "react";
-import { Avatar } from "@/components/ui/avatar";
+import { FlippableMemberPhoto } from "@/components/members/flippable-member-photo";
 import { PositionBadge, RoleBadge } from "@/components/ui/badge";
 import { GithubIcon, GlobeIcon, SendIcon, XLogoIcon, type IconProps } from "@/components/ui/icons";
 import { memberNumberLabel, type FeaturedMember, type SocialLinks } from "@/lib/api/home";
@@ -42,7 +42,7 @@ const SOCIALS: { key: keyof SocialLinks; label: string; Icon: ComponentType<Icon
 
 export type MemberCardData = Pick<
   FeaturedMember,
-  "handle" | "display_name" | "avatar_url" | "position" | "department" | "socials"
+  "handle" | "display_name" | "avatar_url" | "nft_avatar_url" | "nft_mint" | "position" | "department" | "socials"
 > & { role: import("@/lib/api/types").Role; member_number?: number | null };
 
 /** Subtitle under the name: the lead's title, else the department, else the role. */
@@ -81,9 +81,7 @@ export function MemberCard({
   const resolvedDepartmentNames = departmentNames ?? cachedDepartmentNames;
   const kind = memberKind(member);
   const name = displayName(member, copy.memberFallbackName);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const avatarUrl = member.avatar_url?.trim() || null;
-  const showPhoto = Boolean(avatarUrl && failedSrc !== avatarUrl);
+  const [cardHovered, setCardHovered] = useState(false);
   const socials = SOCIALS.flatMap((s) => {
     const url = socialUrl(s.key, member.socials?.[s.key]);
     return url ? [{ ...s, url }] : [];
@@ -92,6 +90,8 @@ export function MemberCard({
 
   return (
     <article
+      onMouseEnter={() => setCardHovered(true)}
+      onMouseLeave={() => setCardHovered(false)}
       className={`group relative flex h-full ${fluid ? "w-full" : "w-[260px]"} shrink-0 flex-col gap-[14px] rounded-xl border border-line px-4 pt-4 pb-5 transition-[border-color,box-shadow] duration-200 has-[a.card-link:hover]:border-accent has-[a.card-link:focus-visible]:border-accent has-[a.card-link:hover]:shadow-glow-blue-s has-[a.card-link:focus-visible]:outline-2 has-[a.card-link:focus-visible]:outline-offset-2 has-[a.card-link:focus-visible]:outline-accent ${className}`}
       style={{
         backgroundImage: KIND_BACKGROUND[kind],
@@ -108,19 +108,13 @@ export function MemberCard({
       </div>
       <div aria-hidden="true" className="h-px bg-line" />
       <div className="flex h-[200px] items-center justify-center overflow-hidden rounded-lg bg-skeleton">
-        {showPhoto && avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={avatarUrl}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setFailedSrc(avatarUrl)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <Avatar name={name} src={null} size={96} />
-        )}
+        <FlippableMemberPhoto
+          name={name}
+          avatarUrl={member.avatar_url}
+          nftAvatarUrl={member.nft_avatar_url}
+          nftMint={member.nft_mint}
+          hovered={cardHovered}
+        />
       </div>
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         <RoleBadge role={member.role} />

@@ -34,6 +34,8 @@ export type MockAdminUser = AdminPerson & {
   member_number?: number | null;
   title?: string | null;
   bio?: string | null;
+  nft_avatar_url?: string | null;
+  nft_mint?: string | null;
   created_at: string;
   last_seen_at?: string | null;
   status?: "active" | "locked";
@@ -320,6 +322,8 @@ function selfRow(me: Me): MockAdminUser {
     department: me.department ?? null,
     position: me.position ?? null,
     member_number: me.member_number,
+    nft_avatar_url: me.nft_avatar_url ?? null,
+    nft_mint: me.nft_mint ?? null,
     created_at: me.created_at,
     last_seen_at: new Date().toISOString(),
   };
@@ -330,6 +334,8 @@ function adminUserResult(user: MockAdminUser) {
     ...user,
     status: user.status ?? "active",
     member_number: user.member_number ?? null,
+    nft_avatar_url: user.nft_avatar_url ?? null,
+    nft_mint: user.nft_mint ?? null,
     last_seen_at: user.last_seen_at ?? null,
     featured: readMockFeaturedIds()?.includes(user.id) ?? false,
   };
@@ -497,7 +503,8 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   const input = body(init);
   if ("featured" in input && typeof input.featured !== "boolean") throw new ApiError(422, "invalid_field", "Lựa chọn nổi bật không hợp lệ.", "featured");
   const membershipFields = ["role", "position", "department", "member_number"];
-  if ("featured" in input && !("handle" in input) && !membershipFields.some((key) => key in input)) {
+  const profileFields = ["handle", "avatar_url", "nft_avatar_url", "nft_mint"];
+  if ("featured" in input && !profileFields.some((key) => key in input) && !membershipFields.some((key) => key in input)) {
     const target = all.find((user) => user.id === userId);
     if (!target) throw new ApiError(404, "not_found", "Không tìm thấy người dùng (mock).");
     return changeFeatured(target, input.featured as boolean, noteOf(input.note), me.id);
@@ -511,6 +518,30 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
     if (typeof input.handle !== "string" || !/^[a-z0-9_]{3,20}$/.test(input.handle)) throw new ApiError(422, "invalid_handle", "Handle không hợp lệ.", "handle");
     if (mockHandleTaken(input.handle, before, all)) throw new ApiError(409, "handle_taken", "Handle này đã có người dùng.", "handle");
     after.handle = input.handle;
+  }
+
+  if ("avatar_url" in input) {
+    if (input.avatar_url !== null && (typeof input.avatar_url !== "string" || !input.avatar_url.startsWith("https://"))) {
+      throw new ApiError(422, "invalid_avatar_url", "URL avatar phải là đường dẫn HTTPS.", "avatar_url");
+    }
+    after.avatar_url = input.avatar_url;
+  }
+
+  if ("nft_avatar_url" in input) {
+    if (input.nft_avatar_url !== null && (typeof input.nft_avatar_url !== "string" || !input.nft_avatar_url.startsWith("https://"))) {
+      throw new ApiError(422, "invalid_nft_avatar_url", "URL avatar NFT phải là đường dẫn HTTPS.", "nft_avatar_url");
+    }
+    after.nft_avatar_url = input.nft_avatar_url;
+    if (input.nft_avatar_url === null && !("nft_mint" in input)) {
+      after.nft_mint = null;
+    }
+  }
+
+  if ("nft_mint" in input) {
+    if (input.nft_mint !== null && (typeof input.nft_mint !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.nft_mint))) {
+      throw new ApiError(422, "invalid_nft_mint", "Địa chỉ mint Solana không hợp lệ.", "nft_mint");
+    }
+    after.nft_mint = input.nft_mint;
   }
 
   if ("role" in input) {
@@ -536,10 +567,28 @@ function adminUsers(method: string, pathname: string, params: URLSearchParams, i
   }
   if (input.featured === true && mockFeaturedEligibilityReason(after)) throw new ApiError(422, "featured_ineligible", "Người dùng chưa đủ điều kiện nổi bật.", "featured");
 
-  const snapshot = (user: MockAdminUser) => ({ ...userSnapshot(user), handle: user.handle });
+  const snapshot = (user: MockAdminUser) => ({
+    ...userSnapshot(user),
+    handle: user.handle,
+    avatar_url: user.avatar_url,
+    nft_avatar_url: user.nft_avatar_url ?? null,
+    nft_mint: user.nft_mint ?? null,
+  });
   if (auditDiff(snapshot(before), snapshot(after)).length === 0) return typeof input.featured === "boolean" ? changeFeatured(before, input.featured, noteOf(input.note), me.id) : adminUserResult(before);
   const saved = userId === me.id ? after : commitUser(after)[0];
   syncMockHandle(before, saved, userId === me.id);
+  if (userId === me.id && (before.avatar_url !== saved.avatar_url || before.nft_avatar_url !== saved.nft_avatar_url || before.nft_mint !== saved.nft_mint)) {
+    try {
+      const raw = JSON.parse(globalThis.localStorage?.getItem("dsuc.mockMe") ?? "{}");
+      const current = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      globalThis.localStorage?.setItem(
+        "dsuc.mockMe",
+        JSON.stringify({ ...current, avatar_url: saved.avatar_url, nft_avatar_url: saved.nft_avatar_url ?? null, nft_mint: saved.nft_mint ?? null }),
+      );
+    } catch {
+      // ignore storage errors in mock mode
+    }
+  }
   writeAudit({
     actor_user_id: me.id,
     action: "update",
@@ -749,7 +798,33 @@ function auditLog(params: URLSearchParams) {
  * Admin endpoints of this file. The caller has already checked that `me` is an admin.
  * Returns `undefined` for paths it does not handle.
  */
+function mockResolveNft(init: RequestInit | undefined) {
+  const input = body(init);
+  const raw = typeof input.input === "string" ? input.input.trim() : "";
+  const mintPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  let mint: string | null = mintPattern.test(raw) ? raw : null;
+  if (!mint && raw) {
+    try {
+      const url = new URL(raw);
+      const match = /\/(?:token|item|item-details|address)\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:[/?#]|$)/.exec(url.pathname);
+      if (match) mint = match[1];
+    } catch {
+      // not a URL
+    }
+  }
+  if (!mint) {
+    throw new ApiError(422, "invalid_nft_input", "Không tách được địa chỉ mint Solana hợp lệ.");
+  }
+  return {
+    mint,
+    name: `DSUC Genesis #${mint.slice(0, 4)}`,
+    image_url: `https://images.example.test/nft-${mint.slice(0, 6)}.png`,
+    collection: "DSUC Genesis",
+  };
+}
+
 export function mockAdminFetch(method: string, pathname: string, params: URLSearchParams, init: RequestInit | undefined, me: Me): unknown {
+  if (pathname === "/admin/nft/resolve" && method === "POST") return mockResolveNft(init);
   if (pathname === "/admin/audit-log" && method === "GET") return auditLog(params);
   if (pathname === "/admin/role-requests" || pathname.startsWith("/admin/role-requests/")) {
     return roleRequests(method, pathname, params, init, me);

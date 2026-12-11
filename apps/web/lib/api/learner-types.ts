@@ -2,7 +2,7 @@
 
 export type AuthSession = { user: Me; isAdmin: boolean; };
 
-export type Me = { id: string; privy_did: string; email: string | null; handle: string | null; display_name: string | null; avatar_url: string | null; socials: SocialLinks | null; solana_address: string | null; role: Role; position: string | null; department: string | null; title: string | null; bio: string | null; skills: Array<string>; show_wallet: boolean; member_number: number | null; created_at: string; status?: "active" | "locked"; lock_reason?: string | null; };
+export type Me = { id: string; privy_did: string; email: string | null; handle: string | null; display_name: string | null; avatar_url: string | null; nft_avatar_url?: string | null; nft_mint?: string | null; socials: SocialLinks | null; solana_address: string | null; role: Role; position: string | null; department: string | null; title: string | null; bio: string | null; skills: Array<string>; show_wallet: boolean; member_number: number | null; created_at: string; status?: "active" | "locked"; lock_reason?: string | null; };
 
 export type SocialLinks = { x: string | null; github: string | null; telegram: string | null; website: string | null; };
 
@@ -32,11 +32,11 @@ export type ProjectPatch = { title?: string; result?: string | null; description
 
 export type MembersPage = { items: Array<MemberSummary>; next_cursor: string | null; total: number | null; };
 
-export type MemberSummary = { id: string; handle: string; display_name: string | null; avatar_url: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; skills: Array<string>; };
+export type MemberSummary = { id: string; handle: string; display_name: string | null; avatar_url: string | null; nft_avatar_url?: string | null; nft_mint?: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; skills: Array<string>; };
 
-export type FeaturedMember = { id: string; handle: string; display_name: string | null; avatar_url: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; };
+export type FeaturedMember = { id: string; handle: string; display_name: string | null; avatar_url: string | null; nft_avatar_url?: string | null; nft_mint?: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; };
 
-export type MemberDetail = { id: string; handle: string; display_name: string | null; avatar_url: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; skills: Array<string>; title: string | null; bio: string | null; show_wallet: boolean; solana_address: string | null; projects: Array<Project>; badges: Array<Badge>; };
+export type MemberDetail = { id: string; handle: string; display_name: string | null; avatar_url: string | null; nft_avatar_url?: string | null; nft_mint?: string | null; role: "member" | "mentor"; position: string | null; department: string | null; member_number: number; socials: SocialLinks | null; skills: Array<string>; title: string | null; bio: string | null; show_wallet: boolean; solana_address: string | null; projects: Array<Project>; badges: Array<Badge>; };
 
 export type Track = { key: string; title: string; description: string | null; };
 
