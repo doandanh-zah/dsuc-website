@@ -341,8 +341,7 @@ async function mockFetchRaw(
   // DSUC Meet availability scheduler (/meet/rooms*).
   if (pathname === "/meet/rooms" || pathname.startsWith("/meet/rooms/")) {
     if (!identity) throw new ApiError(401, "unauthorized", "Chưa đăng nhập (mock).");
-    const result = mockMeetFetch(method, pathname, init, mockMe(identity));
-    if (result !== undefined) return result;
+    return mockMeetFetch(method, pathname, init, mockMe(identity));
   }
 
   // Member directory: members and mentors only; cursor is an offset in mock mode.

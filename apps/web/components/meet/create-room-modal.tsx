@@ -224,7 +224,7 @@ function CreateRoomForm({
       <div className="flex items-center justify-between gap-4 border-b border-line-subtle px-6 py-4">
         <div>
           <h2 className="type-h3 text-fg">Tạo phòng hẹn lịch</h2>
-          <p className="type-body-s text-dim">Chọn ngày, khung giờ và mời thành viên bình chọn lịch rảnh.</p>
+          <p className="type-body-s text-dim">Chọn loại lịch, ngày, khung giờ và mời thành viên tham gia.</p>
         </div>
         <Button variant="ghost" size="s" onClick={onClose} disabled={submitting} aria-label="Đóng">
           <CloseIcon size={16} />

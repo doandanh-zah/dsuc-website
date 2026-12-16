@@ -766,12 +766,12 @@ function MeetRoomContent({ slug }: { slug: string }) {
             <h2 className="type-h3 text-fg">Chốt lịch họp sớm?</h2>
             <p className="type-body-s text-soft">
               {selectedWindow
-                ? `Bạn sắp chốt cuộc họp vào ${formatDateTimeRange(
+                ? `Bạn sắp chốt lịch vào ${formatDateTimeRange(
                     selectedWindow.start_at,
                     selectedWindow.end_at,
                     room.timezone,
-                  )} (${selectedWindow.available_count} người rảnh).`
-                : "Hệ thống sẽ tự động chọn khung giờ có nhiều người rảnh nhất và gửi email kèm file .ics cho mọi người."}
+                  )} (${selectedWindow.available_count} người ${kindMeta.windowBadgeSuffix}).`
+                : "Hệ thống sẽ tự động chọn khung giờ phù hợp nhất và gửi email kèm file .ics cho mọi người."}
             </p>
           </div>
 
@@ -794,7 +794,9 @@ function MeetRoomContent({ slug }: { slug: string }) {
                       }`}
                     >
                       <span>{formatDateTimeRange(win.start_at, win.end_at, room.timezone)}</span>
-                      <span className="type-micro text-success">{win.available_count} rảnh</span>
+                      <span className="type-micro text-success">
+                        {win.available_count} {kindMeta.windowBadgeSuffix}
+                      </span>
                     </button>
                   );
                 })}
@@ -881,7 +883,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
           <div className="flex flex-col gap-1.5">
             <h2 className="type-h3 text-fg">Xoá phòng hẹn lịch này?</h2>
             <p className="type-body-s text-soft">
-              Toàn bộ lượt chọn lịch rảnh và lời mời trong phòng &ldquo;{room.title}&rdquo; sẽ bị xoá vĩnh viễn.
+              Toàn bộ lượt chọn lịch và lời mời trong phòng &ldquo;{room.title}&rdquo; sẽ bị xoá vĩnh viễn.
             </p>
           </div>
           <div className="flex items-center justify-end gap-3 pt-2">

@@ -783,8 +783,10 @@ export function AvailabilityGrid({
                     const h = formatDateHeader(d, "vi");
                     return (
                       <th key={d} className="min-w-[56px] pb-1.5 text-center font-normal">
-                        <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
-                        <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
+                        <div className="py-0.5">
+                          <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
+                          <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
+                        </div>
                       </th>
                     );
                   })}
