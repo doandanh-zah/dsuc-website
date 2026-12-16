@@ -148,9 +148,9 @@ export type LessonSubtitleTrack = { lang: string; label: string; is_default: boo
 
 export type SubtitleCue = { start_ms: number; end_ms: number; text: string; meta?: Record<string, unknown>; };
 
-export type MeetRoomSummary = { id: string; slug: string; title: string; description: string | null; location: string | null; mode: "day" | "week" | "month"; dates: Array<string>; start_minute: number; end_minute: number; slot_minutes: 15 | 30 | 60; duration_minutes: number; timezone: string; voting_deadline: string; is_club_visible: boolean; status: "open" | "finalized"; finalized_start_at: string | null; finalized_end_at: string | null; finalized_by: string | null; created_by: string; created_by_name: string | null; created_by_handle: string | null; created_by_avatar_url: string | null; created_at: string; invite_count: number; voter_count: number; has_voted: boolean; is_creator: boolean; is_invited: boolean; google_calendar_url: string | null; ics_path: string | null; };
+export type MeetRoomSummary = { id: string; slug: string; title: string; description: string | null; location: string | null; room_kind: "availability" | "exam" | "busy"; auto_finalize: boolean; mode: "day" | "week" | "month"; dates: Array<string>; start_minute: number; end_minute: number; slot_minutes: 15 | 30 | 60; duration_minutes: number; timezone: string; voting_deadline: string; is_club_visible: boolean; status: "open" | "finalized"; finalized_start_at: string | null; finalized_end_at: string | null; finalized_by: string | null; created_by: string; created_by_name: string | null; created_by_handle: string | null; created_by_avatar_url: string | null; created_at: string; invite_count: number; voter_count: number; has_voted: boolean; is_creator: boolean; is_invited: boolean; google_calendar_url: string | null; ics_path: string | null; };
 
-export type MeetRoomCreateInput = { title: string; description?: string | null; location?: string | null; mode: "day" | "week" | "month"; dates: Array<string>; start_minute: number; end_minute: number; slot_minutes?: 15 | 30 | 60; duration_minutes: number; timezone?: string; voting_deadline: string; is_club_visible?: boolean; invite_user_ids?: Array<string>; invite_department_key?: string | null; invite_all_members?: boolean; };
+export type MeetRoomCreateInput = { title: string; description?: string | null; location?: string | null; room_kind?: "availability" | "exam" | "busy"; auto_finalize?: boolean; mode: "day" | "week" | "month"; dates: Array<string>; start_minute: number; end_minute: number; slot_minutes?: 15 | 30 | 60; duration_minutes: number; timezone?: string; voting_deadline: string; is_club_visible?: boolean; invite_user_ids?: Array<string>; invite_department_key?: string | null; invite_all_members?: boolean; };
 
 export type MeetRoomActionResponse = unknown;
 
@@ -158,11 +158,13 @@ export type MeetRoomDetail = unknown;
 
 export type MeetInvite = { user_id: string; display_name: string | null; handle: string | null; avatar_url: string | null; role: string; department: string | null; notified_at: string | null; created_at: string; };
 
-export type MeetVote = { user_id: string; display_name: string | null; handle: string | null; avatar_url: string | null; slots: Array<string>; updated_at: string; };
+export type MeetVote = { user_id: string; display_name: string | null; handle: string | null; avatar_url: string | null; department: string | null; slots: Array<string>; updated_at: string; };
 
 export type MeetWindow = { start_at: string; end_at: string; start_slot: string; end_slot: string; date: string; available_count: number; available_user_ids: Array<string>; };
 
 export type MeetEmailNotification = { attempted: boolean; recipient_count: number; sent_count: number; failed_count: number; error: string | null; };
+
+export type MeetRoomUpdateInput = { room_kind?: "availability" | "exam" | "busy"; auto_finalize?: boolean; };
 
 export type MeetInvitesAddInput = { invite_user_ids?: Array<string>; invite_department_key?: string | null; invite_all_members?: boolean; };
 
