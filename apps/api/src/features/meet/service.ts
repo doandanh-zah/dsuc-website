@@ -680,6 +680,9 @@ export async function createMeetRoom(
       account.id,
     );
 
+    const roomKind = input.room_kind ?? "availability";
+    const autoFinalize = input.auto_finalize ?? (roomKind === "availability");
+
     let insertedId: string | null = null;
     for (let attempt = 0; attempt < 6; attempt++) {
       slug = generateSlug(attempt < 3 ? 8 : 10);
@@ -701,8 +704,8 @@ export async function createMeetRoom(
             input.title,
             input.description,
             input.location,
-            input.room_kind,
-            input.auto_finalize,
+            roomKind,
+            autoFinalize,
             input.mode,
             input.dates,
             input.start_minute,
