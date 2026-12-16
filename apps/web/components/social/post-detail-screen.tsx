@@ -679,7 +679,7 @@ function PostDetailEditor({
                         if (aiDraftError) setAiDraftError(null);
                       }}
                       placeholder="Ví dụ: Recap Workshop Solana Anchor tuần 2, nhắc sinh viên đăng ký Luma trước thứ Sáu, giọng trẻ trung..."
-                      className="type-body-s w-full resize-y rounded-md border border-line bg-bg/70 px-3 py-2 text-fg outline-none placeholder:text-dim focus-visible:border-accent disabled:opacity-60"
+                      className="type-body-s w-full resize-y rounded-md border border-line bg-bg/70 px-3 py-2 text-fg outline-none placeholder:text-dim focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] disabled:opacity-60"
                     />
                   </div>
 
@@ -787,7 +787,7 @@ function PostDetailEditor({
                   onChange={(e) => updateActiveCaption(e.target.value)}
                   rows={4}
                   placeholder={captionTab === "shared" ? "Viết nội dung bài đăng..." : "Để trống để dùng caption chung..."}
-                  className="type-body-m w-full resize-y rounded-md border border-line bg-raised px-3.5 py-3 text-fg outline-none placeholder:text-dim focus-visible:border-accent"
+                  className="type-body-m w-full resize-y rounded-md border border-line bg-raised px-3.5 py-3 text-fg outline-none placeholder:text-dim focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
                 />
                 <p className="type-body-s text-dim">
                   {captionTab === "shared" ? "Dùng cho mọi kênh không có caption riêng" : `Giới hạn ${SOCIAL_CHANNELS_META[captionTab].label}`} ·{" "}

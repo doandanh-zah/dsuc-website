@@ -145,7 +145,7 @@ export function InviteSelector({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Tìm theo tên hoặc @handle…"
                 aria-label="Tìm thành viên để mời"
-                className="type-body-s h-10 w-full rounded-md border border-line bg-raised pr-3 pl-9 text-fg outline-none placeholder:text-dim focus-visible:border-accent"
+                className="type-body-s h-10 w-full rounded-md border border-line bg-raised pr-3 pl-9 text-fg outline-none placeholder:text-dim focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
               />
             </div>
 

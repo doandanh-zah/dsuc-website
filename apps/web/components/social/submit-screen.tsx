@@ -391,7 +391,7 @@ export function SocialSubmitScreen() {
                     onChange={(e) => setLibQuery(e.target.value)}
                     placeholder="Tìm tệp"
                     aria-label="Tìm tệp trong thư viện media"
-                    className="type-body-s h-[34px] w-full rounded-sm border border-line bg-bg/60 pr-3 pl-8 text-fg outline-none placeholder:text-dim focus-visible:border-accent"
+                    className="type-body-s h-[34px] w-full rounded-sm border border-line bg-bg/60 pr-3 pl-8 text-fg outline-none placeholder:text-dim focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
                   />
                 </div>
               </div>

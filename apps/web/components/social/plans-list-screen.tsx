@@ -195,7 +195,7 @@ export function SocialPlansListScreen() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortKey)}
-                className="type-label-s rounded-md border border-line-subtle bg-surface px-3 py-1.5 text-soft outline-none focus-visible:border-accent"
+                className="type-label-s rounded-md border border-line-subtle bg-surface px-3 py-1.5 text-soft outline-none focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
               >
                 <option value="start_date">Sắp xếp: Ngày bắt đầu</option>
                 <option value="title">Sắp xếp: Tên kế hoạch</option>

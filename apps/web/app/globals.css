@@ -653,6 +653,11 @@ select.select-clean::-ms-expand {
   visibility: hidden;
 }
 
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse {
     animation: none;

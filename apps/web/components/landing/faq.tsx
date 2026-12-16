@@ -76,7 +76,7 @@ export function Faq({ id }: { id: string }) {
   const { locale } = useLocale();
   const copy = getLandingCopy(locale).faq;
   return (
-    <section id={id} aria-labelledby="faq-title" className="relative overflow-clip bg-bg px-4 py-16 md:py-[120px]">
+    <section id={id} aria-labelledby="faq-title" className="cv-auto relative overflow-clip bg-bg px-4 py-16 md:py-[120px]">
       <div
         aria-hidden="true"
         className="halo halo-soft left-1/2 -translate-x-1/2"

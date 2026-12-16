@@ -7,6 +7,25 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
  * returns focus to the opener; a click on the backdrop closes too. `variant` picks the
  * look: a right-hand drawer, a left-hand panel, or a small centred confirm box.
  */
+type SheetVariant = "right" | "left" | "confirm" | "responsive" | "wide" | "review";
+
+function sheetClassName(variant: SheetVariant, fit: boolean, bottomOnMobile: boolean): string {
+  switch (variant) {
+    case "confirm":
+      return bottomOnMobile ? "confirm confirm-bottom" : "confirm";
+    case "left":
+      return "sheet sheet-left";
+    case "wide":
+      return "sheet sheet-wide";
+    case "review":
+      return "sheet sheet-review";
+    case "responsive":
+      return `sheet sheet-bottom${fit ? " sheet-fit" : ""}`;
+    case "right":
+      return "sheet";
+  }
+}
+
 export function Sheet({
   open,
   onClose,
@@ -21,7 +40,7 @@ export function Sheet({
   onClose: () => void;
   label: string;
   /** "responsive": right drawer from 768px, bottom sheet below. "wide": right drawer up to 1200px. "review": 600px drawer. */
-  variant?: "right" | "left" | "confirm" | "responsive" | "wide" | "review";
+  variant?: SheetVariant;
   /** Bottom sheet only as tall as its content (variant "responsive", under 768px). */
   fit?: boolean;
   /** Variant "confirm" only: a bottom sheet under 768px (Figma 161:7288), the centred box above. */
@@ -57,23 +76,11 @@ export function Sheet({
     if (!closeDisabled && e.target === e.currentTarget) onClose();
   };
 
-  const look =
-    variant === "confirm"
-      ? bottomOnMobile ? "confirm confirm-bottom" : "confirm"
-      : variant === "left"
-        ? "sheet sheet-left"
-        : variant === "wide"
-          ? "sheet sheet-wide"
-        : variant === "review"
-          ? "sheet sheet-review"
-        : variant === "responsive"
-          ? `sheet sheet-bottom${fit ? " sheet-fit" : ""}`
-          : "sheet";
   return (
     <dialog
       ref={ref}
       aria-label={label}
-      className={look}
+      className={sheetClassName(variant, fit, bottomOnMobile)}
       onClose={() => {
         if (mountedRef.current) onClose();
       }}

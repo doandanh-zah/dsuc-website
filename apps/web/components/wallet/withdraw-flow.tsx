@@ -567,7 +567,9 @@ function AmountInput({
   return (
     <div
       className={`flex w-full flex-col gap-2 rounded-xl border bg-bg p-5 transition-shadow focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)] ${
-        error ? "border-danger focus-within:shadow-none" : "border-line focus-within:border-accent"
+        error
+          ? "border-danger focus-within:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--danger)]"
+          : "border-line focus-within:border-accent"
       }`}
     >
       <div className="flex items-center gap-2.5">
