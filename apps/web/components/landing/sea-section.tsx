@@ -22,6 +22,7 @@ export function SeaSection({ id }: { id: string }) {
         src="/images/sea-fallback.jpg"
         alt=""
         fill
+        quality={85}
         sizes="100vw"
         className="object-cover max-md:hidden"
       />
@@ -29,6 +30,7 @@ export function SeaSection({ id }: { id: string }) {
         src="/images/sea-fallback-mobile.jpg"
         alt=""
         fill
+        quality={85}
         sizes="100vw"
         className="object-cover md:hidden"
       />

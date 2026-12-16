@@ -65,6 +65,7 @@ export function Chapters() {
                   src={chapter.image}
                   alt={chapter.alt}
                   fill
+                  quality={85}
                   sizes="(min-width: 672px) 640px, calc(100vw - 32px)"
                   className="rounded-lg object-cover"
                 />
