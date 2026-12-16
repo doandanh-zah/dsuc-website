@@ -9,6 +9,7 @@ import {
   parseCreateMeetRoom,
   parseFinalizeMeetRoom,
   parsePutAvailability,
+  parseUpdateMeetRoom,
 } from "../features/meet/validation.ts";
 import {
   addMeetRoomInvites,
@@ -19,6 +20,7 @@ import {
   getMeetRoomIcs,
   listMeetRooms,
   putMeetAvailability,
+  updateMeetRoom,
 } from "../features/meet/service.ts";
 
 async function readOptionalJson(req: IncomingMessage): Promise<unknown> {
@@ -97,12 +99,17 @@ export const handleMeet: RouteHandler = async (context) => {
       return true;
     }
 
-    // GET /meet/rooms/:slug & DELETE /meet/rooms/:slug
+    // GET, PATCH, DELETE /meet/rooms/:slug
     const roomMatch = path.match(/^\/meet\/rooms\/([^/]+)$/);
     if (roomMatch?.[1]) {
       const slug = decodeSlug(roomMatch[1]);
       if (method === "GET") {
         context.send(200, await getMeetRoomBySlug(db, account, slug));
+        return true;
+      }
+      if (method === "PATCH") {
+        const input = parseUpdateMeetRoom(await readAdminJson(req));
+        context.send(200, await updateMeetRoom(db, account, slug, input));
         return true;
       }
       if (method === "DELETE") {

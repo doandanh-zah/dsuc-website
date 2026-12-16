@@ -24,11 +24,14 @@ export class MeetInputError extends Error {
 }
 
 export type MeetMode = "day" | "week" | "month";
+export type MeetRoomKind = "availability" | "exam" | "busy";
 
 export interface CreateMeetRoomInput {
   title: string;
   description: string | null;
   location: string | null;
+  room_kind: MeetRoomKind;
+  auto_finalize: boolean;
   mode: MeetMode;
   dates: string[];
   start_minute: number;
@@ -41,6 +44,11 @@ export interface CreateMeetRoomInput {
   invite_user_ids: string[];
   invite_department_key: string | null;
   invite_all_members: boolean;
+}
+
+export interface UpdateMeetRoomInput {
+  room_kind?: MeetRoomKind;
+  auto_finalize?: boolean;
 }
 
 export interface AddMeetInvitesInput {
@@ -58,6 +66,7 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SLOT_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{3,47}$/;
 const VALID_MODES = new Set<MeetMode>(["day", "week", "month"]);
+const VALID_ROOM_KINDS = new Set<MeetRoomKind>(["availability", "exam", "busy"]);
 const VALID_SLOT_MINUTES = new Set([15, 30, 60]);
 
 export function canAccessMeet(account: Account | null): boolean {
@@ -135,6 +144,8 @@ export function parseCreateMeetRoom(raw: unknown, now = new Date()): CreateMeetR
         "title",
         "description",
         "location",
+        "room_kind",
+        "auto_finalize",
         "mode",
         "dates",
         "start_minute",
@@ -161,6 +172,25 @@ export function parseCreateMeetRoom(raw: unknown, now = new Date()): CreateMeetR
     row.location === undefined || row.location === null || row.location === ""
       ? null
       : wrapAdminError(() => text(row.location, "location", 500, true, false));
+
+  const roomKindRaw =
+    row.room_kind === undefined || row.room_kind === null || row.room_kind === ""
+      ? "availability"
+      : row.room_kind;
+  if (typeof roomKindRaw !== "string" || !VALID_ROOM_KINDS.has(roomKindRaw as MeetRoomKind)) {
+    throw new MeetInputError(
+      422,
+      "invalid_field",
+      "room_kind must be availability, exam, or busy",
+      "room_kind",
+    );
+  }
+  const roomKind = roomKindRaw as MeetRoomKind;
+
+  const autoFinalize =
+    row.auto_finalize === undefined
+      ? roomKind === "availability"
+      : wrapAdminError(() => bool(row.auto_finalize, "auto_finalize"));
 
   if (typeof row.mode !== "string" || !VALID_MODES.has(row.mode as MeetMode)) {
     throw new MeetInputError(422, "invalid_field", "mode must be day, week, or month", "mode");
@@ -240,6 +270,8 @@ export function parseCreateMeetRoom(raw: unknown, now = new Date()): CreateMeetR
     title,
     description: description || null,
     location: location || null,
+    room_kind: roomKind,
+    auto_finalize: autoFinalize,
     mode,
     dates,
     start_minute: startMinute,
@@ -253,6 +285,38 @@ export function parseCreateMeetRoom(raw: unknown, now = new Date()): CreateMeetR
     invite_department_key: inviteDepartmentKey,
     invite_all_members: inviteAllMembers,
   };
+}
+
+export function parseUpdateMeetRoom(raw: unknown): UpdateMeetRoomInput {
+  const row = wrapAdminError(() => object(raw, ["room_kind", "auto_finalize"]));
+  const out: UpdateMeetRoomInput = {};
+
+  if (row.room_kind !== undefined) {
+    if (typeof row.room_kind !== "string" || !VALID_ROOM_KINDS.has(row.room_kind as MeetRoomKind)) {
+      throw new MeetInputError(
+        422,
+        "invalid_field",
+        "room_kind must be availability, exam, or busy",
+        "room_kind",
+      );
+    }
+    out.room_kind = row.room_kind as MeetRoomKind;
+  }
+
+  if (row.auto_finalize !== undefined) {
+    out.auto_finalize = wrapAdminError(() => bool(row.auto_finalize, "auto_finalize"));
+  }
+
+  if (out.room_kind === undefined && out.auto_finalize === undefined) {
+    throw new MeetInputError(
+      422,
+      "invalid_field",
+      "Provide at least one of room_kind or auto_finalize",
+      "room_kind",
+    );
+  }
+
+  return out;
 }
 
 export function parseAddMeetInvites(raw: unknown): AddMeetInvitesInput {
