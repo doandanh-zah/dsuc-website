@@ -16,6 +16,7 @@ import {
   type MeetMode,
   type MeetRoomActionResponse,
   type MeetRoomCreateInput,
+  type MeetRoomKind,
   type MeetSlotMinutes,
 } from "@/lib/meet/api";
 import {
@@ -31,6 +32,12 @@ const MODE_OPTIONS: Array<{ value: MeetMode; label: string; desc: string }> = [
   { value: "day", label: "Trong ngày", desc: "1 ngày cụ thể" },
   { value: "week", label: "Trong tuần", desc: "Nhiều ngày trong tuần" },
   { value: "month", label: "Trong tháng", desc: "Chọn linh hoạt tới 31 ngày" },
+];
+
+const ROOM_KIND_OPTIONS: Array<{ value: MeetRoomKind; label: string; desc: string }> = [
+  { value: "availability", label: "Lịch rảnh", desc: "Tìm giờ họp đông người rảnh" },
+  { value: "exam", label: "Lịch thi", desc: "Gom lịch thi, né giờ bận" },
+  { value: "busy", label: "Lịch bận cố định", desc: "Gom lịch học / làm việc" },
 ];
 
 const SLOT_OPTIONS: Array<{ value: string; label: string }> = [
@@ -77,6 +84,8 @@ function CreateRoomForm({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
+  const [roomKind, setRoomKind] = useState<MeetRoomKind>("availability");
+  const [autoFinalize, setAutoFinalize] = useState(true);
   const [mode, setMode] = useState<MeetMode>("week");
   const [dates, setDates] = useState<string[]>(() => presetDatesForMode("week"));
   const [calMonth, setCalMonth] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }));
@@ -115,6 +124,11 @@ function CreateRoomForm({
     if (allowed.includes(durationMinutes)) return durationMinutes;
     return allowed[0] ?? slotMinutes;
   }, [validDurationOptions, durationMinutes, slotMinutes]);
+
+  const handleRoomKindChange = (nextKind: MeetRoomKind) => {
+    setRoomKind(nextKind);
+    setAutoFinalize(nextKind === "availability");
+  };
 
   const handleModeChange = (nextMode: MeetMode) => {
     setMode(nextMode);
@@ -171,6 +185,8 @@ function CreateRoomForm({
       title: trimmedTitle,
       description: description.trim() ? description.trim() : null,
       location: location.trim() ? location.trim() : null,
+      room_kind: roomKind,
+      auto_finalize: autoFinalize,
       mode,
       dates: [...dates].sort(),
       start_minute: startMinute,
@@ -239,6 +255,31 @@ function CreateRoomForm({
           onChange={(e) => setLocation(e.target.value)}
           maxLength={500}
         />
+
+        <div className="flex flex-col gap-2">
+          <span className="type-label-s text-soft">Loại lịch (tuỳ chọn)</span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {ROOM_KIND_OPTIONS.map((opt) => {
+              const active = roomKind === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleRoomKindChange(opt.value)}
+                  className={`flex flex-col items-start gap-0.5 rounded-md border px-3 py-2.5 text-left transition-colors ${
+                    active
+                      ? "border-accent bg-accent/10 text-fg"
+                      : "border-line bg-raised text-soft hover:border-soft"
+                  }`}
+                >
+                  <span className="type-label-s">{opt.label}</span>
+                  <span className="type-micro text-dim">{opt.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="flex flex-col gap-2">
           <span className="type-label-s text-soft">Chế độ lịch *</span>
@@ -426,6 +467,21 @@ function CreateRoomForm({
             </div>
           )}
         </div>
+
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-raised px-4 py-3">
+          <input
+            type="checkbox"
+            checked={autoFinalize}
+            onChange={(e) => setAutoFinalize(e.target.checked)}
+            className="mt-0.5 size-4 accent-[var(--yellow)]"
+          />
+          <div className="flex flex-col gap-0.5">
+            <span className="type-body-s text-fg">Tự động chốt lịch khi hết hạn bình chọn</span>
+            <span className="type-micro text-dim">
+              Tắt mục này nếu phòng dùng để tổng hợp, tra cứu lịch thi hoặc lịch bận (bạn vẫn có thể chốt thủ công bất cứ lúc nào).
+            </span>
+          </div>
+        </label>
 
         <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-raised px-4 py-3">
           <input

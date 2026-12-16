@@ -25,6 +25,7 @@ import {
   meetIcsUrl,
   type MeetMode,
   type MeetRoomActionResponse,
+  type MeetRoomKind,
   type MeetRoomSummary,
 } from "@/lib/meet/api";
 import { formatDateTimeRange, formatDeadline, isDeadlinePassed } from "@/lib/meet/grid";
@@ -35,6 +36,24 @@ const MODE_LABELS: Record<MeetMode, string> = {
   day: "Ngày",
   week: "Tuần",
   month: "Tháng",
+};
+
+const KIND_META: Record<MeetRoomKind, { label: string; cta: string; badgeClass: string }> = {
+  availability: {
+    label: "Lịch rảnh",
+    cta: "Chọn lịch rảnh",
+    badgeClass: "bg-emerald-500/15 text-emerald-400",
+  },
+  exam: {
+    label: "Lịch thi",
+    cta: "Điền lịch thi",
+    badgeClass: "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]",
+  },
+  busy: {
+    label: "Lịch bận",
+    cta: "Điền lịch bận",
+    badgeClass: "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]",
+  },
 };
 
 function MeetListContent() {
@@ -219,21 +238,28 @@ function MeetListContent() {
               >
                 <div className="flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
-                        room.status === "finalized"
-                          ? "bg-success/15 text-success"
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`type-micro inline-flex items-center rounded-full px-2.5 py-0.5 ${
+                          room.status === "finalized"
+                            ? "bg-success/15 text-success"
+                            : deadlinePassed
+                              ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                              : "bg-accent/15 text-accent"
+                        }`}
+                      >
+                        {room.status === "finalized"
+                          ? "Đã chốt"
                           : deadlinePassed
-                            ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
-                            : "bg-accent/15 text-accent"
-                      }`}
-                    >
-                      {room.status === "finalized"
-                        ? "Đã chốt"
-                        : deadlinePassed
-                          ? "Hết hạn chọn"
-                          : "Đang mở"}
-                    </span>
+                            ? "Hết hạn chọn"
+                            : "Đang mở"}
+                      </span>
+                      <span
+                        className={`type-micro inline-flex items-center rounded-full px-2 py-0.5 ${KIND_META[room.room_kind].badgeClass}`}
+                      >
+                        {KIND_META[room.room_kind].label}
+                      </span>
+                    </div>
                     <div className="type-micro flex items-center gap-2 text-dim">
                       <span>{MODE_LABELS[room.mode]}</span>
                       <span aria-hidden="true">·</span>
@@ -287,7 +313,7 @@ function MeetListContent() {
                     href={`/meet/${encodeURIComponent(room.slug)}`}
                     className={buttonClass(room.status === "open" && !deadlinePassed ? "primary" : "secondary", "s")}
                   >
-                    {room.status === "open" && !deadlinePassed ? "Chọn lịch rảnh" : "Xem chi tiết"}
+                    {room.status === "open" && !deadlinePassed ? KIND_META[room.room_kind].cta : "Xem chi tiết"}
                   </Link>
 
                   <div className="flex flex-wrap items-center gap-2">

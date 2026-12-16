@@ -5,6 +5,7 @@ import type {
   MeetMode,
   MeetRoomActionResponse,
   MeetRoomDetail,
+  MeetRoomKind,
   MeetRoomSummary,
   MeetSlotMinutes,
   MeetStatus,
@@ -24,6 +25,8 @@ type StoredMeetRoom = {
   title: string;
   description: string | null;
   location: string | null;
+  room_kind: MeetRoomKind;
+  auto_finalize: boolean;
   mode: MeetMode;
   dates: string[];
   start_minute: number;
@@ -79,6 +82,8 @@ function defaultSeedRooms(me: Me): StoredMeetRoom[] {
     title: "Họp Ban Kỹ thuật tuần này",
     description: "Thống nhất roadmap hackathon và chia task chuẩn bị workshop Solana.",
     location: "Google Meet / Phòng B204",
+    room_kind: "availability",
+    auto_finalize: true,
     mode: "week",
     dates: [d1, d2, d3],
     start_minute: 540,
@@ -112,6 +117,7 @@ function defaultSeedRooms(me: Me): StoredMeetRoom[] {
       display_name: m.display_name,
       handle: m.handle,
       avatar_url: m.avatar_url,
+      department: m.department,
       slots:
         idx === 0
           ? [slotKey(d1, 1140), slotKey(d1, 1170), slotKey(d2, 1140), slotKey(d2, 1170)]
@@ -128,6 +134,8 @@ function defaultSeedRooms(me: Me): StoredMeetRoom[] {
     title: "Sync Ban Điều hành tháng",
     description: "Chốt lịch sự kiện tháng tới và phân công mentor.",
     location: "https://meet.google.com/dsuc-sync",
+    room_kind: "availability",
+    auto_finalize: true,
     mode: "day",
     dates: [d2],
     start_minute: 1080,
@@ -162,6 +170,7 @@ function defaultSeedRooms(me: Me): StoredMeetRoom[] {
         display_name: me.display_name ?? "Thành viên DSUC",
         handle: me.handle ?? "member",
         avatar_url: me.avatar_url ?? null,
+        department: me.department ?? null,
         slots: [slotKey(d2, 1140), slotKey(d2, 1170), slotKey(d2, 1200)],
         updated_at: now.toISOString(),
       },
@@ -209,7 +218,11 @@ function buildGoogleCalendarUrl(room: StoredMeetRoom): string | null {
 
 function computeTopWindows(room: StoredMeetRoom): MeetWindow[] {
   const slotsNeeded = Math.max(1, Math.round(room.duration_minutes / room.slot_minutes));
-  const voteSets = room.votes.map((v) => ({ user_id: v.user_id, set: new Set(v.slots) }));
+  const isBusyKind = room.room_kind === "exam" || room.room_kind === "busy";
+  const voteSets = (isBusyKind ? room.votes : room.votes.filter((v) => v.slots.length > 0)).map((v) => ({
+    user_id: v.user_id,
+    set: new Set(v.slots),
+  }));
   const windows: MeetWindow[] = [];
 
   for (const date of room.dates) {
@@ -223,7 +236,7 @@ function computeTopWindows(room: StoredMeetRoom): MeetWindow[] {
         required.push(slotKey(date, start + i * room.slot_minutes));
       }
       const available_user_ids = voteSets
-        .filter((v) => required.every((s) => v.set.has(s)))
+        .filter((v) => required.every((s) => (isBusyKind ? !v.set.has(s) : v.set.has(s))))
         .map((v) => v.user_id);
       if (available_user_ids.length === 0) continue;
       const endMinute = start + room.duration_minutes;
@@ -244,7 +257,9 @@ function computeTopWindows(room: StoredMeetRoom): MeetWindow[] {
 }
 
 function toSummary(room: StoredMeetRoom, me: Me): MeetRoomSummary {
-  const hasVoted = room.votes.some((v) => v.user_id === me.id && v.slots.length > 0);
+  const roomKind: MeetRoomKind = room.room_kind ?? "availability";
+  const isBusyKind = roomKind === "exam" || roomKind === "busy";
+  const hasVoted = room.votes.some((v) => v.user_id === me.id && (isBusyKind || v.slots.length > 0));
   const isInvited = room.invites.some((i) => i.user_id === me.id);
   return {
     id: room.id,
@@ -252,6 +267,8 @@ function toSummary(room: StoredMeetRoom, me: Me): MeetRoomSummary {
     title: room.title,
     description: room.description,
     location: room.location,
+    room_kind: roomKind,
+    auto_finalize: room.auto_finalize ?? true,
     mode: room.mode,
     dates: room.dates,
     start_minute: room.start_minute,
@@ -271,7 +288,7 @@ function toSummary(room: StoredMeetRoom, me: Me): MeetRoomSummary {
     created_by_avatar_url: room.created_by_avatar_url,
     created_at: room.created_at,
     invite_count: room.invites.length,
-    voter_count: room.votes.filter((v) => v.slots.length > 0).length,
+    voter_count: isBusyKind ? room.votes.length : room.votes.filter((v) => v.slots.length > 0).length,
     has_voted: hasVoted,
     is_creator: room.created_by === me.id,
     is_invited: isInvited,
@@ -384,6 +401,11 @@ export function mockMeetFetch(
     const duration_minutes = typeof body.duration_minutes === "number" ? body.duration_minutes : 60;
     const voting_deadline = typeof body.voting_deadline === "string" ? body.voting_deadline : new Date(Date.now() + 86400000).toISOString();
 
+    const room_kind: MeetRoomKind =
+      body.room_kind === "exam" || body.room_kind === "busy" ? body.room_kind : "availability";
+    const auto_finalize =
+      typeof body.auto_finalize === "boolean" ? body.auto_finalize : room_kind === "availability";
+
     const { added, merged } = resolveInvites(body, []);
     const created: StoredMeetRoom = {
       id: mockUuid(),
@@ -391,6 +413,8 @@ export function mockMeetFetch(
       title,
       description: typeof body.description === "string" && body.description.trim() ? body.description.trim() : null,
       location: typeof body.location === "string" && body.location.trim() ? body.location.trim() : null,
+      room_kind,
+      auto_finalize,
       mode,
       dates: [...dates].sort(),
       start_minute,
@@ -432,6 +456,21 @@ export function mockMeetFetch(
     return toDetail(room, me);
   }
 
+  if (!sub && method === "PATCH") {
+    if (room.created_by !== me.id) throw new ApiError(403, "forbidden", "Chỉ người tạo phòng mới có thể cập nhật.");
+    if (room.status !== "open") throw new ApiError(409, "conflict", "Phòng đã chốt lịch, không thể chỉnh sửa.");
+    const body = parseJsonBody(init);
+    const nextKind: MeetRoomKind =
+      body.room_kind === "availability" || body.room_kind === "exam" || body.room_kind === "busy"
+        ? body.room_kind
+        : room.room_kind ?? "availability";
+    const nextAutoFinalize =
+      typeof body.auto_finalize === "boolean" ? body.auto_finalize : room.auto_finalize ?? true;
+    const updated: StoredMeetRoom = { ...room, room_kind: nextKind, auto_finalize: nextAutoFinalize };
+    writeRooms(rooms.map((r, i) => (i === idx ? updated : r)));
+    return toDetail(updated, me);
+  }
+
   if (!sub && method === "DELETE") {
     if (room.created_by !== me.id) throw new ApiError(403, "forbidden", "Chỉ người tạo phòng mới có thể xoá.");
     writeRooms(rooms.filter((_, i) => i !== idx));
@@ -460,8 +499,9 @@ export function mockMeetFetch(
       : [];
     const now = new Date().toISOString();
     const otherVotes = room.votes.filter((v) => v.user_id !== me.id);
+    const isBusyKind = room.room_kind === "exam" || room.room_kind === "busy";
     const nextVotes: MeetVote[] =
-      slots.length > 0
+      slots.length > 0 || isBusyKind
         ? [
             ...otherVotes,
             {
@@ -469,6 +509,7 @@ export function mockMeetFetch(
               display_name: me.display_name ?? "Thành viên DSUC",
               handle: me.handle ?? null,
               avatar_url: me.avatar_url ?? null,
+              department: me.department ?? null,
               slots,
               updated_at: now,
             },

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   putAvailability: vi.fn<(slug: string, slots: string[]) => Promise<MeetRoomDetail>>(),
   finalizeRoom: vi.fn<(slug: string, input?: { start_at?: string | null; end_at?: string | null }) => Promise<MeetRoomActionResponse>>(),
   deleteRoom: vi.fn<(slug: string) => Promise<void>>(),
+  updateRoom: vi.fn(),
   addInvites: vi.fn(),
   createRoom: vi.fn(),
 }));
@@ -48,6 +49,7 @@ vi.mock("@/lib/meet/api", async () => {
       finalizeRoom: (slug: string, input?: { start_at?: string | null; end_at?: string | null }) =>
         mocks.finalizeRoom(slug, input),
       deleteRoom: (slug: string) => mocks.deleteRoom(slug),
+      updateRoom: (...args: unknown[]) => mocks.updateRoom(...args),
       addInvites: (...args: unknown[]) => mocks.addInvites(...args),
       createRoom: (...args: unknown[]) => mocks.createRoom(...args),
     },
@@ -84,6 +86,8 @@ const openSummary: MeetRoomSummary = {
   title: "Họp Ban Kỹ thuật",
   description: "Chốt sprint tuần này",
   location: "Google Meet",
+  room_kind: "availability",
+  auto_finalize: true,
   mode: "week",
   dates: ["2026-12-20"],
   start_minute: 540,
@@ -145,6 +149,7 @@ const openDetail: MeetRoomDetail = {
       display_name: "Trần Thị B",
       handle: "tran_b",
       avatar_url: null,
+      department: "media",
       slots: ["2026-12-20T09:00", "2026-12-20T09:30"],
       updated_at: "2026-12-02T00:00:00.000Z",
     },
@@ -464,5 +469,107 @@ describe("DSUC Meet UI", () => {
     expect(invitesSection?.querySelector("ul")).not.toBeNull();
     expect(invitesSection?.textContent).toContain("Nguyễn Văn A");
     expect(invitesSection?.textContent).toContain("Chưa chọn");
+  });
+
+  it("pins sticky time column, paginates >7-day rooms, and supports exam room + creator room_kind switch", async () => {
+    mocks.me = memberMe;
+    const tenDates = Array.from({ length: 10 }, (_, i) => `2026-12-${String(16 + i).padStart(2, "0")}`);
+    const examRoom: MeetRoomDetail = {
+      ...openDetail,
+      slug: "lich-thi-cuoi-ky",
+      title: "Lịch thi cuối kỳ",
+      room_kind: "exam",
+      auto_finalize: false,
+      mode: "month",
+      dates: tenDates,
+      votes: [
+        {
+          user_id: "33333333-3333-4333-8333-333333333333",
+          display_name: "Trần Thị B",
+          handle: "tran_b",
+          avatar_url: null,
+          department: "media",
+          slots: ["2026-12-16T09:00"],
+          updated_at: "2026-12-02T00:00:00.000Z",
+        },
+        {
+          user_id: memberMe.id,
+          display_name: "Nguyễn Văn A",
+          handle: "member_one",
+          avatar_url: null,
+          department: "tech",
+          slots: [],
+          updated_at: "2026-12-02T01:00:00.000Z",
+        },
+      ],
+    };
+    mocks.getRoom.mockResolvedValue(examRoom);
+    mocks.updateRoom.mockResolvedValue({ ...examRoom, room_kind: "busy" });
+
+    await render(<MeetRoomView slug="lich-thi-cuoi-ky" />);
+
+    // Sticky time header exists on both tables
+    const stickyHeaders = [...host.querySelectorAll("th")].filter(
+      (th) => th.textContent?.trim() === "Giờ" && th.className.includes("sticky") && th.className.includes("left-0"),
+    );
+    expect(stickyHeaders).toHaveLength(2);
+
+    // Default week pagination shows 7 days on page 1 (16/12..22/12) and hides 25/12 in the grid until Tuần 2 is clicked
+    expect(host.textContent).toContain("Tuần 1");
+    expect(host.textContent).toContain("Tuần 2");
+    const firstTable = host.querySelector("table");
+    expect(firstTable?.textContent).toContain("16/12");
+    expect(firstTable?.textContent).not.toContain("25/12");
+
+    // Exam copy & top windows title
+    expect(host.textContent).toContain("Lưu lịch thi");
+    expect(host.textContent).toContain("Khung giờ ít người thi nhất");
+    expect(host.textContent).toContain("(2 đã chọn)");
+
+    // Switch to Tuần 2 updates visible dates in both tables
+    const week2Btn = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Tuần 2"),
+    );
+    await act(async () => {
+      week2Btn?.click();
+    });
+    expect(host.querySelector("table")?.textContent).toContain("25/12");
+
+    // Department filter updates heatmap voter count
+    const deptSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Lọc theo ban"]');
+    expect(deptSelect).not.toBeNull();
+    await act(async () => {
+      if (deptSelect) {
+        deptSelect.value = "media";
+        deptSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(host.textContent).toContain("(1 đã chọn)");
+
+    // Creator can open "Đổi loại lịch" sheet and switch room_kind to busy
+    const editKindBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Đổi loại lịch"),
+    );
+    expect(editKindBtn).not.toBeNull();
+    await act(async () => {
+      editKindBtn?.click();
+    });
+    const busyOption = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Lịch bận cố định"),
+    );
+    await act(async () => {
+      busyOption?.click();
+    });
+    const saveKindBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Lưu thay đổi"),
+    );
+    await act(async () => {
+      saveKindBtn?.click();
+    });
+    expect(mocks.updateRoom).toHaveBeenCalledWith("lich-thi-cuoi-ky", {
+      room_kind: "busy",
+      auto_finalize: false,
+    });
+    expect(host.textContent).toContain("Lưu lịch bận");
   });
 });

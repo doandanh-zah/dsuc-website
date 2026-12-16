@@ -14,12 +14,18 @@ import {
 } from "@/lib/meet/api";
 import {
   buildTimeRows,
+  chunkDatesByPage,
   computeSlotHeatmap,
+  copyPageSlotsToNext,
+  filterMeetVotes,
   formatMinute,
   formatSlotRange,
   parseSlotKey,
   presetDatesForMode,
   slotKey,
+  toggleDateSlots,
+  togglePeriodSlots,
+  toggleRowSlots,
 } from "@/lib/meet/grid";
 
 const memberMe: Me = {
@@ -215,5 +221,71 @@ describe("createMeetApi & mockMeetFetch", () => {
       `DELETE /meet/rooms/${created.slug}`,
       `GET /meet/rooms/${created.slug}`,
     ]);
+  });
+
+  it("supports week pagination, quick-select helpers, and heatmap filtering", () => {
+    const dates = Array.from({ length: 10 }, (_, i) => `2026-12-${String(16 + i).padStart(2, "0")}`);
+    const pages = chunkDatesByPage(dates, 7);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toHaveLength(7);
+    expect(pages[1]).toHaveLength(3);
+
+    const rows = [480, 540, 840, 1140]; // 08:00, 09:00, 14:00, 19:00
+    let sel = toggleDateSlots(new Set(), "2026-12-16", rows);
+    expect(sel.size).toBe(4);
+    // Toggle again clears the day
+    sel = toggleDateSlots(sel, "2026-12-16", rows);
+    expect(sel.size).toBe(0);
+
+    sel = toggleRowSlots(sel, 540, ["2026-12-16", "2026-12-17"]);
+    expect(Array.from(sel).sort()).toEqual(["2026-12-16T09:00", "2026-12-17T09:00"]);
+
+    sel = togglePeriodSlots(new Set(), ["2026-12-16"], rows, 420, 720); // Morning 07:00-12:00
+    expect(Array.from(sel).sort()).toEqual(["2026-12-16T08:00", "2026-12-16T09:00"]);
+
+    const copied = copyPageSlotsToNext(sel, ["2026-12-16", "2026-12-17"], ["2026-12-23", "2026-12-24"], rows);
+    expect(copied.has("2026-12-23T08:00")).toBe(true);
+    expect(copied.has("2026-12-23T09:00")).toBe(true);
+    expect(copied.has("2026-12-24T08:00")).toBe(false);
+
+    const votes = [
+      { user_id: "u1", display_name: "A", handle: "a", avatar_url: null, department: "tech", slots: ["2026-12-16T08:00"] },
+      { user_id: "u2", display_name: "B", handle: "b", avatar_url: null, department: null, slots: ["2026-12-16T09:00"] },
+    ];
+    const invites = [{ user_id: "u2", department: "media" }];
+    expect(filterMeetVotes(votes, invites, { department: "tech", userIds: [] }).map((v) => v.user_id)).toEqual(["u1"]);
+    expect(filterMeetVotes(votes, invites, { department: "media", userIds: [] }).map((v) => v.user_id)).toEqual(["u2"]);
+    expect(filterMeetVotes(votes, invites, { department: null, userIds: ["u2"] }).map((v) => v.user_id)).toEqual(["u2"]);
+  });
+
+  it("supports exam/busy room creation, 0-slot response, and PATCH room_kind update", async () => {
+    const fetchFn: ApiFetch = async <T,>(path: string, init?: RequestInit) =>
+      mockMeetFetch(init?.method ?? "GET", path, init, memberMe) as T;
+    const api = createMeetApi(fetchFn);
+
+    const examRoom = await api.createRoom({
+      title: "Lịch thi cuối kỳ",
+      room_kind: "exam",
+      mode: "week",
+      dates: ["2026-12-16", "2026-12-17"],
+      start_minute: 480,
+      end_minute: 660,
+      slot_minutes: 60,
+      duration_minutes: 60,
+      voting_deadline: new Date(Date.now() + 86400000).toISOString(),
+    });
+    expect(examRoom.room_kind).toBe("exam");
+    expect(examRoom.auto_finalize).toBe(false);
+
+    // Submitting 0 slots in an exam room still counts as responded
+    const respondedZero = await api.putAvailability(examRoom.slug, []);
+    expect(respondedZero.has_voted).toBe(true);
+    expect(respondedZero.voter_count).toBe(1);
+    expect(respondedZero.top_windows[0]?.available_count).toBe(1);
+
+    // Creator can switch room_kind to busy and toggle auto_finalize
+    const updated = await api.updateRoom(examRoom.slug, { room_kind: "busy", auto_finalize: true });
+    expect(updated.room_kind).toBe("busy");
+    expect(updated.auto_finalize).toBe(true);
   });
 });
