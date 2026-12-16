@@ -41,46 +41,46 @@ const KIND_COPY: Record<MeetRoomKind, KindCopy> = {
   availability: {
     isBusy: false,
     saveLabel: "Lưu lịch rảnh",
-    hint: "Nhấn hoặc kéo để tô khung giờ rảnh. Nhấn vào ngày hoặc giờ để chọn nhanh.",
-    selectedCell: "bg-accent/85 hover:bg-accent",
+    hint: "Kéo để tô khung giờ rảnh · Nhấn ngày hoặc giờ để chọn nhanh.",
+    selectedCell: "bg-accent/90 hover:bg-accent",
     inspectCountSuffix: "người rảnh",
     markedHeading: "Ai rảnh",
     unmarkedLabel: "người chưa rảnh",
     emptyInspect: "Chưa có ai chọn khung này.",
-    inspectPrompt: "Di chuột hoặc chạm vào một ô trên bảng Lịch chung để xem danh sách người rảnh.",
+    inspectPrompt: "Di chuột hoặc chạm vào một ô trên Lịch chung để xem chi tiết.",
     legendSteps: ["bg-emerald-500/30", "bg-emerald-500/60", "bg-emerald-500/85"],
     countBadgeText: "text-emerald-400",
   },
   exam: {
     isBusy: true,
     saveLabel: "Lưu lịch thi",
-    hint: "Nhấn hoặc kéo để tô khung giờ có lịch thi (nếu không có lịch thi, vẫn bấm Lưu với 0 ô).",
-    selectedCell: "bg-amber-400/85 hover:bg-amber-300",
+    hint: "Kéo để tô giờ thi · Không có lịch thi vẫn bấm Lưu (0 ô) để xác nhận trống.",
+    selectedCell: "bg-amber-400/90 hover:bg-amber-300",
     inspectCountSuffix: "người có lịch thi",
     markedHeading: "Ai có lịch thi",
     unmarkedLabel: "người không có lịch thi",
     emptyInspect: "Không có ai có lịch thi ở khung này.",
-    inspectPrompt: "Di chuột hoặc chạm vào một ô trên bảng Lịch chung để xem ai có lịch thi.",
+    inspectPrompt: "Di chuột hoặc chạm vào một ô trên Lịch chung để xem ai có lịch thi.",
     legendSteps: ["bg-amber-500/30", "bg-orange-500/60", "bg-rose-500/85"],
     countBadgeText: "text-[var(--warning)]",
   },
   busy: {
     isBusy: true,
     saveLabel: "Lưu lịch bận",
-    hint: "Nhấn hoặc kéo để tô khung giờ bận cố định (nếu trống hoàn toàn, vẫn bấm Lưu với 0 ô).",
-    selectedCell: "bg-amber-400/85 hover:bg-amber-300",
+    hint: "Kéo để tô giờ bận · Trống hoàn toàn vẫn bấm Lưu (0 ô) để xác nhận.",
+    selectedCell: "bg-amber-400/90 hover:bg-amber-300",
     inspectCountSuffix: "người đang bận",
     markedHeading: "Ai đang bận",
     unmarkedLabel: "người đang trống",
     emptyInspect: "Không có ai bận ở khung này.",
-    inspectPrompt: "Di chuột hoặc chạm vào một ô trên bảng Lịch chung để xem ai đang bận.",
+    inspectPrompt: "Di chuột hoặc chạm vào một ô trên Lịch chung để xem ai đang bận.",
     legendSteps: ["bg-amber-500/30", "bg-orange-500/60", "bg-rose-500/85"],
     countBadgeText: "text-[var(--warning)]",
   },
 };
 
 function heatStyle(count: number, maxCount: number, isBusy: boolean): string {
-  if (count <= 0 || maxCount <= 0) return "bg-raised/40 hover:bg-raised";
+  if (count <= 0 || maxCount <= 0) return "bg-bg/45 hover:bg-surface-hover";
   const ratio = count / maxCount;
   if (isBusy) {
     if (ratio >= 0.85) return "bg-rose-500/85 text-fg hover:bg-rose-500";
@@ -88,7 +88,7 @@ function heatStyle(count: number, maxCount: number, isBusy: boolean): string {
     if (ratio >= 0.35) return "bg-amber-500/40 text-fg hover:bg-amber-500/55";
     return "bg-amber-500/20 text-fg hover:bg-amber-500/35";
   }
-  if (ratio >= 0.85) return "bg-emerald-500/85 text-bg hover:bg-emerald-400";
+  if (ratio >= 0.85) return "bg-emerald-500/85 text-bg font-medium hover:bg-emerald-400";
   if (ratio >= 0.6) return "bg-emerald-500/60 text-fg hover:bg-emerald-500/75";
   if (ratio >= 0.35) return "bg-emerald-500/35 text-fg hover:bg-emerald-500/50";
   return "bg-emerald-500/20 text-fg hover:bg-emerald-500/30";
@@ -99,7 +99,7 @@ function formatPageRangeLabel(pageDates: readonly string[]): string {
   const first = formatDateHeader(pageDates[0]!, "vi").dayMonth;
   if (pageDates.length === 1) return first;
   const last = formatDateHeader(pageDates[pageDates.length - 1]!, "vi").dayMonth;
-  return `${first} – ${last}`;
+  return `${first}–${last}`;
 }
 
 export function AvailabilityGrid({
@@ -345,7 +345,7 @@ export function AvailabilityGrid({
     );
   };
 
-  const slotRowHeight = slotMinutes === 60 ? "h-6" : "h-5";
+  const slotRowHeight = slotMinutes === 60 ? "h-7" : "h-5";
   const tableWidthClass =
     visibleDates.length <= 1
       ? "w-full max-w-[260px]"
@@ -367,28 +367,32 @@ export function AvailabilityGrid({
             ? "Bảng chọn lịch thi"
             : "Bảng chọn lịch bận"
       }
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-4"
     >
-      {/* Shared Week Pagination Bar for rooms with > 7 dates */}
+      {/* Quiet Week Switcher Strip (only when > 7 dates) */}
       {hasMultiplePages && (
         <div
           aria-label="Điều hướng tuần"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5"
+          className="flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex flex-wrap items-center gap-1.5">
             {!viewAllDates && (
-              <Button
-                variant="secondary"
-                size="s"
+              <button
+                type="button"
                 disabled={safePageIndex === 0}
                 onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
                 aria-label="Tuần trước"
+                className="inline-flex size-8 items-center justify-center rounded-lg border border-line-subtle bg-surface text-xs text-soft transition-colors hover:border-line hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
               >
                 ←
-              </Button>
+              </button>
             )}
 
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chọn tuần">
+            <div
+              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-line-subtle bg-surface p-1"
+              role="group"
+              aria-label="Chọn tuần"
+            >
               {pages.map((pageDates, idx) => {
                 const active = !viewAllDates && idx === safePageIndex;
                 const count = pageSelectedCounts[idx] ?? 0;
@@ -401,20 +405,20 @@ export function AvailabilityGrid({
                       setViewAllDates(false);
                       setPageIndex(idx);
                     }}
-                    className={`type-micro inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${
                       active
-                        ? "border-accent bg-accent/15 text-accent"
-                        : "border-line-subtle bg-raised text-soft hover:border-line hover:text-fg"
+                        ? "bg-surface-selected font-medium text-fg ring-1 ring-inset ring-line"
+                        : "text-dim hover:text-soft"
                     }`}
                   >
                     <span>Tuần {idx + 1}</span>
-                    <span className="text-dim">({formatPageRangeLabel(pageDates)})</span>
+                    <span className="text-[11px] opacity-75">{formatPageRangeLabel(pageDates)}</span>
                     {count > 0 && (
                       <span
-                        className={`rounded-full px-1.5 py-0.25 text-[10px] font-semibold ${
+                        className={`rounded-full px-1.5 text-[10px] font-semibold ${
                           copy.isBusy
                             ? "bg-[var(--warning-bg)] text-[var(--warning)]"
-                            : "bg-accent/20 text-accent"
+                            : "bg-accent/15 text-accent"
                         }`}
                       >
                         {count}
@@ -426,39 +430,43 @@ export function AvailabilityGrid({
             </div>
 
             {!viewAllDates && (
-              <Button
-                variant="secondary"
-                size="s"
+              <button
+                type="button"
                 disabled={safePageIndex >= pages.length - 1}
                 onClick={() => setPageIndex((i) => Math.min(pages.length - 1, i + 1))}
                 aria-label="Tuần sau"
+                className="inline-flex size-8 items-center justify-center rounded-lg border border-line-subtle bg-surface text-xs text-soft transition-colors hover:border-line hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
               >
                 →
-              </Button>
+              </button>
             )}
           </div>
 
           <button
             type="button"
             onClick={() => setViewAllDates((prev) => !prev)}
-            className="type-micro shrink-0 rounded-md border border-line-subtle bg-raised px-2.5 py-1 text-soft transition-colors hover:border-line hover:text-fg"
+            className="text-xs text-dim underline-offset-4 transition-colors hover:text-fg hover:underline"
           >
-            {viewAllDates ? "Xem theo tuần (7 ngày)" : `Xem tất cả (${dates.length} ngày)`}
+            {viewAllDates ? "Thu gọn theo tuần" : `Xem cả ${dates.length} ngày`}
           </button>
         </div>
       )}
 
       {/* Mobile Tab Switcher */}
-      <div className="flex flex-nowrap items-center gap-2 lg:hidden" role="tablist" aria-label="Chế độ xem lưới">
+      <div
+        className="inline-flex w-fit items-center gap-1 rounded-lg border border-line-subtle bg-surface p-1 lg:hidden"
+        role="tablist"
+        aria-label="Chế độ xem lưới"
+      >
         <button
           type="button"
           role="tab"
           aria-selected={mobileTab === "mine"}
           onClick={() => setMobileTab("mine")}
-          className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 ${
+          className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
             mobileTab === "mine"
-              ? "border-accent bg-accent/15 text-accent"
-              : "border-line bg-surface text-soft"
+              ? "bg-surface-selected text-fg ring-1 ring-inset ring-line"
+              : "text-dim hover:text-soft"
           }`}
         >
           Lịch của bạn
@@ -468,37 +476,45 @@ export function AvailabilityGrid({
           role="tab"
           aria-selected={mobileTab === "group"}
           onClick={() => setMobileTab("group")}
-          className={`type-micro shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 ${
+          className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
             mobileTab === "group"
-              ? "border-accent bg-accent/15 text-accent"
-              : "border-line bg-surface text-soft"
+              ? "bg-surface-selected text-fg ring-1 ring-inset ring-line"
+              : "text-dim hover:text-soft"
           }`}
         >
-          Lịch chung
+          Lịch chung ({totalVoters})
         </button>
       </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Main Split Workspace */}
+      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Left: My Schedule */}
         <div
-          className={`flex min-w-0 max-w-full flex-col gap-2.5 overflow-hidden rounded-xl border border-line bg-surface p-3.5 ${
+          className={`flex min-w-0 max-w-full flex-col gap-3 overflow-hidden rounded-2xl border border-line-subtle bg-surface p-4 sm:p-5 ${
             mobileTab === "mine" ? "flex" : "hidden lg:flex"
           }`}
         >
-          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+          <div className="flex min-h-[36px] flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-baseline gap-2">
-              <h2 className="type-h3 truncate text-fg">Chọn lịch của bạn</h2>
-              {disabled && <span className="type-micro shrink-0 text-dim">(chỉ xem)</span>}
+              <h2 className="type-h3 truncate text-fg">Lịch của bạn</h2>
+              {disabled ? (
+                <span className="text-xs text-dim">Chỉ xem</span>
+              ) : (
+                <span className="text-xs tabular-nums text-dim">{selectedSlots.size} ô</span>
+              )}
             </div>
+
             {!hideSaveBar && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="type-micro whitespace-nowrap text-soft">
-                  <strong className="text-fg">{selectedSlots.size}</strong> ô
-                </span>
+              <div className="flex shrink-0 items-center gap-2">
                 {!disabled && selectedSlots.size > 0 && (
-                  <Button variant="ghost" size="s" onClick={onClear} disabled={saving} className="px-2">
-                    Xoá
-                  </Button>
+                  <button
+                    type="button"
+                    onClick={onClear}
+                    disabled={saving}
+                    className="text-xs text-dim transition-colors hover:text-danger disabled:opacity-50"
+                  >
+                    Xoá hết
+                  </button>
                 )}
                 <Button
                   variant="primary"
@@ -514,30 +530,34 @@ export function AvailabilityGrid({
             )}
           </div>
 
-          {/* Quick-Select Toolbar */}
+          {/* Slim Quick-Select Row */}
           {!disabled && (availablePeriods.length > 0 || canCopyToNextWeek) && (
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="Chọn nhanh khung giờ">
-              <span className="type-micro text-dim">Chọn nhanh:</span>
-              {availablePeriods.map((period) => (
-                <button
-                  key={period.key}
-                  type="button"
-                  onClick={() =>
-                    onChangeSelected(
-                      togglePeriodSlots(
-                        selectedSlots,
-                        visibleDates,
-                        timeRows,
-                        period.startMinute,
-                        period.endMinute,
-                      ),
-                    )
-                  }
-                  className="type-micro rounded-md border border-line-subtle bg-raised px-2 py-0.5 text-soft transition-colors hover:border-line hover:text-fg"
-                >
-                  {period.label}
-                </button>
-              ))}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-y border-line-subtle py-2"
+              aria-label="Chọn nhanh khung giờ"
+            >
+              <div className="flex flex-wrap items-center gap-1">
+                {availablePeriods.map((period) => (
+                  <button
+                    key={period.key}
+                    type="button"
+                    onClick={() =>
+                      onChangeSelected(
+                        togglePeriodSlots(
+                          selectedSlots,
+                          visibleDates,
+                          timeRows,
+                          period.startMinute,
+                          period.endMinute,
+                        ),
+                      )
+                    }
+                    className="rounded-md px-2.5 py-1 text-xs text-soft transition-colors hover:bg-surface-hover hover:text-fg"
+                  >
+                    {period.label}
+                  </button>
+                ))}
+              </div>
               {canCopyToNextWeek && (
                 <button
                   type="button"
@@ -549,9 +569,9 @@ export function AvailabilityGrid({
                     );
                     setPageIndex(safePageIndex + 1);
                   }}
-                  className="type-micro ml-auto rounded-md border border-line-subtle bg-raised px-2 py-0.5 text-soft transition-colors hover:border-accent hover:text-accent"
+                  className="text-xs text-soft transition-colors hover:text-accent"
                 >
-                  Copy sang tuần sau →
+                  Copy → tuần sau
                 </button>
               )}
             </div>
@@ -565,17 +585,17 @@ export function AvailabilityGrid({
             <table className={`${tableWidthClass} border-collapse select-none`}>
               <thead>
                 <tr>
-                  <th className="sticky left-0 z-20 w-12 border-r border-line bg-surface pb-1.5 pr-1.5 text-right text-[11px] font-normal leading-none text-dim">
+                  <th className="sticky left-0 z-20 w-12 border-r border-line-subtle bg-surface pb-2 pr-2 text-right text-[11px] font-normal leading-none text-dim">
                     Giờ
                   </th>
                   {visibleDates.map((d) => {
                     const h = formatDateHeader(d, "vi");
                     return (
-                      <th key={d} className="min-w-[56px] pb-1.5 text-center font-normal">
+                      <th key={d} className="min-w-[54px] pb-2 text-center font-normal">
                         {disabled ? (
-                          <div>
+                          <div className="py-0.5">
                             <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
-                            <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
+                            <div className="text-xs font-medium leading-tight text-fg">{h.dayMonth}</div>
                           </div>
                         ) : (
                           <button
@@ -583,10 +603,10 @@ export function AvailabilityGrid({
                             onClick={() => onChangeSelected(toggleDateSlots(selectedSlots, d, timeRows))}
                             title={`Chọn / bỏ cả ngày ${h.weekday} ${h.dayMonth}`}
                             aria-label={`Chọn nhanh cả ngày ${h.weekday} ${h.dayMonth}`}
-                            className="w-full rounded-sm py-0.5 transition-colors hover:bg-raised"
+                            className="w-full rounded-md py-0.5 transition-colors hover:bg-surface-hover"
                           >
                             <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
-                            <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
+                            <div className="text-xs font-medium leading-tight text-fg">{h.dayMonth}</div>
                           </button>
                         )}
                       </th>
@@ -601,7 +621,7 @@ export function AvailabilityGrid({
                   return (
                     <tr key={minute}>
                       <td
-                        className={`sticky left-0 z-10 border-r border-line bg-surface pr-1.5 text-right align-top text-[11px] leading-none ${
+                        className={`sticky left-0 z-10 border-r border-line-subtle bg-surface pr-2 text-right align-top text-[11px] tabular-nums leading-none ${
                           isHour ? "text-soft" : "text-dim/50"
                         }`}
                       >
@@ -625,8 +645,8 @@ export function AvailabilityGrid({
                         return (
                           <td
                             key={key}
-                            className={`border-x border-line-subtle p-0 ${
-                              isHour ? "border-t border-t-line" : "border-t border-t-line-subtle/50"
+                            className={`border-x border-line-subtle/60 p-0 ${
+                              isHour ? "border-t border-t-line" : "border-t border-t-line-subtle/40"
                             }`}
                           >
                             <button
@@ -644,7 +664,7 @@ export function AvailabilityGrid({
                               }}
                               className={`block ${slotRowHeight} w-full transition-colors ${
                                 disabled ? "cursor-not-allowed" : "cursor-pointer touch-none"
-                              } ${active ? copy.selectedCell : "bg-raised/40 hover:bg-raised"}`}
+                              } ${active ? copy.selectedCell : "bg-bg/45 hover:bg-surface-hover"}`}
                             />
                           </td>
                         );
@@ -656,46 +676,49 @@ export function AvailabilityGrid({
             </table>
           </div>
 
-          <p className="type-micro text-dim">
+          <p className="text-xs text-dim">
             {disabled ? "Phòng đã đóng bình chọn — chỉ xem." : copy.hint}
           </p>
         </div>
 
         {/* Right: Group Heatmap */}
         <div
-          className={`flex min-w-0 max-w-full flex-col gap-2.5 overflow-hidden rounded-xl border border-line bg-surface p-3.5 ${
+          className={`flex min-w-0 max-w-full flex-col gap-3 overflow-hidden rounded-2xl border border-line-subtle bg-surface p-4 sm:p-5 ${
             mobileTab === "group" ? "flex" : "hidden lg:flex"
           }`}
         >
-          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+          <div className="flex min-h-[36px] flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-baseline gap-2">
               <h2 className="type-h3 truncate text-fg">Lịch chung</h2>
-              <span className="type-micro shrink-0 text-dim">({totalVoters} đã chọn)</span>
+              <span className="text-xs shrink-0 text-dim">({totalVoters} đã chọn)</span>
             </div>
             {totalVoters === 0 ? (
-              <span className="type-micro shrink-0 text-dim">Chưa có lượt chọn</span>
+              <span className="text-xs shrink-0 text-dim">Chưa có phản hồi</span>
             ) : (
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="type-micro text-dim">0</span>
-                <span className="size-3 rounded-xs border border-line-subtle bg-raised/60" />
-                <span className={`size-3 rounded-xs ${copy.legendSteps[0]}`} />
-                <span className={`size-3 rounded-xs ${copy.legendSteps[1]}`} />
-                <span className={`size-3 rounded-xs ${copy.legendSteps[2]}`} />
-                <span className="type-micro text-dim">{Math.max(maxCount, totalVoters)}</span>
+                <span className="text-[11px] tabular-nums text-dim">0</span>
+                <span className="size-2.5 rounded-xs border border-line-subtle bg-bg/60" />
+                <span className={`size-2.5 rounded-xs ${copy.legendSteps[0]}`} />
+                <span className={`size-2.5 rounded-xs ${copy.legendSteps[1]}`} />
+                <span className={`size-2.5 rounded-xs ${copy.legendSteps[2]}`} />
+                <span className="text-[11px] tabular-nums text-dim">{Math.max(maxCount, totalVoters)}</span>
               </div>
             )}
           </div>
 
-          {/* Filter Bar by Department / Member */}
+          {/* Slim Filter Row (only when departments or multiple people exist) */}
           {(availableDepartments.length > 0 || availablePeople.length > 1) && (
-            <div className="flex flex-col gap-1.5" aria-label="Bộ lọc lịch chung">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className="flex flex-col gap-2 border-y border-line-subtle py-2"
+              aria-label="Bộ lọc lịch chung"
+            >
+              <div className="flex flex-wrap items-center gap-2">
                 {availableDepartments.length > 0 && (
                   <select
                     aria-label="Lọc theo ban"
                     value={selectedDept ?? ""}
                     onChange={(e) => setSelectedDept(e.target.value ? e.target.value : null)}
-                    className="type-micro rounded-md border border-line-subtle bg-raised px-2 py-1 text-fg focus:border-accent focus:outline-none"
+                    className="rounded-md border border-line-subtle bg-bg/60 px-2.5 py-1 text-xs text-fg focus:border-accent focus:outline-none"
                   >
                     <option value="">Tất cả ban</option>
                     {availableDepartments.map((dept) => (
@@ -711,10 +734,10 @@ export function AvailabilityGrid({
                     type="button"
                     aria-expanded={memberFilterOpen}
                     onClick={() => setMemberFilterOpen((prev) => !prev)}
-                    className={`type-micro inline-flex items-center gap-1 rounded-md border px-2 py-1 transition-colors ${
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs transition-colors ${
                       selectedUserIds.length > 0
-                        ? "border-accent bg-accent/15 text-accent"
-                        : "border-line-subtle bg-raised text-soft hover:border-line hover:text-fg"
+                        ? "border-accent/60 bg-accent/10 text-accent"
+                        : "border-line-subtle bg-bg/60 text-soft hover:border-line hover:text-fg"
                     }`}
                   >
                     <span>
@@ -736,15 +759,15 @@ export function AvailabilityGrid({
                       setSelectedDept(null);
                       setSelectedUserIds([]);
                     }}
-                    className="type-micro ml-auto text-dim underline-offset-2 hover:text-accent hover:underline"
+                    className="ml-auto text-xs text-dim transition-colors hover:text-fg"
                   >
-                    Xoá bộ lọc
+                    Xoá lọc
                   </button>
                 )}
               </div>
 
               {memberFilterOpen && (
-                <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto rounded-md border border-line-subtle bg-raised/60 p-2">
+                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pt-1">
                   {availablePeople.map((person) => {
                     const active = selectedUserIds.includes(person.user_id);
                     return (
@@ -753,10 +776,10 @@ export function AvailabilityGrid({
                         type="button"
                         aria-pressed={active}
                         onClick={() => toggleUserFilter(person.user_id)}
-                        className={`type-micro rounded-full border px-2 py-0.5 transition-colors ${
+                        className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
                           active
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-line-subtle bg-surface text-soft hover:border-line hover:text-fg"
+                            ? "border-accent/60 bg-accent/15 text-accent"
+                            : "border-line-subtle bg-bg/50 text-soft hover:border-line hover:text-fg"
                         }`}
                       >
                         {person.label}
@@ -776,16 +799,16 @@ export function AvailabilityGrid({
             <table className={`${tableWidthClass} border-collapse select-none`}>
               <thead>
                 <tr>
-                  <th className="sticky left-0 z-20 w-12 border-r border-line bg-surface pb-1.5 pr-1.5 text-right text-[11px] font-normal leading-none text-dim">
+                  <th className="sticky left-0 z-20 w-12 border-r border-line-subtle bg-surface pb-2 pr-2 text-right text-[11px] font-normal leading-none text-dim">
                     Giờ
                   </th>
                   {visibleDates.map((d) => {
                     const h = formatDateHeader(d, "vi");
                     return (
-                      <th key={d} className="min-w-[56px] pb-1.5 text-center font-normal">
+                      <th key={d} className="min-w-[54px] pb-2 text-center font-normal">
                         <div className="py-0.5">
                           <div className="text-[11px] leading-tight text-dim">{h.weekday}</div>
-                          <div className="type-label-s leading-tight text-fg">{h.dayMonth}</div>
+                          <div className="text-xs font-medium leading-tight text-fg">{h.dayMonth}</div>
                         </div>
                       </th>
                     );
@@ -798,7 +821,7 @@ export function AvailabilityGrid({
                   return (
                     <tr key={minute}>
                       <td
-                        className={`sticky left-0 z-10 border-r border-line bg-surface pr-1.5 text-right align-top text-[11px] leading-none ${
+                        className={`sticky left-0 z-10 border-r border-line-subtle bg-surface pr-2 text-right align-top text-[11px] tabular-nums leading-none ${
                           isHour ? "text-soft" : "text-dim/50"
                         }`}
                       >
@@ -811,8 +834,8 @@ export function AvailabilityGrid({
                         return (
                           <td
                             key={key}
-                            className={`border-x border-line-subtle p-0 ${
-                              isHour ? "border-t border-t-line" : "border-t border-t-line-subtle/50"
+                            className={`border-x border-line-subtle/60 p-0 ${
+                              isHour ? "border-t border-t-line" : "border-t border-t-line-subtle/40"
                             }`}
                           >
                             <button
@@ -821,7 +844,7 @@ export function AvailabilityGrid({
                               onMouseEnter={() => handleInspectSlot(key)}
                               onFocus={() => handleInspectSlot(key)}
                               onClick={() => handleInspectSlot(key)}
-                              className={`flex ${slotRowHeight} w-full items-center justify-center text-[11px] leading-none transition-colors ${heatStyle(
+                              className={`flex ${slotRowHeight} w-full items-center justify-center text-[11px] tabular-nums leading-none transition-colors ${heatStyle(
                                 voters.length,
                                 Math.max(maxCount, totalVoters),
                                 copy.isBusy,
@@ -839,34 +862,35 @@ export function AvailabilityGrid({
             </table>
           </div>
 
-          <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-line-subtle bg-raised/60 p-2.5">
+          {/* Slot Inspect Panel */}
+          <div className="min-w-0 max-w-full overflow-hidden rounded-xl border border-line-subtle bg-bg/50 p-3">
             {inspectedSlot ? (
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-2.5">
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                  <p className="type-label-s min-w-0 truncate text-fg">
+                  <p className="min-w-0 truncate text-xs font-medium text-fg">
                     {formatSlotRange(inspectedSlot, slotMinutes)}
                   </p>
-                  <span className={`type-micro shrink-0 ${copy.countBadgeText}`}>
+                  <span className={`shrink-0 text-xs font-medium tabular-nums ${copy.countBadgeText}`}>
                     {inspectedVoters.length}/{Math.max(totalVoters, inspectedVoters.length)} {copy.inspectCountSuffix}
                   </span>
                 </div>
 
                 {totalVoters === 0 && inspectedUnavailable.length === 0 ? (
-                  <p className="type-micro text-dim">Chưa có ai bình chọn khung giờ này.</p>
+                  <p className="text-xs text-dim">Chưa có ai bình chọn khung giờ này.</p>
                 ) : (
                   <div className="flex min-w-0 flex-col gap-2">
                     <div className="flex min-w-0 flex-col gap-1.5">
-                      <p className={`type-micro ${copy.isBusy ? "text-[var(--warning)]" : "text-success"}`}>
+                      <p className={`text-xs font-medium ${copy.isBusy ? "text-[var(--warning)]" : "text-success"}`}>
                         {copy.markedHeading} ({inspectedVoters.length})
                       </p>
                       {inspectedVoters.length === 0 ? (
-                        <p className="type-micro text-dim">{copy.emptyInspect}</p>
+                        <p className="text-xs text-dim">{copy.emptyInspect}</p>
                       ) : (
                         <ul className="flex min-w-0 flex-wrap gap-1.5">
                           {inspectedVoters.map((v) => (
                             <li
                               key={v.user_id}
-                              className="type-micro inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-line-subtle bg-surface py-0.5 pr-2 pl-0.5 text-fg"
+                              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line-subtle bg-surface py-0.5 pr-2.5 pl-1 text-xs text-fg"
                             >
                               <Avatar name={v.display_name ?? v.handle} src={v.avatar_url} size={18} />
                               <span className="min-w-0 truncate">
@@ -879,12 +903,12 @@ export function AvailabilityGrid({
                     </div>
 
                     {inspectedUnavailable.length > 0 && (
-                      <div className="flex min-w-0 flex-col gap-1.5 border-t border-line-subtle/60 pt-2">
+                      <div className="flex min-w-0 flex-col gap-1.5 border-t border-line-subtle pt-2">
                         <button
                           type="button"
                           aria-expanded={showUnavailable}
                           onClick={() => setShowUnavailable((prev) => !prev)}
-                          className="type-micro inline-flex w-fit items-center gap-1 text-dim transition-colors hover:text-soft"
+                          className="inline-flex w-fit items-center gap-1 text-xs text-dim transition-colors hover:text-soft"
                         >
                           <ChevronDownIcon
                             size={13}
@@ -902,7 +926,7 @@ export function AvailabilityGrid({
                             {inspectedUnavailable.map((u) => (
                               <li
                                 key={u.user_id}
-                                className="type-micro inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-line-subtle bg-surface/60 py-0.5 pr-2 pl-0.5 text-soft opacity-80"
+                                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line-subtle bg-surface/60 py-0.5 pr-2.5 pl-1 text-xs text-soft opacity-80"
                               >
                                 <Avatar name={u.display_name ?? u.handle} src={u.avatar_url} size={18} />
                                 <span className="min-w-0 truncate">
@@ -919,7 +943,7 @@ export function AvailabilityGrid({
                 )}
               </div>
             ) : (
-              <p className="type-micro text-dim">{copy.inspectPrompt}</p>
+              <p className="text-xs text-dim">{copy.inspectPrompt}</p>
             )}
           </div>
         </div>

@@ -372,26 +372,88 @@ function MeetRoomContent({ slug }: { slug: string }) {
       : room.voter_count;
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-4">
-      {/* Compact Room Header & Actions */}
-      <section aria-label="Thông tin phòng họp" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link
-            href="/meet"
-            className="type-micro inline-flex items-center gap-1.5 text-soft transition-colors hover:text-accent"
-          >
-            <ArrowLeftIcon size={14} />
-            Tất cả phòng hẹn lịch
-          </Link>
+    <div className="flex min-w-0 max-w-full flex-col gap-5">
+      {/* Quiet Back Breadcrumb above Header */}
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/meet"
+          className="inline-flex items-center gap-1.5 text-xs text-dim transition-colors hover:text-fg"
+        >
+          <ArrowLeftIcon size={14} />
+          Tất cả phòng hẹn lịch
+        </Link>
+      </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+      {/* Clean Room Header: Clear Title + Quiet Metadata + Single Action Group */}
+      <section
+        aria-label="Thông tin phòng họp"
+        className="flex flex-col gap-4 rounded-2xl border border-line-subtle bg-surface p-5"
+      >
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  room.status === "finalized"
+                    ? "bg-success/15 text-success"
+                    : deadlinePassed
+                      ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
+                      : "bg-accent/15 text-accent"
+                }`}
+              >
+                {room.status === "finalized"
+                  ? "Đã chốt"
+                  : deadlinePassed
+                    ? "Hết hạn chọn"
+                    : "Đang mở"}
+              </span>
+              <span
+                className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${kindMeta.badgeClass}`}
+              >
+                {kindMeta.label}
+              </span>
+            </div>
+
+            <h1 className="type-h2 text-fg">{room.title}</h1>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dim">
+              <span>
+                {MODE_LABELS[room.mode]} · {room.duration_minutes} phút
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <ClockIcon size={13} />
+                Hạn {formatDeadline(room.voting_deadline, room.timezone)}
+                {deadlinePassed && room.status === "open" ? " (hết hạn)" : ""}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <UsersIcon size={13} />
+                {room.voter_count} đã chọn
+                {room.invite_count > 0
+                  ? ` · ${room.invite_count} được mời`
+                  : room.is_club_visible
+                    ? " · Toàn CLB"
+                    : ""}
+              </span>
+              {room.location && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-soft">{room.location}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Calm Secondary Actions (no competing yellow primary CTA in header) */}
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             <Button variant="secondary" size="s" onClick={handleCopyLink} icon={<CopyIcon size={14} />}>
               {copied ? "Đã copy" : "Copy link"}
             </Button>
             {room.is_creator && room.status === "open" && (
               <>
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   size="s"
                   onClick={() => {
                     setEditKind(room.room_kind);
@@ -401,11 +463,11 @@ function MeetRoomContent({ slug }: { slug: string }) {
                 >
                   Đổi loại lịch
                 </Button>
-                <Button variant="secondary" size="s" onClick={() => setInviteOpen(true)} icon={<UsersIcon size={14} />}>
+                <Button variant="ghost" size="s" onClick={() => setInviteOpen(true)} icon={<UsersIcon size={14} />}>
                   Mời thêm
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="s"
                   onClick={() => {
                     setSelectedWindow(room.top_windows[0] ?? null);
@@ -419,11 +481,12 @@ function MeetRoomContent({ slug }: { slug: string }) {
             )}
             {room.is_creator && (
               <Button
-                variant="danger"
+                variant="ghost"
                 size="s"
                 aria-label="Xoá phòng"
                 onClick={() => setDeleteOpen(true)}
                 icon={<TrashIcon size={14} />}
+                className="text-dim hover:text-danger"
               >
                 Xoá
               </Button>
@@ -431,52 +494,11 @@ function MeetRoomContent({ slug }: { slug: string }) {
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`type-micro inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 ${
-                room.status === "finalized"
-                  ? "bg-success/15 text-success"
-                  : deadlinePassed
-                    ? "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]"
-                    : "bg-accent/15 text-accent"
-              }`}
-            >
-              {room.status === "finalized"
-                ? "Đã chốt"
-                : deadlinePassed
-                  ? "Hết hạn chọn"
-                  : "Đang mở"}
-            </span>
-            <span className={`type-micro inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 ${kindMeta.badgeClass}`}>
-              {kindMeta.label}
-            </span>
-            <h1 className="type-h2 text-fg">{room.title}</h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-dim">
-            <span className="type-micro">
-              {MODE_LABELS[room.mode]} · {room.duration_minutes} phút
-            </span>
-            <span className="type-micro inline-flex items-center gap-1">
-              <ClockIcon size={13} />
-              Hạn {formatDeadline(room.voting_deadline, room.timezone)}
-              {deadlinePassed && room.status === "open" ? " (hết hạn)" : ""}
-            </span>
-            <span className="type-micro inline-flex items-center gap-1">
-              <UsersIcon size={13} />
-              {room.voter_count} đã chọn
-              {room.invite_count > 0
-                ? ` · ${room.invite_count} được mời`
-                : room.is_club_visible
-                  ? " · Mở cho CLB"
-                  : ""}
-            </span>
-            {room.location && <span className="type-micro text-soft">Địa điểm: {room.location}</span>}
-          </div>
-
-          {room.description && <p className="type-body-s whitespace-pre-line text-soft">{room.description}</p>}
-        </div>
+        {room.description && (
+          <p className="type-body-s border-t border-line-subtle pt-3 whitespace-pre-line text-soft">
+            {room.description}
+          </p>
+        )}
       </section>
 
       {actionError && (
@@ -582,14 +604,14 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
           {/* Top Recommended Windows */}
           {room.top_windows.length === 0 ? (
-            <p className="type-micro text-dim">{kindMeta.emptyWindowsHint}</p>
+            <p className="text-xs text-dim">{kindMeta.emptyWindowsHint}</p>
           ) : (
             <section
               aria-label={room.room_kind === "availability" ? "Khung giờ gợi ý tốt nhất" : kindMeta.topWindowsTitle}
-              className="flex min-w-0 max-w-full flex-col gap-2.5 overflow-hidden rounded-xl border border-line bg-surface p-4"
+              className="flex min-w-0 max-w-full flex-col gap-3 overflow-hidden rounded-2xl border border-line-subtle bg-surface p-5"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <SparkleIcon size={15} className="text-accent" />
                   <h2 className="type-h3 text-fg">{kindMeta.topWindowsTitle}</h2>
                 </div>
@@ -606,7 +628,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
                 )}
               </div>
 
-              <ul className="flex flex-col gap-1.5">
+              <ul className="flex flex-col gap-2">
                 {visibleWindows.map((win, idx) => {
                   const winKey = `${win.start_at}-${win.end_at}`;
                   const isExpanded = expandedWindowKey === winKey;
@@ -616,22 +638,22 @@ function MeetRoomContent({ slug }: { slug: string }) {
                   return (
                     <li
                       key={winKey}
-                      className={`flex min-w-0 flex-col rounded-lg border ${
-                        idx === 0 ? "border-accent/60 bg-accent/5" : "border-line-subtle bg-raised/50"
+                      className={`flex min-w-0 flex-col rounded-xl border ${
+                        idx === 0 ? "border-accent/40 bg-accent/5" : "border-line-subtle bg-bg/50"
                       }`}
                     >
-                      <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2">
+                      <div className="flex min-w-0 items-center justify-between gap-2 px-3.5 py-2.5">
                         <button
                           type="button"
                           aria-expanded={isExpanded}
                           onClick={() => setExpandedWindowKey(isExpanded ? null : winKey)}
-                          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-left"
+                          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-left"
                         >
-                          <span className={`type-micro shrink-0 font-semibold ${idx === 0 ? "text-accent" : "text-dim"}`}>
+                          <span className={`shrink-0 text-xs font-semibold tabular-nums ${idx === 0 ? "text-accent" : "text-dim"}`}>
                             #{idx + 1}
                           </span>
-                          <span className="type-label-s min-w-0 truncate text-fg">{timeLabel}</span>
-                          <span className="type-micro shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-success">
+                          <span className="min-w-0 truncate text-sm font-medium text-fg">{timeLabel}</span>
+                          <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium tabular-nums text-success">
                             {win.available_count}/{denom} {kindMeta.windowBadgeSuffix}
                           </span>
                           <ChevronDownIcon
@@ -642,7 +664,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
                         {room.is_creator && room.status === "open" && (
                           <Button
-                            variant={idx === 0 ? "primary" : "secondary"}
+                            variant="secondary"
                             size="s"
                             disabled={finalizing}
                             className="shrink-0"
@@ -657,14 +679,14 @@ function MeetRoomContent({ slug }: { slug: string }) {
                       </div>
 
                       {isExpanded && (
-                        <div className="border-t border-line-subtle/60 px-3 py-2">
+                        <div className="border-t border-line-subtle px-3.5 py-2.5">
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             {win.available_user_ids.map((uid) => {
                               const info = memberById.get(uid);
                               return (
                                 <span
                                   key={uid}
-                                  className="type-micro inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-line-subtle bg-surface py-0.5 pr-2 pl-0.5 text-soft"
+                                  className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line-subtle bg-surface py-0.5 pr-2.5 pl-1 text-xs text-soft"
                                 >
                                   <Avatar name={info?.display_name ?? info?.handle} src={info?.avatar_url} size={18} />
                                   <span className="min-w-0 truncate">
@@ -689,17 +711,17 @@ function MeetRoomContent({ slug }: { slug: string }) {
       {room.invites.length > 0 && (
         <section
           aria-label="Danh sách tham gia"
-          className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-xl border border-line bg-surface"
+          className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-line-subtle bg-surface"
         >
           <button
             type="button"
             aria-expanded={showInvites}
             onClick={() => setShowInvites((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-raised/40"
+            className="flex w-full items-center justify-between gap-2 px-5 py-3.5 text-left transition-colors hover:bg-surface-hover/50"
           >
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <h2 className="type-h3 text-fg">Thành viên được mời ({room.invites.length})</h2>
-              <span className="type-micro text-dim">· {invitedVotedCount} đã chọn</span>
+              <span className="text-xs text-dim">· {invitedVotedCount} đã chọn</span>
             </div>
             <ChevronDownIcon
               size={16}
@@ -708,19 +730,19 @@ function MeetRoomContent({ slug }: { slug: string }) {
           </button>
 
           {showInvites && (
-            <ul className="flex flex-wrap gap-2 border-t border-line-subtle px-4 py-3">
+            <ul className="flex flex-wrap gap-2 border-t border-line-subtle px-5 py-3.5">
               {room.invites.map((inv) => {
                 const voted = votedIds.has(inv.user_id);
                 return (
                   <li
                     key={inv.user_id}
-                    className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-line-subtle bg-raised px-3 py-1.5"
+                    className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-line-subtle bg-bg/50 px-3 py-1.5"
                   >
                     <Avatar name={inv.display_name ?? inv.handle} src={inv.avatar_url} size={22} />
-                    <span className="type-body-s min-w-0 truncate text-fg">
+                    <span className="min-w-0 truncate text-xs font-medium text-fg">
                       {inv.display_name ?? (inv.handle ? `@${inv.handle}` : "Thành viên")}
                     </span>
-                    <span className={`type-micro shrink-0 ${voted ? "text-success" : "text-dim"}`}>
+                    <span className={`shrink-0 text-xs ${voted ? "text-success" : "text-dim"}`}>
                       {voted ? "✓ Đã chọn" : "Chưa chọn"}
                     </span>
                   </li>
