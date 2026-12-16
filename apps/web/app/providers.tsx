@@ -65,14 +65,15 @@ function hasStoredLogin(): boolean {
  */
 function DeferredPrivyProviders({ children }: { children: ReactNode }) {
   // Both null while hydrating (the server cannot know): the pathname comes from <PathnameReporter>,
-  // the stored login is read once from localStorage.
+  // the stored login and OAuth callback query params are read once on mount.
   const [pathname, setPathname] = useState<string | null>(null);
   const [storedLogin, setStoredLogin] = useState<boolean | null>(null);
+  const [search, setSearch] = useState("");
   const [loginRequested, setLoginRequested] = useState(false);
   const [reported, setReported] = useState<Session | null>(null);
   const [wallet, setWallet] = useState<WalletBackend | null>(null);
 
-  const { guestOnLanding, eager } = privyLoadPlan(pathname ?? "", pathname === null ? null : storedLogin);
+  const { guestOnLanding, eager } = privyLoadPlan(pathname ?? "", pathname === null ? null : storedLogin, search);
   const wantedNow = loginRequested || eager;
   // Once mounted, the SDK stays mounted (navigating back to the landing must not drop the session).
   const [mounted, setMounted] = useState(false);
@@ -82,7 +83,10 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
   // context update that reaches a part of the page still hydrating makes React drop its server
   // HTML and render it again (seen on slow phones as the landing being re-created).
   useEffect(() => {
-    startTransition(() => setStoredLogin(hasStoredLogin()));
+    startTransition(() => {
+      setSearch(window.location.search);
+      setStoredLogin(hasStoredLogin());
+    });
   }, []);
 
   const requestLogin = useCallback(() => setLoginRequested(true), []);
