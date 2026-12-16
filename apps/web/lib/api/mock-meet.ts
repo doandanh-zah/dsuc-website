@@ -445,7 +445,9 @@ export function mockMeetFetch(
   }
 
   const roomMatch = /^\/meet\/rooms\/([^/]+)(\/invites|\/availability|\/finalize)?$/.exec(pathname);
-  if (!roomMatch) return undefined;
+  if (!roomMatch) {
+    throw new ApiError(404, "not_found", `Mock chưa hỗ trợ ${method} ${pathname}.`);
+  }
   const slug = decodeURIComponent(roomMatch[1]);
   const sub = roomMatch[2] ?? "";
   const idx = rooms.findIndex((r) => r.slug === slug);
