@@ -17,7 +17,7 @@ export function Activities({ id }: { id: string }) {
     <section
       id={id}
       aria-labelledby="activities-title"
-      className="flex flex-col items-center gap-6 bg-bg pb-16 md:gap-10 md:pb-[120px]"
+      className="cv-auto flex flex-col items-center gap-6 bg-bg pb-16 md:gap-10 md:pb-[120px]"
     >
       <div className="relative w-full overflow-hidden" style={{ height: "calc(380px + 220 * var(--fluid))" }}>
         <div

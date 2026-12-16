@@ -23,7 +23,7 @@ export function ProjectCover({
       {src ? (
         // Project images live on the image host (any URL), so a plain lazy <img>.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+        <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center" style={{ background: "var(--gradient-project-cover)" }}>
           {size === "card" && <span className="dot-grid opacity-60" />}

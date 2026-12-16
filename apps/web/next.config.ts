@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   experimental: { turbopackFileSystemCacheForDev: process.env.DSUC_TEST_NO_CACHE !== "1" },
   // Repo-wide rules live in the root AGENTS.md; do not let `next dev` write its own copy here.
   agentRules: false,

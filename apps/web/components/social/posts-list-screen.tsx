@@ -125,7 +125,7 @@ export function SocialPostsListScreen() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Tìm tiêu đề hoặc kế hoạch..."
                 aria-label="Tìm bài đăng"
-                className="type-body-s h-9 w-full rounded-md border border-line bg-surface pr-3 pl-9 text-fg outline-none placeholder:text-dim focus-visible:border-accent"
+                className="type-body-s h-9 w-full rounded-md border border-line bg-surface pr-3 pl-9 text-fg outline-none placeholder:text-dim focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
               />
             </div>
           </div>

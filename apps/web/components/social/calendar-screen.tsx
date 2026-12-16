@@ -459,7 +459,7 @@ export function SocialCalendarScreen() {
                 aria-label="Lọc theo kế hoạch"
                 value={planFilter}
                 onChange={(e) => setPlanFilter(e.target.value)}
-                className="type-label-s rounded-md border border-line bg-surface px-3 py-1.5 text-fg outline-none focus-visible:border-accent"
+                className="type-label-s rounded-md border border-line bg-surface px-3 py-1.5 text-fg outline-none focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
               >
                 <option value="all">Tất cả kế hoạch</option>
                 {workspace.plans.map((p) => (

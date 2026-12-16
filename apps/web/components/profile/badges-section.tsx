@@ -43,7 +43,7 @@ function BadgeTile({ badge, copy }: { badge: Badge; copy: ProfileCopy["badges"] 
       >
         {earned && badge.icon_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={badge.icon_url} alt="" className="size-full object-cover" />
+          <img src={badge.icon_url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
         ) : earned ? (
           <Icon size={22} />
         ) : (
