@@ -718,7 +718,7 @@ export function AvailabilityGrid({
                     aria-label="Lọc theo ban"
                     value={selectedDept ?? ""}
                     onChange={(e) => setSelectedDept(e.target.value ? e.target.value : null)}
-                    className="rounded-md border border-line-subtle bg-bg/60 px-2.5 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                    className="rounded-md border border-line-subtle bg-bg/60 px-2.5 py-1 text-xs text-fg outline-none focus-visible:border-accent focus-visible:shadow-[0_0_0_2px_#02040b,0_0_0_4px_var(--yellow)]"
                   >
                     <option value="">Tất cả ban</option>
                     {availableDepartments.map((dept) => (
