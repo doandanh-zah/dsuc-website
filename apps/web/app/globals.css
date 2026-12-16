@@ -416,6 +416,9 @@ select.select-clean::-ms-expand {
   padding: 0.22em 0.05em 0.12em;
   margin: -0.22em 0 -0.12em;
   white-space: nowrap;
+  color: var(--text);
+}
+.chapter-title > .chapter-ghost {
   color: var(--ghost);
 }
 .chapter-title > .text-bright {

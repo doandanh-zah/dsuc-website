@@ -54,10 +54,10 @@ export function Chapters() {
         {copy.items.map((chapter, i) => (
           <article key={chapter.image} data-lit="true" className="chapter mx-auto flex w-full max-w-[640px] flex-col items-center gap-6 md:gap-12">
             <h2 className="type-chapter chapter-title">
-              <span aria-hidden="true" className="text-bright">
+              <span aria-hidden="true" className="chapter-ghost">
                 {chapter.word}
               </span>
-              {chapter.word}
+              <span className="text-bright">{chapter.word}</span>
             </h2>
             <div className="flex w-full flex-col gap-4">
               <div className="relative aspect-[3/2] w-full rounded-lg shadow-glow-blue-s md:aspect-[8/5] md:shadow-glow-blue-m">

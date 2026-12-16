@@ -57,8 +57,9 @@ function hasStoredLogin(): boolean {
 
 /**
  * Loads the login SDK right away on every page except the landing, and on the landing when a
- * stored session means the visitor is probably signed in. A guest on the landing gets it once
- * the page has loaded and the browser is idle, or as soon as they press "Đăng nhập".
+ * stored session means the visitor is probably signed in. A guest on the landing with no stored
+ * session loads the SDK strictly on demand when they press "Đăng nhập", keeping the landing
+ * fast (no ~2 MB auth/wallet bundle or third-party auth cookies on initial visit).
  * Until it reports, a guest on the landing is "ready, signed out" so the button stays usable;
  * everyone else is "not ready yet", exactly as while the SDK starts up.
  */
@@ -67,13 +68,12 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
   // the stored login is read once from localStorage.
   const [pathname, setPathname] = useState<string | null>(null);
   const [storedLogin, setStoredLogin] = useState<boolean | null>(null);
-  const [idle, setIdle] = useState(false);
   const [loginRequested, setLoginRequested] = useState(false);
   const [reported, setReported] = useState<Session | null>(null);
   const [wallet, setWallet] = useState<WalletBackend | null>(null);
 
   const { guestOnLanding, eager } = privyLoadPlan(pathname ?? "", pathname === null ? null : storedLogin);
-  const wantedNow = loginRequested || idle || eager;
+  const wantedNow = loginRequested || eager;
   // Once mounted, the SDK stays mounted (navigating back to the landing must not drop the session).
   const [mounted, setMounted] = useState(false);
   if (wantedNow && !mounted) setMounted(true);
@@ -84,26 +84,6 @@ function DeferredPrivyProviders({ children }: { children: ReactNode }) {
   useEffect(() => {
     startTransition(() => setStoredLogin(hasStoredLogin()));
   }, []);
-
-  useEffect(() => {
-    if (!guestOnLanding || mounted) return;
-    let handle: number | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        handle = window.requestIdleCallback(() => startTransition(() => setIdle(true)), { timeout: 4000 });
-      } else {
-        timer = setTimeout(() => startTransition(() => setIdle(true)), 1500);
-      }
-    };
-    if (document.readyState === "complete") schedule();
-    else window.addEventListener("load", schedule, { once: true });
-    return () => {
-      window.removeEventListener("load", schedule);
-      if (handle !== undefined) window.cancelIdleCallback(handle);
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [guestOnLanding, mounted]);
 
   const requestLogin = useCallback(() => setLoginRequested(true), []);
   const onLoginHandled = useCallback(() => setLoginRequested(false), []);
