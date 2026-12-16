@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { preconnect, prefetchDNS } from "react-dom";
 import { API_URL, SITE_URL } from "@/lib/env";
 import { beVietnamPro, chakraPetch, jetBrainsMono, unbounded } from "./fonts";
 import { SkipLink } from "@/components/site/skip-link";
@@ -54,18 +55,16 @@ function originOf(url: string): string | null {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const apiOrigin = originOf(API_URL);
+  if (apiOrigin) {
+    prefetchDNS(apiOrigin);
+    preconnect(apiOrigin, { crossOrigin: "anonymous" });
+  }
   return (
     <html
       lang="vi"
       data-scroll-behavior="smooth"
       className={`${beVietnamPro.variable} ${unbounded.variable} ${jetBrainsMono.variable} ${chakraPetch.variable} h-full antialiased`}
     >
-      {apiOrigin && (
-        <head>
-          <link rel="dns-prefetch" href={apiOrigin} />
-          <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
-        </head>
-      )}
       <body className="flex min-h-full flex-col">
         <Providers>
           <SkipLink />
