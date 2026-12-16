@@ -5745,6 +5745,40 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/NotFound"
+    patch:
+      tags:
+        - "Meet"
+      operationId: "updateMeetRoom"
+      summary: "Update room kind or auto_finalize setting on an open meeting room (creator only)"
+      parameters:
+        - name: "slug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/MeetRoomUpdateInput"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/MeetRoomDetail"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
     delete:
       tags:
         - "Meet"
@@ -11075,6 +11109,10 @@ components:
           anyOf:
             - type: "string"
             - type: "null"
+        department:
+          anyOf:
+            - type: "string"
+            - type: "null"
         slots:
           type: "array"
           items:
@@ -11088,6 +11126,7 @@ components:
         - "display_name"
         - "handle"
         - "avatar_url"
+        - "department"
         - "slots"
         - "updated_at"
     MeetRoomSummary:
@@ -11109,6 +11148,14 @@ components:
           anyOf:
             - type: "string"
             - type: "null"
+        room_kind:
+          type: "string"
+          enum:
+            - "availability"
+            - "exam"
+            - "busy"
+        auto_finalize:
+          type: "boolean"
         mode:
           type: "string"
           enum:
@@ -11211,6 +11258,8 @@ components:
         - "title"
         - "description"
         - "location"
+        - "room_kind"
+        - "auto_finalize"
         - "mode"
         - "dates"
         - "start_minute"
@@ -11289,6 +11338,15 @@ components:
             - type: "string"
               maxLength: 500
             - type: "null"
+        room_kind:
+          type: "string"
+          enum:
+            - "availability"
+            - "exam"
+            - "busy"
+          default: "availability"
+        auto_finalize:
+          type: "boolean"
         mode:
           type: "string"
           enum:
@@ -11351,6 +11409,18 @@ components:
         - "end_minute"
         - "duration_minutes"
         - "voting_deadline"
+    MeetRoomUpdateInput:
+      type: "object"
+      additionalProperties: false
+      properties:
+        room_kind:
+          type: "string"
+          enum:
+            - "availability"
+            - "exam"
+            - "busy"
+        auto_finalize:
+          type: "boolean"
     MeetInvitesAddInput:
       type: "object"
       additionalProperties: false

@@ -24,6 +24,7 @@ import {
   parseCreateMeetRoom,
   parseFinalizeMeetRoom,
   parsePutAvailability,
+  parseUpdateMeetRoom,
 } from "./features/meet/validation.ts";
 import { createMeetRoom, runMeetTick } from "./features/meet/service.ts";
 
@@ -75,6 +76,38 @@ test("computeTopWindows finds consecutive duration windows and breaks ties by ea
 
   assert.equal(windows[1]!.start_slot, "2026-12-11T19:00");
   assert.equal(windows[1]!.available_count, 2);
+});
+
+test("computeTopWindows in exam/busy mode ranks windows with fewest busy voters including 0-slot responders", () => {
+  const room = {
+    dates: ["2026-12-16"],
+    start_minute: 8 * 60,
+    end_minute: 11 * 60,
+    slot_minutes: 60,
+    duration_minutes: 60,
+    timezone: "Asia/Ho_Chi_Minh",
+    room_kind: "exam" as const,
+  };
+  const votes = [
+    { user_id: "u1", slots: ["2026-12-16T08:00"] }, // exam at 08:00
+    { user_id: "u2", slots: ["2026-12-16T08:00", "2026-12-16T09:00"] }, // exams at 08:00, 09:00
+    { user_id: "u3", slots: [] }, // 0 exams -> free all day
+  ];
+
+  const windows = computeTopWindows(room, votes);
+  assert.equal(windows.length, 3);
+  // 10:00 has 0 exams -> all 3 free
+  assert.equal(windows[0]!.start_slot, "2026-12-16T10:00");
+  assert.equal(windows[0]!.available_count, 3);
+  assert.deepEqual(windows[0]!.available_user_ids, ["u1", "u2", "u3"]);
+  // 09:00 has 1 exam (u2) -> u1 and u3 free
+  assert.equal(windows[1]!.start_slot, "2026-12-16T09:00");
+  assert.equal(windows[1]!.available_count, 2);
+  assert.deepEqual(windows[1]!.available_user_ids, ["u1", "u3"]);
+  // 08:00 has 2 exams (u1, u2) -> only u3 free
+  assert.equal(windows[2]!.start_slot, "2026-12-16T08:00");
+  assert.equal(windows[2]!.available_count, 1);
+  assert.deepEqual(windows[2]!.available_user_ids, ["u3"]);
 });
 
 test("localDateMinuteToUtc converts Asia/Ho_Chi_Minh and UTC accurately", () => {
@@ -167,6 +200,69 @@ test("Meet validation enforces role access, date bounds, slot grid alignment, an
   assert.equal(parsed.slot_minutes, 30);
   assert.equal(parsed.timezone, "Asia/Ho_Chi_Minh");
   assert.equal(parsed.is_club_visible, false);
+  assert.equal(parsed.room_kind, "availability");
+  assert.equal(parsed.auto_finalize, true);
+
+  const examParsed = parseCreateMeetRoom(
+    {
+      title: "Lịch thi cuối kỳ",
+      room_kind: "exam",
+      mode: "month",
+      dates: ["2026-12-16", "2026-12-17"],
+      start_minute: 8 * 60,
+      end_minute: 12 * 60,
+      slot_minutes: 60,
+      duration_minutes: 60,
+      voting_deadline: "2026-12-15T10:00:00.000Z",
+    },
+    now,
+  );
+  assert.equal(examParsed.room_kind, "exam");
+  assert.equal(examParsed.auto_finalize, false);
+
+  const busyParsed = parseCreateMeetRoom(
+    {
+      title: "Lịch bận cố định",
+      room_kind: "busy",
+      auto_finalize: true,
+      mode: "week",
+      dates: ["2026-12-16"],
+      start_minute: 8 * 60,
+      end_minute: 12 * 60,
+      slot_minutes: 60,
+      duration_minutes: 60,
+      voting_deadline: "2026-12-15T10:00:00.000Z",
+    },
+    now,
+  );
+  assert.equal(busyParsed.room_kind, "busy");
+  assert.equal(busyParsed.auto_finalize, true);
+
+  assert.throws(
+    () =>
+      parseCreateMeetRoom(
+        {
+          title: "Bad kind",
+          room_kind: "unknown_kind",
+          mode: "day",
+          dates: ["2026-12-16"],
+          start_minute: 540,
+          end_minute: 600,
+          duration_minutes: 30,
+          voting_deadline: "2026-12-09T10:00:00.000Z",
+        },
+        now,
+      ),
+    (err: unknown) => err instanceof MeetInputError && err.field === "room_kind",
+  );
+
+  assert.deepEqual(parseUpdateMeetRoom({ room_kind: "exam" }), { room_kind: "exam" });
+  assert.deepEqual(parseUpdateMeetRoom({ room_kind: "busy", auto_finalize: false }), {
+    room_kind: "busy",
+    auto_finalize: false,
+  });
+  assert.throws(() => parseUpdateMeetRoom({}), MeetInputError);
+  assert.throws(() => parseUpdateMeetRoom({ room_kind: "invalid" }), MeetInputError);
 
   assert.throws(
     () =>
@@ -355,7 +451,7 @@ test("createMeetRoom and runMeetTick never call db.query while holding a checked
     if (trimmed.includes("pg_try_advisory_lock")) {
       return { rows: [{ ok: true }], rowCount: 1 } as unknown as QueryResult<Row>;
     }
-    if (trimmed.includes("WHERE r.status = 'open' AND r.voting_deadline <= now()")) {
+    if (trimmed.includes("WHERE r.status = 'open' AND r.auto_finalize = true AND r.voting_deadline <= now()")) {
       return {
         rows: [
           {
@@ -364,6 +460,8 @@ test("createMeetRoom and runMeetTick never call db.query while holding a checked
             title: "Sprint Sync",
             description: null,
             location: null,
+            room_kind: "availability",
+            auto_finalize: true,
             mode: "day",
             dates: ["2026-12-10"],
             start_minute: 540,
@@ -424,6 +522,8 @@ test("createMeetRoom and runMeetTick never call db.query while holding a checked
     title: "Sprint Sync",
     description: null,
     location: null,
+    room_kind: "availability",
+    auto_finalize: true,
     mode: "day",
     dates: ["2026-12-10"],
     start_minute: 540,

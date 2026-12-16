@@ -17,6 +17,8 @@ import {
   type CreateMeetRoomInput,
   type FinalizeMeetRoomInput,
   type MeetMode,
+  type MeetRoomKind,
+  type UpdateMeetRoomInput,
 } from "./validation.ts";
 
 const SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -36,6 +38,8 @@ export interface MeetRoomSummaryDto {
   title: string;
   description: string | null;
   location: string | null;
+  room_kind: MeetRoomKind;
+  auto_finalize: boolean;
   mode: MeetMode;
   dates: string[];
   start_minute: number;
@@ -79,6 +83,7 @@ export interface MeetVoteDto {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
+  department: string | null;
   slots: string[];
   updated_at: string;
 }
@@ -106,6 +111,8 @@ interface MeetRoomRow {
   title: string;
   description: string | null;
   location: string | null;
+  room_kind: MeetRoomKind;
+  auto_finalize: boolean;
   mode: MeetMode;
   dates: string[];
   start_minute: number;
@@ -430,7 +437,7 @@ async function sendMeetFinalizedEmails(
 
 async function loadRoomBySlug(db: RouteDatabase, slug: string): Promise<MeetRoomRow | null> {
   const result = await db.query<MeetRoomRow>(
-    `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.mode, r.dates,
+    `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.room_kind, r.auto_finalize, r.mode, r.dates,
             r.start_minute, r.end_minute, r.slot_minutes, r.duration_minutes, r.timezone,
             r.voting_deadline, r.is_club_visible, r.status,
             r.finalized_start_at, r.finalized_end_at, r.finalized_by::text,
@@ -476,10 +483,11 @@ async function buildRoomDetail(
       display_name: string | null;
       handle: string | null;
       avatar_url: string | null;
+      department: string | null;
       slots: string[];
       updated_at: Date | string;
     }>(
-      `SELECT v.user_id::text, u.display_name, u.handle, u.avatar_url,
+      `SELECT v.user_id::text, u.display_name, u.handle, u.avatar_url, u.department,
               v.slots, v.updated_at
        FROM meet_votes v
        JOIN users u ON u.id = v.user_id
@@ -505,10 +513,12 @@ async function buildRoomDetail(
     display_name: row.display_name,
     handle: row.handle,
     avatar_url: row.avatar_url,
+    department: row.department,
     slots: Array.isArray(row.slots) ? row.slots : [],
     updated_at: toIso(row.updated_at)!,
   }));
 
+  const isBusyKind = room.room_kind === "exam" || room.room_kind === "busy";
   const myVote = votes.find((v) => v.user_id === viewerId);
   const mySlots = myVote ? myVote.slots : [];
   const topWindows = computeTopWindows(
@@ -519,6 +529,7 @@ async function buildRoomDetail(
       slot_minutes: room.slot_minutes,
       duration_minutes: room.duration_minutes,
       timezone: room.timezone,
+      room_kind: room.room_kind,
     },
     votes,
   );
@@ -533,6 +544,8 @@ async function buildRoomDetail(
     title: room.title,
     description: room.description,
     location: room.location,
+    room_kind: room.room_kind,
+    auto_finalize: room.auto_finalize,
     mode: room.mode,
     dates: room.dates,
     start_minute: room.start_minute,
@@ -552,8 +565,8 @@ async function buildRoomDetail(
     created_by_avatar_url: room.created_by_avatar_url,
     created_at: toIso(room.created_at)!,
     invite_count: invites.length,
-    voter_count: votes.length,
-    has_voted: mySlots.length > 0,
+    voter_count: isBusyKind ? votes.length : votes.filter((v) => v.slots.length > 0).length,
+    has_voted: isBusyKind ? Boolean(myVote) : mySlots.length > 0,
     is_creator: room.created_by === viewerId,
     is_invited: invites.some((i) => i.user_id === viewerId),
     google_calendar_url: gcalUrl,
@@ -578,7 +591,7 @@ export async function listMeetRooms(
         is_invited: boolean;
       }
     >(
-      `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.mode, r.dates,
+      `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.room_kind, r.auto_finalize, r.mode, r.dates,
               r.start_minute, r.end_minute, r.slot_minutes, r.duration_minutes, r.timezone,
               r.voting_deadline, r.is_club_visible, r.status,
               r.finalized_start_at, r.finalized_end_at, r.finalized_by::text,
@@ -588,8 +601,8 @@ export async function listMeetRooms(
               u.avatar_url AS created_by_avatar_url,
               r.created_at,
               (SELECT count(*)::int FROM meet_invites i WHERE i.room_id = r.id) AS invite_count,
-              (SELECT count(*)::int FROM meet_votes v WHERE v.room_id = r.id AND cardinality(v.slots) > 0) AS voter_count,
-              EXISTS (SELECT 1 FROM meet_votes v WHERE v.room_id = r.id AND v.user_id = $1::uuid AND cardinality(v.slots) > 0) AS has_voted,
+              (SELECT count(*)::int FROM meet_votes v WHERE v.room_id = r.id AND (r.room_kind <> 'availability' OR cardinality(v.slots) > 0)) AS voter_count,
+              EXISTS (SELECT 1 FROM meet_votes v WHERE v.room_id = r.id AND v.user_id = $1::uuid AND (r.room_kind <> 'availability' OR cardinality(v.slots) > 0)) AS has_voted,
               EXISTS (SELECT 1 FROM meet_invites i WHERE i.room_id = r.id AND i.user_id = $1::uuid) AS is_invited
        FROM meet_rooms r
        JOIN users u ON u.id = r.created_by
@@ -612,6 +625,8 @@ export async function listMeetRooms(
       title: room.title,
       description: room.description,
       location: room.location,
+      room_kind: room.room_kind,
+      auto_finalize: room.auto_finalize,
       mode: room.mode,
       dates: room.dates,
       start_minute: room.start_minute,
@@ -672,13 +687,13 @@ export async function createMeetRoom(
       try {
         const res = await client.query<{ id: string }>(
           `INSERT INTO meet_rooms (
-             slug, title, description, location, mode, dates,
+             slug, title, description, location, room_kind, auto_finalize, mode, dates,
              start_minute, end_minute, slot_minutes, duration_minutes,
              timezone, voting_deadline, is_club_visible, status, created_by
            ) VALUES (
-             $1, $2, $3, $4, $5, $6::text[],
-             $7, $8, $9, $10,
-             $11, $12::timestamptz, $13, 'open', $14::uuid
+             $1, $2, $3, $4, $5, $6, $7, $8::text[],
+             $9, $10, $11, $12,
+             $13, $14::timestamptz, $15, 'open', $16::uuid
            )
            RETURNING id::text`,
           [
@@ -686,6 +701,8 @@ export async function createMeetRoom(
             input.title,
             input.description,
             input.location,
+            input.room_kind,
+            input.auto_finalize,
             input.mode,
             input.dates,
             input.start_minute,
@@ -767,6 +784,42 @@ export async function getMeetRoomBySlug(
     throw new MeetInputError(404, "not_found", "Meeting room not found");
   }
   return buildRoomDetail(db, room, account.id);
+}
+
+export async function updateMeetRoom(
+  db: RouteDatabase,
+  account: Account,
+  slug: string,
+  input: UpdateMeetRoomInput,
+): Promise<MeetRoomDetailDto> {
+  const room = await loadRoomBySlug(db, slug);
+  if (!room) {
+    throw new MeetInputError(404, "not_found", "Meeting room not found");
+  }
+  if (room.created_by !== account.id) {
+    throw new MeetInputError(403, "forbidden", "Only the room creator can update this room");
+  }
+  if (room.status !== "open") {
+    throw new MeetInputError(409, "room_finalized", "Cannot update a finalized room");
+  }
+
+  const nextRoomKind = input.room_kind ?? room.room_kind;
+  const nextAutoFinalize = input.auto_finalize ?? room.auto_finalize;
+
+  const updated = await db.query<{ id: string }>(
+    `UPDATE meet_rooms
+     SET room_kind = $2,
+         auto_finalize = $3
+     WHERE id = $1::uuid AND status = 'open'
+     RETURNING id::text`,
+    [room.id, nextRoomKind, nextAutoFinalize],
+  );
+  if (updated.rowCount === 0) {
+    throw new MeetInputError(409, "room_finalized", "Cannot update a finalized room");
+  }
+
+  const reloaded = (await loadRoomBySlug(db, slug))!;
+  return buildRoomDetail(db, reloaded, account.id);
 }
 
 export async function addMeetRoomInvites(
@@ -862,7 +915,7 @@ export async function putMeetAvailability(
 
   const slots = parseSlots(room);
 
-  if (slots.length === 0) {
+  if (slots.length === 0 && room.room_kind === "availability") {
     await db.query(
       "DELETE FROM meet_votes WHERE room_id = $1::uuid AND user_id = $2::uuid",
       [room.id, account.id],
@@ -1021,10 +1074,10 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
       };
     }
 
-    // 1. Auto-finalize open rooms past voting_deadline that have at least one valid window
+    // 1. Auto-finalize open rooms past voting_deadline that have auto_finalize enabled
     const dueRooms = (
       await lockClient.query<MeetRoomRow>(
-        `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.mode, r.dates,
+        `SELECT r.id::text, r.slug, r.title, r.description, r.location, r.room_kind, r.auto_finalize, r.mode, r.dates,
                 r.start_minute, r.end_minute, r.slot_minutes, r.duration_minutes, r.timezone,
                 r.voting_deadline, r.is_club_visible, r.status,
                 r.finalized_start_at, r.finalized_end_at, r.finalized_by::text,
@@ -1034,7 +1087,7 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
                 NULL::text AS created_by_avatar_url,
                 r.created_at
          FROM meet_rooms r
-         WHERE r.status = 'open' AND r.voting_deadline <= now()
+         WHERE r.status = 'open' AND r.auto_finalize = true AND r.voting_deadline <= now()
          ORDER BY r.voting_deadline ASC
          LIMIT 50`,
       )
@@ -1092,7 +1145,8 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
          AND r.voting_deadline + interval '24 hours' <= now()
          AND NOT EXISTS (
            SELECT 1 FROM meet_votes v
-           WHERE v.room_id = r.id AND cardinality(v.slots) > 0
+           WHERE v.room_id = r.id
+             AND (r.room_kind <> 'availability' OR cardinality(v.slots) > 0)
          )`,
     );
     deletedEmptyCount = deletedEmpty.rowCount ?? 0;

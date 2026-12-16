@@ -97,6 +97,7 @@ export function computeTopWindows(
     slot_minutes: number;
     duration_minutes: number;
     timezone: string;
+    room_kind?: "availability" | "exam" | "busy";
   },
   votes: ReadonlyArray<{ user_id: string; slots: readonly string[] }>,
   limit = 10,
@@ -105,9 +106,11 @@ export function computeTopWindows(
   const slotsNeeded = Math.floor(room.duration_minutes / room.slot_minutes);
   if (slotsNeeded < 1) return [];
 
-  const voterSets = votes
-    .filter((v) => v.slots.length > 0)
-    .map((v) => ({ user_id: v.user_id, set: new Set(v.slots) }));
+  const isBusyKind = room.room_kind === "exam" || room.room_kind === "busy";
+  const voterSets = (isBusyKind ? votes : votes.filter((v) => v.slots.length > 0)).map((v) => ({
+    user_id: v.user_id,
+    set: new Set(v.slots),
+  }));
   if (voterSets.length === 0) return [];
 
   const sortedDates = [...new Set(room.dates)].sort();
@@ -128,7 +131,8 @@ export function computeTopWindows(
       for (const voter of voterSets) {
         let allFree = true;
         for (const key of requiredKeys) {
-          if (!voter.set.has(key)) {
+          const marked = voter.set.has(key);
+          if (isBusyKind ? marked : !marked) {
             allFree = false;
             break;
           }
