@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/errors";
 import { API_URL } from "@/lib/env";
 
 export type MeetMode = "day" | "week" | "month";
+export type MeetRoomKind = "availability" | "exam" | "busy";
 export type MeetStatus = "open" | "finalized";
 export type MeetSlotMinutes = 15 | 30 | 60;
 
@@ -40,6 +41,7 @@ export type MeetVote = {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
+  department: string | null;
   slots: string[];
   updated_at: string;
 };
@@ -50,6 +52,8 @@ export type MeetRoomSummary = {
   title: string;
   description: string | null;
   location: string | null;
+  room_kind: MeetRoomKind;
+  auto_finalize: boolean;
   mode: MeetMode;
   dates: string[];
   start_minute: number;
@@ -92,6 +96,8 @@ export type MeetRoomCreateInput = {
   title: string;
   description?: string | null;
   location?: string | null;
+  room_kind?: MeetRoomKind;
+  auto_finalize?: boolean;
   mode: MeetMode;
   dates: string[];
   start_minute: number;
@@ -104,6 +110,11 @@ export type MeetRoomCreateInput = {
   invite_user_ids?: string[];
   invite_department_key?: string | null;
   invite_all_members?: boolean;
+};
+
+export type MeetRoomUpdateInput = {
+  room_kind?: MeetRoomKind;
+  auto_finalize?: boolean;
 };
 
 export type MeetInvitesAddInput = {
@@ -154,6 +165,10 @@ function strArray(v: unknown): string[] {
 
 function isMode(v: unknown): v is MeetMode {
   return v === "day" || v === "week" || v === "month";
+}
+
+function isRoomKind(v: unknown): v is MeetRoomKind {
+  return v === "availability" || v === "exam" || v === "busy";
 }
 
 function isStatus(v: unknown): v is MeetStatus {
@@ -227,6 +242,7 @@ export function parseMeetVote(raw: unknown): MeetVote | null {
     display_name: str(raw.display_name),
     handle: str(raw.handle),
     avatar_url: str(raw.avatar_url),
+    department: str(raw.department),
     slots: strArray(raw.slots),
     updated_at,
   };
@@ -267,6 +283,8 @@ export function parseMeetRoomSummary(raw: unknown): MeetRoomSummary | null {
     title,
     description: str(raw.description),
     location: str(raw.location),
+    room_kind: isRoomKind(raw.room_kind) ? raw.room_kind : "availability",
+    auto_finalize: bool(raw.auto_finalize) ?? true,
     mode: raw.mode,
     dates: strArray(raw.dates),
     start_minute: Math.floor(start_minute),
@@ -435,6 +453,14 @@ export function createMeetApi(fetchFn: ApiFetch = apiFetch) {
 
     async getRoom(slug: string): Promise<MeetRoomDetail> {
       const raw = await fetchFn<unknown>(`/meet/rooms/${encodeURIComponent(slug)}`);
+      return parseMeetRoomDetail(raw);
+    },
+
+    async updateRoom(slug: string, input: MeetRoomUpdateInput): Promise<MeetRoomDetail> {
+      const raw = await fetchFn<unknown>(`/meet/rooms/${encodeURIComponent(slug)}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      });
       return parseMeetRoomDetail(raw);
     },
 

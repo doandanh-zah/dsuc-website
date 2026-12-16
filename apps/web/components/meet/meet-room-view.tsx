@@ -35,6 +35,7 @@ import {
   setMeetFlashToast,
   type MeetMode,
   type MeetRoomDetail,
+  type MeetRoomKind,
   type MeetWindow,
 } from "@/lib/meet/api";
 import { formatDateTimeParts, formatDateTimeRange, formatDeadline, isDeadlinePassed } from "@/lib/meet/grid";
@@ -44,6 +45,49 @@ const MODE_LABELS: Record<MeetMode, string> = {
   week: "Tuần",
   month: "Tháng",
 };
+
+const ROOM_KIND_META: Record<
+  MeetRoomKind,
+  {
+    label: string;
+    desc: string;
+    badgeClass: string;
+    saveToast: string;
+    topWindowsTitle: string;
+    windowBadgeSuffix: string;
+    emptyWindowsHint: string;
+  }
+> = {
+  availability: {
+    label: "Lịch rảnh",
+    desc: "Tìm giờ họp đông người rảnh nhất",
+    badgeClass: "bg-emerald-500/15 text-emerald-400",
+    saveToast: "Đã lưu lịch rảnh của bạn.",
+    topWindowsTitle: "Khung giờ gợi ý đẹp nhất",
+    windowBadgeSuffix: "rảnh",
+    emptyWindowsHint: "Chưa có khung giờ gợi ý — hãy tô khung giờ rảnh bên trên.",
+  },
+  exam: {
+    label: "Lịch thi",
+    desc: "Gom lịch thi, gợi ý khung giờ ít người thi nhất",
+    badgeClass: "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]",
+    saveToast: "Đã lưu lịch thi của bạn.",
+    topWindowsTitle: "Khung giờ ít người thi nhất",
+    windowBadgeSuffix: "trống lịch",
+    emptyWindowsHint: "Chưa có khung giờ gợi ý — hãy lưu lịch thi bên trên.",
+  },
+  busy: {
+    label: "Lịch bận cố định",
+    desc: "Gom lịch học / làm việc để né giờ bận",
+    badgeClass: "border border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]",
+    saveToast: "Đã lưu lịch bận của bạn.",
+    topWindowsTitle: "Khung giờ ít người bận nhất",
+    windowBadgeSuffix: "trống lịch",
+    emptyWindowsHint: "Chưa có khung giờ gợi ý — hãy lưu lịch bận bên trên.",
+  },
+};
+
+const ROOM_KIND_LIST: MeetRoomKind[] = ["availability", "exam", "busy"];
 
 function MeetRoomContent({ slug }: { slug: string }) {
   const router = useRouter();
@@ -75,6 +119,10 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editKindOpen, setEditKindOpen] = useState(false);
+  const [editKind, setEditKind] = useState<MeetRoomKind>("availability");
+  const [editAutoFinalize, setEditAutoFinalize] = useState(true);
+  const [updatingKind, setUpdatingKind] = useState(false);
   const [showFinalizedResults, setShowFinalizedResults] = useState(false);
   const [showAllWindows, setShowAllWindows] = useState(false);
   const [expandedWindowKey, setExpandedWindowKey] = useState<string | null>(null);
@@ -130,10 +178,14 @@ function MeetRoomContent({ slug }: { slug: string }) {
     return map;
   }, [room]);
 
-  const votedIds = useMemo(
-    () => new Set((room?.votes ?? []).filter((v) => v.slots.length > 0).map((v) => v.user_id)),
-    [room],
-  );
+  const votedIds = useMemo(() => {
+    const isBusy = room?.room_kind === "exam" || room?.room_kind === "busy";
+    return new Set(
+      (room?.votes ?? [])
+        .filter((v) => isBusy || v.slots.length > 0)
+        .map((v) => v.user_id),
+    );
+  }, [room]);
 
   const invitedVotedCount = useMemo(
     () => (room?.invites ?? []).filter((inv) => votedIds.has(inv.user_id)).length,
@@ -155,11 +207,30 @@ function MeetRoomContent({ slug }: { slug: string }) {
       setRoom(updated);
       setSelectedSlots(new Set(updated.my_slots));
       setDirty(false);
-      setToast("Đã lưu lịch rảnh của bạn.");
+      setToast(ROOM_KIND_META[updated.room_kind].saveToast);
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Chưa lưu được lịch rảnh. Vui lòng thử lại.");
+      setActionError(err instanceof Error ? err.message : "Chưa lưu được lịch. Vui lòng thử lại.");
     } finally {
       setSavingSlots(false);
+    }
+  };
+
+  const handleUpdateKind = async () => {
+    if (!room) return;
+    setActionError(null);
+    setUpdatingKind(true);
+    try {
+      const updated = await meetApi.updateRoom(room.slug, {
+        room_kind: editKind,
+        auto_finalize: editAutoFinalize,
+      });
+      setRoom(updated);
+      setEditKindOpen(false);
+      setToast(`Đã chuyển sang ${ROOM_KIND_META[updated.room_kind].label}.`);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "Chưa thể cập nhật loại lịch.");
+    } finally {
+      setUpdatingKind(false);
     }
   };
 
@@ -292,6 +363,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
   const deadlinePassed = isDeadlinePassed(room.voting_deadline);
   const editingDisabled = room.status === "finalized" || deadlinePassed;
+  const kindMeta = ROOM_KIND_META[room.room_kind];
   const icsHref = meetIcsUrl(room.ics_path);
   const visibleWindows = showAllWindows ? room.top_windows : room.top_windows.slice(0, 3);
   const totalRoomPeople =
@@ -318,6 +390,17 @@ function MeetRoomContent({ slug }: { slug: string }) {
             </Button>
             {room.is_creator && room.status === "open" && (
               <>
+                <Button
+                  variant="secondary"
+                  size="s"
+                  onClick={() => {
+                    setEditKind(room.room_kind);
+                    setEditAutoFinalize(room.auto_finalize);
+                    setEditKindOpen(true);
+                  }}
+                >
+                  Đổi loại lịch
+                </Button>
                 <Button variant="secondary" size="s" onClick={() => setInviteOpen(true)} icon={<UsersIcon size={14} />}>
                   Mời thêm
                 </Button>
@@ -364,6 +447,9 @@ function MeetRoomContent({ slug }: { slug: string }) {
                 : deadlinePassed
                   ? "Hết hạn chọn"
                   : "Đang mở"}
+            </span>
+            <span className={`type-micro inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 ${kindMeta.badgeClass}`}>
+              {kindMeta.label}
             </span>
             <h1 className="type-h2 text-fg">{room.title}</h1>
           </div>
@@ -481,6 +567,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
             startMinute={room.start_minute}
             endMinute={room.end_minute}
             slotMinutes={room.slot_minutes}
+            roomKind={room.room_kind}
             votes={room.votes}
             invites={room.invites}
             selectedSlots={selectedSlots}
@@ -495,18 +582,16 @@ function MeetRoomContent({ slug }: { slug: string }) {
 
           {/* Top Recommended Windows */}
           {room.top_windows.length === 0 ? (
-            <p className="type-micro text-dim">
-              Chưa có khung giờ gợi ý — hãy tô khung giờ rảnh bên trên.
-            </p>
+            <p className="type-micro text-dim">{kindMeta.emptyWindowsHint}</p>
           ) : (
             <section
-              aria-label="Khung giờ gợi ý tốt nhất"
+              aria-label={room.room_kind === "availability" ? "Khung giờ gợi ý tốt nhất" : kindMeta.topWindowsTitle}
               className="flex min-w-0 max-w-full flex-col gap-2.5 overflow-hidden rounded-xl border border-line bg-surface p-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <SparkleIcon size={15} className="text-accent" />
-                  <h2 className="type-h3 text-fg">Khung giờ gợi ý đẹp nhất</h2>
+                  <h2 className="type-h3 text-fg">{kindMeta.topWindowsTitle}</h2>
                 </div>
                 {room.top_windows.length > 3 && (
                   <Button
@@ -547,7 +632,7 @@ function MeetRoomContent({ slug }: { slug: string }) {
                           </span>
                           <span className="type-label-s min-w-0 truncate text-fg">{timeLabel}</span>
                           <span className="type-micro shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-success">
-                            {win.available_count}/{denom} rảnh
+                            {win.available_count}/{denom} {kindMeta.windowBadgeSuffix}
                           </span>
                           <ChevronDownIcon
                             size={14}
@@ -728,6 +813,63 @@ function MeetRoomContent({ slug }: { slug: string }) {
               disabled={finalizing}
             >
               {finalizing ? "Đang chốt lịch…" : "Xác nhận chốt lịch"}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+
+      {/* Edit Room Kind Sheet */}
+      <Sheet open={editKindOpen} onClose={() => setEditKindOpen(false)} label="Đổi loại lịch" variant="confirm">
+        <div className="flex flex-col gap-4 p-6">
+          <div className="flex flex-col gap-1">
+            <h2 className="type-h3 text-fg">Đổi loại lịch</h2>
+            <p className="type-body-s text-soft">
+              Toàn bộ khung giờ thành viên đã chọn sẽ được giữ nguyên và hiển thị lại theo loại lịch mới.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {ROOM_KIND_LIST.map((kind) => {
+              const meta = ROOM_KIND_META[kind];
+              const active = editKind === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setEditKind(kind);
+                    setEditAutoFinalize(kind === "availability");
+                  }}
+                  className={`flex flex-col items-start gap-0.5 rounded-md border px-3.5 py-2.5 text-left transition-colors ${
+                    active
+                      ? "border-accent bg-accent/10 text-fg"
+                      : "border-line bg-raised text-soft hover:border-soft"
+                  }`}
+                >
+                  <span className="type-label-s">{meta.label}</span>
+                  <span className="type-micro text-dim">{meta.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-raised px-3.5 py-2.5">
+            <input
+              type="checkbox"
+              checked={editAutoFinalize}
+              onChange={(e) => setEditAutoFinalize(e.target.checked)}
+              className="mt-0.5 size-4 accent-[var(--yellow)]"
+            />
+            <span className="type-body-s text-fg">Tự động chốt lịch khi hết hạn bình chọn</span>
+          </label>
+
+          <div className="flex items-center justify-end gap-3 pt-1">
+            <Button variant="secondary" size="s" onClick={() => setEditKindOpen(false)} disabled={updatingKind}>
+              Huỷ
+            </Button>
+            <Button variant="primary" size="s" onClick={handleUpdateKind} disabled={updatingKind}>
+              {updatingKind ? "Đang lưu…" : "Lưu thay đổi"}
             </Button>
           </div>
         </div>

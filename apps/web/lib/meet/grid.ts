@@ -3,8 +3,22 @@ export type MeetVoteLike = {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
+  department?: string | null;
   slots: string[];
 };
+
+export type MeetPeriodPreset = {
+  key: "morning" | "afternoon" | "evening";
+  label: string;
+  startMinute: number;
+  endMinute: number;
+};
+
+export const MEET_PERIOD_PRESETS: readonly MeetPeriodPreset[] = [
+  { key: "morning", label: "Sáng", startMinute: 420, endMinute: 720 },
+  { key: "afternoon", label: "Chiều", startMinute: 780, endMinute: 1080 },
+  { key: "evening", label: "Tối", startMinute: 1080, endMinute: 1320 },
+];
 
 const SLOT_KEY_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/;
 
@@ -248,4 +262,115 @@ export function buildMonthCalendar(year: number, monthIndex: number): Array<Arra
     weeks.push(cells.slice(i, i + 7));
   }
   return weeks;
+}
+
+/** Splits an ordered date list into pages of `pageSize` days (default 7 for weekly pagination). */
+export function chunkDatesByPage(dates: readonly string[], pageSize = 7): string[][] {
+  if (pageSize <= 0 || dates.length === 0) return [];
+  const pages: string[][] = [];
+  for (let i = 0; i < dates.length; i += pageSize) {
+    pages.push(dates.slice(i, i + pageSize));
+  }
+  return pages;
+}
+
+/** Toggles all time slots for a single date column (selects all unless all are already selected). */
+export function toggleDateSlots(
+  selected: ReadonlySet<string>,
+  date: string,
+  timeRows: readonly number[],
+): Set<string> {
+  const keys = timeRows.map((m) => slotKey(date, m));
+  const allSelected = keys.length > 0 && keys.every((k) => selected.has(k));
+  const next = new Set(selected);
+  for (const k of keys) {
+    if (allSelected) next.delete(k);
+    else next.add(k);
+  }
+  return next;
+}
+
+/** Toggles a single time row across all currently visible dates. */
+export function toggleRowSlots(
+  selected: ReadonlySet<string>,
+  minute: number,
+  visibleDates: readonly string[],
+): Set<string> {
+  const keys = visibleDates.map((d) => slotKey(d, minute));
+  const allSelected = keys.length > 0 && keys.every((k) => selected.has(k));
+  const next = new Set(selected);
+  for (const k of keys) {
+    if (allSelected) next.delete(k);
+    else next.add(k);
+  }
+  return next;
+}
+
+/** Toggles all slots in [periodStart, periodEnd) across the currently visible dates. */
+export function togglePeriodSlots(
+  selected: ReadonlySet<string>,
+  visibleDates: readonly string[],
+  timeRows: readonly number[],
+  periodStart: number,
+  periodEnd: number,
+): Set<string> {
+  const matchingRows = timeRows.filter((m) => m >= periodStart && m < periodEnd);
+  if (matchingRows.length === 0 || visibleDates.length === 0) return new Set(selected);
+  const keys: string[] = [];
+  for (const d of visibleDates) {
+    for (const m of matchingRows) {
+      keys.push(slotKey(d, m));
+    }
+  }
+  const allSelected = keys.every((k) => selected.has(k));
+  const next = new Set(selected);
+  for (const k of keys) {
+    if (allSelected) next.delete(k);
+    else next.add(k);
+  }
+  return next;
+}
+
+/** Copies selected slots from `sourceDates` onto `targetDates` by column index. */
+export function copyPageSlotsToNext(
+  selected: ReadonlySet<string>,
+  sourceDates: readonly string[],
+  targetDates: readonly string[],
+  timeRows: readonly number[],
+): Set<string> {
+  const next = new Set(selected);
+  const count = Math.min(sourceDates.length, targetDates.length);
+  for (let i = 0; i < count; i++) {
+    const src = sourceDates[i]!;
+    const dst = targetDates[i]!;
+    for (const m of timeRows) {
+      if (selected.has(slotKey(src, m))) {
+        next.add(slotKey(dst, m));
+      } else {
+        next.delete(slotKey(dst, m));
+      }
+    }
+  }
+  return next;
+}
+
+/** Filters votes by department key and/or explicit user IDs (falling back to invite department). */
+export function filterMeetVotes<T extends MeetVoteLike>(
+  votes: readonly T[],
+  invites: ReadonlyArray<{ user_id: string; department: string | null }>,
+  filter: { department: string | null; userIds: readonly string[] },
+): T[] {
+  const deptByUser = new Map<string, string | null>();
+  for (const inv of invites) {
+    if (inv.department) deptByUser.set(inv.user_id, inv.department);
+  }
+  const userSet = filter.userIds.length > 0 ? new Set(filter.userIds) : null;
+  return votes.filter((v) => {
+    if (userSet && !userSet.has(v.user_id)) return false;
+    if (filter.department) {
+      const dept = v.department ?? deptByUser.get(v.user_id) ?? null;
+      if (dept !== filter.department) return false;
+    }
+    return true;
+  });
 }
