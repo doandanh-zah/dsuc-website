@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiFetch } from "@/lib/api/client";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { checkLearnerRequest, checkLearnerResponse } from "@/lib/api/learner-contract";
 import { mockMeetFetch } from "@/lib/api/mock-meet";
 import type { Me } from "@/lib/api/types";
 import { canAccessMeet } from "@/lib/auth/roles";
@@ -287,5 +288,65 @@ describe("createMeetApi & mockMeetFetch", () => {
     const updated = await api.updateRoom(examRoom.slug, { room_kind: "busy", auto_finalize: true });
     expect(updated.room_kind).toBe("busy");
     expect(updated.auto_finalize).toBe(true);
+  });
+
+  it("passes strict AJV learner-contract request & response checks across all Meet V2 endpoints", async () => {
+    const inviteeUuid = "33333333-3333-4333-8333-333333333333";
+    const contractFetch: ApiFetch = async <T,>(path: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      checkLearnerRequest(path, init);
+      const result = mockMeetFetch(method, path, init, memberMe);
+      const status = method === "POST" && path === "/meet/rooms" ? 201 : method === "DELETE" ? 204 : 200;
+      if (status !== 204) {
+        checkLearnerResponse(path, method, status, result);
+      }
+      return result as T;
+    };
+    const api = createMeetApi(contractFetch);
+
+    // 1. POST /meet/rooms (exam kind, auto_finalize false)
+    const created = await api.createRoom({
+      title: "Lịch thi cuối kỳ Contract Test",
+      room_kind: "exam",
+      auto_finalize: false,
+      mode: "month",
+      dates: ["2026-12-16", "2026-12-17"],
+      start_minute: 480,
+      end_minute: 660,
+      slot_minutes: 60,
+      duration_minutes: 60,
+      voting_deadline: new Date(Date.now() + 86400000).toISOString(),
+      invite_user_ids: [inviteeUuid],
+    });
+    expect(created.room_kind).toBe("exam");
+    expect(created.auto_finalize).toBe(false);
+
+    // 2. GET /meet/rooms/:slug
+    const fetched = await api.getRoom(created.slug);
+    expect(fetched.slug).toBe(created.slug);
+
+    // 3. PATCH /meet/rooms/:slug (switch to busy + enable auto_finalize)
+    const patched = await api.updateRoom(created.slug, { room_kind: "busy", auto_finalize: true });
+    expect(patched.room_kind).toBe("busy");
+    expect(patched.auto_finalize).toBe(true);
+
+    // 4. PUT /meet/rooms/:slug/availability (0 slots on busy room + non-empty slots)
+    const zeroVote = await api.putAvailability(created.slug, []);
+    expect(zeroVote.has_voted).toBe(true);
+    const nonEmptyVote = await api.putAvailability(created.slug, ["2026-12-16T08:00"]);
+    expect(nonEmptyVote.my_slots).toEqual(["2026-12-16T08:00"]);
+
+    // 5. POST /meet/rooms/:slug/invites (with real UUID)
+    const invited = await api.addInvites(created.slug, {
+      invite_user_ids: ["44444444-4444-4444-8444-444444444444"],
+    });
+    expect(invited.added_count).toBe(1);
+
+    // 6. POST /meet/rooms/:slug/finalize
+    const finalized = await api.finalizeRoom(created.slug);
+    expect(finalized.status).toBe("finalized");
+
+    // 7. DELETE /meet/rooms/:slug
+    await api.deleteRoom(created.slug);
   });
 });
