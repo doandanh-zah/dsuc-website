@@ -36,7 +36,7 @@ export default function Home() {
                 <LoginIntent />
               </Suspense>
               <StickyHeader afterId={HERO_ID} />
-              <main className="flex-1">
+              <main id="noi-dung" tabIndex={-1} className="flex-1">
                 <Hero id={HERO_ID} />
                 <SeaSection id={SECTION_IDS.about} />
                 <Mission id={SECTION_IDS.mission} />
