@@ -3,9 +3,6 @@ import { Suspense } from "react";
 import { AcademyCatalog, AcademyPageHeader } from "@/components/academy/academy-catalog";
 import { AppHeader } from "@/components/site/app-header";
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Academy" };
 
 export default function Page() {

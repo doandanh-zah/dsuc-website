@@ -3,9 +3,6 @@ import { Suspense } from "react";
 import { MembersDirectory, MembersPageHeader } from "@/components/members/members-directory";
 import { AppHeader } from "@/components/site/app-header";
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Members" };
 
 export default function Page() {

@@ -7,9 +7,6 @@ import { AppHeader } from "@/components/site/app-header";
 // (same reason as course-view: a dynamic segment under the client-side auth guard
 // does not build with Cache Components, and the rewrite must precede /academy/:course/:lesson).
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Lộ trình · Academy" };
 
 export default function Page() {

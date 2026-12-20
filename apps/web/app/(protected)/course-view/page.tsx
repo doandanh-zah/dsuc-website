@@ -6,9 +6,6 @@ import { AppHeader } from "@/components/site/app-header";
 // Course page, served at /academy/<slug> through a rewrite in next.config.ts (same reason as member-view:
 // a dynamic segment under the client-side auth guard does not build with Cache Components).
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Khoá học" };
 
 export default function Page() {
