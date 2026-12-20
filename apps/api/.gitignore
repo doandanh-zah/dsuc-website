@@ -1,1 +1,6 @@
 dist/
+
+# Cloudflare Workers
+.wrangler/
+.dev.vars
+.dev.vars.*

@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dsuc-api",
+  "main": "src/cloudflare-worker.ts",
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
+  "keep_vars": true,
+  "workers_dev": true,
+  "routes": [{ "pattern": "api.dsuc.website", "custom_domain": true }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "36a140f479ec4f6fb4e1edcdeeb1bcf8" }],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true }
+}

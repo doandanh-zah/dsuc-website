@@ -183,7 +183,7 @@ export function createApp(db: HealthDatabase, services?: AuthServices, routing: 
       // Ingress is complete. The explicit operation deadline now owns this
       // response; a generic 10s idle timer must not cut off the 17s grader.
       // Native keep-alive handling reinstates its shorter idle timeout later.
-      incoming.socket.setTimeout(0);
+      incoming.socket.setTimeout?.(0);
       if (req.method === "OPTIONS") {
         if (!req.headers.origin || !services?.corsOrigins.has(req.headers.origin)) {
           error(res, 403, "origin_not_allowed", "Origin not allowed");
