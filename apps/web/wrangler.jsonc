@@ -3,7 +3,7 @@
   "name": "dsuc-web",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-19",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "fetch_redirect_error"],
   "keep_vars": true,
   "workers_dev": true,
   "routes": [
