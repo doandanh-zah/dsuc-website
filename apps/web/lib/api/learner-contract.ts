@@ -126,8 +126,16 @@ const flattenedComponents = flattenAllOfSchemas(
   contract.components.schemas as Record<string, unknown>,
 ) as typeof contract.components;
 
-const validator = new Ajv({ allErrors: true, jsonPointers: true });
-validator.addSchema({ $id: "learner", components: flattenedComponents });
+// AJV compiles schemas with dynamic code generation. Defer compilation
+// until a browser API request or a contract test uses a validator.
+let validator: Ajv.Ajv | undefined;
+function getValidator() {
+  if (!validator) {
+    validator = new Ajv({ allErrors: true, jsonPointers: true });
+    validator.addSchema({ $id: "learner", components: flattenedComponents });
+  }
+  return validator;
+}
 const checks = new Map<string, Ajv.ValidateFunction>();
 
 function operationFor(path: string, method: string) {
@@ -148,7 +156,7 @@ function checkSchema(key: string, schema: object, value: unknown): boolean {
   if (!check) {
     const flattened = flattenAllOfSchemas(schema, contract.components.schemas as Record<string, unknown>);
     const local = JSON.stringify(flattened).replaceAll('"#/components/', '"learner#/components/');
-    check = validator.compile(JSON.parse(local));
+    check = getValidator().compile(JSON.parse(local));
     checks.set(key, check);
   }
   return check(value) === true && keepsGradingPrivate(schema, value);
@@ -196,7 +204,7 @@ export function checkLearnerRequest(path: string, init?: RequestInit): void {
 export function matchesLearnerSchema(name: keyof typeof contract.components.schemas, value: unknown): boolean {
   let check = checks.get(name);
   if (!check) {
-    check = validator.compile({ $ref: `learner#/components/schemas/${name}` });
+    check = getValidator().compile({ $ref: `learner#/components/schemas/${name}` });
     checks.set(name, check);
   }
   return check(value) === true && keepsGradingPrivate({ $ref: `#/components/schemas/${name}` }, value);

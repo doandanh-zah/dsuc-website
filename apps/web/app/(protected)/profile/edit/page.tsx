@@ -2,9 +2,6 @@ import type { Metadata } from "next";
 import { ProfileEdit } from "@/components/profile/profile-edit-form";
 import { AppHeader } from "@/components/site/app-header";
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Sửa hồ sơ" };
 
 export default function Page() {

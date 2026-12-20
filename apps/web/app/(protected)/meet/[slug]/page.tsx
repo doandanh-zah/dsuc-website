@@ -3,8 +3,6 @@ import { Suspense } from "react";
 import { MeetRoomView } from "@/components/meet/meet-room-view";
 import { AppHeader } from "@/components/site/app-header";
 
-export const instant = false;
-
 export const metadata: Metadata = { title: "Phòng hẹn lịch · DSUC Meet" };
 
 async function MeetRoomBody({ params }: { params: Promise<{ slug: string }> }) {
