@@ -8,5 +8,6 @@
   "workers_dev": true,
   "routes": [{ "pattern": "api.dsuc.website", "custom_domain": true }],
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "36a140f479ec4f6fb4e1edcdeeb1bcf8" }],
+  "triggers": { "crons": ["*/15 * * * *"] },
   "observability": { "enabled": true }
 }

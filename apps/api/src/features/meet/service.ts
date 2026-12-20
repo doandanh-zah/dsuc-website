@@ -1045,7 +1045,6 @@ export async function getMeetRoomIcs(
 
 export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
   const lockClient = await db.connect();
-  let acquired = false;
   const finalizedToNotify: Array<{
     id: string;
     slug: string;
@@ -1061,11 +1060,12 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
   let deletedEmptyCount = 0;
 
   try {
+    await lockClient.query("BEGIN");
     const lockRes = await lockClient.query<{ ok: boolean }>(
-      "SELECT pg_try_advisory_lock(hashtextextended('dsuc:meet:tick', 0)) AS ok",
+      "SELECT pg_try_advisory_xact_lock(hashtextextended('dsuc:meet:tick', 0)) AS ok",
     );
-    acquired = Boolean(lockRes.rows[0]?.ok);
-    if (!acquired) {
+    if (!lockRes.rows[0]?.ok) {
+      await lockClient.query("ROLLBACK");
       return {
         skipped_locked: true,
         finalized_count: 0,
@@ -1153,12 +1153,11 @@ export async function runMeetTick(db: RouteDatabase): Promise<MeetTickReport> {
          )`,
     );
     deletedEmptyCount = deletedEmpty.rowCount ?? 0;
+    await lockClient.query("COMMIT");
+  } catch (error) {
+    await lockClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
   } finally {
-    if (acquired) {
-      await lockClient
-        .query("SELECT pg_advisory_unlock(hashtextextended('dsuc:meet:tick', 0))")
-        .catch(() => undefined);
-    }
     lockClient.release();
   }
 

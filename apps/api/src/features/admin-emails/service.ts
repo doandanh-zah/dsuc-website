@@ -1213,16 +1213,16 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
     return { skipped_locked: false, processed_broadcasts: 0, cancelled_unauthorized: 0 };
   }
   const lockClient = await db.connect();
-  let acquired = false;
   const dueBroadcasts: Array<{ id: string; created_by: string }> = [];
   let cancelledUnauthorized = 0;
 
   try {
+    await lockClient.query("BEGIN");
     const lockRes = await lockClient.query<{ ok: boolean }>(
-      "SELECT pg_try_advisory_lock(hashtextextended('dsuc:email:tick', 0)) AS ok",
+      "SELECT pg_try_advisory_xact_lock(hashtextextended('dsuc:email:tick', 0)) AS ok",
     );
-    acquired = Boolean(lockRes.rows[0]?.ok);
-    if (!acquired) {
+    if (!lockRes.rows[0]?.ok) {
+      await lockClient.query("ROLLBACK");
       return { skipped_locked: true, processed_broadcasts: 0, cancelled_unauthorized: 0 };
     }
 
@@ -1278,12 +1278,11 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
         dueBroadcasts.push({ id: r.id, created_by: r.created_by });
       }
     }
+    await lockClient.query("COMMIT");
+  } catch (error) {
+    await lockClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
   } finally {
-    if (acquired) {
-      await lockClient
-        .query("SELECT pg_advisory_unlock(hashtextextended('dsuc:email:tick', 0))")
-        .catch(() => undefined);
-    }
     lockClient.release();
   }
 
