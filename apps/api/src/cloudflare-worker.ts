@@ -17,6 +17,7 @@ interface WorkerEnv {
 interface RequestScope {
   pool: Database;
   task?: Promise<void>;
+  hyperdrive: boolean;
 }
 
 const requestScope = new AsyncLocalStorage<RequestScope>();
@@ -26,11 +27,47 @@ function currentRequest() {
   return scope;
 }
 
-// Keep the app's ingress limits per isolate. PostgreSQL sockets belong to one
-// Worker invocation and must never be reused by another request.
+const privateSearchPath = "SET LOCAL search_path TO dsuc, pg_catalog, pg_temp";
+
+// Hyperdrive can move the next statement to another origin socket. Apply
+// the private search path within each transaction, including standalone SQL.
 const database: RouteDatabase = {
-  query: (sql, values) => currentRequest().pool.query(sql, values),
-  connect: () => currentRequest().pool.connect(),
+  async query(sql, values) {
+    const { pool, hyperdrive } = currentRequest();
+    if (!hyperdrive) return pool.query(sql, values);
+    const client = await pool.connect();
+    try {
+      await client.query(`BEGIN; ${privateSearchPath}`);
+      const result = await client.query(sql, values);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
+  async connect() {
+    const { pool, hyperdrive } = currentRequest();
+    const client = await pool.connect();
+    if (hyperdrive) {
+      const query = client.query.bind(client);
+      client.query = ((...args: unknown[]) => {
+        const [sql] = args;
+        if (args.length === 1 && typeof sql === "string" && /^BEGIN(?: ISOLATION LEVEL REPEATABLE READ READ ONLY)?$/.test(sql)) {
+          return query(`${sql}; ${privateSearchPath}`);
+        }
+        return Reflect.apply(query, client, args);
+      }) as typeof client.query;
+      const release = client.release.bind(client);
+      client.release = (error) => {
+        client.query = query;
+        release(error);
+      };
+    }
+    return client;
+  },
 };
 
 const apiPort = 4000;
@@ -60,7 +97,7 @@ async function serve(request: Request, env: WorkerEnv, ctx: ExecutionContext): P
     }
     const pool = makePool(connection, { max: 1 }, env.HYPERDRIVE ? "hyperdrive" : "native");
     pool.on("error", () => console.error("API database connection failed"));
-    const scope: RequestScope = { pool };
+    const scope: RequestScope = { pool, hyperdrive: Boolean(env.HYPERDRIVE) };
     if (!started) {
       startServer(PRIVY_APP_ID, PRIVY_APP_SECRET, corsOrigins);
       started = true;
