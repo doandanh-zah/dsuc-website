@@ -10,6 +10,10 @@ import type { RouteDatabase } from "./routes/types.ts";
 import { configuredOrigins } from "./security.ts";
 import { createPostgresRateGate } from "./shared-rate-limit.ts";
 
+interface WorkerEnv {
+  HYPERDRIVE?: Hyperdrive;
+}
+
 interface RequestScope {
   pool: Database;
   task?: Promise<void>;
@@ -46,14 +50,15 @@ function startServer(appId: string, appSecret: string, corsOrigins: Set<string>)
 
 let started = false;
 
-async function serve(request: Request, ctx: ExecutionContext): Promise<Response> {
+async function serve(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
   const { DATABASE_URL, PRIVY_APP_ID, PRIVY_APP_SECRET, CORS_ORIGINS } = process.env;
+  const connection = env.HYPERDRIVE?.connectionString ?? DATABASE_URL;
   try {
     const corsOrigins = configuredOrigins(CORS_ORIGINS);
-    if (!DATABASE_URL || !PRIVY_APP_ID || !PRIVY_APP_SECRET || !corsOrigins.size) {
+    if (!connection || !PRIVY_APP_ID || !PRIVY_APP_SECRET || !corsOrigins.size) {
       throw new Error("Missing API configuration");
     }
-    const pool = makePool(DATABASE_URL, { max: 1 });
+    const pool = makePool(connection, { max: 1 }, env.HYPERDRIVE ? "hyperdrive" : "native");
     pool.on("error", () => console.error("API database connection failed"));
     const scope: RequestScope = { pool };
     if (!started) {
@@ -87,10 +92,10 @@ const scheduledJobs = [
 ] as const;
 
 export default {
-  fetch(request: Request, _env: unknown, ctx: ExecutionContext) {
-    return serve(request, ctx);
+  fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext) {
+    return serve(request, env, ctx);
   },
-  async scheduled(_event: ScheduledController, _env: unknown, ctx: ExecutionContext) {
+  async scheduled(_event: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
     const failed: string[] = [];
     for (const [path, secretName] of scheduledJobs) {
       const secret = (process.env[secretName] || process.env.CRON_SECRET || "").trim();
@@ -102,10 +107,10 @@ export default {
         method: "POST",
         headers: { Host: "api.dsuc.website", Authorization: `Bearer ${secret}` },
       });
-      const response = await serve(request, ctx);
+      const response = await serve(request, env, ctx);
       await response.arrayBuffer();
       if (!response.ok) failed.push(path);
     }
     if (failed.length) throw new Error(`Scheduled API jobs failed: ${failed.join(", ")}`);
   },
-} satisfies ExportedHandler;
+} satisfies ExportedHandler<WorkerEnv>;

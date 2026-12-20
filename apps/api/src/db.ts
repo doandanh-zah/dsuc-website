@@ -5,7 +5,7 @@ export interface DatabasePoolSettings {
   idleTimeoutMillis?: number;
   connectionTimeoutMillis?: number;
 }
-export function makePool(connectionString = process.env.DATABASE_URL, settings: DatabasePoolSettings = {}) {
+export function makePool(connectionString = process.env.DATABASE_URL, settings: DatabasePoolSettings = {}, transport: "native" | "hyperdrive" = "native") {
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("Invalid database pool settings");
   const bounds = { max: 100, idleTimeoutMillis: 300000, connectionTimeoutMillis: 60000 };
   for (const [key, value] of Object.entries(settings)) {
@@ -28,7 +28,7 @@ export function makePool(connectionString = process.env.DATABASE_URL, settings: 
   }
   return new Pool({
     connectionString: url.toString(),
-    ...(!local ? { ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) } } : {}),
+    ...(!local && transport === "native" ? { ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) } } : {}),
     // No public fallback: application relations live outside the Data API.
     options: "-c search_path=dsuc,pg_catalog,pg_temp",
     max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000,
