@@ -4,7 +4,14 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from "reac
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { AlertCircleIcon, CloseIcon, MailIcon } from "@/components/ui/icons";
+import {
+  AlertCircleIcon,
+  ClockIcon,
+  CloseIcon,
+  MailIcon,
+  PencilIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { TextareaField } from "@/components/ui/textarea-field";
@@ -19,10 +26,18 @@ import {
   MAX_EMAIL_CTA_URL,
   MAX_EMAIL_SUBJECT,
   adminEmailsApi,
+  defaultScheduledDateTimeLocal,
   emailErrorMessage,
+  formatScheduledAt,
+  formatScheduledShort,
+  fromDateTimeLocalValue,
+  schedulePresetDateTimeLocal,
+  toDateTimeLocalValue,
+  validateScheduledAt,
   type EmailAudience,
   type EmailBroadcast,
   type EmailBroadcastStatus,
+  type SchedulePreset,
 } from "@/lib/admin/emails";
 import { departmentName, departmentOptions, departmentsApi, type Department } from "@/lib/admin/departments";
 import { formatDateTime } from "@/lib/admin/format";
@@ -32,10 +47,32 @@ const emailsApi = adminEmailsApi(apiFetch);
 const deptsApi = departmentsApi(apiFetch);
 
 const STATUS_BADGE_STYLES: Record<EmailBroadcastStatus, string> = {
+  scheduled: "bg-accent/15 text-accent",
+  queued: "bg-warning/15 text-(--warning-text)",
+  processing: "bg-warning/15 text-(--warning-text)",
+  accepted: "bg-success/12 text-(--success-text)",
   sent: "bg-success/12 text-(--success-text)",
   partial: "bg-warning/15 text-(--warning-text)",
   failed: "bg-danger/15 text-danger",
+  cancelled: "border border-line-subtle bg-surface text-dim",
 };
+
+const HISTORY_STATUS_FILTER_OPTIONS: { value: "" | EmailBroadcastStatus; label: string }[] = [
+  { value: "", label: "Tất cả trạng thái" },
+  { value: "scheduled", label: "Đã hẹn lịch" },
+  { value: "queued", label: "Đang chờ gửi" },
+  { value: "processing", label: "Đang gửi" },
+  { value: "sent", label: "Đã gửi" },
+  { value: "partial", label: "Gửi một phần" },
+  { value: "failed", label: "Thất bại" },
+  { value: "cancelled", label: "Đã huỷ" },
+];
+
+const SCHEDULE_PRESETS: { key: SchedulePreset; label: string }[] = [
+  { key: "plus_1h", label: "+1 giờ" },
+  { key: "tonight_20", label: "Tối nay 20:00" },
+  { key: "tomorrow_09", label: "Sáng mai 09:00" },
+];
 
 type FormErrors = {
   subject?: string;
@@ -43,7 +80,10 @@ type FormErrors = {
   cta_label?: string;
   cta_url?: string;
   department_key?: string;
+  scheduled_at?: string;
 };
+
+type DeliveryMode = "now" | "schedule";
 
 /** Safe pure-React inline markdown renderer (bold, italic, https links). No raw HTML. */
 function renderInlineMarkdown(line: string): ReactNode[] {
@@ -162,14 +202,59 @@ function audienceSummary(audience: EmailAudience, deptKey: string | null, depart
   return EMAIL_AUDIENCE_LABELS[audience];
 }
 
+function validateEmailFields(input: {
+  subject: string;
+  bodyMarkdown: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  audience: EmailAudience;
+  departmentKey: string;
+  requireSchedule: boolean;
+  scheduledLocal: string;
+}): FormErrors {
+  const next: FormErrors = {};
+  const subj = input.subject.trim();
+  const body = input.bodyMarkdown.trim();
+  const label = input.ctaLabel.trim();
+  const url = input.ctaUrl.trim();
+
+  if (!subj) next.subject = "Nhập tiêu đề email.";
+  else if (subj.length > MAX_EMAIL_SUBJECT) next.subject = `Tiêu đề tối đa ${MAX_EMAIL_SUBJECT} ký tự.`;
+
+  if (!body) next.body_markdown = "Nhập nội dung email.";
+  else if (body.length > MAX_EMAIL_BODY) next.body_markdown = `Nội dung tối đa ${MAX_EMAIL_BODY} ký tự.`;
+
+  if (label && !url) next.cta_url = "Nhập link CTA khi đã điền nhãn nút.";
+  if (url && !label) next.cta_label = "Nhập nhãn nút CTA khi đã điền link.";
+  if (label.length > MAX_EMAIL_CTA_LABEL) next.cta_label = `Nhãn nút tối đa ${MAX_EMAIL_CTA_LABEL} ký tự.`;
+  if (url) {
+    if (url.length > MAX_EMAIL_CTA_URL) next.cta_url = `Link CTA tối đa ${MAX_EMAIL_CTA_URL} ký tự.`;
+    else if (!/^https:\/\//i.test(url)) next.cta_url = "Link CTA phải bắt đầu bằng https://";
+  }
+
+  if (input.audience === "department" && !input.departmentKey) {
+    next.department_key = "Chọn ban nhận email.";
+  }
+
+  if (input.requireSchedule) {
+    const scheduleErr = validateScheduledAt(input.scheduledLocal);
+    if (scheduleErr) next.scheduled_at = scheduleErr;
+  }
+
+  return next;
+}
+
 export function EmailsAdmin() {
   const [configured, setConfigured] = useState<boolean>(true);
   const [fromEmail, setFromEmail] = useState<string>("");
   const [items, setItems] = useState<EmailBroadcast[]>([]);
+  const [scheduledItems, setScheduledItems] = useState<EmailBroadcast[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"" | EmailBroadcastStatus>("");
   const [departments, setDepartments] = useState<Department[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -182,6 +267,8 @@ export function EmailsAdmin() {
   const [ctaUrl, setCtaUrl] = useState("");
   const [audience, setAudience] = useState<EmailAudience>("all");
   const [departmentKey, setDepartmentKey] = useState("");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("now");
+  const [scheduledLocal, setScheduledLocal] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -197,18 +284,39 @@ export function EmailsAdmin() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Edit scheduled broadcast state
+  const [editing, setEditing] = useState<EmailBroadcast | null>(null);
+  const [editSubject, setEditSubject] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editCtaLabel, setEditCtaLabel] = useState("");
+  const [editCtaUrl, setEditCtaUrl] = useState("");
+  const [editAudience, setEditAudience] = useState<EmailAudience>("all");
+  const [editDepartmentKey, setEditDepartmentKey] = useState("");
+  const [editScheduledLocal, setEditScheduledLocal] = useState("");
+  const [editErrors, setEditErrors] = useState<FormErrors>({});
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Cancel scheduled broadcast state
+  const [cancelling, setCancelling] = useState<EmailBroadcast | null>(null);
+  const [cancellingBusy, setCancellingBusy] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
       emailsApi.list({ signal: controller.signal }),
+      emailsApi.list({ status: "scheduled", limit: 50, signal: controller.signal }).catch(() => null),
       deptsApi.list(controller.signal).catch(() => [] as Department[]),
     ]).then(
-      ([page, depts]) => {
+      ([page, scheduledPage, depts]) => {
         if (controller.signal.aborted) return;
         setConfigured(page.configured);
         setFromEmail(page.from_email);
         setItems(page.items);
         setNextCursor(page.next_cursor);
+        setScheduledItems(
+          scheduledPage ? scheduledPage.items : page.items.filter((row) => row.status === "scheduled"),
+        );
         setDepartments(depts);
         setLoadError(null);
         setLoading(false);
@@ -262,24 +370,48 @@ export function EmailsAdmin() {
   const previewCount = previewKey !== null && previewState?.key === previewKey ? previewState.count : null;
   const previewError = previewKey !== null && previewState?.key === previewKey ? previewState.error : null;
 
-  const refreshHistory = useCallback(async () => {
+  const refreshLists = useCallback(async (activeFilter: "" | EmailBroadcastStatus) => {
     try {
-      const page = await emailsApi.list();
+      const [page, scheduledPage] = await Promise.all([
+        emailsApi.list(activeFilter ? { status: activeFilter } : undefined),
+        emailsApi.list({ status: "scheduled", limit: 50 }).catch(() => null),
+      ]);
       setConfigured(page.configured);
       setFromEmail(page.from_email);
       setItems(page.items);
       setNextCursor(page.next_cursor);
+      setScheduledItems(
+        scheduledPage ? scheduledPage.items : page.items.filter((row) => row.status === "scheduled"),
+      );
     } catch {
-      // Keep current list if background refresh fails
+      // Keep current lists if background refresh fails
     }
   }, []);
+
+  const onStatusFilterChange = async (nextStatus: "" | EmailBroadcastStatus) => {
+    setStatusFilter(nextStatus);
+    setFiltering(true);
+    setActionError(null);
+    try {
+      const page = await emailsApi.list(nextStatus ? { status: nextStatus } : undefined);
+      setItems(page.items);
+      setNextCursor(page.next_cursor);
+    } catch (err) {
+      setActionError(emailErrorMessage(err));
+    } finally {
+      setFiltering(false);
+    }
+  };
 
   const onLoadMore = async () => {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     setActionError(null);
     try {
-      const page = await emailsApi.list({ cursor: nextCursor });
+      const page = await emailsApi.list({
+        cursor: nextCursor,
+        ...(statusFilter ? { status: statusFilter } : {}),
+      });
       setItems((prev) => {
         const seen = new Set(prev.map((row) => row.id));
         return [...prev, ...page.items.filter((row) => !seen.has(row.id))];
@@ -292,37 +424,26 @@ export function EmailsAdmin() {
     }
   };
 
-  const validate = (): FormErrors => {
-    const next: FormErrors = {};
-    const subj = subject.trim();
-    const body = bodyMarkdown.trim();
-    const label = ctaLabel.trim();
-    const url = ctaUrl.trim();
-
-    if (!subj) next.subject = "Nhập tiêu đề email.";
-    else if (subj.length > MAX_EMAIL_SUBJECT) next.subject = `Tiêu đề tối đa ${MAX_EMAIL_SUBJECT} ký tự.`;
-
-    if (!body) next.body_markdown = "Nhập nội dung email.";
-    else if (body.length > MAX_EMAIL_BODY) next.body_markdown = `Nội dung tối đa ${MAX_EMAIL_BODY} ký tự.`;
-
-    if (label && !url) next.cta_url = "Nhập link CTA khi đã điền nhãn nút.";
-    if (url && !label) next.cta_label = "Nhập nhãn nút CTA khi đã điền link.";
-    if (label.length > MAX_EMAIL_CTA_LABEL) next.cta_label = `Nhãn nút tối đa ${MAX_EMAIL_CTA_LABEL} ký tự.`;
-    if (url) {
-      if (url.length > MAX_EMAIL_CTA_URL) next.cta_url = `Link CTA tối đa ${MAX_EMAIL_CTA_URL} ký tự.`;
-      else if (!/^https:\/\//i.test(url)) next.cta_url = "Link CTA phải bắt đầu bằng https://";
+  const onSwitchDeliveryMode = (mode: DeliveryMode) => {
+    setDeliveryMode(mode);
+    setErrors((prev) => ({ ...prev, scheduled_at: undefined }));
+    if (mode === "schedule" && !scheduledLocal) {
+      setScheduledLocal(defaultScheduledDateTimeLocal());
     }
-
-    if (audience === "department" && !departmentKey) {
-      next.department_key = "Chọn ban nhận email.";
-    }
-
-    return next;
   };
 
   const onTestSend = async () => {
     setActionError(null);
-    const found = validate();
+    const found = validateEmailFields({
+      subject,
+      bodyMarkdown,
+      ctaLabel,
+      ctaUrl,
+      audience,
+      departmentKey,
+      requireSchedule: false,
+      scheduledLocal,
+    });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -347,7 +468,16 @@ export function EmailsAdmin() {
 
   const onRequestBroadcast = () => {
     setActionError(null);
-    const found = validate();
+    const found = validateEmailFields({
+      subject,
+      bodyMarkdown,
+      ctaLabel,
+      ctaUrl,
+      audience,
+      departmentKey,
+      requireSchedule: deliveryMode === "schedule",
+      scheduledLocal,
+    });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setConfirmOpen(true);
@@ -356,6 +486,7 @@ export function EmailsAdmin() {
   const onConfirmBroadcast = async () => {
     setBusy("broadcast");
     setActionError(null);
+    const scheduledIso = deliveryMode === "schedule" ? fromDateTimeLocalValue(scheduledLocal) : null;
     try {
       const res = await emailsApi.send({
         subject,
@@ -365,14 +496,18 @@ export function EmailsAdmin() {
         audience,
         department_key: audience === "department" ? departmentKey : null,
         test_only: false,
+        ...(scheduledIso ? { scheduled_at: scheduledIso } : {}),
       });
       setConfirmOpen(false);
-      if (res.broadcast) {
+      if (deliveryMode === "schedule") {
+        const at = res.broadcast?.scheduled_at ?? scheduledIso;
+        setToast(at ? `Đã hẹn lịch gửi email lúc ${formatScheduledAt(at)}` : "Đã hẹn lịch gửi email.");
+      } else if (res.broadcast) {
         setToast(`Đã gửi ${res.broadcast.sent_count}/${res.broadcast.recipient_count} email`);
       } else {
         setToast("Đã gửi email hàng loạt.");
       }
-      await refreshHistory();
+      await refreshLists(statusFilter);
     } catch (err) {
       setConfirmOpen(false);
       setActionError(emailErrorMessage(err));
@@ -381,15 +516,93 @@ export function EmailsAdmin() {
     }
   };
 
+  const openEditSheet = (row: EmailBroadcast) => {
+    setEditing(row);
+    setEditSubject(row.subject);
+    setEditBody(row.body_markdown);
+    setEditCtaLabel(row.cta_label ?? "");
+    setEditCtaUrl(row.cta_url ?? "");
+    setEditAudience(row.audience);
+    setEditDepartmentKey(row.department_key ?? "");
+    setEditScheduledLocal(row.scheduled_at ? toDateTimeLocalValue(row.scheduled_at) : defaultScheduledDateTimeLocal());
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const onSaveEdit = async () => {
+    if (!editing || savingEdit) return;
+    setEditError(null);
+    const found = validateEmailFields({
+      subject: editSubject,
+      bodyMarkdown: editBody,
+      ctaLabel: editCtaLabel,
+      ctaUrl: editCtaUrl,
+      audience: editAudience,
+      departmentKey: editDepartmentKey,
+      requireSchedule: true,
+      scheduledLocal: editScheduledLocal,
+    });
+    setEditErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    const scheduledIso = fromDateTimeLocalValue(editScheduledLocal);
+    if (!scheduledIso) {
+      setEditErrors({ scheduled_at: "Thời gian hẹn lịch không hợp lệ." });
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const updated = await emailsApi.update(editing.id, {
+        subject: editSubject,
+        body_markdown: editBody,
+        cta_label: editCtaLabel || null,
+        cta_url: editCtaUrl || null,
+        audience: editAudience,
+        department_key: editAudience === "department" ? editDepartmentKey : null,
+        scheduled_at: scheduledIso,
+      });
+      setEditing(null);
+      setToast(
+        updated.scheduled_at
+          ? `Đã cập nhật lịch gửi email lúc ${formatScheduledAt(updated.scheduled_at)}`
+          : "Đã cập nhật lịch gửi email.",
+      );
+      await refreshLists(statusFilter);
+    } catch (err) {
+      setEditError(emailErrorMessage(err));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const onConfirmCancel = async () => {
+    if (!cancelling || cancellingBusy) return;
+    setCancellingBusy(true);
+    setActionError(null);
+    try {
+      await emailsApi.cancel(cancelling.id);
+      setCancelling(null);
+      setToast("Đã huỷ lịch gửi email.");
+      await refreshLists(statusFilter);
+    } catch (err) {
+      setCancelling(null);
+      setActionError(emailErrorMessage(err));
+    } finally {
+      setCancellingBusy(false);
+    }
+  };
+
   const sendDisabled = !configured || busy !== null;
   const deptOpts = departmentOptions(departments);
   const selectedAudienceLabel = audienceSummary(audience, departmentKey || null, departments);
+  const pendingScheduledIso = deliveryMode === "schedule" ? fromDateTimeLocalValue(scheduledLocal) : null;
 
   return (
     <>
       <AdminPageHeader
         title="Gửi email"
-        description="Gửi thông báo hàng loạt qua Resend tới thành viên DSUC và xem lịch sử các đợt gửi."
+        description="Gửi thông báo hàng loạt hoặc hẹn lịch gửi qua Resend tới thành viên DSUC và xem lịch sử các đợt gửi."
       />
 
       {/* Config status banner */}
@@ -571,6 +784,80 @@ export function EmailsAdmin() {
           />
         </div>
 
+        {/* Send now vs Schedule toggle */}
+        <div className="flex flex-col gap-3 rounded-md border border-line-subtle bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="type-label-s text-soft">Thời điểm gửi</span>
+            <div
+              role="group"
+              aria-label="Chọn thời điểm gửi email"
+              className="inline-flex rounded-md border border-line-subtle bg-raised p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={deliveryMode === "now"}
+                onClick={() => onSwitchDeliveryMode("now")}
+                className={`type-label-s rounded-sm px-3 py-1.5 transition-colors ${
+                  deliveryMode === "now"
+                    ? "bg-accent text-on-accent"
+                    : "text-soft hover:text-fg"
+                }`}
+              >
+                Gửi ngay
+              </button>
+              <button
+                type="button"
+                aria-pressed={deliveryMode === "schedule"}
+                onClick={() => onSwitchDeliveryMode("schedule")}
+                className={`type-label-s inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 transition-colors ${
+                  deliveryMode === "schedule"
+                    ? "bg-accent text-on-accent"
+                    : "text-soft hover:text-fg"
+                }`}
+              >
+                <ClockIcon size={14} />
+                Hẹn lịch gửi
+              </button>
+            </div>
+          </div>
+
+          {deliveryMode === "schedule" && (
+            <div className="flex flex-col gap-3 border-t border-line-subtle pt-3">
+              <div className="grid gap-3 md:grid-cols-[minmax(0,260px)_1fr] md:items-end">
+                <Field
+                  label="Thời gian hẹn gửi"
+                  type="datetime-local"
+                  value={scheduledLocal}
+                  onChange={(e) => {
+                    setScheduledLocal(e.target.value);
+                    if (errors.scheduled_at) setErrors((prev) => ({ ...prev, scheduled_at: undefined }));
+                  }}
+                  error={errors.scheduled_at}
+                />
+                <div className="flex flex-wrap items-center gap-2 md:pb-1">
+                  <span className="type-micro text-dim">Chọn nhanh:</span>
+                  {SCHEDULE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      onClick={() => {
+                        setScheduledLocal(schedulePresetDateTimeLocal(preset.key));
+                        if (errors.scheduled_at) setErrors((prev) => ({ ...prev, scheduled_at: undefined }));
+                      }}
+                      className="type-micro rounded-sm border border-line bg-raised px-2.5 py-1 text-soft transition-colors hover:border-accent hover:text-fg"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="type-micro text-dim">
+                Hệ thống tự động quét và gửi theo chu kỳ mỗi 15 phút (giờ Việt Nam).
+              </p>
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line-subtle pt-4">
           <Button
             variant="secondary"
@@ -584,25 +871,107 @@ export function EmailsAdmin() {
             size="s"
             onClick={onRequestBroadcast}
             disabled={sendDisabled}
-            icon={<MailIcon size={16} />}
+            icon={deliveryMode === "schedule" ? <ClockIcon size={16} /> : <MailIcon size={16} />}
           >
-            {busy === "broadcast" ? "Đang gửi…" : "Gửi hàng loạt"}
+            {deliveryMode === "schedule"
+              ? busy === "broadcast"
+                ? "Đang hẹn lịch…"
+                : "Hẹn lịch gửi"
+              : busy === "broadcast"
+                ? "Đang gửi…"
+                : "Gửi hàng loạt"}
           </Button>
         </div>
       </section>
 
+      {/* Scheduled broadcasts section */}
+      {!loading && scheduledItems.length > 0 && (
+        <section aria-labelledby="scheduled-email-title" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <ClockIcon size={18} className="text-accent" />
+              <h2 id="scheduled-email-title" className="type-h4 text-fg">
+                Email đang hẹn lịch
+              </h2>
+            </div>
+            <span className="type-micro text-dim">{scheduledItems.length} email</span>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {scheduledItems.map((row) => (
+              <article
+                key={row.id}
+                data-testid={`scheduled-card-${row.id}`}
+                className="flex flex-col gap-3 rounded-lg border border-accent/30 bg-raised p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill status={row.status} />
+                    {row.scheduled_at && (
+                      <span className="type-micro inline-flex items-center gap-1 text-accent">
+                        <ClockIcon size={12} />
+                        {formatScheduledAt(row.scheduled_at)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="type-body-m font-semibold text-fg">{row.subject}</p>
+                  <div className="type-body-s flex flex-wrap gap-x-4 gap-y-1 text-soft">
+                    <span>Đối tượng: {audienceSummary(row.audience, row.department_key, departments)}</span>
+                    <span>Dự kiến {row.recipient_count} người nhận</span>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="s"
+                    icon={<PencilIcon size={14} />}
+                    onClick={() => openEditSheet(row)}
+                  >
+                    Sửa lịch
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="s"
+                    icon={<TrashIcon size={14} />}
+                    className="text-danger hover:bg-danger/10 hover:text-danger"
+                    onClick={() => setCancelling(row)}
+                  >
+                    Huỷ lịch
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Broadcast history */}
       <section aria-labelledby="history-email-title" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="history-email-title" className="type-h4 text-fg">
-            Lịch sử gửi email
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 id="history-email-title" className="type-h4 text-fg">
+              Lịch sử gửi email
+            </h2>
+            {!loading && (
+              <span className="type-micro text-dim">{items.length} đợt gửi</span>
+            )}
+          </div>
           {!loading && (
-            <span className="type-micro text-dim">{items.length} đợt gửi</span>
+            <div className="w-48">
+              <SelectField
+                label="Lọc theo trạng thái"
+                aria-label="Lọc theo trạng thái"
+                value={statusFilter}
+                onChange={(e) => void onStatusFilterChange(e.target.value as "" | EmailBroadcastStatus)}
+                options={HISTORY_STATUS_FILTER_OPTIONS}
+                className="[&>label]:sr-only"
+              />
+            </div>
           )}
         </div>
 
-        {loading ? (
+        {loading || filtering ? (
           <div aria-busy="true" aria-label="Đang tải lịch sử email" className="flex flex-col gap-3">
             <div className="h-14 animate-pulse rounded-lg bg-raised" />
             <div className="h-14 animate-pulse rounded-lg bg-raised" />
@@ -621,7 +990,9 @@ export function EmailsAdmin() {
           </div>
         ) : items.length === 0 ? (
           <div className="rounded-lg border border-line-subtle bg-raised px-6 py-10 text-center">
-            <p className="type-body-m text-soft">Chưa có đợt gửi email nào.</p>
+            <p className="type-body-m text-soft">
+              {statusFilter ? "Không có đợt gửi email nào khớp trạng thái đã chọn." : "Chưa có đợt gửi email nào."}
+            </p>
           </div>
         ) : (
           <>
@@ -671,7 +1042,14 @@ export function EmailsAdmin() {
                         {row.created_by_name ?? "Không rõ"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-dim">
-                        {formatDateTime(row.created_at)}
+                        {row.scheduled_at ? (
+                          <div className="flex flex-col">
+                            <span className="text-fg">Hẹn: {formatScheduledShort(row.scheduled_at)}</span>
+                            <span className="type-micro text-dim">{formatDateTime(row.created_at)}</span>
+                          </div>
+                        ) : (
+                          formatDateTime(row.created_at)
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -703,9 +1081,13 @@ export function EmailsAdmin() {
                       {row.failed_count > 0 ? ` (${row.failed_count} lỗi)` : ""}
                     </span>
                   </div>
-                  <div className="type-micro flex items-center justify-between gap-2 border-t border-line-subtle pt-2 text-dim">
+                  <div className="type-micro flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-2 text-dim">
                     <span>{row.created_by_name ?? "Không rõ"}</span>
-                    <span>{formatDateTime(row.created_at)}</span>
+                    <span>
+                      {row.scheduled_at
+                        ? `Hẹn: ${formatScheduledShort(row.scheduled_at)}`
+                        : formatDateTime(row.created_at)}
+                    </span>
                   </div>
                 </article>
               ))}
@@ -727,24 +1109,30 @@ export function EmailsAdmin() {
         )}
       </section>
 
-      {/* Broadcast confirmation modal */}
+      {/* Broadcast / schedule confirmation modal */}
       <Sheet
         open={confirmOpen}
         onClose={() => {
           if (busy === null) setConfirmOpen(false);
         }}
-        label="Xác nhận gửi email hàng loạt"
+        label={deliveryMode === "schedule" ? "Xác nhận hẹn lịch gửi email" : "Xác nhận gửi email hàng loạt"}
         variant="confirm"
         closeDisabled={busy !== null}
       >
         <div className="flex flex-col gap-3 p-6">
           <h2 className="type-h3 text-fg">
-            {previewCount !== null
-              ? `Gửi email tới ${previewCount} người?`
-              : "Gửi email hàng loạt?"}
+            {deliveryMode === "schedule"
+              ? previewCount !== null
+                ? `Hẹn lịch gửi email tới ${previewCount} người?`
+                : "Hẹn lịch gửi email?"
+              : previewCount !== null
+                ? `Gửi email tới ${previewCount} người?`
+                : "Gửi email hàng loạt?"}
           </h2>
           <p className="type-body-s text-soft">
-            Email sẽ được gửi ngay tới toàn bộ người nhận hợp lệ trong nhóm đã chọn. Hành động này không thể hoàn tác.
+            {deliveryMode === "schedule"
+              ? "Email sẽ được tự động gửi vào thời điểm đã chọn. Bạn có thể sửa lịch hoặc huỷ trước khi hệ thống bắt đầu gửi."
+              : "Email sẽ được gửi ngay tới toàn bộ người nhận hợp lệ trong nhóm đã chọn. Hành động này không thể hoàn tác."}
           </p>
           <div className="type-body-s flex flex-col gap-1 rounded-md border border-line-subtle bg-surface p-3 text-soft">
             <p>
@@ -755,6 +1143,12 @@ export function EmailsAdmin() {
               <span className="text-dim">Đối tượng: </span>
               <span className="font-medium text-fg">{selectedAudienceLabel}</span>
             </p>
+            {deliveryMode === "schedule" && pendingScheduledIso && (
+              <p>
+                <span className="text-dim">Thời gian gửi: </span>
+                <span className="font-medium text-fg">{formatScheduledAt(pendingScheduledIso)}</span>
+              </p>
+            )}
           </div>
           <div className="mt-3 flex justify-end gap-3">
             <Button
@@ -769,7 +1163,221 @@ export function EmailsAdmin() {
               onClick={() => void onConfirmBroadcast()}
               disabled={busy !== null}
             >
-              {busy === "broadcast" ? "Đang gửi…" : "Xác nhận gửi"}
+              {deliveryMode === "schedule"
+                ? busy === "broadcast"
+                  ? "Đang hẹn lịch…"
+                  : "Xác nhận hẹn lịch"
+                : busy === "broadcast"
+                  ? "Đang gửi…"
+                  : "Xác nhận gửi"}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+
+      {/* Edit scheduled email drawer */}
+      <Sheet
+        open={editing !== null}
+        onClose={() => {
+          if (!savingEdit) setEditing(null);
+        }}
+        label="Sửa lịch gửi email"
+        variant="responsive"
+        closeDisabled={savingEdit}
+      >
+        <div className="flex h-full flex-col">
+          <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4">
+            <h2 className="type-h4 text-fg">Sửa lịch gửi email</h2>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              disabled={savingEdit}
+              aria-label="Đóng"
+              className="flex rounded-sm p-1 text-soft hover:text-fg"
+            >
+              <CloseIcon size={18} />
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+            {editError && (
+              <div
+                role="alert"
+                className="type-body-s flex items-start gap-2 rounded-md border border-danger/50 bg-danger/10 px-3 py-2.5 text-danger"
+              >
+                <AlertCircleIcon size={16} className="mt-0.5 shrink-0" />
+                <p className="min-w-0 flex-1">{editError}</p>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <Field
+                label="Thời gian hẹn gửi"
+                type="datetime-local"
+                value={editScheduledLocal}
+                onChange={(e) => {
+                  setEditScheduledLocal(e.target.value);
+                  if (editErrors.scheduled_at) setEditErrors((prev) => ({ ...prev, scheduled_at: undefined }));
+                }}
+                error={editErrors.scheduled_at}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="type-micro text-dim">Chọn nhanh:</span>
+                {SCHEDULE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() => {
+                      setEditScheduledLocal(schedulePresetDateTimeLocal(preset.key));
+                      if (editErrors.scheduled_at) setEditErrors((prev) => ({ ...prev, scheduled_at: undefined }));
+                    }}
+                    className="type-micro rounded-sm border border-line bg-surface px-2.5 py-1 text-soft transition-colors hover:border-accent hover:text-fg"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <SelectField
+              label="Nhóm người nhận"
+              value={editAudience}
+              onChange={(e) => {
+                const next = e.target.value as EmailAudience;
+                setEditAudience(next);
+                setEditErrors((prev) => ({ ...prev, department_key: undefined }));
+                if (next === "department" && !editDepartmentKey && departments.length > 0) {
+                  setEditDepartmentKey(departments[0].key);
+                }
+              }}
+              options={EMAIL_AUDIENCES.map((a) => ({ value: a, label: EMAIL_AUDIENCE_LABELS[a] }))}
+            />
+
+            {editAudience === "department" && (
+              <SelectField
+                label="Chọn Ban"
+                value={editDepartmentKey}
+                onChange={(e) => {
+                  setEditDepartmentKey(e.target.value);
+                  setEditErrors((prev) => ({ ...prev, department_key: undefined }));
+                }}
+                options={deptOpts}
+                placeholder="Chọn ban"
+                error={editErrors.department_key}
+              />
+            )}
+
+            <Field
+              label="Tiêu đề"
+              value={editSubject}
+              onChange={(e) => {
+                setEditSubject(e.target.value);
+                if (editErrors.subject) setEditErrors((prev) => ({ ...prev, subject: undefined }));
+              }}
+              maxLength={MAX_EMAIL_SUBJECT}
+              error={editErrors.subject}
+            />
+
+            <TextareaField
+              label="Nội dung (Markdown)"
+              value={editBody}
+              onChange={(e) => {
+                setEditBody(e.target.value);
+                if (editErrors.body_markdown) setEditErrors((prev) => ({ ...prev, body_markdown: undefined }));
+              }}
+              rows={6}
+              maxLength={MAX_EMAIL_BODY}
+              error={editErrors.body_markdown}
+            />
+
+            <Field
+              label="Nhãn nút CTA (tuỳ chọn)"
+              value={editCtaLabel}
+              onChange={(e) => {
+                setEditCtaLabel(e.target.value);
+                if (editErrors.cta_label) setEditErrors((prev) => ({ ...prev, cta_label: undefined }));
+              }}
+              maxLength={MAX_EMAIL_CTA_LABEL}
+              error={editErrors.cta_label}
+            />
+
+            <Field
+              label="Link CTA (https://, tuỳ chọn)"
+              value={editCtaUrl}
+              onChange={(e) => {
+                setEditCtaUrl(e.target.value);
+                if (editErrors.cta_url) setEditErrors((prev) => ({ ...prev, cta_url: undefined }));
+              }}
+              maxLength={MAX_EMAIL_CTA_URL}
+              spellCheck={false}
+              error={editErrors.cta_url}
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-line-subtle px-6 py-4">
+            <Button
+              variant="ghost"
+              size="s"
+              onClick={() => setEditing(null)}
+              disabled={savingEdit}
+            >
+              Huỷ
+            </Button>
+            <Button
+              size="s"
+              onClick={() => void onSaveEdit()}
+              disabled={savingEdit}
+            >
+              {savingEdit ? "Đang lưu…" : "Lưu thay đổi"}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+
+      {/* Cancel scheduled email confirmation modal */}
+      <Sheet
+        open={cancelling !== null}
+        onClose={() => {
+          if (!cancellingBusy) setCancelling(null);
+        }}
+        label="Xác nhận huỷ lịch gửi email"
+        variant="confirm"
+        closeDisabled={cancellingBusy}
+      >
+        <div className="flex flex-col gap-3 p-6">
+          <h2 className="type-h3 text-fg">Huỷ lịch gửi email?</h2>
+          <p className="type-body-s text-soft">
+            Email này sẽ chuyển sang trạng thái Đã huỷ và không được gửi đi.
+          </p>
+          {cancelling && (
+            <div className="type-body-s flex flex-col gap-1 rounded-md border border-line-subtle bg-surface p-3 text-soft">
+              <p>
+                <span className="text-dim">Tiêu đề: </span>
+                <span className="font-medium text-fg">{cancelling.subject}</span>
+              </p>
+              {cancelling.scheduled_at && (
+                <p>
+                  <span className="text-dim">Lịch gửi: </span>
+                  <span className="font-medium text-fg">{formatScheduledAt(cancelling.scheduled_at)}</span>
+                </p>
+              )}
+            </div>
+          )}
+          <div className="mt-3 flex justify-end gap-3">
+            <Button
+              variant="ghost"
+              onClick={() => setCancelling(null)}
+              disabled={cancellingBusy}
+              autoFocus
+            >
+              Đóng
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => void onConfirmCancel()}
+              disabled={cancellingBusy}
+            >
+              {cancellingBusy ? "Đang huỷ…" : "Xác nhận huỷ lịch"}
             </Button>
           </div>
         </div>

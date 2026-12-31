@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CourseEditor } from "@/components/admin/courses/course-editor";
 import { EmailsAdmin } from "@/components/admin/emails/emails-admin";
 import type { AdminCourse } from "@/lib/admin/courses";
-import type { EmailBroadcast } from "@/lib/admin/emails";
+import { toDateTimeLocalValue, type EmailBroadcast } from "@/lib/admin/emails";
 import { apiFetch } from "@/lib/api/client";
 
 let currentPathname = "/admin/emails";
@@ -36,6 +36,9 @@ const historyItem1: EmailBroadcast = {
   failed_count: 0,
   status: "sent",
   error_summary: null,
+  scheduled_at: null,
+  cancelled_at: null,
+  cancelled_by: null,
   created_by: "u-1",
   created_by_name: "Trần Minh Khoa",
   created_at: "2026-12-01T08:00:00.000Z",
@@ -58,6 +61,9 @@ const historyItem2: EmailBroadcast = {
   failed_count: 1,
   status: "partial",
   error_summary: "1 bounced",
+  scheduled_at: null,
+  cancelled_at: null,
+  cancelled_by: null,
   created_by: "u-1",
   created_by_name: "Trần Minh Khoa",
   created_at: "2026-11-28T08:00:00.000Z",
@@ -115,6 +121,14 @@ describe("EmailsAdmin UI", () => {
           next_cursor: null,
         } as T;
       }
+      if (path === "/admin/emails?limit=50&status=scheduled") {
+        return {
+          configured: false,
+          from_email: "DSUC <no-reply@dsuc.website>",
+          items: [],
+          next_cursor: null,
+        } as T;
+      }
       if (path === "/admin/departments") return [] as T;
       if (path === "/admin/emails/preview") return { recipient_count: 40, configured: false } as T;
       throw new Error(`Unexpected request: ${path}`);
@@ -148,6 +162,14 @@ describe("EmailsAdmin UI", () => {
           from_email: "DSUC <no-reply@dsuc.website>",
           items,
           next_cursor: "cursor-page-2",
+        } as T;
+      }
+      if (path === "/admin/emails?limit=50&status=scheduled") {
+        return {
+          configured: true,
+          from_email: "DSUC <no-reply@dsuc.website>",
+          items: [],
+          next_cursor: null,
         } as T;
       }
       if (path === "/admin/emails?cursor=cursor-page-2") {
@@ -242,6 +264,176 @@ describe("EmailsAdmin UI", () => {
       loadMoreBtn?.click();
     });
     expect(host.textContent).toContain("Khoá học mới trên DSUC Academy: Rust 101");
+  });
+
+  it("schedules an email broadcast, renders scheduled section, edits and cancels it", async () => {
+    currentPathname = "/admin/emails";
+    const futureIso = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
+    const updatedFutureIso = new Date(Date.now() + 5 * 60 * 60_000).toISOString();
+
+    let rows: EmailBroadcast[] = [historyItem1];
+    const sendPayloads: Record<string, unknown>[] = [];
+    const patchPayloads: Record<string, unknown>[] = [];
+    const cancelledIds: string[] = [];
+
+    vi.mocked(apiFetch).mockImplementation(async <T,>(path: string, init?: RequestInit): Promise<T> => {
+      if (path === "/admin/emails") {
+        return {
+          configured: true,
+          from_email: "DSUC <no-reply@dsuc.website>",
+          items: rows,
+          next_cursor: null,
+        } as T;
+      }
+      if (path === "/admin/emails?limit=50&status=scheduled") {
+        return {
+          configured: true,
+          from_email: "DSUC <no-reply@dsuc.website>",
+          items: rows.filter((r) => r.status === "scheduled"),
+          next_cursor: null,
+        } as T;
+      }
+      if (path === "/admin/departments") return [] as T;
+      if (path === "/admin/emails/preview") return { recipient_count: 40, configured: true } as T;
+      if (path === "/admin/emails/send" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        sendPayloads.push(body);
+        const created: EmailBroadcast = {
+          ...historyItem1,
+          id: "b-sched-new",
+          subject: String(body.subject),
+          body_markdown: String(body.body_markdown),
+          status: "scheduled",
+          sent_count: 0,
+          scheduled_at: String(body.scheduled_at),
+        };
+        rows = [created, ...rows];
+        return { test_only: false, sent_to: null, broadcast: created } as T;
+      }
+      if (path === "/admin/emails/b-sched-new" && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        patchPayloads.push(body);
+        rows = rows.map((r) =>
+          r.id === "b-sched-new"
+            ? {
+                ...r,
+                subject: String(body.subject ?? r.subject),
+                scheduled_at: String(body.scheduled_at ?? r.scheduled_at),
+              }
+            : r,
+        );
+        return rows.find((r) => r.id === "b-sched-new") as T;
+      }
+      if (path === "/admin/emails/b-sched-new/cancel" && init?.method === "POST") {
+        cancelledIds.push("b-sched-new");
+        rows = rows.map((r) =>
+          r.id === "b-sched-new"
+            ? { ...r, status: "cancelled", cancelled_at: new Date().toISOString(), cancelled_by: "u-admin" }
+            : r,
+        );
+        const updated = rows.find((r) => r.id === "b-sched-new")!;
+        return { cancelled: true, cancelled_deliveries: 0, broadcast: updated } as T;
+      }
+      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${path}`);
+    });
+
+    await act(async () => root.render(<EmailsAdmin />));
+
+    // Fill subject & body
+    const subjectInput = [...host.querySelectorAll("input")].find((i) => i.placeholder.includes("Workshop Solana"));
+    const bodyTextarea = host.querySelector("textarea");
+    await act(async () => {
+      setInputValue(subjectInput!, "Thông báo Hackathon hẹn lịch");
+      setInputValue(bodyTextarea!, "Hẹn gặp các bạn tại **DSUC Hackathon**.");
+    });
+
+    // Switch toggle to "Hẹn lịch gửi"
+    const toggleScheduleBtn = [...host.querySelectorAll("button")].find(
+      (b) => b.getAttribute("aria-pressed") !== null && b.textContent?.includes("Hẹn lịch gửi"),
+    );
+    expect(toggleScheduleBtn).toBeDefined();
+    await act(async () => {
+      toggleScheduleBtn?.click();
+    });
+    expect(host.textContent).toContain("Hệ thống tự động quét và gửi theo chu kỳ mỗi 15 phút");
+
+    // Set datetime-local input to futureIso
+    const dateInput = host.querySelector<HTMLInputElement>("input[type='datetime-local']");
+    expect(dateInput).not.toBeNull();
+    await act(async () => {
+      setInputValue(dateInput!, toDateTimeLocalValue(futureIso));
+    });
+
+    // Click primary action button "Hẹn lịch gửi" (not the toggle button)
+    const submitScheduleBtn = [...host.querySelectorAll("button")].find(
+      (b) => b.getAttribute("aria-pressed") === null && b.textContent?.includes("Hẹn lịch gửi"),
+    );
+    expect(submitScheduleBtn).toBeDefined();
+    await act(async () => {
+      submitScheduleBtn?.click();
+    });
+
+    // Confirm schedule modal
+    expect(host.textContent).toContain("Hẹn lịch gửi email tới 40 người?");
+    const confirmScheduleBtn = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Xác nhận hẹn lịch",
+    );
+    expect(confirmScheduleBtn).toBeDefined();
+    await act(async () => {
+      confirmScheduleBtn?.click();
+    });
+
+    expect(sendPayloads).toHaveLength(1);
+    expect(typeof sendPayloads[0].scheduled_at).toBe("string");
+    expect(host.textContent).toContain("Đã hẹn lịch gửi email lúc");
+    expect(host.textContent).toContain("Email đang hẹn lịch");
+    expect(host.querySelector("[data-testid='scheduled-card-b-sched-new']")).not.toBeNull();
+
+    // Edit scheduled broadcast
+    const editBtn = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Sửa lịch"));
+    expect(editBtn).toBeDefined();
+    await act(async () => {
+      editBtn?.click();
+    });
+    const dialog = host.querySelector("dialog[open]");
+    expect(dialog).not.toBeNull();
+    const editSubjectInput = [...dialog!.querySelectorAll("input")].find(
+      (i) => i.value === "Thông báo Hackathon hẹn lịch",
+    );
+    const editDateInput = dialog!.querySelector<HTMLInputElement>("input[type='datetime-local']");
+    expect(editSubjectInput).toBeDefined();
+    expect(editDateInput).not.toBeNull();
+    await act(async () => {
+      setInputValue(editSubjectInput!, "Thông báo Hackathon (đã cập nhật)");
+      setInputValue(editDateInput!, toDateTimeLocalValue(updatedFutureIso));
+    });
+    const saveEditBtn = [...dialog!.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Lưu thay đổi",
+    );
+    await act(async () => {
+      saveEditBtn?.click();
+    });
+    expect(patchPayloads).toHaveLength(1);
+    expect(patchPayloads[0].subject).toBe("Thông báo Hackathon (đã cập nhật)");
+    expect(host.textContent).toContain("Thông báo Hackathon (đã cập nhật)");
+
+    // Cancel scheduled broadcast
+    const cancelBtn = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Huỷ lịch"));
+    expect(cancelBtn).toBeDefined();
+    await act(async () => {
+      cancelBtn?.click();
+    });
+    const confirmCancelBtn = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Xác nhận huỷ lịch",
+    );
+    expect(confirmCancelBtn).toBeDefined();
+    await act(async () => {
+      confirmCancelBtn?.click();
+    });
+    expect(cancelledIds).toEqual(["b-sched-new"]);
+    expect(host.textContent).toContain("Đã huỷ lịch gửi email.");
+    expect(host.querySelector("[data-testid='scheduled-card-b-sched-new']")).toBeNull();
+    expect(host.textContent).toContain("Đã huỷ");
   });
 });
 

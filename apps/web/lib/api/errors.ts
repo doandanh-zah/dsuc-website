@@ -62,6 +62,8 @@ const MESSAGES: Record<string, string> = {
   no_recipients: "Không có người nhận hợp lệ trong nhóm đã chọn.",
   rate_limited: "Bạn vừa gửi email, vui lòng đợi một lát trước khi gửi lại.",
   email_delivery_failed: "Không thể gửi email qua Resend. Vui lòng thử lại sau.",
+  invalid_scheduled_at: "Thời gian hẹn lịch phải sau hiện tại ít nhất 1 phút và không quá 90 ngày.",
+  broadcast_not_scheduled: "Email này không còn ở trạng thái hẹn lịch nên không thể chỉnh sửa hoặc huỷ.",
   no_votes_available: "Chưa có ai chọn khung giờ rảnh nên chưa thể chốt lịch.",
 };
 
