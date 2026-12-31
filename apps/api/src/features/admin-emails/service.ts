@@ -1458,17 +1458,17 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
     };
   }
   const lockClient = await db.connect();
-  let acquired = false;
   const dueBroadcasts: Array<{ id: string; created_by: string }> = [];
   let dispatchedScheduled = 0;
   let cancelledUnauthorized = 0;
 
   try {
+    await lockClient.query("BEGIN");
     const lockRes = await lockClient.query<{ ok: boolean }>(
-      "SELECT pg_try_advisory_lock(hashtextextended('dsuc:email:tick', 0)) AS ok",
+      "SELECT pg_try_advisory_xact_lock(hashtextextended('dsuc:email:tick', 0)) AS ok",
     );
-    acquired = Boolean(lockRes.rows[0]?.ok);
-    if (!acquired) {
+    if (!lockRes.rows[0]?.ok) {
+      await lockClient.query("ROLLBACK");
       return {
         skipped_locked: true,
         dispatched_scheduled: 0,
@@ -1514,7 +1514,7 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
         continue;
       }
 
-      await lockClient.query("BEGIN");
+      await lockClient.query("SAVEPOINT dispatch_scheduled");
       try {
         const lockedRow = (
           await lockClient.query<{ status: EmailBroadcastStatus }>(
@@ -1523,7 +1523,8 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
           )
         ).rows[0];
         if (!lockedRow || lockedRow.status !== "scheduled") {
-          await lockClient.query("ROLLBACK");
+          await lockClient.query("ROLLBACK TO SAVEPOINT dispatch_scheduled");
+          await lockClient.query("RELEASE SAVEPOINT dispatch_scheduled");
           continue;
         }
         const resolved = await resolveRecipientsWithStats(lockClient, s.audience, s.department_key);
@@ -1536,7 +1537,7 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
              WHERE id = $1::uuid`,
             [s.id],
           );
-          await lockClient.query("COMMIT");
+          await lockClient.query("RELEASE SAVEPOINT dispatch_scheduled");
           continue;
         }
         const recipientKeys = resolved.recipients.map(
@@ -1559,10 +1560,11 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
            WHERE id = $1::uuid`,
           [s.id, resolved.recipients.length, resolved.audience_digest],
         );
-        await lockClient.query("COMMIT");
+        await lockClient.query("RELEASE SAVEPOINT dispatch_scheduled");
         dispatchedScheduled++;
       } catch (err) {
-        await lockClient.query("ROLLBACK").catch(() => undefined);
+        await lockClient.query("ROLLBACK TO SAVEPOINT dispatch_scheduled").catch(() => undefined);
+        await lockClient.query("RELEASE SAVEPOINT dispatch_scheduled").catch(() => undefined);
         throw err;
       }
     }
@@ -1619,12 +1621,11 @@ export async function runEmailOutboxTick(db: RouteDatabase): Promise<{
         dueBroadcasts.push({ id: r.id, created_by: r.created_by });
       }
     }
+    await lockClient.query("COMMIT");
+  } catch (error) {
+    await lockClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
   } finally {
-    if (acquired) {
-      await lockClient
-        .query("SELECT pg_advisory_unlock(hashtextextended('dsuc:email:tick', 0))")
-        .catch(() => undefined);
-    }
     lockClient.release();
   }
 

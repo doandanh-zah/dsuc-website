@@ -448,7 +448,7 @@ test("createMeetRoom and runMeetTick never call db.query while holding a checked
         rowCount: 1,
       } as unknown as QueryResult<Row>;
     }
-    if (trimmed.includes("pg_try_advisory_lock")) {
+    if (trimmed.includes("pg_try_advisory_xact_lock")) {
       return { rows: [{ ok: true }], rowCount: 1 } as unknown as QueryResult<Row>;
     }
     if (trimmed.includes("WHERE r.status = 'open' AND r.auto_finalize = true AND r.voting_deadline <= now()")) {

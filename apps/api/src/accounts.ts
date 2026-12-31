@@ -1,4 +1,4 @@
-import type { Database } from "./db.ts";
+import type { RouteDatabase } from "./routes/types.ts";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { VerifiedIdentity } from "./identity.ts";
@@ -83,7 +83,7 @@ async function fillMissingProfile(client: PoolClient, account: Account, identity
   return account;
 }
 
-export function createAccountStore(db: Database): AccountStore {
+export function createAccountStore(db: RouteDatabase): AccountStore {
   return {
     async upsert(identity) {
       const normalizedEmail = identity.email ? identity.email.trim().toLowerCase() || null : null;
