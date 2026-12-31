@@ -592,7 +592,7 @@ test("Admin email broadcasts and course-publish notifications work end-to-end on
     assert.equal(dueTick.processed_broadcasts, 1);
     assert.equal(sentBatches.length, 1);
     assert.equal(sentBatches[0]!.length, 1);
-    assert.equal(sentBatches[0]![0]!.to, "community@dsuc.website");
+    assert.deepEqual(sentBatches[0]![0]!.to, ["community@dsuc.website"]);
 
     const afterTick = await req(users.president, "GET", `/admin/emails/${sched1.body.broadcast.id}`);
     assert.equal(afterTick.status, 200);
