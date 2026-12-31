@@ -828,10 +828,15 @@ export const adminTools: ToolDef[] = [
         maxLength: 64,
         description: "Optional audience_digest from preview_email_audience; fails with 409 audience_changed if recipients changed.",
       },
+      scheduled_at: {
+        type: ["string", "null"],
+        maxLength: 64,
+        description: "Optional ISO 8601 UTC timestamp (> now + 60s, <= 90 days) to schedule delivery via the outbox worker. Cannot be combined with test_only=true.",
+      },
       scheduled_for: {
         type: ["string", "null"],
         maxLength: 64,
-        description: "Optional ISO 8601 UTC timestamp to schedule delivery via the durable outbox worker.",
+        description: "Legacy alias for scheduled_at.",
       },
       enqueue_only: {
         type: "boolean",

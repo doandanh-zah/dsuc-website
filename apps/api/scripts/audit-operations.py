@@ -153,6 +153,8 @@ IMPLEMENTED = {
     "adminListEmails": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
     "adminPreviewEmailAudience": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
     "adminSendEmailBroadcast": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
+    "adminUpdateScheduledEmail": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
+    "adminCancelEmailBroadcast": ("apps/api/src/routes/admin-emails.ts", "apps/api/src/admin-emails.test.ts"),
 }
 
 

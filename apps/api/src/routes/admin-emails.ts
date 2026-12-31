@@ -8,6 +8,7 @@ import {
   previewEmailAudience,
   retryEmailBroadcast,
   sendManualEmailBroadcast,
+  updateScheduledEmailBroadcast,
 } from "../features/admin-emails/service.ts";
 import type { RouteHandler } from "./types.ts";
 
@@ -52,6 +53,18 @@ export const handleAdminEmails: RouteHandler = async (ctx) => {
     const detail = /^\/admin\/emails\/([^/]+)$/.exec(ctx.path);
     if (detail && ctx.method === "GET") {
       ctx.send(200, await getEmailBroadcastDetail(ctx.db, decodeURIComponent(detail[1]!)));
+      return true;
+    }
+    if (detail && ctx.method === "PATCH") {
+      ctx.send(
+        200,
+        await updateScheduledEmailBroadcast(
+          ctx.db,
+          ctx.account.id,
+          decodeURIComponent(detail[1]!),
+          await readAdminJson(ctx.req),
+        ),
+      );
       return true;
     }
     const action = /^\/admin\/emails\/([^/]+)\/(cancel|retry)$/.exec(ctx.path);
