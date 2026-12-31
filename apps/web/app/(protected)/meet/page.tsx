@@ -3,8 +3,6 @@ import { Suspense } from "react";
 import { MeetListView } from "@/components/meet/meet-list-view";
 import { AppHeader } from "@/components/site/app-header";
 
-export const instant = false;
-
 export const metadata: Metadata = { title: "Hẹn lịch họp · DSUC Meet" };
 
 export default function MeetPage() {

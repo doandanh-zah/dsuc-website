@@ -7,9 +7,6 @@ import { AppHeader } from "@/components/site/app-header";
 // through rewrites in next.config.ts (a dynamic segment under the client-side auth guard does not build
 // with Cache Components; see docs/DECISIONS.md). The page reads the ids from the URL in the browser.
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Bài học" };
 
 export default function Page() {

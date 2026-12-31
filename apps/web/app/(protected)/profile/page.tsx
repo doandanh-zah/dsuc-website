@@ -3,9 +3,6 @@ import { Suspense } from "react";
 import { ProfileView } from "@/components/profile/profile-view";
 import { AppHeader } from "@/components/site/app-header";
 
-// Rendered only after the client-side auth guard resolves, so it cannot be validated as instant.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Hồ sơ của tôi" };
 
 export default function Page() {

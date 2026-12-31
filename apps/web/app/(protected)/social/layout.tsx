@@ -5,8 +5,6 @@ import { SocialShell } from "@/components/social/social-shell";
 import { SocialWorkspaceProvider } from "@/components/social/social-workspace-context";
 
 // Waits for GET /me in the browser before deciding between DSUC Social and 403.
-export const instant = false;
-
 export const metadata: Metadata = {
   title: "DSUC Social",
   robots: { index: false, follow: false },

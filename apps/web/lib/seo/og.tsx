@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 // Shared renderer for app/verify/[code]/opengraph-image.tsx and twitter-image.tsx (one 1200x630 card).
 // Colors mirror the tokens in app/globals.css; next/og cannot read CSS variables.
@@ -13,15 +14,22 @@ const SOFT = "#c3cae6";
 const DIM = "#8790b8";
 const YELLOW = "#f9fe4d";
 
-/** Logo and fonts, read once at build time (paths relative to apps/web) so the image prerenders. */
+async function readPublicAsset(path: string) {
+  if (process.env.DSUC_CLOUDFLARE === "1") {
+    const { env } = getCloudflareContext();
+    const response = await env.ASSETS.fetch(new URL(path, "https://dsuc.website"));
+    if (!response.ok) throw new Error(`Missing share image asset: ${path}`);
+    return Buffer.from(await response.arrayBuffer());
+  }
+  return readFile(join(process.cwd(), "public", path));
+}
+
 async function loadAssets() {
-  "use cache";
   const [mark, semiBold, bold] = await Promise.all([
-    readFile(join(process.cwd(), "public", "dsuc-mark.png")),
-    readFile(join(process.cwd(), "assets", "og", "ChakraPetch-SemiBold.ttf")),
-    readFile(join(process.cwd(), "assets", "og", "ChakraPetch-Bold.ttf")),
+    readPublicAsset("/dsuc-mark.png"),
+    readPublicAsset("/og/ChakraPetch-SemiBold.ttf"),
+    readPublicAsset("/og/ChakraPetch-Bold.ttf"),
   ]);
-  // Strings survive the cache unchanged; binary values do not.
   return {
     markSrc: `data:image/png;base64,${mark.toString("base64")}`,
     semiBold: semiBold.toString("base64"),
