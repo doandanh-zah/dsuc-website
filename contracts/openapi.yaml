@@ -4743,12 +4743,28 @@ paths:
       tags:
         - "Admin"
       operationId: "adminListEmails"
-      summary: "List sent email broadcasts (manual and course_published) and Resend configuration status"
+      summary: "List sent and scheduled email broadcasts (manual and course_published) and Resend configuration status"
       parameters:
         -
           "$ref": "#/components/parameters/Cursor"
         -
           "$ref": "#/components/parameters/Limit"
+        -
+          name: "status"
+          in: "query"
+          required: false
+          description: "Optional filter by broadcast status"
+          schema:
+            type: "string"
+            enum:
+              - "scheduled"
+              - "queued"
+              - "processing"
+              - "accepted"
+              - "sent"
+              - "partial"
+              - "failed"
+              - "cancelled"
       responses:
         "200":
           description: "Paginated email broadcast history"
@@ -4886,6 +4902,12 @@ paths:
                     - "null"
                 test_only:
                   type: "boolean"
+                scheduled_at:
+                  description: "Optional ISO 8601 UTC timestamp (> now + 60s, <= 90 days) to schedule broadcast delivery via /internal/email/tick. Cannot be combined with test_only=true."
+                  type:
+                    - "string"
+                    - "null"
+                  format: "date-time"
       responses:
         "200":
           description: "Delivery result and created broadcast record (null when test_only=true)"
@@ -4931,6 +4953,129 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/ErrorEnvelope"
+  "/admin/emails/{id}":
+    patch:
+      tags:
+        - "Admin"
+      operationId: "adminUpdateScheduledEmail"
+      summary: "Update a scheduled email broadcast before delivery"
+      parameters:
+        -
+          "$ref": "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                subject:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 200
+                body_markdown:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 20000
+                cta_label:
+                  type:
+                    - "string"
+                    - "null"
+                  maxLength: 80
+                cta_url:
+                  type:
+                    - "string"
+                    - "null"
+                  format: "uri"
+                  maxLength: 2048
+                audience:
+                  type: "string"
+                  enum:
+                    - "all"
+                    - "members_and_mentors"
+                    - "community"
+                    - "department"
+                department_key:
+                  type:
+                    - "string"
+                    - "null"
+                scheduled_at:
+                  type: "string"
+                  format: "date-time"
+      responses:
+        "200":
+          description: "Updated scheduled email broadcast"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          description: "Broadcast is no longer in scheduled status (code: broadcast_not_scheduled)"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "500":
+          "$ref": "#/components/responses/ServerError"
+  "/admin/emails/{id}/cancel":
+    post:
+      tags:
+        - "Admin"
+      operationId: "adminCancelEmailBroadcast"
+      summary: "Cancel a scheduled or unsent queued email broadcast"
+      parameters:
+        -
+          "$ref": "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Cancelled broadcast result"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "cancelled"
+                  - "cancelled_deliveries"
+                  - "broadcast"
+                properties:
+                  cancelled:
+                    type: "boolean"
+                  cancelled_deliveries:
+                    type: "integer"
+                    minimum: 0
+                  broadcast:
+                    type: "object"
+                    additionalProperties: true
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          description: "Broadcast is no longer scheduled or queued (code: broadcast_not_scheduled)"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+        "500":
+          "$ref": "#/components/responses/ServerError"
   "/admin/videos":
     get:
       tags:

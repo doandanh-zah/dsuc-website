@@ -469,10 +469,143 @@ test("Admin email broadcasts and course-publish notifications work end-to-end on
   assert.equal(historyAfter.body.items.length, 4);
   assert.equal(historyAfter.body.items[0].kind, "manual");
   assert.equal(historyAfter.body.items[0].status, "cancelled");
+  assert.equal(historyAfter.body.items[0].cancelled_by, users.president);
   assert.ok(
     historyAfter.body.items.some(
       (i: { kind: string; course_slug: string | null }) =>
         i.kind === "course_published" && i.course_slug === "solana-email-test",
     ),
   );
+
+  // 7. Issue #284 — Scheduled email broadcasts: validation, PATCH, cancel, ?status= filter, and max:1 pool tick
+  const tooSoon = new Date(Date.now() + 30_000).toISOString();
+  const tooFar = new Date(Date.now() + 91 * 24 * 60 * 60 * 1000).toISOString();
+  const validFuture = new Date(Date.now() + 10 * 60_000).toISOString();
+  const updatedFuture = new Date(Date.now() + 20 * 60_000).toISOString();
+
+  assert.equal(
+    (await req(users.president, "POST", "/admin/emails/send", {
+      subject: "Test + schedule forbidden",
+      body_markdown: "Nope",
+      audience: "all",
+      test_only: true,
+      scheduled_at: validFuture,
+    })).status,
+    422,
+  );
+  assert.equal(
+    (await req(users.president, "POST", "/admin/emails/send", {
+      subject: "Too soon",
+      body_markdown: "Nope",
+      audience: "all",
+      scheduled_at: tooSoon,
+    })).status,
+    422,
+  );
+  assert.equal(
+    (await req(users.president, "POST", "/admin/emails/send", {
+      subject: "Too far",
+      body_markdown: "Nope",
+      audience: "all",
+      scheduled_at: tooFar,
+    })).status,
+    422,
+  );
+
+  sentBatches.length = 0;
+  const sched1 = await req(users.president, "POST", "/admin/emails/send", {
+    subject: "Lịch gửi 1",
+    body_markdown: "Nội dung ban đầu",
+    audience: "all",
+    scheduled_at: validFuture,
+  });
+  assert.equal(sched1.status, 200, JSON.stringify(sched1.body));
+  assert.equal(sched1.body.broadcast.status, "scheduled");
+  assert.equal(sched1.body.broadcast.scheduled_at, validFuture);
+  assert.equal(sched1.body.broadcast.cancelled_at, null);
+  assert.equal(sentBatches.length, 0);
+
+  // ?status=scheduled filter returns only scheduled broadcasts
+  const onlyScheduled = await req(users.president, "GET", "/admin/emails?status=scheduled");
+  assert.equal(onlyScheduled.status, 200);
+  assert.equal(onlyScheduled.body.items.length, 1);
+  assert.equal(onlyScheduled.body.items[0].id, sched1.body.broadcast.id);
+
+  // PATCH /admin/emails/{id} updates scheduled broadcast content, audience, and scheduled_at
+  const patchedSched = await req(users.president, "PATCH", `/admin/emails/${sched1.body.broadcast.id}`, {
+    subject: "Lịch gửi 1 (đã sửa)",
+    audience: "community",
+    scheduled_at: updatedFuture,
+  });
+  assert.equal(patchedSched.status, 200, JSON.stringify(patchedSched.body));
+  assert.equal(patchedSched.body.subject, "Lịch gửi 1 (đã sửa)");
+  assert.equal(patchedSched.body.audience, "community");
+  assert.equal(patchedSched.body.recipient_count, 1);
+  assert.equal(patchedSched.body.scheduled_at, updatedFuture);
+
+  // Editing or cancelling an already-sent broadcast returns 409 broadcast_not_scheduled
+  const editSent = await req(users.president, "PATCH", `/admin/emails/${realSend.body.broadcast.id}`, {
+    subject: "Should fail",
+  });
+  assert.equal(editSent.status, 409);
+  assert.equal(editSent.body.error.code, "broadcast_not_scheduled");
+
+  const cancelSent = await req(users.president, "POST", `/admin/emails/${realSend.body.broadcast.id}/cancel`);
+  assert.equal(cancelSent.status, 409);
+  assert.equal(cancelSent.body.error.code, "broadcast_not_scheduled");
+
+  // Cancel a scheduled broadcast records cancelled_at & cancelled_by
+  const schedToCancel = await req(users.deptLead, "POST", "/admin/emails/send", {
+    subject: "Lịch sẽ huỷ",
+    body_markdown: "Nội dung huỷ",
+    audience: "community",
+    scheduled_at: validFuture,
+  });
+  assert.equal(schedToCancel.status, 200);
+  const cancelledSched = await req(
+    users.president,
+    "POST",
+    `/admin/emails/${schedToCancel.body.broadcast.id}/cancel`,
+  );
+  assert.equal(cancelledSched.status, 200, JSON.stringify(cancelledSched.body));
+  assert.equal(cancelledSched.body.cancelled, true);
+  assert.equal(cancelledSched.body.broadcast.status, "cancelled");
+  assert.ok(cancelledSched.body.broadcast.cancelled_at);
+  assert.equal(cancelledSched.body.broadcast.cancelled_by, users.president);
+
+  // Due scheduled broadcast dispatches via runEmailOutboxTick on a max:1 pool (no deadlock, live recipients, no dupes)
+  await db.query(
+    "UPDATE email_broadcasts SET scheduled_at = now() - interval '1 minute', scheduled_for = now() - interval '1 minute' WHERE id = $1::uuid",
+    [sched1.body.broadcast.id],
+  );
+  const singlePool = new pg.Pool({
+    connectionString: url.toString(),
+    options: "-c role=dsuc_api -c search_path=dsuc,pg_catalog,pg_temp",
+    max: 1,
+    connectionTimeoutMillis: 5000,
+  });
+  try {
+    sentBatches.length = 0;
+    const dueTick = await runEmailOutboxTick(singlePool);
+    assert.equal(dueTick.skipped_locked, false);
+    assert.equal(dueTick.dispatched_scheduled, 1);
+    assert.equal(dueTick.processed_broadcasts, 1);
+    assert.equal(sentBatches.length, 1);
+    assert.equal(sentBatches[0]!.length, 1);
+    assert.deepEqual(sentBatches[0]![0]!.to, ["community@dsuc.website"]);
+
+    const afterTick = await req(users.president, "GET", `/admin/emails/${sched1.body.broadcast.id}`);
+    assert.equal(afterTick.status, 200);
+    assert.equal(afterTick.body.broadcast.status, "sent");
+    assert.equal(afterTick.body.broadcast.sent_count, 1);
+
+    // Second tick does not send duplicates
+    sentBatches.length = 0;
+    const repeatTick = await runEmailOutboxTick(singlePool);
+    assert.equal(repeatTick.dispatched_scheduled, 0);
+    assert.equal(repeatTick.processed_broadcasts, 0);
+    assert.equal(sentBatches.length, 0);
+  } finally {
+    await singlePool.end();
+  }
 });

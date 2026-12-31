@@ -2,6 +2,13 @@
 
 Cập nhật 2026-12-01 (Asia/Ho_Chi_Minh). Bàn giao điều phối: [BE-ORCHESTRATOR-HANDOFF-2026-11-23.md](BE-ORCHESTRATOR-HANDOFF-2026-11-23.md). **Backend chưa đạt nghiệm thu 100%.** Code đã review, test PostgreSQL và từng flow hosted là các mức bằng chứng riêng.
 
+## Hẹn lịch gửi email Admin (issue #284) · 31/12/2026
+
+- Migration `20261231180000_email_broadcast_scheduling.sql` bổ sung `scheduled_at`, `cancelled_by`, trạng thái `'scheduled'` và partial index `email_broadcasts_scheduled_due_idx` trên `dsuc.email_broadcasts`.
+- Mở rộng `POST /admin/emails/send` (và MCP `send_email_broadcast`) hỗ trợ `scheduled_at` (ISO 8601, tương lai > 60s và ≤ 90 ngày, chặn đi kèm `test_only: true`); khi có `scheduled_at` sẽ lưu `status = 'scheduled'`, ghi `audit_log` và chưa đẩy Resend.
+- Cập nhật `POST /internal/email/tick` (`runEmailOutboxTick`, tương thích pool `max: 1`) quét broadcast `status = 'scheduled' AND scheduled_at <= now()`, kiểm tra lại quyền Admin sống của người tạo, resolve danh sách người nhận tại thời điểm gửi (loại suppression & user khoá) rồi chuyển vào outbox gửi Resend chống gửi trùng.
+- Bổ sung `PATCH /admin/emails/{id}` (`adminUpdateScheduledEmail`) và mở rộng `POST /admin/emails/{id}/cancel` (`adminCancelEmailBroadcast`, trả `409 broadcast_not_scheduled` khi không còn huỷ được, lưu `cancelled_at` / `cancelled_by`) cùng query `?status=` trên `GET /admin/emails`.
+
 ## Self-service NFT Avatar & MCP `resolve_nft` (issue #275) · 11/12/2026
 
 - Mở rộng `PATCH /me` (`MePatch`) nhận thêm `nft_avatar_url?: string | null` và `nft_mint?: string | null`, dùng chung luật validate từ PR #273 (tự clear `nft_mint = null` khi `nft_avatar_url = null` mà không truyền `nft_mint`).
